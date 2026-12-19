@@ -24,55 +24,55 @@ const SKIP: Array[Vector2] = [
 
 
 ## Nodes to add for one map tile ("i_j"); empty for tiles with nothing here.
-static func build(key: String) -> Array:
+static func factories(key: String) -> Array:
 	var out: Array = []
 	_mats()
 	match key:
 		"5_2":
-			out.append(_st_margarets())
-			out.append(_rainham_station())
-			out.append(_rainham_tesco())
-			out.append(_cricketers())
+			out.append(func(): return _st_margarets())
+			out.append(func(): return _rainham_station())
+			out.append(func(): return _rainham_tesco())
+			out.append(func(): return _cricketers())
 		"3_1":
-			out.append(_twydall_church())
+			out.append(func(): return _twydall_church())
 		"3_4":
-			out.append(_wigmore_church())
+			out.append(func(): return _wigmore_church())
 		"2_5":
-			out.append(_hempstead_valley())
+			out.append(func(): return _hempstead_valley())
 		"3_6":
-			out.append(_bredhurst_church())
+			out.append(func(): return _bredhurst_church())
 		"4_4":
-			out.append(_fascia("Co-op Parkwood", [Vector2(4524.8, 4599.0), Vector2(4490.9, 4595.2), Vector2(4490.4, 4599.8), Vector2(4474.3, 4598.0), Vector2(4470.9, 4627.0), Vector2(4486.7, 4628.8), Vector2(4488.8, 4610.6), Vector2(4509.9, 4613.0), Vector2(4509.6, 4615.3), Vector2(4505.9, 4614.8), Vector2(4503.7, 4634.0), Vector2(4504.9, 4634.1), Vector2(4504.7, 4635.9), Vector2(4506.7, 4636.1), Vector2(4505.9, 4642.9), Vector2(4519.6, 4644.4)], 92.5, 2.9, 0.8, "rn_coop"))
+			out.append(func(): return _fascia("Co-op Parkwood", [Vector2(4524.8, 4599.0), Vector2(4490.9, 4595.2), Vector2(4490.4, 4599.8), Vector2(4474.3, 4598.0), Vector2(4470.9, 4627.0), Vector2(4486.7, 4628.8), Vector2(4488.8, 4610.6), Vector2(4509.9, 4613.0), Vector2(4509.6, 4615.3), Vector2(4505.9, 4614.8), Vector2(4503.7, 4634.0), Vector2(4504.9, 4634.1), Vector2(4504.7, 4635.9), Vector2(4506.7, 4636.1), Vector2(4505.9, 4642.9), Vector2(4519.6, 4644.4)], 92.5, 2.9, 0.8, "rn_coop"))
 		"2_-4":
-			out.append(_hoo_church())
-			out.append(_five_bells())
-			out.append(_fascia("Co-op Hoo", [Vector2(2266.0, -3306.1), Vector2(2267.5, -3285.0), Vector2(2276.1, -3285.5), Vector2(2275.6, -3291.6), Vector2(2283.9, -3292.2), Vector2(2282.7, -3310.2), Vector2(2273.0, -3309.5), Vector2(2273.1, -3306.5)], 12.8, 2.8, 0.8, "rn_coop"))
-			out.append(_fascia("Spar Hoo", [Vector2(2344.3, -3296.4), Vector2(2371.9, -3299.0), Vector2(2373.2, -3285.3), Vector2(2345.6, -3282.7)], 11.3, 3.0, 0.8, "rn_red"))
+			out.append(func(): return _hoo_church())
+			out.append(func(): return _five_bells())
+			out.append(func(): return _fascia("Co-op Hoo", [Vector2(2266.0, -3306.1), Vector2(2267.5, -3285.0), Vector2(2276.1, -3285.5), Vector2(2275.6, -3291.6), Vector2(2283.9, -3292.2), Vector2(2282.7, -3310.2), Vector2(2273.0, -3309.5), Vector2(2273.1, -3306.5)], 12.8, 2.8, 0.8, "rn_coop"))
+			out.append(func(): return _fascia("Spar Hoo", [Vector2(2344.3, -3296.4), Vector2(2371.9, -3299.0), Vector2(2373.2, -3285.3), Vector2(2345.6, -3282.7)], 11.3, 3.0, 0.8, "rn_red"))
 		"5_-5":
-			out.append(_amazon())
+			out.append(func(): return _amazon())
 		"2_-7":
-			out.append(_high_halstow_church())
+			out.append(func(): return _high_halstow_church())
 		"-3_-8":
-			out.append(_cliffe_church())
+			out.append(func(): return _cliffe_church())
 		"13_-8":
-			out.append(_grain_church())
+			out.append(func(): return _grain_church())
 		"13_-7":
-			out.append(_grain_tower())
+			out.append(func(): return _grain_tower())
 		"7_-9":
-			out.append(_allhallows_church())
+			out.append(func(): return _allhallows_church())
 		"6_-7":
-			out.append(_stoke_church())
+			out.append(func(): return _stoke_church())
 		"10_-7":
-			out.append(_tank("LNG T301", Vector2(10207.5, -6666.0), 31.4, 3.0, 23.4, 31.4, false))
-			out.append(_tank("LNG T302", Vector2(10146.4, -6587.7), 31.4, 2.9, 22.7, 30.7, false))
-			out.append(_tank("LNG T303", Vector2(10289.1, -6605.0), 31.1, 2.9, 28.2, 36.2, false))
-			out.append(_tank("LNG T304", Vector2(10227.2, -6525.8), 31.6, 2.8, 20.7, 28.7, false))
-			out.append(_tank("LNG T351", Vector2(10429.4, -6981.4), 46.0, 3.0, 42.4, 49.4, true))
-			out.append(_tank("LNG T353", Vector2(10627.5, -6992.1), 46.0, 2.9, 42.0, 49.8, true))
+			out.append(func(): return _tank("LNG T301", Vector2(10207.5, -6666.0), 31.4, 3.0, 23.4, 31.4, false))
+			out.append(func(): return _tank("LNG T302", Vector2(10146.4, -6587.7), 31.4, 2.9, 22.7, 30.7, false))
+			out.append(func(): return _tank("LNG T303", Vector2(10289.1, -6605.0), 31.1, 2.9, 28.2, 36.2, false))
+			out.append(func(): return _tank("LNG T304", Vector2(10227.2, -6525.8), 31.6, 2.8, 20.7, 28.7, false))
+			out.append(func(): return _tank("LNG T351", Vector2(10429.4, -6981.4), 46.0, 3.0, 42.4, 49.4, true))
+			out.append(func(): return _tank("LNG T353", Vector2(10627.5, -6992.1), 46.0, 2.9, 42.0, 49.8, true))
 		"10_-8":
-			out.append(_tank("LNG T352", Vector2(10522.6, -7088.7), 46.0, 2.9, 42.8, 49.9, true))
+			out.append(func(): return _tank("LNG T352", Vector2(10522.6, -7088.7), 46.0, 2.9, 42.8, 49.9, true))
 		"11_-7":
-			out.append(_tank("LNG T354", Vector2(11060.1, -6936.9), 44.0, 3.1, 43.1, 49.6, true))
+			out.append(func(): return _tank("LNG T354", Vector2(11060.1, -6936.9), 44.0, 3.1, 43.1, 49.6, true))
 	return out
 
 

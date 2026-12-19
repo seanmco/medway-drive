@@ -31,25 +31,25 @@ const COLS := {
 
 
 ## Nodes to add for one map tile ("i_j"); empty for tiles with nothing here.
-static func build(key: String) -> Array:
+static func factories(key: String) -> Array:
 	var out: Array = []
 	match key:
 		"-3_-1":
-			out = [_st_nicholas(), _tesco(), _morrisons(), _asda(), _aldi(), _retail_park(), _station()]
+			out = [func(): return _st_nicholas(), func(): return _tesco(), func(): return _morrisons(), func(): return _asda(), func(): return _aldi(), func(): return _retail_park(), func(): return _station()]
 		"-2_-2":
-			out = [_all_saints()]
+			out = [func(): return _all_saints()]
 		"-3_0":
-			out = [_temple_manor()]
+			out = [func(): return _temple_manor()]
 		"-6_2":
-			out = [_cuxton()]
+			out = [func(): return _cuxton()]
 		"-1_-2":
-			out = [_tudor_rose(), _kings_arms(), _upnor_castle(), _upnor_fronts()]
+			out = [func(): return _tudor_rose(), func(): return _kings_arms(), func(): return _upnor_castle(), func(): return _upnor_fronts()]
 		"-4_-1":
-			out = [_leisure_centre()]
+			out = [func(): return _leisure_centre()]
 		"-4_1":
-			out = [_cineworld(), _premier_inn()]
+			out = [func(): return _cineworld(), func(): return _premier_inn()]
 		"-4_0":
-			out = [_bowl()]
+			out = [func(): return _bowl()]
 	return out
 
 

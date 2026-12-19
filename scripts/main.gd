@@ -296,8 +296,8 @@ func _apply_quality() -> void:
 	env.sdfgi_enabled = false
 	sun.directional_shadow_max_distance = 300.0 if hq else 160.0
 	# haze: everything fades out before the edge of what is loaded, so nothing beyond it is drawn
-	load_r = 1900.0 if hq else 1200.0
-	unload_r = load_r + 500.0
+	load_r = 1350.0 if hq else 1050.0
+	unload_r = load_r + 525.0
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_depth_begin = 350.0 if hq else 220.0
 	env.fog_depth_end = load_r - 250.0
@@ -494,6 +494,28 @@ func _rect_dist(i: int, j: int, p: Vector3) -> float:
 	return sqrt(dx * dx + dz * dz)
 
 
+# Keep outdated colliders out of the world immediately. Release heavy
+# resources over subsequent frames, not in one recursive queue_free.
+var retiring:Array[Node]=[]
+var retire_peak:=0
+var attach_peak:=0
+func _retire_tick() -> void:
+	var begin:=Time.get_ticks_usec()
+	while not retiring.is_empty():
+		var root:=retiring[0]
+		if root.get_child_count()>0:
+			root.get_child(-1).free()
+		else:
+			retiring.pop_front()
+			root.free()
+		if Time.get_ticks_usec()-begin>=1250: break
+	retire_peak=maxi(retire_peak,Time.get_ticks_usec()-begin)
+
+func _exit_tree() -> void:
+	for root in retiring:
+		if is_instance_valid(root): root.free()
+	retiring.clear()
+
 func _update_tiles() -> void:
 	var p := _focus()
 	var ci := floori(p.x / TILE)
@@ -507,7 +529,7 @@ func _update_tiles() -> void:
 				continue
 			var d := _rect_dist(i, j, p)
 			var ahead:=not aerial and not waiting_spawn and _rect_dist(i,j,p+car.linear_velocity.limit_length(40)*10.0)<=load_r
-			if d <= load_r or ahead:
+			if d <= (minf(840,load_r) if waiting_spawn else load_r) or ahead:
 				var priority:=d
 				if not aerial and not waiting_spawn and d>260:
 					priority=0.4*d+0.6*_rect_dist(i,j,p+car.linear_velocity.limit_length(36)*10.0)
@@ -516,7 +538,9 @@ func _update_tiles() -> void:
 		var t: Dictionary = tiles[key]
 		if aerial and _rect_dist(t.i,t.j,held_pos)<750.0: continue
 		if not t.has("keep") and t.state == "ready" and _rect_dist(t.i, t.j, p) > unload_r:
-			t.node.queue_free()
+			var old:Node=t.node
+			remove_child(old)
+			retiring.append(old)
 			Terrain.forget(t.i, t.j)
 			tiles.erase(key)
 	want.sort_custom(func(a, b): return a[0] < b[0])
@@ -576,6 +600,13 @@ func _job_done(key: String, res: Dictionary) -> void:
 	if not tiles.has(key):
 		jobs-=1
 		return
+	var pending:Dictionary=tiles[key]
+	if not pending.has("keep") and not aerial and _rect_dist(pending.i,pending.j,_focus())>unload_r:
+		tiles.erase(key)
+		Terrain.forget(pending.i,pending.j)
+		jobs-=1
+		return
+	var attach_start:=Time.get_ticks_usec()
 	var node := Node3D.new()
 	add_child(node)
 	var colv: PackedVector3Array = res.col
@@ -586,6 +617,7 @@ func _job_done(key: String, res: Dictionary) -> void:
 		scs.shape = res.roads_shape
 		sb.add_child(scs)
 		node.add_child(sb)
+	attach_peak=maxi(attach_peak,Time.get_ticks_usec()-attach_start)
 	var upload_start:=Time.get_ticks_usec()
 	var tmats := []
 	var gd: Dictionary = res.ground
@@ -706,6 +738,10 @@ func _job_done(key: String, res: Dictionary) -> void:
 		if part[0] == "glow":
 			smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(smi)
+		if not waiting_spawn and Time.get_ticks_usec()-upload_start>=2500:
+			upload_peak=maxi(upload_peak,Time.get_ticks_usec()-upload_start)
+			await get_tree().process_frame
+			upload_start=Time.get_ticks_usec()
 	upload_peak=maxi(upload_peak,Time.get_ticks_usec()-upload_start)
 	if not waiting_spawn and Time.get_ticks_usec()-upload_start>=3000:
 		await get_tree().process_frame
@@ -720,20 +756,30 @@ func _job_done(key: String, res: Dictionary) -> void:
 		ol.omni_attenuation = 1.2
 		node.add_child(ol)
 	for s in res.get("signs", []):
+		if not waiting_spawn and Time.get_ticks_usec()-upload_start>=2500:
+			upload_peak=maxi(upload_peak,Time.get_ticks_usec()-upload_start)
+			await get_tree().process_frame
+			upload_start=Time.get_ticks_usec()
 		node.add_child(_shop_sign(s))
 		if s[2] == "KFC" and (s[0] as Vector3).distance_to(Vector3(1014, 4.6, 583)) < 80.0:
 			_place_robson(node, s)
-	if key=="-2_-1": node.add_child(Landmarks.historic_fronts())
-	if key=="-2_0": node.add_child(Landmarks.eastgate())
-	if key=="2_0": node.add_child(Landmarks.priestfield())
-	upload_peak=maxi(upload_peak,Time.get_ticks_usec()-upload_start)
-	if not waiting_spawn and Time.get_ticks_usec()-upload_start>=3000:
-		await get_tree().process_frame
-		upload_start=Time.get_ticks_usec()
-	for extra in LandmarkSets.build(key,res.bridges):
+	for extra in LmBridges.build(key,res.bridges):
 		node.add_child(extra)
+	var makers:=LandmarkSets.factories(key)
+	if key=="-2_-1": makers.append(Landmarks.historic_fronts)
+	if key=="-2_0": makers.append(Landmarks.eastgate)
+	if key=="2_0": makers.append(Landmarks.priestfield)
 	for lm in res.get("landmarks", []):
-		node.add_child(Landmarks.make(lm[0],lm[1],lm[2],lm[3] if lm.size()>3 else 0.0,lm[4] if lm.size()>4 else 0.0))
+		makers.append(Landmarks.make.bind(lm[0],lm[1],lm[2],lm[3] if lm.size()>3 else 0.0,lm[4] if lm.size()>4 else 0.0))
+	for maker:Callable in makers:
+		if not waiting_spawn and Time.get_ticks_usec()-upload_start>=2200:
+			upload_peak=maxi(upload_peak,Time.get_ticks_usec()-upload_start)
+			await get_tree().process_frame
+			upload_start=Time.get_ticks_usec()
+		var built=maker.call()
+		if built is Array:
+			for part in built: node.add_child(part)
+		else: node.add_child(built)
 	var t: Dictionary = tiles[key]
 	t.cuts = res.cuts
 	t.mats = tmats
@@ -1208,6 +1254,7 @@ var bench_time:=0
 var bench_frames:=PackedFloat32Array()
 
 func _process(dt: float) -> void:
+	if not retiring.is_empty(): _retire_tick()
 	if bench_time>0:
 		var now:=Time.get_ticks_usec()
 		bench_frames.append((now-bench_time)/1000.0)
@@ -2071,6 +2118,8 @@ func _drive_test(label: String, a: Vector2, b: Vector2, max_t: float) -> bool:
 	if "--bench" in OS.get_cmdline_user_args():
 		bench_frames.clear()
 		upload_peak=0
+		retire_peak=0
+		attach_peak=0
 		bench_time=Time.get_ticks_usec()
 	while t < max_t:
 		await get_tree().physics_frame
@@ -2192,6 +2241,7 @@ func _drive_test(label: String, a: Vector2, b: Vector2, max_t: float) -> bool:
 		bench_frames.sort()
 		if stalls>0 or bench_frames.is_empty(): bench_failed=true
 		if bench_frames.size()>0:
+			print("BENCH peak retirement %.2fms road attach %.2fms"%[retire_peak/1000.0,attach_peak/1000.0])
 			print("BENCH peak upload slice %.2fms"%(upload_peak/1000.0))
 			print("BENCH %s frames=%d avg=%.2fms p95=%.2fms worst=%.2fms over100=%d"%[label,bench_frames.size(),total/bench_frames.size(),bench_frames[int(bench_frames.size()*0.95)],bench_frames[-1],stalls])
 	print("TEST drive %s: %s top speed %.0f mph in %.1f s, height %.1f..%.1f m, steepest %.0f%%, biggest drop in one step %.2f m" % [label, verdict, top_seen * 2.237, t, lo, hi, tan(asin(clampf(steepest, 0.0, 0.99))) * 100.0, worst_drop])

@@ -9,13 +9,12 @@ static func skipped(p0: Vector2) -> bool:
 	return false
 
 
-static func build(key: String,bridges:Array=[]) -> Array:
+static func factories(key: String) -> Array:
 	var out: Array = []
-	out.append_array(LmRochester.build(key))
-	out.append_array(LmChatham.build(key))
-	out.append_array(LmMaritime.build(key))
-	out.append_array(LmGillingham.build(key))
-	out.append_array(LmStrood.build(key))
-	out.append_array(LmRainham.build(key))
-	out.append_array(LmBridges.build(key,bridges))
+	out.append_array(LmRochester.factories(key))
+	out.append_array(LmChatham.factories(key))
+	out.append_array(LmMaritime.factories(key))
+	out.append_array(LmGillingham.factories(key))
+	out.append_array(LmStrood.factories(key))
+	out.append_array(LmRainham.factories(key))
 	return out

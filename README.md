@@ -1,6 +1,6 @@
 # Medway Drive
 
-**Development checkpoint 1.1.4.5** · [Start here for the Claude handoff](docs/CHECKPOINT_1_1_4_5.md) · [Bridge comparison](docs/COMPARE.md) · [Roadmap](docs/ROADMAP.md)
+**[1.1.5 development log](docs/DEV_1_1_5.md)** · [Start here for the Claude handoff](docs/CHECKPOINT_1_1_4_5.md) · [Bridge comparison](docs/COMPARE.md) · [Roadmap](docs/ROADMAP.md)
 
 Version 1.1.2 includes a [3D aerial map and new street details](docs/VISUAL_1_1_2.md). The links below point to the public release.
 

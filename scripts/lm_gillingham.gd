@@ -101,35 +101,35 @@ static func _flat(ground: float) -> Landmarks.Kit:
 
 
 ## Nodes to add for one map tile ("i_j"); empty for tiles with nothing here.
-static func build(key: String) -> Array:
+static func factories(key: String) -> Array:
 	var out: Array = []
 	match key:
 		"2_-1":
-			out.append(_st_mary())
-			out.append(_strand_pool())
+			out.append(func(): return _st_mary())
+			out.append(func(): return _strand_pool())
 		"0_0":
-			out.append(_library())
+			out.append(func(): return _library())
 		"0_-1":
-			out.append(_floors("MidKent College Medway", MIDKENT, 26.0, 11.8, "#a85a40", "#8f9396", 0.0))
+			out.append(func(): return _floors("MidKent College Medway", MIDKENT, 26.0, 11.8, "#a85a40", "#8f9396", 0.0))
 		"1_0":
-			out.append(_st_mark())
-			out.append(_store("Aldi Gillingham", ALDI, 39.1, 8.3, 9.8, "#0b2a66", "#f08a1c"))
-			out.append(_store("Iceland High Street", ICELAND_HS, 37.5, 5.8, 8.1, "#d3212d", ""))
+			out.append(func(): return _st_mark())
+			out.append(func(): return _store("Aldi Gillingham", ALDI, 39.1, 8.3, 9.8, "#0b2a66", "#f08a1c"))
+			out.append(func(): return _store("Iceland High Street", ICELAND_HS, 37.5, 5.8, 8.1, "#d3212d", ""))
 		"1_1":
-			out.append(_st_augustine())
-			out.append(_municipal())
+			out.append(func(): return _st_augustine())
+			out.append(func(): return _municipal())
 		"2_1":
-			out.append(_will_adams())
+			out.append(func(): return _will_adams())
 		"1_-1":
-			out.append(_store("Asda Pier Road", ASDA, 4.9, 6.4, 7.3, "#6fb51f", "#f2f2ee"))
-			out.append(_floors("Victory Pier tower", VP_TOWER, 6.0, 24.2, "#efefec", "#efefec", 3.2))
-			out.append(_floors("Victory Pier Boathouse", VP_BOATHOUSE, 4.5, 19.5, "#efefec", "#efefec", 3.2))
-			out.append(_floors("Victory Pier block", VP_BLOCK, 5.0, 12.6, "#efefec", "#efefec", 3.2))
+			out.append(func(): return _store("Asda Pier Road", ASDA, 4.9, 6.4, 7.3, "#6fb51f", "#f2f2ee"))
+			out.append(func(): return _floors("Victory Pier tower", VP_TOWER, 6.0, 24.2, "#efefec", "#efefec", 3.2))
+			out.append(func(): return _floors("Victory Pier Boathouse", VP_BOATHOUSE, 4.5, 19.5, "#efefec", "#efefec", 3.2))
+			out.append(func(): return _floors("Victory Pier block", VP_BLOCK, 5.0, 12.6, "#efefec", "#efefec", 3.2))
 		"2_2":
-			out.append(_store("B&Q Gillingham", BQ, 83.4, 8.0, 9.5, "#f26a1b", ""))
+			out.append(func(): return _store("B&Q Gillingham", BQ, 83.4, 8.0, 9.5, "#f26a1b", ""))
 		"3_2":
-			out.append(_store("Tesco Extra Courteney Road", TESCO, 70.6, 6.0, 8.6, "#f4f4f0", "#1c4f9e"))
-			out.append(_store("Iceland Business Park", ICELAND_BP, 75.3, 6.6, 7.6, "#d3212d", ""))
+			out.append(func(): return _store("Tesco Extra Courteney Road", TESCO, 70.6, 6.0, 8.6, "#f4f4f0", "#1c4f9e"))
+			out.append(func(): return _store("Iceland Business Park", ICELAND_BP, 75.3, 6.6, 7.6, "#d3212d", ""))
 	return out
 
 

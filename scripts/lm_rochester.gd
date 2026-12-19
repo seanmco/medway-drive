@@ -25,37 +25,38 @@ static var _mats_done := false
 
 
 ## Nodes to add for one map tile ("i_j"); empty for tiles with nothing here.
-static func build(key: String) -> Array:
+static func factories(key: String) -> Array:
 	var out: Array = []
 	if key in ["-3_-1", "-2_-1", "-2_0", "-3_0", "-4_1"]:
 		_materials()
 	match key:
 		"-3_-1":
-			out.append(_old_bridge())
-			out.append(_rail_bridge())
+			out.append(func(): return _old_bridge())
+			out.append(func(): return _new_bridge())
+			out.append(func(): return _rail_bridge())
 		"-2_-1":
-			out.append(_victoria_bull())
-			out.append(_register_office())
-			out.append(_guildhall_ship())
-			out.append(_royal_crown())
+			out.append(func(): return _victoria_bull())
+			out.append(func(): return _register_office())
+			out.append(func(): return _guildhall_ship())
+			out.append(func(): return _royal_crown())
 		"-2_0":
-			out.append(_station())
-			out.append(_six_poor_travellers())
-			out.append(_college_gate())
-			out.append(_st_nicholas())
-			out.append(_restoration_house())
-			out.append(_golden_lion())
-			out.append(_baptist_church())
-			out.append_array(_kings_head())
-			out.append_array(_casino_rooms())
-			out.append(_ye_arrow())
-			out.append(_travelodge())
+			out.append(func(): return _station())
+			out.append(func(): return _six_poor_travellers())
+			out.append(func(): return _college_gate())
+			out.append(func(): return _st_nicholas())
+			out.append(func(): return _restoration_house())
+			out.append(func(): return _golden_lion())
+			out.append(func(): return _baptist_church())
+			out.append(func(): return _kings_head())
+			out.append(func(): return _casino_rooms())
+			out.append(func(): return _ye_arrow())
+			out.append(func(): return _travelodge())
 		"-3_0":
-			out.append(_st_margarets())
-			out.append(_fort_clarence())
-			out.append(_esplanade_wall())
+			out.append(func(): return _st_margarets())
+			out.append(func(): return _fort_clarence())
+			out.append(func(): return _esplanade_wall())
 		"-4_1":
-			out.append(_st_matthews())
+			out.append(func(): return _st_matthews())
 	return out
 
 
@@ -275,6 +276,35 @@ static func _old_bridge() -> Node3D:
 	_bridge_end(k, 189.4, 1.0)
 	return Landmarks._batch(k, "Rochester Bridge")
 
+
+# New Bridge. Centre the Trust's 154/181/154 ft spans on the river
+# opening, with shorter landward extensions to the mapped deck ends.
+const NEW_AXIS:=Vector2(-137.3,-138.0)
+const NEW_START:=Vector2(-1957.0,-199.4)
+const NEW_PROFILE: Array[Vector3]=[
+	Vector3(-1957,10.1,-199.4),Vector3(-1973.9,11.1,-216),
+	Vector3(-1994.7,11.8,-237.3),Vector3(-2015.3,12,-258.3),
+	Vector3(-2034.9,11.7,-278.1),Vector3(-2055.3,10.7,-298.7),
+	Vector3(-2077.4,9.3,-320.6),Vector3(-2094.3,8.3,-337.4)]
+
+static func _new_bridge() -> Node3D:
+	var k:=_kit(NEW_START,NEW_AXIS,0.0)
+	var centre:=86.0
+	var half_span:=181.0*0.3048*0.5
+	for side:float in [-1.0,1.0]:
+		for station:float in [centre+side*half_span,centre+side*(half_span+154.0*0.3048)]:
+			var q:=_along(NEW_PROFILE,station)
+			var lateral:=(Vector2(q.x,q.z)-NEW_START).dot(k.ay)
+			k.box(station,-3,lateral,5.1,5.3,10.6,"rx_bbrick",false)
+			k.box(station,2.3,lateral,3.8,q.y-4.5,8.9,"rx_stone",false)
+			k.box(station,q.y-2.2,lateral,4.9,0.9,9.4,"rx_stone",false)
+		for i in range(1,NEW_PROFILE.size()):
+			var a:=_loc(k,NEW_PROFILE[i-1])
+			var b:=_loc(k,NEW_PROFILE[i])
+			var v:=(a.z+b.z)*0.5+side*3.92
+			_bar(k,a.x,a.y-0.75,b.x,b.y-0.75,v,1.05,0.14,"rx_grey")
+			_bar(k,a.x,a.y-0.19,b.x,b.y-0.19,v,0.16,0.26,"rx_stone")
+	return Landmarks._batch(k,"New Bridge")
 
 ## The railway bridge just downstream: dark green lattice girders on brick piers.
 static func _rail_bridge() -> Node3D:

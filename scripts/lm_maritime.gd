@@ -23,33 +23,33 @@ static var _made := false
 
 
 ## Nodes to add for one map tile ("i_j"); empty for tiles with nothing here.
-static func build(key: String) -> Array:
+static func factories(key: String) -> Array:
 	var out: Array = []
 	if key in ["-1_-1", "0_-2", "0_-1", "1_-1"]:
 		_materials()
 	match key:
 		"-1_-1":
-			out.append(_main_gate())
-			out.append(_slip3())
-			out.append(_iron_slips())
-			out.append(_commissioners_house())
-			out.append(_dockyard_church())
-			out.append(_clocktower())
-			out.append(_sail_loft())
-			out.append(_gannet())
-			out.append(_cavalier())
-			out.append(_ocelot())
+			out.append(func(): return _main_gate())
+			out.append(func(): return _slip3())
+			out.append(func(): return _iron_slips())
+			out.append(func(): return _commissioners_house())
+			out.append(func(): return _dockyard_church())
+			out.append(func(): return _clocktower())
+			out.append(func(): return _sail_loft())
+			out.append(func(): return _gannet())
+			out.append(func(): return _cavalier())
+			out.append(func(): return _ocelot())
 		"0_-2":
-			out.append(_quay_tower(Vector2(310.2, -1418.8), 11.8, 5.7, 55.4, 21, 5.0, "The Quays West"))
-			out.append(_quay_tower(Vector2(376.3, -1405.1), 11.4, 4.5, 48.4, 17, 2.4, "The Quays East"))
-			out.append(_dockside())
-			out.append(_ship_and_trades())
+			out.append(func(): return _quay_tower(Vector2(310.2, -1418.8), 11.8, 5.7, 55.4, 21, 5.0, "The Quays West"))
+			out.append(func(): return _quay_tower(Vector2(376.3, -1405.1), 11.4, 4.5, 48.4, 17, 2.4, "The Quays East"))
+			out.append(func(): return _dockside())
+			out.append(func(): return _ship_and_trades())
 		"0_-1":
-			out.append(_drill_hall())
-			out.append(_re_museum())
-			out.append(_crimean_arch())
+			out.append(func(): return _drill_hall())
+			out.append(func(): return _re_museum())
+			out.append(func(): return _crimean_arch())
 		"1_-1":
-			out.append(_asda())
+			out.append(func(): return _asda())
 	return out
 
 

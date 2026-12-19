@@ -970,13 +970,13 @@ static func build(key:String, prepared:Array) -> Array:
 ## leaves, and at the outer M2 anchor piers. Use world positions across seams.
 static func skip_pier(c: Vector2) -> bool:
 	# Dedicated piers in LmRochester cover the old road and rail spans.
-	# Preserve supports under the separate newer carriageway between them.
+	# The New Bridge has separate masonry bases and concrete pier caps.
 	if c.x > -2140 and c.x < -1910:
 		var local:=c-Vector2(-1969.4,-186.6)
 		var axis:=Vector2(-137.2,-137.5).normalized()
 		var along:=local.dot(axis)
 		var across:=axis.cross(local)
-		if along>3 and along<189 and (absf(across)<7 or absf(across-34.8)<6):
+		if along>3 and along<189 and (absf(across)<7 or absf(across-34.8)<6 or absf(across-17.8)<5.0):
 			return true
 	if c.x < -4100.0 or c.x > -3500.0 or c.y < 1000.0 or c.y > 2100.0:
 		return false
@@ -986,6 +986,13 @@ static func skip_pier(c: Vector2) -> bool:
 			var m := b.at(float(rec[6]))
 			if Vector2(m.x, m.z).distance_to(c) < MAIN_SPAN * 0.5 - 6.0:
 				return true
+			# M2 side spans are clear from the paired leaves to the anchors.
+			# Use this deck's local axis so HS1 approach piers survive.
+			if rec[0]==7:
+				var tangent0:=b.dir(float(rec[6]))
+				var delta0:=c-Vector2(m.x,m.z)
+				if absf(delta0.dot(tangent0))<MAIN_SPAN*0.5+ANCHOR_SPAN and absf(delta0.cross(tangent0))<b.half+1.0:
+					return true
 			for signum in [-1.0,1.0]:
 				var station:float=float(rec[6])+signum*MAIN_SPAN*0.5
 				for offset in ([0.0, ANCHOR_SPAN] if rec[0]==7 else [0.0]):
@@ -1329,6 +1336,10 @@ static func _m2(k: BridgeBatch, b: Br, river: float) -> void:
 	for sg: float in [-1.0, 1.0]:
 		var s := river + sg * MAIN_SPAN * 0.5
 		_haunch(k, b, s, 5.6, 68.0, wide)
+		# Crosshead ties the two leaves to the underside of the haunch.
+		var q:=b.at(s)
+		var u:=b.dir(s)
+		_box(k,q-Vector3.UP*6.65,Vector3(u.x,0,u.y),6.3,0.62,wide+0.4,"br_conc_d")
 		_leaf(k, b, s - 2.2, 5.4, 1.5, wide)
 		_leaf(k, b, s + 2.2, 5.4, 1.5, wide)
 		_leaf(k, b, s + sg * ANCHOR_SPAN, 0.0, 2.0, wide)
@@ -1345,7 +1356,8 @@ static func _hs1(k: BridgeBatch, b: Br, river: float) -> void:
 		var q := b.at(s)
 		var foot := Vector3(q.x, minf(Terrain.height(q.x, q.z), Terrain.water_level) - 2.0, q.z)
 		for arm: float in [-11.0, 11.0]:
-			var top := b.at(s + arm) + Vector3.UP * -3.4
+			var haunch_depth:=5.0*pow(1.0-absf(arm)/66.0,2.0)
+			var top:=b.at(s+arm)-Vector3.UP*(1.3+haunch_depth-0.4)
 			_bar(k, foot, top, 2.2, wide, "br_conc")
 		var u := b.dir(s)
 		_box(k, foot + Vector3.UP * 2.0, Vector3(u.x, 0.0, u.y), 7.0, 4.0, wide + 1.0, "br_conc")
