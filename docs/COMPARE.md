@@ -16,4 +16,15 @@ Run the [camera list](bridges/views115.json) with the instructions in the handof
 | priestfields | [Priestfields house](https://www.rightmove.co.uk/properties/173447513) | Detached houses and mature trees. The property photo is a typology reference only. Individually matching plots, gardens and driveways needs further evidence. |
 
 The imagery is for visual reference only. The project uses generated geometry. See [the prior reference audit](REFERENCE_AUDIT.md) and [the original plan](AREA_PLAN.md) for sources. The game has no satellite texture layer.
+## 1.1.4.5 Windows captures
+
+| Captured view | Result and next check |
+|---|---|
+| [M2 and HS1 from the river](compare/1145/lm_river_low.png) | Open central span and V supports visible. The approaches still look dense. Check actual span spacing and vary the concrete finish. |
+| [Old Bridge elevation](compare/1145/lm_arches.png) | Three trusses visible. Check the remaining thinner columns against the rear bridges before removing them. |
+| [Railway Street underpass](compare/1145/lm_underpass.png) | Clear road beneath New Road Avenue. The abrupt banks and the green edge on the left need another pass. |
+| [New Road split](compare/1145/lm_a2_split.png) | The large triangular intrusions are gone from the A2. Narrow seams remain by the divider and the nearby curved branch still has visual gaps. |
+| [New Road east](compare/1145/lm_a2_east.png) | Continuous carriageway at the former tile failure. Review the grass against the right pavement and missing junction detail. |
+| [Watling Street](compare/1145/lm_watling_clean.png) | The trunks in the traffic lanes were removed. Remaining trees sit mostly on the verge. Check the thin centre strip and sparse front gardens. |
+
 
