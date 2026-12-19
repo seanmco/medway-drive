@@ -47,7 +47,7 @@ static func mat(key: String) -> StandardMaterial3D:
 		"glass":
 			m.albedo_color = Color("#1d2430")
 			m.metallic = 0.3
-			m.roughness = 0.2
+			m.roughness = 0.38
 		"dark":
 			m.albedo_color = Color("#1a1714")
 			m.roughness = 1.0
@@ -193,11 +193,20 @@ static func make(name: String, ring: PackedVector2Array, ground: float, height :
 	k.y0 = ground - 0.3
 	match name:
 		"Rochester Castle":
-			_castle(k, f[3], f[4])
+			# The mapped forebuilding extends the long axis on the north-east.
+			k.c-=k.ax*2.85
+			var along:=k.ax
+			k.ax=k.ay
+			k.ay=-along
+			_castle(k, f[4], f[4])
 		"Rochester Cathedral":
 			_cathedral(k, f[3], f[4])
 		_:
 			_details(k,name,f[3],f[4],height+0.28,rise)
+	return _batch(k,name)
+
+
+static func _batch(k:Kit,name:String) -> Node3D:
 	var root := k.finish()
 	# Batch static stonework by material while preserving the original collision.
 	var batches := {}
@@ -298,6 +307,93 @@ static func _details(k:Kit,nm:String,l:float,w:float,h:float,rise:float) -> void
 					panel.basis=k.basis()*Basis(Vector3.RIGHT,-(end-start).angle())
 
 
+# Rochester facades. Local x follows the shopfront, z faces the street.
+static func historic_fronts() -> Node3D:
+	var k:=Kit.new()
+	k.c=Vector2(-1844.15,-22.85)
+	k.ax=Vector2(0.522,0.853).normalized()
+	k.ay=Vector2(-k.ax.y,k.ax.x)
+	k.y0=Terrain.height(k.c.x,k.c.y)-0.28
+	k.box(0,0,-6.1,9.35,11.75,12.2,"brick",false)
+	k.roof(0,11.73,-6.1,9.55,2.3,12.4,"slate")
+	for x in [-4.45,-2.05,2.05,4.45]:
+		k.box(x,0,0.12,0.38,11.7,0.38,"brick",false)
+		for i in 18: k.box(x,0.55+i*0.6,0.28,0.49,0.17,0.16,"brick",false)
+	for x in [-3.26,-1.19,1.19,3.26]:
+		k.box(x,6,0.12,1.26,4.35,0.28,"portland",false)
+		k.box(x,6.14,0.27,1.03,4.05,0.06,"glass",false)
+		k.box(x,8.17,0.32,1.03,0.08,0.07,"portland",false)
+		k.box(x,6.14,0.32,0.06,4.05,0.06,"portland",false)
+	for x in [-3.25,3.25]:
+		k.box(x,0.72,0.1,1.2,3.9,0.19,"portland",false)
+		k.box(x,0.85,0.2,0.96,3.6,0.12,"glass",false)
+		k.box(x,2.6,0.28,1,0.06,0.04,"portland",false)
+	k.box(0,0,0.16,4.0,4.7,0.56,"caen",false)
+	k.box(0,0,0.49,3.12,4.15,0.14,"dark",false)
+	for x in [-1.86,1.86]:
+		k.cyl(x,0,0.62,0.18,0.24,4.64,"portland")
+	for j in 19:
+		var a:=PI*j/18.0
+		k.box(cos(a)*1.58,3.04+sin(a)*1.55,0.57,0.36,0.38,0.19,"portland",false)
+	for i in range(-4,5): k.box(i*0.34,0,0.58,0.3,3.0,0.14,"portland",false)
+	k.box(0,4.87,0.36,4.63,0.32,0.85,"portland",false)
+	k.box(0,11.38,0.16,9.95,0.4,0.76,"portland",false)
+	for j in range(-12,13): k.box(j*0.38,11.12,0.27,0.16,0.29,0.32,"caen",false)
+	for j in 20:
+		k.box(0,11.75+j*0.11,0.04,9.52-j*0.46,0.12,0.22,"brick",false)
+	for side in [-1,1]:
+		k.box(side*2.4,12.85,0.1,5.56,0.28,0.64,"portland",false)
+		k.root.get_child(-1).basis=k.basis()*Basis(Vector3.BACK,-side*0.45)
+	k.cyl(0,13.3,-1.9,1.15,1.25,2.86,"dark",8)
+	for j in 8:
+		var a:=TAU*j/8
+		k.cyl(cos(a)*1.16,13.5,-1.9+sin(a)*1.16,0.105,0.105,2.8,"portland")
+	k.cyl(0,16.22,-1.9,0.06,1.55,1.47,"slate",8)
+	k.cyl(0,17.65,-1.9,0.025,0.065,1.19,"lead")
+	# Double-sided projecting clock, hour markers and hands.
+	k.box(0,10.26,1.75,0.46,0.54,3.6,"portland",false)
+	k.cyl(0,10.23,3.64,1.48,1.48,0.60,"dark",48)
+	k.root.get_child(-1).basis=k.basis()*Basis(Vector3.BACK,PI/2)
+	for side in [-1,1]:
+		k.cyl(side*0.32,10.51,3.64,1.31,1.31,0.04,"portland",48)
+		k.root.get_child(-1).basis=k.basis()*Basis(Vector3.BACK,PI/2)
+		for j in 12:
+			var a:=TAU*j/12
+			k.box(side*0.36,10.41+cos(a)*1.09,3.64+sin(a)*1.09,0.045,0.22,0.076,"dark",false)
+			k.root.get_child(-1).basis=k.basis()*Basis(Vector3.RIGHT,a)
+		for a in [-1.05,0.98]:
+			var l:=0.94 if a>0 else 0.64
+			k.box(side*0.39,10.53+(cos(a)-1)*l/2,3.64+side*sin(a)*l/2,0.04,l,0.085,"dark",false)
+			k.root.get_child(-1).basis=k.basis()*Basis(Vector3.RIGHT,side*a)
+	return _batch(k,"Corn Exchange")
+
+
+static func eastgate() -> Node3D:
+	var k:=Kit.new()
+	k.c=Vector2(-1656.83,310.94)
+	k.ax=Vector2(0.475,0.88).normalized()
+	k.ay=Vector2(-k.ax.y,k.ax.x)
+	k.y0=5.35
+	for side in [-1,1]:
+		var u:float=side*4.75
+		k.box(u,0,0.15,4.15,9.25,1.04,"brick",false)
+		k.roof(u,9.21,-2,6,2.34,4.36,"slate")
+		k.root.get_child(-1).basis=k.basis()
+		for level in [1.2,4.18,7.05]:
+			k.box(u,level,0.8,3.38,1.83,0.83,"dark",false)
+			for j in range(-2,3):
+				k.box(u+j*0.64,level+0.13,1.225,0.535,1.57,0.055,"glass",false)
+			k.box(u,level+1.12,1.28,3.36,0.11,0.08,"dark",false)
+			k.box(u,level-0.14,0.8,3.65,0.19,1.3,"brick",false)
+		k.box(u,8,-5,1.72,5.18,0.89,"brick",false)
+		for j in [-1,0,1]: k.cyl(u+j*0.52,13.18,-5,0.19,0.21,0.57,"brick")
+	k.box(0,0,0.69,3.18,6.52,1.71,"brick",false)
+	k.box(0,0,1.58,1.72,2.75,0.15,"dark",false)
+	k.box(0,3.5,1.58,1.36,0.84,0.15,"caen",false)
+	k.box(0,6.49,0.69,3.53,0.28,1.98,"brick",false)
+	return _batch(k,"Eastgate House")
+
+
 ## The keep: a roofless square tower of ragstone with three square corner turrets and one round one
 ## (rebuilt after the siege of 1215), a lower forebuilding, and rows of round-headed window openings.
 static func _castle(k: Kit, L: float, W: float) -> void:
@@ -338,6 +434,10 @@ static func _castle(k: Kit, L: float, W: float) -> void:
 					2: pos = [-hs - 0.02, u, 0.15, 1.4]
 					_: pos = [hs + 0.02, u, 0.15, 1.4]
 				k.box(pos[0], lvl, pos[1], pos[2], wh, pos[3], "dark", false)
+				k.box(pos[0], lvl-0.14, pos[1],pos[2]+0.26,0.17,pos[3]+0.26,"caen",false)
+				k.cyl(pos[0],lvl+wh-0.10,pos[1],0.7,0.7,0.2,"dark",12)
+				k.root.get_child(-1).basis=k.basis()*Basis(Vector3.RIGHT if side<2 else Vector3.BACK,PI/2)
+				if lvl>20: k.box(pos[0],lvl,pos[1],0.23,wh,0.23,"rag",false)
 	# forebuilding on one face: the entrance stair tower, two-thirds height
 	k.box(0, 0, -hs - 3.5, s * 0.55, H * 0.62, 7.0, "rag")
 	k.merlons(-s * 0.27, -hs - 6.6, s * 0.27, -hs - 6.6, H * 0.62, "rag")

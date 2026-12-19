@@ -40,6 +40,7 @@ var water_level := 1.0
 var layer_mats: Array[Material] = []
 var wall_mat: ShaderMaterial
 var roof_mat: StandardMaterial3D
+var tiles_mat: ShaderMaterial
 var tube_mat: ShaderMaterial
 var glow_mat: StandardMaterial3D
 var cut_mats: Array[ShaderMaterial] = []
@@ -112,13 +113,8 @@ func _ready() -> void:
 func _setup_world(mask_tex: Texture2D) -> void:
 	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
-	var psm := ProceduralSkyMaterial.new()
-	psm.sky_top_color = Color(0.26, 0.45, 0.75)
-	psm.sky_horizon_color = Color(0.7, 0.77, 0.84)
-	psm.ground_horizon_color = Color(0.62, 0.66, 0.66)
-	psm.ground_bottom_color = Color(0.3, 0.33, 0.3)
-	psm.sky_curve = 0.12
-	psm.sun_angle_max = 25.0
+	var psm:=ShaderMaterial.new()
+	psm.shader=load("res://shaders/estuary.gdshader")
 	var sky := Sky.new()
 	sky.sky_material = psm
 	env.sky = sky
@@ -126,10 +122,10 @@ func _setup_world(mask_tex: Texture2D) -> void:
 	env.ambient_light_energy = 0.9
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.05
+	env.tonemap_exposure = 0.94
 	env.tonemap_white = 6.0
 	env.glow_enabled = true
-	env.glow_intensity = 0.55
+	env.glow_intensity = 0.22
 	env.glow_bloom = 0.04
 	env.glow_hdr_threshold = 1.1
 	env.fog_enabled = true
@@ -139,8 +135,8 @@ func _setup_world(mask_tex: Texture2D) -> void:
 	env.fog_aerial_perspective = 0.6
 	env.fog_sky_affect = 0.4
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.12
-	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 0.93
+	env.adjustment_contrast = 1.025
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -167,6 +163,8 @@ func _setup_world(mask_tex: Texture2D) -> void:
 	layer_mats = [land, wmat, road, land, land, road, road, marks]
 	wall_mat = ShaderMaterial.new()
 	wall_mat.shader = load("res://shaders/walls.gdshader")
+	tiles_mat = ShaderMaterial.new()
+	tiles_mat.shader=load("res://shaders/tiles.gdshader")
 	roof_mat = StandardMaterial3D.new()
 	roof_mat.vertex_color_use_as_albedo = true
 	roof_mat.roughness = 0.85
@@ -305,10 +303,8 @@ func _apply_quality() -> void:
 
 ## Distant trees: one low crown, no trunk.
 func _make_far_tree_mesh() -> ArrayMesh:
-	var leaf := StandardMaterial3D.new()
-	leaf.albedo_color = Color(0.13, 0.25, 0.08)
-	leaf.vertex_color_use_as_albedo = true
-	leaf.roughness = 0.9
+	var leaf:=ShaderMaterial.new()
+	leaf.shader=load("res://shaders/foliage.gdshader")
 	var blob := SphereMesh.new()
 	blob.radius = 2.8
 	blob.height = 5.6
@@ -317,6 +313,8 @@ func _make_far_tree_mesh() -> ArrayMesh:
 	var arr: Array = blob.get_mesh_arrays()
 	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 	for i in v.size():
+		var q:=v[i]
+		v[i]*=1.0+0.15*sin(q.dot(Vector3(4.3,11.2,2.7)))
 		v[i] += Vector3(0, 5.2, 0)
 	arr[Mesh.ARRAY_VERTEX] = v
 	var am := ArrayMesh.new()
@@ -330,10 +328,8 @@ func _make_tree_mesh() -> ArrayMesh:
 	var bark := StandardMaterial3D.new()
 	bark.albedo_color = Color(0.22, 0.16, 0.11)
 	bark.roughness = 0.95
-	var leaf := StandardMaterial3D.new()
-	leaf.albedo_color = Color(0.13, 0.25, 0.08)
-	leaf.vertex_color_use_as_albedo = true
-	leaf.roughness = 0.9
+	var leaf:=ShaderMaterial.new()
+	leaf.shader=load("res://shaders/foliage.gdshader")
 	var trunk := CylinderMesh.new()
 	trunk.top_radius = 0.16
 	trunk.bottom_radius = 0.27
@@ -368,7 +364,116 @@ func _make_tree_mesh() -> ArrayMesh:
 
 # ---------- tile streaming ----------
 
+var aerial := false
+var centre3 := Vector2.ZERO
+var altitude := 315.0
+var heading := 0.0
+var tilt := 0.0
+var pan := false
+var rotate := false
+var drag_length := 0.0
+var sky_hint: Label
+var held_pos := Vector3.ZERO
+var held_velocity:=Vector3.ZERO
+var held_spin:=Vector3.ZERO
+
+func aerial_open(at:Vector2) -> void:
+	if waiting_spawn or aerial: return
+	if big_map.visible: toggle_big_map()
+	orbit_held=false
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	held_pos=car.global_position
+	held_velocity=car.linear_velocity
+	held_spin=car.angular_velocity
+	car.freeze=true
+	traffic.clear()
+	traffic.set_physics_process(false)
+	hud.hide()
+	aerial=true
+	centre3=at
+	heading=0
+	tilt=0
+	pan=false
+	rotate=false
+	sky_hint.show()
+	_aerial_camera()
+	_update_tiles()
+
+func aerial_close() -> void:
+	aerial=false
+	sky_hint.hide()
+	hud.show()
+	car.freeze=false
+	car.linear_velocity=held_velocity
+	car.angular_velocity=held_spin
+	traffic.set_physics_process(true)
+	_apply_quality()
+	_snap_camera()
+	_update_tiles()
+
+func _aerial_camera() -> void:
+	centre3.x=clampf(centre3.x,meta.x0,meta.x0+meta.w)
+	centre3.y=clampf(centre3.y,meta.z0,meta.z0+meta.h)
+	var target := Vector3(centre3.x,maxf(Terrain.height(centre3.x,centre3.y),water_level),centre3.y)
+	var rot := Basis(Vector3.UP,heading)*Basis(Vector3.RIGHT,tilt-PI/2)
+	cam.global_transform=Transform3D(rot,target+rot.z*altitude)
+	cam.fov=44
+	cam.far=altitude+load_r+700
+	env.fog_depth_end=altitude+load_r*0.87
+	env.fog_depth_begin=altitude+100
+	sun.directional_shadow_max_distance=minf(altitude+400,1550)
+	sky_hint.text="  3D   /   %d m    %03d°     ·     Drag to pan    Right-drag to tilt    Wheel to zoom    Click to route    N north    M map    B drive    %s  " % [altitude,wrapi(roundi(-rad_to_deg(heading)),0,360),"Loading…" if jobs>0 else ""]
+
+func _map_ray(pixel:Vector2) -> Vector2:
+	var origin := cam.project_ray_origin(pixel)
+	var ray := cam.project_ray_normal(pixel)
+	var level := Terrain.height(centre3.x,centre3.y)
+	var result := centre3
+	for i in 4:
+		var hit := origin+ray*((level-origin.y)/minf(-0.05,ray.y))
+		result=Vector2(hit.x,hit.z)
+		level=maxf(Terrain.height(hit.x,hit.z),water_level)
+	return result
+
+func _aerial_event(e:InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo:
+		match e.physical_keycode:
+			KEY_B,KEY_ESCAPE: aerial_close()
+			KEY_M:
+				aerial_close()
+				toggle_big_map()
+				big_map.centre=centre3
+				big_map.queue_redraw()
+			KEY_N:
+				tilt=0.0
+				heading=0.0
+	elif e is InputEventMouseButton:
+		match e.button_index:
+			MOUSE_BUTTON_RIGHT: rotate=e.pressed
+			MOUSE_BUTTON_LEFT:
+				if e.pressed: drag_length=0.0
+				elif pan and drag_length<5.0:
+					var dest3 := _map_ray(e.position)
+					aerial_close()
+					set_destination(dest3,big_map._nearest_name(dest3))
+				pan=e.pressed and aerial
+			MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN:
+				if e.pressed:
+					var before := _map_ray(e.position)
+					altitude=clampf(altitude*(0.81 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1.0/0.81),75,1150)
+					_aerial_camera()
+					centre3+=before-_map_ray(e.position)
+	elif e is InputEventMouseMotion:
+		if rotate:
+			heading-=e.relative.x*0.007
+			tilt=clampf(tilt-e.relative.y*0.006,0,0.99)
+		elif pan:
+			drag_length+=e.relative.length()
+			centre3+=_map_ray(e.position-e.relative)-_map_ray(e.position)
+	if aerial: _aerial_camera()
+
 func _focus() -> Vector3:
+	if aerial: return Vector3(centre3.x,0,centre3.y)
 	return spawn_point if waiting_spawn or not playing else car.global_position
 
 
@@ -394,6 +499,7 @@ func _update_tiles() -> void:
 				want.append([d, key, i, j])
 	for key in tiles.keys():
 		var t: Dictionary = tiles[key]
+		if aerial and _rect_dist(t.i,t.j,held_pos)<750.0: continue
 		if not t.has("keep") and t.state == "ready" and _rect_dist(t.i, t.j, p) > unload_r:
 			t.node.queue_free()
 			Terrain.forget(t.i, t.j)
@@ -476,7 +582,7 @@ func _job_done(key: String, res: Dictionary) -> void:
 		node.add_child(wm)
 		var r: Array = res.roofs
 		var rm := MeshInstance3D.new()
-		rm.mesh = TileBuilder.array_mesh(r[0], r[1], r[2], PackedVector2Array(), roof_mat)
+		rm.mesh = TileBuilder.array_mesh(r[0], r[1], r[2], PackedVector2Array(), tiles_mat)
 		node.add_child(rm)
 		var body := StaticBody3D.new()
 		body.name = "Buildings"
@@ -517,12 +623,13 @@ func _job_done(key: String, res: Dictionary) -> void:
 			if lod[1] > 0.0:
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.add_child(mmi)
-	for part in [["conc", roof_mat], ["earth", roof_mat], ["tube", tube_mat], ["glow", glow_mat]]:
+	for part in [["detail",roof_mat],["conc", roof_mat], ["earth", roof_mat], ["tube", tube_mat], ["glow", glow_mat]]:
 		var arr: Array = res[part[0]]
 		if (arr[0] as PackedVector3Array).is_empty():
 			continue
 		var smi := MeshInstance3D.new()
 		smi.mesh = TileBuilder.array_mesh(arr[0], arr[1], arr[2], PackedVector2Array(), part[1])
+		if part[0] == "detail": smi.visibility_range_end=900
 		if part[0] == "glow":
 			smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(smi)
@@ -549,6 +656,8 @@ func _job_done(key: String, res: Dictionary) -> void:
 		node.add_child(_shop_sign(s))
 		if s[2] == "KFC" and (s[0] as Vector3).distance_to(Vector3(1014, 4.6, 583)) < 80.0:
 			_place_robson(node, s)
+	if key=="-2_-1": node.add_child(Landmarks.historic_fronts())
+	if key=="-2_0": node.add_child(Landmarks.eastgate())
 	for lm in res.get("landmarks", []):
 		node.add_child(Landmarks.make(lm[0],lm[1],lm[2],lm[3] if lm.size()>3 else 0.0,lm[4] if lm.size()>4 else 0.0))
 	var t: Dictionary = tiles[key]
@@ -666,6 +775,10 @@ var orbit_held := false
 
 
 func _input(e: InputEvent) -> void:
+	if aerial:
+		_aerial_event(e)
+		get_viewport().set_input_as_handled()
+		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT:
 		if big_map != null and big_map.visible:
 			return
@@ -683,6 +796,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		KEY_ESCAPE:
 			if playing:
 				_show_menu()
+		KEY_B:
+			if playing:
+				aerial_open(big_map.centre if big_map.visible else Vector2(car.global_position.x,car.global_position.z))
 		KEY_M:
 			if playing:
 				toggle_big_map()
@@ -936,7 +1052,7 @@ var _auto_done := false
 
 
 func _auto_quality() -> void:
-	if autotest or _auto_done or not high_quality or waiting_spawn:
+	if aerial or autotest or _auto_done or not high_quality or waiting_spawn:
 		return
 	_slow_t = _slow_t + 0.1 if Engine.get_frames_per_second() < 38 else maxf(0.0, _slow_t - 0.05)
 	if _slow_t > 6.0:
@@ -958,6 +1074,15 @@ func _process(dt: float) -> void:
 	if waiting_spawn:
 		var all_ready := true
 		var have := false
+		# A previous camera position may still occupy every worker. Wait for
+		# queued tiles as well as the tiles already assigned to a worker.
+		var ci:=floori(spawn_point.x/TILE)
+		var cj:=floori(spawn_point.z/TILE)
+		for x in range(ci-1,ci+2):
+			for z in range(cj-1,cj+2):
+				var needed:="%d_%d"%[x,z]
+				if _rect_dist(x,z,spawn_point)<700 and index.has(needed) and not tiles.has(needed):
+					all_ready=false
 		for t in tiles.values():
 			if t.has("keep"):
 				if t.state != "ready":
@@ -973,7 +1098,7 @@ func _process(dt: float) -> void:
 			if not snap_car_to_road(Vector2(spawn_point.x, spawn_point.z), 15, spawn_point.y):
 				car.place(spawn_point + Vector3.UP * 0.6, Vector3.FORWARD)
 			car.freeze = false
-	if playing and not waiting_spawn:
+	if playing and not waiting_spawn and not aerial:
 		_check_trouble(dt)
 		_update_route(dt)
 		_animate_robson()
@@ -1024,6 +1149,9 @@ func _snap_camera() -> void:
 
 
 func _update_camera(dt: float) -> void:
+	if aerial:
+		_aerial_camera()
+		return
 	if not playing and not autotest:
 		var t := Time.get_ticks_msec() * 0.00005
 		cam.global_position = spawn_point + Vector3(cos(t) * 500.0, 260.0, sin(t) * 500.0)
@@ -1267,7 +1395,19 @@ func _setup_ui() -> void:
 	big_map.set("game", self)
 	big_map.visible = false
 	layer.add_child(big_map)
-	var hint := _label("M: map and sat nav   Right mouse: look around   C: camera", 14, Color(1, 1, 1, 0.6))
+	sky_hint = _label("",15)
+	sky_hint.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	sky_hint.offset_top=-44
+	sky_hint.offset_bottom=-10
+	sky_hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	sky_hint.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	sky_hint.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var strip:=StyleBoxFlat.new()
+	strip.bg_color=Color(0.04,0.08,0.11,0.9)
+	sky_hint.add_theme_stylebox_override("normal",strip)
+	layer.add_child(sky_hint)
+	sky_hint.hide()
+	var hint := _label("M map    B aerial    Hold right mouse to look    C camera", 14, Color(1, 1, 1, 0.6))
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	hint.offset_left = 22; hint.offset_top = -34; hint.offset_right = 600; hint.offset_bottom = -12
 	hud.add_child(hint)
@@ -1323,6 +1463,12 @@ func _run_autotest() -> void:
 			get_tree().quit()
 			return
 	print("TEST spawned after %d ms at %s" % [Time.get_ticks_msec() - t0, car.global_position])
+	if "--tour" in OS.get_cmdline_user_args():
+		await _tour()
+		set_process(false)
+		while jobs>0: await get_tree().process_frame
+		get_tree().quit()
+		return
 	if "--smoke" in OS.get_cmdline_user_args():
 		load_r = 1200
 		unload_r = 1750
@@ -1670,6 +1816,42 @@ func _steep_streets(count: int) -> Array:
 	return out
 
 
+func _tour() -> void:
+	load_r=1200
+	unload_r=1700
+	var spot:=Vector2(-1880,55)
+	aerial_open(spot)
+	for row in [["rochester_top",spot,630,0],["rochester_air",spot,465,0.68],["luton_air",Vector2(1194,2220),325,0.52]]:
+		centre3=row[1]
+		altitude=row[2]
+		tilt=row[3]
+		_update_tiles()
+		for j in 5: await get_tree().process_frame
+		while jobs>0: await get_tree().process_frame
+		print("TOUR ",row[0]," centre error ",_map_ray(get_viewport().get_visible_rect().size/2).distance_to(centre3))
+		await _shot(row[0])
+	aerial_close()
+	for row in [["luton_street",Vector2(1179,2180),Vector2(1203,2218)],["luton_shelter",Vector2(1165,2159),Vector2(1179,2180)],["rochester_street",Vector2(-1773,124),Vector2(-1746,172)],["clock",Vector2(-1838,0),Vector2(-1844,-23)],["eastgate",Vector2(-1675,285),Vector2(-1657,311)]]:
+		await _spawn_at(row[1])
+		var n:=nearest_road(row[1],2,true)
+		if n.is_empty():
+			push_error("Tour road unavailable at "+str(row[1]))
+			continue
+		car.visible=false
+		hud.hide()
+		set_process(false)
+		cam.fov=65
+		var target:Vector2=row[2]
+		cam.global_position=Vector3(n.point.x,n.h+2,n.point.y)
+		cam.look_at(Vector3(target.x,Terrain.height(target.x,target.y)+(7.2 if row[0] in ["clock","eastgate"] else 4.0),target.y))
+		for j in 5: await get_tree().process_frame
+		print("TOUR ",row[0]," ",cam.global_position)
+		await _shot(row[0])
+		set_process(true)
+		car.visible=true
+		hud.show()
+	print("TOUR complete")
+
 func _sat_nav_test() -> void:
 	await _spawn_at(Vector2(-1773.0, 124.0))
 	var t0 := Time.get_ticks_usec()
@@ -1692,7 +1874,7 @@ func _sat_nav_test() -> void:
 
 
 func _landmark_shots() -> void:
-	for s in [["12_castle", Vector2(-1998.4, -23.2), Vector3(-60, 25, 55)], ["13_cathedral", Vector2(-1834.7, 121.0), Vector3(-90, 30, -20)],
+	for s in [["12_castle", Vector2(-1986, 70), Vector3(-60, 25, 55)], ["13_cathedral", Vector2(-1834.7, 121.0), Vector3(-90, 30, -20)],
 			["14_kfc_robson", Vector2(1014.3, 583.3), Vector3(-14, 5, 10)], ["15_naval_memorial", Vector2(165.5, 696.5), Vector3(-45, 12, 35)],
 			["16_pavs_phones", Vector2(-1752.4, 197.5), Vector3(-18, 6, 14)],
 			["17_dockyard",Vector2(-160,-775),Vector3(-175,110,100)],

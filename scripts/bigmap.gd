@@ -42,7 +42,7 @@ func _ready() -> void:
 	vb.add_theme_constant_override("separation",8)
 	vb.add_child(title)
 	search = LineEdit.new()
-	search.placeholder_text = "Where to? e.g. Rochester Castle, KFC, Hospital"
+	search.placeholder_text = "Search streets, shops and landmarks"
 	search.text_changed.connect(_on_search)
 	search.text_submitted.connect(func(_t): if results.item_count > 0: _pick(0))
 	vb.add_child(search)
@@ -61,6 +61,10 @@ func _ready() -> void:
 	clear.text = "Clear route"
 	clear.pressed.connect(func(): game.set_destination(null, ""); _update_info())
 	hb.add_child(clear)
+	var fly := Button.new()
+	fly.text = "3D aerial"
+	fly.pressed.connect(func(): game.aerial_open(centre))
+	hb.add_child(fly)
 	var close := Button.new()
 	close.text = "Close (M)"
 	close.pressed.connect(func(): game.toggle_big_map())

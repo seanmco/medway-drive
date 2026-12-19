@@ -34,14 +34,15 @@ void fragment() {
 			discard;
 		}
 	}
-	float e = 0.3;
+	float distance_fade=smoothstep(32.,420.,length(VERTEX));
+	float e = 0.3 + 1.2*distance_fade;
 	float h0 = waves(wpos.xz, TIME);
 	float hx = waves(wpos.xz + vec2(e, 0.0), TIME);
 	float hz = waves(wpos.xz + vec2(0.0, e), TIME);
 	vec3 nw = normalize(vec3((h0 - hx) * 0.9, e, (h0 - hz) * 0.9));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 	ALBEDO = mix(deep, murky, fbm(wpos.xz * 0.004));
-	ROUGHNESS = 0.04;
+	ROUGHNESS = 0.14+0.19*distance_fade;
 	METALLIC = 0.0;
 	SPECULAR = 0.65;
 }

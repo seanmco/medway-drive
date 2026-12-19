@@ -1,5 +1,7 @@
 # Medway Drive
 
+Version 1.1.2 includes a [3D aerial map and new street details](docs/VISUAL_1_1_2.md). The links below point to the public release.
+
 [Download Medway Drive for Windows](https://github.com/seanmco/medway-drive/releases/latest/download/MedwayDrive.exe) or [browse releases](https://github.com/seanmco/medway-drive/releases).
 
 Explore Rochester, Strood, Chatham, Gillingham, Rainham, Walderslade, Hoo and Grain. Choose a car and starting town, then open the map and search for a street, shop or landmark. Try searching for Robson.
@@ -15,6 +17,7 @@ Explore Rochester, Strood, Chatham, Gillingham, Rainham, Walderslade, Hoo and Gr
 | Hold right mouse and drag | Look around the car |
 | C | Change camera |
 | M | Open or close the map. Click to route, drag to pan and scroll to zoom. |
+| B | Toggle aerial view. Left-drag to pan, right-drag to rotate and tilt, scroll to zoom, N to reset orientation. |
 | R | Return to a road |
 | F | Switch graphics quality |
 | Esc | Menu |

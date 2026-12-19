@@ -86,7 +86,7 @@ func load_all() -> void:
 	if pf:
 		for p in JSON.parse_string(pf.get_as_text()):
 			places.append([p[0], p[1], Vector2(p[2], p[3]) * 0.1, float(p[4]) * 0.1])
-	for place in [["KFC Gillingham","food",Vector2(1014.3,583.3)],["Robson","landmark",Vector2(1014.3,583.3)],
+	for place in [["Rochester Corn Exchange","landmark",Vector2(-1844,-23)],["KFC Gillingham","food",Vector2(1014.3,583.3)],["Robson","landmark",Vector2(1014.3,583.3)],
 			["The Victorian Ropery","landmark",Vector2(-328,-155)],["Covered Slipways","landmark",Vector2(-171,-748)],
 			["Mountbatten House","landmark",Vector2(-369,667)],["Fort Amherst","landmark",Vector2(-287,295)],
 			["Gun Wharf – Medway Council","landmark",Vector2(-407,108)]]:

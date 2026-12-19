@@ -52,6 +52,10 @@ void fragment() {
 	}
 	wet = max(smoothstep(0.0, 0.3, wet), step(wpos.y, water_level));
 	col = mix(col, mud * (0.8 + 0.3 * d), wet * (1.0 - smoothstep(water_level + 0.4, water_level + 1.6, wpos.y)));
+	float variation = vnoise(wpos.xz*.077)*.6+vnoise(wpos.xz*1.4)*.4;
+	float green=smoothstep(.0,.038,col.g-col.r);
+	col=mix(col,col*vec3(.78,.67,.77),green);
+	col*=.80+.40*variation;
 	ALBEDO = col;
 	ROUGHNESS = mix(0.95, 0.45, 1.0 - smoothstep(water_level, water_level + 0.8, wpos.y));
 	SPECULAR = 0.25;
