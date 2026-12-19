@@ -1,6 +1,6 @@
 class_name LmRainham
 ## Hand-made landmarks for Rainham, Twydall, Wigmore, Hempstead Valley and the Hoo Peninsula.
-## `build` runs on the main thread when a map tile is added.
+## The factories run on a worker thread when a map tile is built: no scene-tree access in here.
 ## Plans come from the mapped footprints, eaves heights from the LIDAR tags; tower and spire heights are
 ## judged from photographs (the LIDAR ridge figure is not the top of a tower) and are approximate.
 
@@ -17,6 +17,7 @@ const SKIP: Array[Vector2] = [
 	Vector2(3544.3, 6664.5),     # St Peter's, Bredhurst
 	Vector2(5924.5, -4699.7),    # Amazon LCY8, Kingsnorth
 	Vector2(3059.2, 5260.6),     # Hempstead Valley Shopping Centre (body rebuilt clear of the car-park aisles)
+	Vector2(5643.7, 3108.4),     # Oasthouse Theatre, Stratford Lane
 	Vector2(13975.5, -6807.7),   # Grain Tower
 	Vector2(10221.2, -6557.2), Vector2(10141.1, -6618.8), Vector2(10283.8, -6635.7), Vector2(10201.8, -6697.3),   # LNG T304 T302 T303 T301
 	Vector2(10459.2, -7017.6), Vector2(10675.7, -6992.0), Vector2(10532.3, -7133.6), Vector2(11102.2, -6950.8),   # LNG T351 T353 T352 T354
@@ -33,6 +34,8 @@ static func factories(key: String) -> Array:
 			out.append(func(): return _rainham_station())
 			out.append(func(): return _rainham_tesco())
 			out.append(func(): return _cricketers())
+		"5_3":
+			out.append(func(): return _oast_theatre())
 		"3_1":
 			out.append(func(): return _twydall_church())
 		"3_4":
@@ -86,48 +89,77 @@ static func _flat(key: String, col: String, rough := 0.85, metal := 0.0) -> void
 	Landmarks._mats[key] = m
 
 
+## A photo-textured material under one of this file's keys.
+static func _tex(key: String, id: String, per_m: float, tint := Color.WHITE) -> void:
+	Landmarks._mats[key] = Landmarks.pbr(id, per_m, tint)
+
+
 ## Own materials, registered under "rn_" keys in the shared cache so that Kit.box / Kit.cyl can use them.
+## Every wall and roof surface is an explicit photo texture; glass, metal and paint stay flat (their keys
+## avoid the words the automatic texture guess looks for).
 static func _mats() -> void:
 	if Landmarks._mats.has("rn_tile"):
 		return
-	_flat("rn_tile", "#9a5b40", 0.9)          # red-brown Kent peg tiles
-	_flat("rn_tile_dark", "#5e4336", 0.9)     # weathered brown tiles
-	_flat("rn_shingle", "#857a68", 0.95)      # grey oak shingles
-	_flat("rn_brick_brown", "#7c5c47", 0.9)
-	_flat("rn_cream", "#d9cfb2", 0.85)        # LNG tank concrete
-	_flat("rn_tankbase", "#8a6a5a", 0.9)
-	_flat("rn_tank_white", "#e4e4de", 0.7)
-	_flat("rn_dome", "#c6c9c7", 0.6)
+	# stone
+	_tex("rn_rag", "castle_wall_slates", 0.33, Color(1.05, 1.03, 1.0))          # Kentish ragstone rubble, grey-brown
+	_tex("rn_rag_pale", "castle_wall_slates", 0.33, Color(1.15, 1.22, 1.38))    # weathered pale grey ragstone (towers)
+	_tex("rn_flint", "flint_gemini", 0.5, Color(1.25, 1.22, 1.15))              # flint rubble in pale mortar, weathered grey
+	_tex("rn_flint_dark", "flint_gemini", 0.5)                                  # knapped black flint
+	_tex("rn_dress", "large_sandstone_blocks_01", 0.6, Color(1.4, 1.36, 1.3))   # pale dressed stone: quoins, windows
+	_tex("rn_granite", "large_sandstone_blocks_01", 0.5, Color(0.96, 1.07, 1.33))   # grey granite ashlar
+	# brick
+	_tex("rn_brick_old", "Bricks097", 0.6, Color(1.15, 0.9, 0.85))              # old red-brown brick
+	_tex("rn_brick_brown", "Bricks097", 0.6, Color(0.9, 0.85, 0.82))            # dark brown brick (Hempstead Valley)
+	_tex("rn_brick_red", "Bricks051", 0.6)                                      # clean modern red brick
+	_tex("rn_brick_stock", "yellow_brick", 0.6, Color(1.1, 1.08, 1.0))          # yellow stock brick
+	_tex("rn_brick_tw", "yellow_brick", 0.6, Color(0.92, 0.86, 0.78))           # brown-buff brick (Twydall, Wigmore)
+	_tex("rn_brick_oast", "yellow_brick", 0.6, Color(0.74, 0.68, 0.62))         # sooty brown stock brick
+	# roofs
+	_tex("rn_tile", "clay_roof_tiles_02", 0.5, Color(1.0, 1.08, 1.35))          # red-brown Kent peg tiles
+	_tex("rn_tile_brown", "clay_roof_tiles_02", 0.5, Color(0.85, 0.95, 1.25))   # weathered brown-red tiles
+	_tex("rn_tile_dark", "clay_roof_tiles_02", 0.5, Color(0.68, 0.85, 1.2))     # dark brown tiles
+	_tex("rn_tw_roof", "clay_roof_tiles_02", 0.5, Color(0.4, 0.62, 1.1))        # Holy Trinity Twydall: near-black tiles
+	_tex("rn_shingle", "roof_slates_02", 0.6, Color(0.95, 0.97, 1.02))          # grey-brown oak shingles
+	_tex("rn_slate", "roof_slates_02", 0.4, Color(0.55, 0.58, 0.66))            # Welsh slate
+	_tex("rn_board", "black_painted_planks", 0.5, Color(2.6, 2.1, 1.5))         # dark brown boarded bell turret
+	# render, concrete, cladding
+	_tex("rn_render", "Plaster001", 0.5, Color(1.08, 1.08, 1.07))               # white render
+	_tex("rn_conc", "Concrete048", 0.4)                                         # weathered concrete
+	_tex("rn_cream", "Concrete048", 0.3, Color(1.3, 1.28, 1.25))                # LNG tank: buff concrete
+	_tex("rn_tankbase", "Concrete048", 0.3, Color(0.85, 0.72, 0.68))
+	_tex("rn_dome", "Concrete048", 0.3, Color(1.2, 1.3, 1.42))                  # pale grey concrete dome
+	_tex("rn_shed", "CorrugatedSteel005", 0.25, Color(1.2, 1.2, 1.2))           # pale grey wall panels
+	_tex("rn_charcoal", "CorrugatedSteel005", 0.25, Color(0.4, 0.4, 0.42))      # dark grey wall panels
+	# flat: paint, glass, plastic
+	_flat("rn_tank_paint", "#e4e4de", 0.7)
 	_flat("rn_glassg", "#6fa596", 0.3, 0.35)  # green-tinted patent glazing
-	_flat("rn_white", "#efefea", 0.7)
+	_flat("rn_vault", "#cdcbc0", 0.45)        # translucent barrel-vault sheeting
+	_flat("rn_paint_w", "#efefea", 0.7)
 	_flat("rn_black", "#1d1b19", 0.9)
 	_flat("rn_blue", "#1e4f9e", 0.6)
 	_flat("rn_coop", "#00a1cc", 0.6)
 	_flat("rn_red", "#c8102e", 0.6)
 	_flat("rn_green", "#2f7d46", 0.6)
-	_flat("rn_charcoal", "#3b3e43", 0.7)
-	_flat("rn_shed", "#b7bbbe", 0.6, 0.1)
-	_flat("rn_weather", "#d8d5ca", 0.9)       # white weatherboarding
-	_flat("rn_granite", "#8b8d8a", 0.95)
-	_flat("rn_tw_roof", "#3a3431", 0.85)      # Holy Trinity Twydall roof
-	var fl := StandardMaterial3D.new()        # knapped flint rubble
-	fl.albedo_color = Color("#e6e3dc")
-	fl.albedo_texture = Landmarks._noise(0.11, Color("#4d4a45"), Color("#9a9588"))
-	fl.uv1_triplanar = true
-	fl.uv1_scale = Vector3(0.16, 0.16, 0.16)
-	fl.roughness = 1.0
-	Landmarks._mats["rn_flint"] = fl
-	var img := Image.create(1, 2, false, Image.FORMAT_RGB8)   # Cliffe: bands of black flint and pale ragstone
-	img.set_pixel(0, 0, Color("#6a655d"))
-	img.set_pixel(0, 1, Color("#a89d88"))
-	var st := StandardMaterial3D.new()
-	st.albedo_texture = ImageTexture.create_from_image(img)
-	st.uv1_triplanar = true
-	st.uv1_scale = Vector3(2.4, 2.4, 2.4)
-	st.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	st.roughness = 1.0
+	# Cliffe: bands of black flint and pale ragstone, 0.3 m each, multiplied over the rubble-stone photo
+	var img := Image.create(4, 160, false, Image.FORMAT_RGB8)
+	for y in 160:
+		var c := Color(0.5, 0.52, 0.56) if (y >> 4) % 2 == 0 else Color.WHITE
+		for x in 4:
+			img.set_pixel(x, y, c)
+	img.generate_mipmaps()
+	var bands := ImageTexture.create_from_image(img)
+	var st := Landmarks.pbr("castle_wall_slates", 0.33, Color(1.3, 1.27, 1.2)).duplicate() as StandardMaterial3D
+	if st.albedo_texture != null:
+		st.detail_enabled = true
+		st.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+		st.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1
+		st.detail_albedo = bands
+	else:
+		st.albedo_texture = bands
+		st.uv1_triplanar = true
+		st.uv1_world_triplanar = true
+		st.uv1_scale = Vector3(0.33, 0.33, 0.33)
 	Landmarks._mats["rn_stripe"] = st
-
 
 # ---------------------------------------------------------------- helpers
 
@@ -217,38 +249,86 @@ static func _hall_v(k: Landmarks.Kit, u0: float, u1: float, v0: float, v1: float
 static func _wins(k: Landmarks.Kit, u0: float, u1: float, v: float, h: float, n: int, wh: float) -> void:
 	for i in n:
 		var u := lerpf(u0, u1, (i + 0.5) / n)
-		k.box(u, h - 0.15, v, 1.5, wh + 0.5, 0.16, "caen", false)
+		k.box(u, h - 0.15, v, 1.5, wh + 0.5, 0.16, "rn_dress", false)
 		k.box(u, h, v, 1.05, wh, 0.24, "glass", false)
-		k.box(u, h, v, 0.1, wh, 0.3, "caen", false)
+		k.box(u, h, v, 0.1, wh, 0.3, "rn_dress", false)
 
 
 ## The same on a wall at u (gable ends: east and west windows).
 static func _win_end(k: Landmarks.Kit, u: float, v: float, h: float, w: float, wh: float) -> void:
-	k.box(u, h - 0.15, v, 0.16, wh + 0.5, w + 0.5, "caen", false)
+	k.box(u, h - 0.15, v, 0.16, wh + 0.5, w + 0.5, "rn_dress", false)
 	k.box(u, h, v, 0.24, wh, w, "glass", false)
 	for j in [-0.25, 0.25]:
-		k.box(u, h, v + w * j, 0.3, wh, 0.1, "caen", false)
+		k.box(u, h, v + w * j, 0.3, wh, 0.1, "rn_dress", false)
 
 
-## Church tower: solid shaft, string courses, belfry openings and (optionally) battlements.
-static func _tower(k: Landmarks.Kit, u0: float, u1: float, v0: float, v1: float, H: float, m: String, battlements := true) -> void:
+## Church tower: solid shaft, dressed-stone string courses, belfry openings with stone surrounds, optional
+## ashlar quoins at the corners and (optionally) battlements.
+static func _tower(k: Landmarks.Kit, u0: float, u1: float, v0: float, v1: float, H: float, m: String, battlements := true, quoin := false) -> void:
 	var cu := (u0 + u1) * 0.5
 	var cv := (v0 + v1) * 0.5
 	_bx(k, u0, u1, -1.2, H, v0, v1, m, true)
+	_bx(k, u0 - 0.2, u1 + 0.2, -1.2, 0.9, v0 - 0.2, v1 + 0.2, m)       # plinth
 	for f in [0.42, 0.72]:
-		k.box(cu, H * f, cv, u1 - u0 + 0.3, 0.25, v1 - v0 + 0.3, m, false)
-	k.box(cu, H - 0.3, cv, u1 - u0 + 0.35, 0.3, v1 - v0 + 0.35, m, false)
+		k.box(cu, H * f, cv, u1 - u0 + 0.3, 0.25, v1 - v0 + 0.3, "rn_dress", false)
+	k.box(cu, H - 0.3, cv, u1 - u0 + 0.35, 0.3, v1 - v0 + 0.35, "rn_dress", false)
 	for s in [-1.0, 1.0]:
 		var fv: float = cv + s * ((v1 - v0) * 0.5 + 0.03)
 		var fu: float = cu + s * ((u1 - u0) * 0.5 + 0.03)
-		k.box(cu, H * 0.78, fv, 1.2, H * 0.13, 0.14, "dark", false)
-		k.box(fu, H * 0.78, cv, 0.14, H * 0.13, 1.2, "dark", false)
+		k.box(cu, H * 0.78 - 0.2, fv, 1.7, H * 0.13 + 0.45, 0.1, "rn_dress", false)
+		k.box(fu, H * 0.78 - 0.2, cv, 0.1, H * 0.13 + 0.45, 1.7, "rn_dress", false)
+		k.box(cu, H * 0.78, fv, 1.2, H * 0.13, 0.16, "dark", false)
+		k.box(fu, H * 0.78, cv, 0.16, H * 0.13, 1.2, "dark", false)
+		k.box(cu, H * 0.78, fv, 0.12, H * 0.13, 0.2, "rn_dress", false)   # mullion
+		k.box(fu, H * 0.78, cv, 0.2, H * 0.13, 0.12, "rn_dress", false)
+	if quoin:
+		for su in [u0, u1]:
+			for sv in [v0, v1]:
+				k.box(su, 0.9, sv, 0.6, H - 1.2, 0.6, "rn_dress", false)
 	if battlements:
 		k.merlons(u0 + 0.45, v0 + 0.45, u1 - 0.45, v0 + 0.45, H, m)
 		k.merlons(u0 + 0.45, v1 - 0.45, u1 - 0.45, v1 - 0.45, H, m)
 		k.merlons(u0 + 0.45, v0 + 0.45, u0 + 0.45, v1 - 0.45, H, m)
 		k.merlons(u1 - 0.45, v0 + 0.45, u1 - 0.45, v1 - 0.45, H, m)
 
+
+## Stepped buttress on a wall face at (u, v); (du, dv) is the outward unit direction (along u or along v).
+## Visual only. The set-offs are capped in dressed stone.
+static func _butt(k: Landmarks.Kit, u: float, v: float, du: float, dv: float, h: float, m: String, w := 0.9, d := 1.1) -> void:
+	var d2 := d * 0.55
+	for st in [[d, -1.0, h * 0.55], [d2, h * 0.55, h]]:
+		var dep: float = st[0]
+		var su := w if du == 0.0 else dep
+		var sv := dep if du == 0.0 else w
+		k.box(u + du * dep * 0.5, st[1], v + dv * dep * 0.5, su, st[2] - st[1], sv, m, false)
+		k.box(u + du * dep * 0.5, st[2], v + dv * dep * 0.5, su + 0.1, 0.14, sv + 0.1, "rn_dress", false)
+
+
+## Hipped roof with a ridge along u (the longer side), from world-space triangles.
+static func _hip_ridge(k: Landmarks.Kit, u0: float, u1: float, v0: float, v1: float, h: float, rise: float, m: String) -> void:
+	var e := 0.35
+	var hw := (v1 - v0) * 0.5
+	var vm := (v0 + v1) * 0.5
+	var A := k.at(u0 - e, h, v0 - e)
+	var B := k.at(u1 + e, h, v0 - e)
+	var C := k.at(u1 + e, h, v1 + e)
+	var D := k.at(u0 - e, h, v1 + e)
+	var R0 := k.at(u0 + hw, h + rise, vm)
+	var R1 := k.at(u1 - hw, h + rise, vm)
+	_tris(k, [A, B, R1, A, R1, R0, C, D, R0, C, R0, R1, D, A, R0, B, C, R1], m)
+
+
+## A free-standing wall between two world points, laid on the terrain in short lengths. Visual only.
+static func _ground_wall(k: Landmarks.Kit, a: Vector2, b: Vector2, h: float, th: float, m: String, cope: String) -> void:
+	var L := a.distance_to(b)
+	var n := maxi(1, int(ceil(L / 5.0)))
+	var d := (b - a) / n
+	for i in n:
+		var p := a + d * (i + 0.5)
+		var g := Terrain.height(p.x, p.y) - k.y0
+		for part in [[g - 0.8, h + 0.8, th, m], [g + h, 0.12, th + 0.12, cope]]:
+			k.box(p.x, part[0], p.y, d.length() + 0.05, part[1], part[2], part[3], false)
+			k.root.get_child(-1).basis = Basis(Vector3.UP, -atan2(d.y, d.x))
 
 ## A box along one wall of a mapped footprint (world-frame kit): fascias, render, timbering.
 static func _edge(k: Landmarks.Kit, a: Vector2, b: Vector2, y: float, h: float, depth: float, m: String) -> void:
@@ -270,7 +350,7 @@ static func _band(k: Landmarks.Kit, ring: Array, y: float, h: float, depth: floa
 static func _fascia(nm: String, ring: Array, ground: float, y: float, h: float, m: String) -> Node3D:
 	var k := _kit(Vector2.ZERO, Vector2.RIGHT, ground)
 	_band(k, ring, y, h, 0.3, m)
-	_band(k, ring, y - 0.12, 0.12, 0.34, "rn_white")
+	_band(k, ring, y - 0.12, 0.12, 0.34, "rn_paint_w")
 	return _done(k, nm)
 
 
@@ -299,52 +379,91 @@ static func _tris(k: Landmarks.Kit, pts: Array, m: String) -> void:
 
 # ---------------------------------------------------------------- Rainham
 
-## St Margaret's, Rainham High Street (A2): tall battlemented ragstone west tower with a stair turret,
-## flint nave and north aisle under two parallel red-tiled roofs, two east chancels, north and south porches.
+## St Margaret's, Rainham High Street (A2): tall battlemented pale ragstone west tower with a stair turret
+## rising above the parapet, flint-and-rubble nave and north aisle under two parallel brown-red tiled roofs
+## ending in twin east gables with big traceried windows, stepped buttresses with stone set-offs, north and
+## south porches, and the flint churchyard wall with a brick coping along the pavement of the A2.
 static func _st_margarets() -> Node3D:
 	var k := _kit(Vector2(5483.6, 2984.5), Vector2(0.990, 0.140), 40.9)
-	_hall(k, 0, 23.6, 0, 8.9, 6.0, 4.5, "rn_flint", "rn_tile")          # north aisle
-	_hall(k, 0, 23.6, 8.9, 18.4, 6.5, 5.0, "rn_flint", "rn_tile")        # nave
-	_hall(k, 23.6, 35.7, 1.4, 8.6, 5.5, 4.0, "rn_flint", "rn_tile")      # north chapel
-	_hall(k, 23.6, 35.7, 8.6, 15.7, 5.5, 4.2, "rn_flint", "rn_tile")     # chancel
-	_tower(k, -8.2, 0, 8.85, 18.4, 25.0, "rag")
-	k.cyl(-0.9, -1, 17.5, 1.35, 1.35, 28.5, "rag", 8)                    # stair turret
-	k.cyl(-0.9, 27.5, 17.5, 1.55, 1.55, 0.5, "rag", 8)
+	var wm := "rn_flint"
+	var rm := "rn_tile_brown"
+	_hall(k, 0, 23.6, 0, 8.9, 6.0, 4.5, wm, rm)                          # north aisle
+	_hall(k, 0, 23.6, 8.9, 18.4, 6.5, 5.0, wm, rm)                       # nave
+	_hall(k, 23.6, 35.7, 1.4, 8.6, 5.5, 4.0, wm, rm)                     # north chapel
+	_hall(k, 23.6, 35.7, 8.6, 15.7, 5.5, 4.2, wm, rm)                    # chancel
+	_tower(k, -8.2, 0, 8.85, 18.4, 25.0, "rn_rag_pale")
+	k.cyl(-0.9, -1, 17.5, 1.35, 1.35, 28.5, "rn_rag_pale", 8)            # stair turret
+	k.cyl(-0.9, 27.5, 17.5, 1.55, 1.55, 0.5, "rn_dress", 8)
+	k.cyl(-0.9, 28.0, 17.5, 1.45, 1.45, 0.7, "rn_rag_pale", 8)
 	k.cyl(-4.1, 25, 13.6, 0.05, 0.07, 5.0, "lead")                       # flagstaff
-	k.box(-8.25, 0, 13.6, 0.16, 3.2, 1.8, "dark", false)                 # west door
+	for b in [[-8.2, 9.7, -1.0, 0.0], [-8.2, 17.55, -1.0, 0.0], [-7.4, 8.85, 0.0, -1.0], [-7.4, 18.4, 0.0, 1.0]]:
+		_butt(k, b[0], b[1], b[2], b[3], 15.0, "rn_rag_pale", 1.1, 1.5)   # tower angle buttresses
+	k.box(-8.25, 0, 13.6, 0.12, 3.7, 2.5, "rn_dress", false)             # west door in a stone surround
+	k.box(-8.3, 0, 13.6, 0.16, 3.2, 1.8, "dark", false)
 	_win_end(k, -8.25, 13.6, 5.0, 2.2, 4.0)
-	_wins(k, 1.5, 22.5, -0.02, 2.0, 4, 3.0)
+	_wins(k, 1.5, 7.5, -0.02, 2.0, 1, 3.0)                               # north aisle, either side of the porch
+	_wins(k, 14.0, 23.0, -0.02, 2.0, 2, 3.0)
+	_wins(k, 24.5, 35.0, 1.38, 1.8, 2, 2.6)                              # north chapel
 	_wins(k, 9.5, 22.5, 18.42, 2.0, 3, 3.2)
-	_win_end(k, 35.75, 5.0, 2.2, 2.6, 3.6)
-	_win_end(k, 35.75, 12.1, 2.2, 2.8, 3.8)
-	_hall_v(k, 9.0, 13.0, -3.4, 0, 2.8, 2.0, "rn_flint", "rn_tile")      # north porch (towards the A2)
-	k.box(11.0, 0, -3.45, 1.5, 2.4, 0.14, "dark", false)
-	_hall_v(k, 3.6, 7.6, 18.4, 21.8, 2.8, 2.2, "caen", "rn_tile")        # south porch
+	_wins(k, 24.5, 35.0, 15.72, 1.8, 2, 2.6)
+	_win_end(k, 35.75, 5.0, 1.9, 3.2, 4.4)                               # the two big east windows
+	_win_end(k, 35.75, 12.1, 1.9, 3.4, 4.6)
+	for u in [0.5, 7.8, 18.5, 23.3]:
+		_butt(k, u, 0.0, 0.0, -1.0, 4.8, wm)
+	for u in [29.6, 35.2]:
+		_butt(k, u, 1.4, 0.0, -1.0, 4.4, wm)
+	for u in [9.4, 13.9, 18.2, 22.8]:
+		_butt(k, u, 18.4, 0.0, 1.0, 5.0, wm)
+	for v in [1.9, 8.6, 15.2]:
+		_butt(k, 35.7, v, 1.0, 0.0, 4.6, wm)                              # east end
+	for g in [[5.0, 9.5], [12.15, 9.7]]:
+		k.box(35.75, g[1] - 0.25, g[0], 0.4, 0.9, 0.4, "rn_dress", false)                        # east gable finials
+	_hall_v(k, 9.0, 13.0, -3.4, 0, 2.8, 2.0, wm, rm)                     # north porch (towards the A2)
+	k.box(11.0, 0, -3.45, 2.1, 2.7, 0.1, "rn_dress", false)
+	k.box(11.0, 0, -3.5, 1.5, 2.4, 0.14, "dark", false)
+	_hall_v(k, 3.6, 7.6, 18.4, 21.8, 2.8, 2.2, "rn_dress", rm)           # south porch
 	k.box(5.6, 0, 21.85, 1.6, 2.4, 0.14, "dark", false)
-	return _done(k, "St Margarets Church Rainham", 1500.0)
+	var root := _done(k, "St Margarets Church Rainham", 1500.0)
+	# churchyard wall along the back of the A2 pavement, 8.6 m from the centre line, open at the church path
+	var w := _kit(Vector2.ZERO, Vector2.RIGHT, 0.0)
+	var a := Vector2(5472.3, 2970.9)
+	var dir := Vector2(0.950, 0.312)
+	_ground_wall(w, a, a + dir * 22.2, 1.15, 0.45, "rn_flint", "rn_brick_old")
+	_ground_wall(w, a + dir * 25.8, a + dir * 59.6, 1.15, 0.45, "rn_flint", "rn_brick_old")
+	for s in [22.2, 25.8]:
+		var p: Vector2 = a + dir * s
+		w.box(p.x, Terrain.height(p.x, p.y) - 0.8, p.y, 0.6, 2.4, 0.6, "rn_brick_old", false)   # gate piers
+	root.add_child(_done(w, "St Margarets churchyard wall"))
+	return root
 
 
-## Rainham station: low pale building with a blue fascia and a glazed barrel vault over the booking hall,
-## running parallel to the tracks and ending in an arched glass entrance on the forecourt (south-east) side.
+## Rainham station: low yellow-brick building under a deep white fascia, with a pale barrel vault on white
+## hoops over the booking hall, running parallel to the tracks and ending in an arched glazed entrance on the
+## forecourt (south-east) side.
 static func _rainham_station() -> Node3D:
 	var ring := [Vector2(5645.9, 2600.4), Vector2(5642.1, 2604.9), Vector2(5644.2, 2606.7), Vector2(5635.9, 2616.4), Vector2(5651.2, 2629.1), Vector2(5656.0, 2623.4), Vector2(5654.4, 2622.1), Vector2(5657.1, 2618.9), Vector2(5655.6, 2617.5), Vector2(5660.0, 2612.2)]
 	var w := _kit(Vector2.ZERO, Vector2.RIGHT, 28.6)
-	_band(w, ring, 0.0, 3.3, 0.24, "rn_white")
-	_band(w, ring, 3.3, 0.75, 0.34, "rn_blue")
+	_band(w, ring, 0.0, 0.45, 0.3, "rn_brick_old")                       # darker plinth course
+	_band(w, ring, 0.45, 2.75, 0.24, "rn_brick_stock")
+	_band(w, ring, 3.2, 0.85, 0.5, "rn_paint_w")                         # fascia
+	_band(w, ring, 3.45, 0.3, 0.54, "rn_blue")                           # operator's blue sign strip
 	var root := _done(w, "Rainham Station")
 	var k := _kit(Vector2(5648.0, 2614.7), Vector2(0.767, 0.642), 28.6)
-	k.cyl(0, 4.3 - 9.7, 0, 2.3, 2.3, 19.4, "rn_glassg", 16)
+	k.cyl(0, 4.3 - 9.7, 0, 2.3, 2.3, 19.4, "rn_vault", 16)
 	k.root.get_child(-1).basis = k.basis() * Basis(Vector3.BACK, PI * 0.5)
 	for i in 8:
-		k.cyl(-9.4 + i * 2.7, 4.22, 0, 2.38, 2.38, 0.16, "steel", 16)
+		k.cyl(-9.4 + i * 2.7, 4.22, 0, 2.38, 2.38, 0.16, "rn_paint_w", 16)
 		k.root.get_child(-1).basis = k.basis() * Basis(Vector3.BACK, PI * 0.5)
+	k.cyl(9.75, 4.25, 0, 2.3, 2.3, 0.12, "rn_glassg", 16)                # glazed arch end
+	k.root.get_child(-1).basis = k.basis() * Basis(Vector3.BACK, PI * 0.5)
 	k.box(9.8, 0.2, 0, 0.14, 4.2, 4.4, "rn_glassg", false)               # glazed entrance below the arch
-	for j in [-2.3, 0.0, 2.3]:
-		k.box(9.86, 0, j, 0.2, 4.4, 0.16, "steel", false)
-	k.box(9.86, 2.5, 0, 0.2, 0.16, 4.6, "steel", false)
+	for j in [-2.3, -0.75, 0.75, 2.3]:
+		k.box(9.86, 0, j, 0.2, 4.4, 0.14, "rn_paint_w", false)
+	for hh in [2.5, 4.3]:
+		k.box(9.86, hh, 0, 0.2, 0.14, 4.6, "rn_paint_w", false)
+	k.box(9.92, 2.7, 0, 0.1, 0.55, 3.0, "rn_blue", false)                # station name board (blank)
 	root.add_child(_done(k, "Rainham Station vault"))
 	return root
-
 
 ## Tesco in the Rainham Shopping Centre precinct: red-brick store under a dark pitched roof; plain blue fascia.
 static func _rainham_tesco() -> Node3D:
@@ -354,9 +473,9 @@ static func _rainham_tesco() -> Node3D:
 	k.roof(0, 6.45, 0, float(f[3]) + 0.8, 2.6, float(f[4]) + 0.8, "rn_tile_dark")
 	var w := _kit(Vector2.ZERO, Vector2.RIGHT, 38.1)
 	var pts: Array = [ring[0], ring[1], ring[2], ring[3]]
-	_band(w, pts, 0.0, 3.0, 0.2, "brick")
+	_band(w, pts, 0.0, 3.0, 0.2, "rn_brick_red")
 	_band(w, pts, 3.0, 0.9, 0.3, "rn_blue")
-	_band(w, pts, 3.9, 2.6, 0.2, "brick")
+	_band(w, pts, 3.9, 2.6, 0.2, "rn_brick_red")
 	var root := _done(k, "Tesco Rainham")
 	root.add_child(_done(w, "Tesco Rainham walls"))
 	return root
@@ -366,8 +485,8 @@ static func _rainham_tesco() -> Node3D:
 static func _cricketers() -> Node3D:
 	var ring := [Vector2(5426.0, 2965.0), Vector2(5410.6, 2992.6), Vector2(5398.0, 2983.3), Vector2(5401.9, 2978.2), Vector2(5400.0, 2977.2), Vector2(5395.1, 2973.6), Vector2(5397.5, 2968.6), Vector2(5390.0, 2966.4), Vector2(5387.5, 2977.1), Vector2(5369.9, 2971.7), Vector2(5372.1, 2964.9), Vector2(5386.5, 2944.5), Vector2(5413.3, 2952.3), Vector2(5411.7, 2957.9)]
 	var k := _kit(Vector2.ZERO, Vector2.RIGHT, 40.3)
-	_band(k, ring, 0.0, 2.6, 0.2, "brick")
-	_band(k, ring, 2.6, 2.4, 0.24, "rn_white")
+	_band(k, ring, 0.0, 2.6, 0.2, "rn_brick_old")
+	_band(k, ring, 2.6, 2.4, 0.24, "rn_render")
 	_band(k, ring, 2.55, 0.16, 0.34, "rn_black")
 	_band(k, ring, 4.85, 0.16, 0.34, "rn_black")
 	for i in ring.size():
@@ -382,15 +501,50 @@ static func _cricketers() -> Node3D:
 	return _done(k, "The Cricketers Rainham")
 
 
+## The Oast House Theatre, Stratford Lane: a sooty stock-brick oast - a long two-storey stowage under a hipped
+## slate roof with two square kilns on its east side, each under a steep dark tiled pyramid with a white cowl.
+## Plan from the mapped footprint (the west wall is drawn 1.2 m in from the lane); kiln roof heights by eye.
+static func _oast_theatre() -> Node3D:
+	var k := _kit(Vector2(5656.9, 3075.5), Vector2(-0.372, 0.928), 37.7)
+	var bm := "rn_brick_oast"
+	_bx(k, 0, 35.4, -1.2, 6.4, -13.2, -1.6, bm, true)                    # stowage
+	_hip_ridge(k, 0, 35.4, -13.2, -1.6, 6.4, 2.6, "rn_slate")
+	_bx(k, 31.6, 37.7, -1.2, 4.6, -16.9, -5.4, bm, true)                 # south extension
+	_hip(k, 31.3, 38.0, -17.2, -5.1, 4.6, 2.0, "rn_slate")
+	k.box(17.7, 6.3, -7.4, 35.7, 0.14, 11.9, "rn_paint_w", false)        # white eaves board
+	for kl in [[0.0, 7.4, -20.0], [24.5, 31.6, -20.3]]:                   # the two kilns
+		var u0: float = kl[0]
+		var u1: float = kl[1]
+		var v0: float = kl[2]
+		_bx(k, u0, u1, -1.2, 6.6, v0, -13.2, bm, true)
+		_hip(k, u0 - 0.25, u1 + 0.25, v0 - 0.25, -12.95, 6.6, 5.6, "rn_tile_dark", 0.16)
+		var cu := (u0 + u1) * 0.5
+		var cv := (v0 - 13.2) * 0.5
+		k.cyl(cu, 12.0, cv, 0.12, 0.62, 2.5, "rn_paint_w", 10)            # cowl
+		k.box(cu, 13.6, cv - 0.75, 0.08, 0.5, 1.3, "rn_paint_w", false)   # its vane board
+		for hh in [1.2, 4.0]:
+			k.box(cu, hh, v0 - 0.03, 1.1, 1.4, 0.1, "rn_paint_w", false)
+			k.box(cu, hh + 0.12, v0 - 0.06, 0.86, 1.16, 0.1, "glass", false)
+	for i in 7:                                                           # white-framed windows on the lane side
+		for hh in [1.1, 3.9]:
+			k.box(3.0 + i * 4.9, hh, -1.57, 1.1, 1.4, 0.1, "rn_paint_w", false)
+			k.box(3.0 + i * 4.9, hh + 0.12, -1.54, 0.86, 1.16, 0.1, "glass", false)
+	k.box(17.6, 0, -1.55, 2.0, 2.3, 0.1, "dark", false)                   # entrance
+	for i in 3:
+		for hh in [1.1, 3.9]:
+			k.box(11.0 + i * 4.6, hh, -13.23, 1.1, 1.4, 0.1, "rn_paint_w", false)   # east side, between the kilns
+			k.box(11.0 + i * 4.6, hh + 0.12, -13.26, 0.86, 1.16, 0.1, "glass", false)
+	return _done(k, "Oast House Theatre Rainham")
+
 # ---------------------------------------------------------------- Twydall, Wigmore, Hempstead, Bredhurst
 
 ## Holy Trinity, Twydall Green (1964): a square brick box almost hidden under one huge dark roof whose ridge
 ## climbs from the back to a sharp prow over the entrance front, with a glazed slit down the gable.
 static func _twydall_church() -> Node3D:
 	var k := _kit(Vector2(3676.1, 1756.7), Vector2(0.894, 0.447), 53.9)
-	_bx(k, -9.6, 9.6, -1.2, 3.0, -10.3, 10.3, "rn_brick_brown", true)
-	_bx(k, 2.3, 8.5, -1.2, 3.0, 10.3, 24.0, "rn_brick_brown", true)      # link to the hall
-	_bx(k, -16.5, -9.6, -1.2, 2.8, 1.0, 7.0, "rn_brick_brown", true)     # entrance block
+	_bx(k, -9.6, 9.6, -1.2, 3.0, -10.3, 10.3, "rn_brick_tw", true)
+	_bx(k, 2.3, 8.5, -1.2, 3.0, 10.3, 24.0, "rn_brick_tw", true)      # link to the hall
+	_bx(k, -16.5, -9.6, -1.2, 2.8, 1.0, 7.0, "rn_brick_tw", true)     # entrance block
 	var A := k.at(-9.9, 2.9, 10.6)
 	var B := k.at(-9.9, 2.9, -10.6)
 	var C := k.at(9.9, 2.9, -10.6)
@@ -398,7 +552,7 @@ static func _twydall_church() -> Node3D:
 	var F := k.at(-10.8, 13.5, 0)
 	var R := k.at(9.9, 5.6, 0)
 	_tris(k, [A, F, R, A, R, D, B, C, R, B, R, F, A, B, F, D, C, R], "rn_tw_roof")
-	k.box(-10.45, 3.0, 0, 0.3, 9.6, 1.3, "rn_white", false)               # glazed slit in the prow
+	k.box(-10.45, 3.0, 0, 0.3, 9.6, 1.3, "rn_paint_w", false)               # glazed slit in the prow
 	k.root.get_child(-1).basis = k.basis() * Basis(Vector3.BACK, 0.085)
 	k.box(-10.6, 3.0, 0, 0.3, 9.0, 0.7, "glass", false)
 	k.root.get_child(-1).basis = k.basis() * Basis(Vector3.BACK, 0.085)
@@ -412,8 +566,8 @@ static func _twydall_church() -> Node3D:
 static func _wigmore_church() -> Node3D:
 	var k := _kit(Vector2(3845.3, 4538.8), Vector2.RIGHT, 104.2)
 	k.box(0, 0, 0, 4.4, 15.0, 1.3, "rn_brick_brown", false)
-	k.box(0, 9.4, -0.72, 0.22, 4.0, 0.14, "rn_white", false)
-	k.box(0, 12.0, -0.72, 1.7, 0.22, 0.14, "rn_white", false)
+	k.box(0, 9.4, -0.72, 0.22, 4.0, 0.14, "rn_paint_w", false)
+	k.box(0, 12.0, -0.72, 1.7, 0.22, 0.14, "rn_paint_w", false)
 	return _done(k, "St Matthews Wigmore")
 
 
@@ -453,15 +607,15 @@ static func _hempstead_valley() -> Node3D:
 	_ru(k, -49, 6, -11.5, -2.5, top, 4.0, "rn_glassg")                   # east-west lantern
 	_rv(k, -49, -32, -20, 8, top, 4.5, "rn_glassg")                      # its wider west end
 	for i in 9:
-		k.box(-46 + i * 6.2, top, -7, 0.3, 4.1, 0.3, "rn_white", false)
-	k.cyl(18, top, 8, 7.6, 7.6, 1.2, "rn_white", 8)                       # octagonal dome
+		k.box(-46 + i * 6.2, top, -7, 0.3, 4.1, 0.3, "rn_paint_w", false)
+	k.cyl(18, top, 8, 7.6, 7.6, 1.2, "rn_paint_w", 8)                       # octagonal dome
 	k.cyl(18, top + 1.2, 8, 0.4, 7.4, 5.0, "rn_glassg", 8)
-	k.cyl(18, top + 6.2, 8, 0.05, 0.4, 1.6, "rn_white", 8)
+	k.cyl(18, top + 6.2, 8, 0.05, 0.4, 1.6, "rn_paint_w", 8)
 	_rv(k, 16.2, 19.8, 15, 79, top, 1.8, "rn_glassg")                    # glazed spine running south
 	_rv(k, 41, 55, 73, 87, top, 5.5, "rn_glassg")                        # glazed gable over the south entrance
 	for j in [-7.0, 0.0, 7.0]:
-		k.box(48 + j, hs, 86.5, 0.35, top - hs + (5.5 if j == 0.0 else 0.0), 0.35, "rn_white", false)
-	k.box(48, hs + 4.4, 86.5, 18.0, 1.7, 0.3, "rn_white", false)         # fascia sign band (blank)
+		k.box(48 + j, hs, 86.5, 0.35, top - hs + (5.5 if j == 0.0 else 0.0), 0.35, "rn_paint_w", false)
+	k.box(48, hs + 4.4, 86.5, 18.0, 1.7, 0.3, "rn_paint_w", false)         # fascia sign band (blank)
 	k.box(48, hs + 4.3, 86.55, 18.0, 0.14, 0.34, "rn_green", false)
 	k.box(48, hs + 0.1, 86.2, 13.0, 4.0, 0.2, "glass", false)            # glazed doors
 	_hip(k, 51, 105, -31, 10, top, 3.5, "rn_tile_dark", 0.5)             # brown tiled roofs
@@ -476,9 +630,9 @@ static func _bredhurst_church() -> Node3D:
 	var k := _kit(Vector2(3521.8, 6649.4), Vector2(0.999, 0.043), 135.5)
 	_hall(k, 0, 23.2, 0, 7.5, 5.0, 5.0, "rn_flint", "rn_tile")
 	_hall_v(k, 14.2, 22.8, 7.5, 14.6, 4.0, 3.6, "rn_flint", "rn_tile")
-	_bx(k, -0.1, 0.7, 9.3, 12.0, 3.0, 4.5, "caen")
+	_bx(k, -0.1, 0.7, 9.3, 12.0, 3.0, 4.5, "rn_dress")
 	k.box(0.3, 10.2, 3.75, 0.9, 0.9, 0.5, "dark", false)
-	_rv(k, -0.2, 0.8, 2.9, 4.6, 12.0, 0.8, "caen")
+	_rv(k, -0.2, 0.8, 2.9, 4.6, 12.0, 0.8, "rn_dress")
 	_wins(k, 2.5, 13, -0.02, 1.8, 3, 2.4)
 	_win_end(k, -0.05, 3.75, 2.0, 1.6, 3.4)
 	_win_end(k, 23.25, 3.75, 2.0, 2.0, 3.4)
@@ -492,28 +646,32 @@ static func _bredhurst_church() -> Node3D:
 static func _hoo_church() -> Node3D:
 	var k := _kit(Vector2(2319.8, -3043.9), Vector2(0.939, -0.344), 12.3)
 	var th := 17.0
-	_tower(k, 0, 6.6, -13.8, -7.2, th, "rag")
-	k.cyl(-0.5, -1, -12.6, 1.4, 1.4, th + 3.0, "rag", 8)                 # stair turret
-	_spire(k, 3.3, th, -10.5, 6.2, 19.5, "rn_shingle", 8)
+	_tower(k, 0, 6.6, -13.8, -7.2, th, "rn_rag_pale")
+	k.cyl(-0.5, -1, -12.6, 1.4, 1.4, th + 3.0, "rn_rag_pale", 8)                 # stair turret
+	_spire(k, 3.3, th, -10.5, 4.9, 19.5, "rn_shingle", 8)                # set back inside the parapet
+	for bv in [-12.9, -8.1]:
+		_butt(k, 0.0, bv, -1.0, 0.0, 10.0, "rn_rag_pale", 1.0, 1.3)
+	for bv in [-12.0, -5.1]:
+		_butt(k, 33.0, bv, 1.0, 0.0, 4.8, "rn_rag")                  # east end
 	k.cyl(3.3, th + 19.4, -10.5, 0.04, 0.06, 1.6, "lead")
-	_bx(k, 6.6, 22, -1.2, 9.4, -13.8, -7.2, "rag", true)                 # nave with clerestory
-	_ru(k, 6.6, 22, -13.8, -7.2, 9.4, 1.5, "lead", "rag")
+	_bx(k, 6.6, 22, -1.2, 9.4, -13.8, -7.2, "rn_rag", true)                 # nave with clerestory
+	_ru(k, 6.6, 22, -13.8, -7.2, 9.4, 1.5, "lead", "rn_rag")
 	for s in [-1.0, 1.0]:
 		var vo: float = -10.5 + s * 10.5                                        # outer wall of each aisle
 		var vi: float = -10.5 + s * 3.3
-		_bx(k, 0, 22, -1.2, 5.6, minf(vo, vi), maxf(vo, vi), "rag", true)
-		k.merlons(0.5, vo - s * 0.45, 21.5, vo - s * 0.45, 5.6, "rag")
+		_bx(k, 0, 22, -1.2, 5.6, minf(vo, vi), maxf(vo, vi), "rn_rag", true)
+		k.merlons(0.5, vo - s * 0.45, 21.5, vo - s * 0.45, 5.6, "rn_rag")
 		if s < 0:
 			_slope(k, 6.6, 22, vo + 0.6, 5.7, vi, 7.0, "lead")
 		else:
 			_slope(k, 6.6, 22, vi, 7.0, vo - 0.6, 5.7, "lead")
 		_wins(k, 2, 21, vo + s * 0.02, 1.6, 4, 2.6)
 		_wins(k, 8, 21, vi + s * 0.02, 7.3, 4, 1.4)
-	_hall(k, 22, 33, -12.5, -4.6, 6.0, 4.0, "rag", "rn_tile")            # chancel
+	_hall(k, 22, 33, -12.5, -4.6, 6.0, 4.0, "rn_rag", "rn_tile")            # chancel
 	_win_end(k, 33.05, -8.55, 2.2, 2.6, 3.6)
-	_hall_v(k, 7.3, 13.1, 0, 4.4, 3.0, 2.0, "rag", "rn_tile")            # south porch
+	_hall_v(k, 7.3, 13.1, 0, 4.4, 3.0, 2.0, "rn_rag", "rn_tile")            # south porch
 	k.box(10.2, 0, 4.45, 1.5, 2.4, 0.14, "dark", false)
-	_hall_v(k, 9.2, 15.4, -25, -21, 3.0, 2.0, "rag", "rn_tile")          # north vestry
+	_hall_v(k, 9.2, 15.4, -25, -21, 3.0, 2.0, "rn_rag", "rn_tile")          # north vestry
 	k.box(-0.05, 0, -10.5, 0.16, 3.0, 1.7, "dark", false)                 # west door
 	_win_end(k, -0.05, -10.5, 4.6, 2.0, 3.4)
 	return _done(k, "Hoo St Werburgh Church", 4000.0)
@@ -524,7 +682,7 @@ static func _five_bells() -> Node3D:
 	var ring := [Vector2(2316.0, -3362.1), Vector2(2321.2, -3351.2), Vector2(2338.4, -3359.2), Vector2(2336.7, -3362.9), Vector2(2335.8, -3362.4), Vector2(2332.3, -3369.7)]
 	var k := _kit(Vector2.ZERO, Vector2.RIGHT, 13.2)
 	_band(k, ring, 0.0, 0.7, 0.3, "rn_black")
-	_band(k, ring, 0.7, 4.9, 0.24, "rn_white")
+	_band(k, ring, 0.7, 4.9, 0.24, "rn_render")
 	_band(k, ring, 2.9, 0.14, 0.3, "rn_black")
 	return _done(k, "The Five Bells Hoo")
 
@@ -543,11 +701,11 @@ static func _amazon() -> Node3D:
 		k.box(11, 0, s * 67.6, 203, 5.0, 0.3, "rn_charcoal", false)
 		k.box(11, H - 1.2, s * 67.6, 203, 1.2, 0.3, "rn_charcoal", false)
 		for i in 30:
-			k.box(-62 + i * 5.6, 1.2, s * 67.8, 3.0, 3.2, 0.2, "rn_white", false)
+			k.box(-62 + i * 5.6, 1.2, s * 67.8, 3.0, 3.2, 0.2, "rn_paint_w", false)
 	k.box(112.6, 0, 0, 0.3, 5.0, 135, "rn_charcoal", false)
 	k.box(112.6, H - 1.2, 0, 0.3, 1.2, 135, "rn_charcoal", false)
 	for i in 16:
-		k.box(112.8, 1.2, -42 + i * 5.6, 0.2, 3.2, 3.0, "rn_white", false)
+		k.box(112.8, 1.2, -42 + i * 5.6, 0.2, 3.2, 3.0, "rn_paint_w", false)
 	for i in 7:                                                          # rooftop plant
 		k.box(-70 + i * 28, H, 0, 6, 1.6, 4, "steel", false)
 	return _done(k, "Amazon LCY8", 3000.0)
@@ -556,21 +714,24 @@ static func _amazon() -> Node3D:
 ## St Margaret, High Halstow: ragstone nave and aisles, short west tower finished in red brick under a pyramid cap.
 static func _high_halstow_church() -> Node3D:
 	var k := _kit(Vector2(2063.2, -6474.4), Vector2(0.965, -0.263), 59.3)
-	_hall(k, 1.9, 19.8, 5, 11, 6.0, 3.0, "rag", "rn_tile")
-	_bx(k, 1.9, 21.7, -1.2, 3.5, 0, 5, "rag", true)
+	_hall(k, 1.9, 19.8, 5, 11, 6.0, 3.0, "rn_flint", "rn_tile")
+	_bx(k, 1.9, 21.7, -1.2, 3.5, 0, 5, "rn_flint", true)
 	_slope(k, 1.9, 21.7, -0.3, 3.5, 5, 5.6, "rn_tile")
-	_bx(k, 1.9, 19.8, -1.2, 3.5, 11, 15.9, "rag", true)
+	_bx(k, 1.9, 19.8, -1.2, 3.5, 11, 15.9, "rn_flint", true)
 	_slope(k, 1.9, 19.8, 11, 5.6, 16.2, 3.5, "rn_tile")
-	_hall(k, 19.8, 25.1, 3.5, 9.5, 5.0, 2.8, "rag", "rn_tile")
-	_bx(k, -1.45, 3.4, -1.2, 6.5, 5.4, 10.6, "rag", true)                # tower: stone below, brick above
-	_bx(k, -1.45, 3.4, 6.5, 10.5, 5.4, 10.6, "brick")
-	k.box(0.98, 6.4, 8.0, 5.1, 0.25, 5.45, "caen", false)
-	k.box(0.98, 10.3, 8.0, 5.2, 0.25, 5.55, "caen", false)
+	_hall(k, 19.8, 25.1, 3.5, 9.5, 5.0, 2.8, "rn_flint", "rn_tile")
+	_bx(k, -1.45, 3.4, -1.2, 6.5, 5.4, 10.6, "rn_flint", true)                # tower: stone below, brick above
+	_bx(k, -1.45, 3.4, 6.5, 10.5, 5.4, 10.6, "rn_brick_old")
+	for bv in [5.5, 10.5]:
+		k.box(-1.7, -1.0, bv, 1.3, 9.5, 1.3, "rn_brick_old", false)             # red-brick corner buttresses
+		k.box(-1.7, 8.5, bv, 1.4, 0.14, 1.4, "rn_dress", false)
+	k.box(0.98, 6.4, 8.0, 5.1, 0.25, 5.45, "rn_dress", false)
+	k.box(0.98, 10.3, 8.0, 5.2, 0.25, 5.55, "rn_dress", false)
 	for s in [-1.0, 1.0]:
 		k.box(0.98, 8.0, 8.0 + s * 2.63, 0.9, 1.6, 0.14, "dark", false)
 	k.box(-1.48, 8.0, 8.0, 0.14, 1.6, 0.9, "dark", false)
 	_hip(k, -1.75, 3.7, 5.1, 10.9, 10.5, 3.2, "rn_tile_dark")
-	_hall_v(k, 3.4, 9.1, 15.9, 17.9, 2.6, 1.6, "rag", "rn_tile")         # south porch
+	_hall_v(k, 3.4, 9.1, 15.9, 17.9, 2.6, 1.6, "rn_flint", "rn_tile")         # south porch
 	_wins(k, 3, 19, -0.02, 1.2, 3, 1.8)
 	_win_end(k, 25.15, 6.5, 1.8, 2.2, 3.0)
 	return _done(k, "St Margaret High Halstow")
@@ -581,14 +742,19 @@ static func _high_halstow_church() -> Node3D:
 static func _cliffe_church() -> Node3D:
 	var k := _kit(Vector2(-2250, -7958), Vector2.RIGHT, 14.9)
 	var m := "rn_stripe"
-	_tower(k, -23.4, -16.4, -3.8, 3.8, 20.0, m)
-	_hall(k, -16.4, 3, -4.2, 4.1, 8.0, 3.4, m, "rn_tile")
+	_tower(k, -23.4, -16.4, -3.8, 3.8, 20.0, "rn_flint_dark", true, true)   # flint tower, ashlar quoins
+	_hip(k, -22.4, -17.4, -2.8, 2.8, 20.0, 2.0, "rn_tile_dark")           # low cap behind the battlements
+	k.cyl(-16.9, -1, 4.7, 1.25, 1.25, 14.5, "rn_flint_dark", 8)            # stair turret with a stone cone
+	k.cyl(-16.9, 13.5, 4.7, 0.05, 1.4, 2.4, "rn_rag_pale", 8)
+	for bv in [-3.1, 3.1]:
+		_butt(k, -23.4, bv, -1.0, 0.0, 11.0, "rn_flint_dark", 1.0, 1.3)
+	_hall(k, -16.4, 3, -4.2, 4.1, 8.0, 3.4, m, "rn_tile_brown")
 	_bx(k, -18, 3, -1.2, 5.6, -10.3, -4.2, m, true)                      # north aisle
 	k.merlons(-17.5, -9.85, 2.5, -9.85, 5.6, m)
 	_bx(k, -18, 3, -1.2, 5.6, 4.1, 8.7, m, true)                         # south aisle
 	k.merlons(-17.5, 8.25, 2.5, 8.25, 5.6, m)
-	_hall_v(k, 3, 10, -13, 11.2, 7.5, 3.5, m, "rn_tile")                 # transepts
-	_hall(k, 10, 25.6, -4.2, 4.1, 7.0, 3.5, m, "rn_tile_dark")           # chancel
+	_hall_v(k, 3, 10, -13, 11.2, 7.5, 3.5, m, "rn_tile_brown")                 # transepts
+	_hall(k, 10, 25.6, -4.2, 4.1, 7.0, 3.5, m, "rn_tile_brown")          # chancel
 	_bx(k, -10.6, -5.6, -1.2, 6.2, 8.7, 15.6, m, true)                   # two-storey south porch
 	k.merlons(-10.2, 15.2, -6.0, 15.2, 6.2, m)
 	k.box(-8.1, 0, 15.65, 1.7, 2.6, 0.14, "dark", false)
@@ -607,9 +773,12 @@ static func _cliffe_church() -> Node3D:
 ## higher than the ridge, and a south porch.
 static func _grain_church() -> Node3D:
 	var k := _kit(Vector2(12993.3, -7584.7), Vector2(0.977, 0.212), 12.3)
-	_hall(k, 5.3, 33.6, -3.7, 4.9, 6.2, 3.5, "rag", "rn_tile")
-	_tower(k, 0, 5.3, -0.4, 4.9, 10.6, "rag")
-	_hall_v(k, 10.8, 14.3, 4.9, 9.0, 2.6, 1.6, "rag", "rn_tile")
+	_hall(k, 5.3, 33.6, -3.7, 4.9, 6.2, 3.5, "rn_flint", "rn_tile_dark")
+	_tower(k, 0, 5.3, -0.4, 4.9, 10.6, "rn_rag_pale")
+	for bu in [16.0, 20.0, 24.0, 28.0, 32.0]:
+		k.box(bu, -1.0, 5.25, 0.8, 4.2, 0.7, "rn_brick_old", false)            # red-brick buttresses
+		k.box(bu, 3.2, 5.25, 0.9, 0.14, 0.8, "rn_dress", false)
+	_hall_v(k, 10.8, 14.3, 4.9, 9.0, 2.6, 1.6, "rn_flint", "rn_tile_dark")
 	k.box(12.55, 0, 9.05, 1.3, 2.1, 0.14, "dark", false)
 	_wins(k, 16, 32, 4.92, 1.8, 4, 2.6)
 	_wins(k, 7, 32, -3.72, 1.8, 5, 2.6)
@@ -622,17 +791,17 @@ static func _grain_church() -> Node3D:
 static func _grain_tower() -> Node3D:
 	var k := _kit(Vector2(13975.0, -6799.0), Vector2.RIGHT, -6.0)
 	_scyl(k, 0, -1, 0, 10.0, 14.5, "rn_granite", 20)
-	k.cyl(0, 13.5, 0, 10.3, 10.3, 0.6, "concrete", 20)
-	k.box(-1, 14.1, 0, 11, 3.6, 8, "concrete", false)
-	k.box(2, 17.7, 1, 4.5, 3.4, 4.5, "concrete", false)
-	k.box(2, 21.1, 1, 5.2, 0.3, 5.2, "concrete", false)
+	k.cyl(0, 13.5, 0, 10.3, 10.3, 0.6, "rn_conc", 20)
+	k.box(-1, 14.1, 0, 11, 3.6, 8, "rn_conc", false)
+	k.box(2, 17.7, 1, 4.5, 3.4, 4.5, "rn_conc", false)
+	k.box(2, 21.1, 1, 5.2, 0.3, 5.2, "rn_conc", false)
 	k.box(-1, 15.3, -4.05, 6.0, 1.0, 0.12, "dark", false)
 	for su in [-1.0, 1.0]:
 		for sv in [-1.0, 1.0]:
-			k.box(-16.5 + su * 4.0, -1, -7.5 + sv * 4.8, 0.6, 10.5, 0.6, "concrete")
+			k.box(-16.5 + su * 4.0, -1, -7.5 + sv * 4.8, 0.6, 10.5, 0.6, "rn_conc")
 	k.box(-16.5, 9.2, -7.5, 9.6, 6.0, 11.2, "rn_brick_brown", false)
-	k.box(-16.5, 15.2, -7.5, 10.0, 0.3, 11.6, "concrete", false)
-	k.box(-10.5, 9.4, -4.5, 4.0, 0.3, 2.0, "concrete", false)             # bridge to the tower
+	k.box(-16.5, 15.2, -7.5, 10.0, 0.3, 11.6, "rn_conc", false)
+	k.box(-10.5, 9.4, -4.5, 4.0, 0.3, 2.0, "rn_conc", false)             # bridge to the tower
 	for j in 4:
 		k.box(-21.35, 11.2, -11.4 + j * 2.6, 0.12, 1.4, 1.0, "dark", false)
 	return _done(k, "Grain Tower", 2500.0)
@@ -642,18 +811,21 @@ static func _grain_tower() -> Node3D:
 ## with a pyramid cap riding the west end of the ridge.
 static func _allhallows_church() -> Node3D:
 	var k := _kit(Vector2(7760.3, -8533.5), Vector2(0.995, 0.103), 21.8)
-	_hall(k, 0, 15, 3.3, 10.3, 7.0, 2.7, "rag", "slate")
-	_bx(k, 0, 15, -1.2, 3.5, 0, 3.3, "rag", true)
-	_slope(k, 0, 15, -0.3, 3.5, 3.3, 5.4, "slate")
-	_bx(k, 0, 15.6, -1.2, 3.5, 10.3, 13.6, "rag", true)
-	_slope(k, 0, 15.6, 10.3, 5.4, 13.9, 3.5, "slate")
-	_hall(k, 15, 25, 3.0, 11.1, 5.0, 3.0, "rag", "rn_tile")
-	k.box(1.9, 8.6, 6.8, 2.3, 2.6, 2.3, "rn_weather", false)
+	_hall(k, 0, 15, 3.3, 10.3, 7.0, 2.7, "rn_rag", "rn_slate")
+	_bx(k, 0, 15, -1.2, 3.5, 0, 3.3, "rn_rag", true)
+	_slope(k, 0, 15, -0.3, 3.5, 3.3, 5.4, "rn_slate")
+	_bx(k, 0, 15.6, -1.2, 3.5, 10.3, 13.6, "rn_rag", true)
+	_slope(k, 0, 15.6, 10.3, 5.4, 13.9, 3.5, "rn_slate")
+	_hall(k, 15, 25, 3.0, 11.1, 5.0, 3.0, "rn_rag", "rn_tile")
+	k.box(1.9, 8.6, 6.8, 2.3, 2.6, 2.3, "rn_board", false)
 	for s in [-1.0, 1.0]:
 		k.box(1.9, 9.5, 6.8 + s * 1.17, 0.8, 1.0, 0.1, "dark", false)
 		k.box(1.9 + s * 1.17, 9.5, 6.8, 0.1, 1.0, 0.8, "dark", false)
 	_spire(k, 1.9, 11.2, 6.8, 2.8, 2.4, "rn_shingle", 4)
-	_wins(k, 2, 14, 13.62, 1.2, 3, 1.7)
+	_wins(k, 8, 14, 13.62, 1.2, 2, 1.7)
+	_wins(k, 2, 14, 10.32, 5.6, 3, 0.9)                                  # clerestory
+	_hall_v(k, 2.6, 6.2, 13.6, 16.6, 2.4, 1.5, "rn_rag", "rn_slate")       # south porch
+	k.box(4.4, 0, 16.65, 1.3, 2.1, 0.14, "dark", false)
 	_wins(k, 2, 14, -0.02, 1.2, 3, 1.7)
 	_win_end(k, 25.05, 7.05, 1.8, 2.2, 3.0)
 	_win_end(k, -0.05, 6.8, 2.2, 1.8, 3.4)
@@ -664,10 +836,12 @@ static func _allhallows_church() -> Node3D:
 ## unfinished west tower with no battlements, barely as high as the ridge.
 static func _stoke_church() -> Node3D:
 	var k := _kit(Vector2(6417.1, -6119.3), Vector2(0.9975, -0.070), 16.4)
-	_hall(k, 0, 18.5, 0, 17.2, 3.6, 5.2, "rag", "rn_tile")
-	_hall(k, 18.5, 25.3, 3.5, 12.8, 4.0, 3.5, "rag", "rn_tile")
-	_bx(k, -4.7, 0.2, -1.2, 9.4, 3.6, 11.0, "rag", true)
-	k.box(-2.25, 9.4, 7.3, 5.2, 0.25, 7.7, "rag", false)
+	_hall(k, 0, 18.5, 0, 17.2, 3.6, 5.2, "rn_rag", "rn_tile_brown")
+	_hall(k, 18.5, 25.3, 3.5, 12.8, 4.0, 3.5, "rn_rag", "rn_tile_brown")
+	_bx(k, -4.7, 0.2, -1.2, 9.4, 3.6, 11.0, "rn_rag", true)
+	k.box(-2.25, 9.4, 7.3, 5.2, 0.25, 7.7, "rn_dress", false)
+	for bv in [4.3, 10.3]:
+		_butt(k, -4.7, bv, -1.0, 0.0, 6.5, "rn_rag", 1.1, 1.4)             # stepped west buttresses
 	_hip(k, -4.6, 0.1, 3.7, 10.9, 9.65, 0.9, "rn_tile_dark")
 	for s in [-1.0, 1.0]:
 		k.box(-2.25, 6.6, 7.3 + s * 3.73, 0.9, 1.6, 0.14, "dark", false)
@@ -683,7 +857,7 @@ static func _stoke_church() -> Node3D:
 ## across and 50 m high) are buff concrete on a darker base; the four older ones are smaller and white.
 static func _tank(nm: String, c: Vector2, r: float, ground: float, hw: float, hr: float, big: bool) -> Node3D:
 	var k := _kit(c, Vector2.RIGHT, ground)
-	var wall := "rn_cream" if big else "rn_tank_white"
+	var wall := "rn_cream" if big else "rn_tank_paint"
 	_scyl(k, 0, -1.0, 0, r, hw + 1.0, wall, 32)
 	var d := hr - hw
 	k.cyl(0, hw, 0, r * 0.45, r * 0.985, d * 0.72, "rn_dome", 32)

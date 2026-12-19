@@ -612,6 +612,9 @@ func _prebuild(key: String, res: Dictionary) -> Dictionary:
 	var gd: Dictionary = res.ground
 	if not gd.is_empty():
 		var mat: ShaderMaterial = terrain_mat.duplicate()
+		if gd.has("asphalt"):
+			mat.set_shader_parameter("asphalt", ImageTexture.create_from_image(gd.asphalt))
+			mat.set_shader_parameter("has_asphalt", true)
 		if gd.land != null:
 			mat.set_shader_parameter("land", ImageTexture.create_from_image(gd.land))
 			mat.set_shader_parameter("has_land", true)
@@ -1271,6 +1274,9 @@ var upload_peak:=0
 var bench_failed:=false
 var bench_time:=0
 var bench_frames:=PackedFloat32Array()
+var bench_draws := 0
+var bench_objects := 0
+var bench_prims := 0
 
 func _process(dt: float) -> void:
 	if not retiring.is_empty(): _retire_tick()
@@ -1279,6 +1285,10 @@ func _process(dt: float) -> void:
 		var now:=Time.get_ticks_usec()
 		bench_frames.append((now-bench_time)/1000.0)
 		bench_time=now
+		# what the renderer is being asked to draw, to see where the frame time goes
+		bench_draws = maxi(bench_draws, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
+		bench_objects = maxi(bench_objects, int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)))
+		bench_prims = maxi(bench_prims, int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
 	if playing:
 		_update_tiles()
 	if waiting_spawn:
@@ -2278,6 +2288,10 @@ func _drive_test(label: String, a: Vector2, b: Vector2, max_t: float) -> bool:
 		if bench_frames.size()>0:
 			print("BENCH peak retirement %.2fms road attach %.2fms"%[retire_peak/1000.0,attach_peak/1000.0])
 			print("BENCH peak upload slice %.2fms"%(upload_peak/1000.0))
+		print("BENCH render peak: %d draw calls, %d objects, %.1f million triangles, video memory %.0f MB, load radius %d m" % [bench_draws, bench_objects, bench_prims / 1000000.0, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, int(load_r)])
+		bench_draws = 0
+		bench_objects = 0
+		bench_prims = 0
 		for k in stage_us:
 			print("BENCH stage %s: total %d ms, worst single %.2f ms" % [k, stage_us[k][0] / 1000, stage_us[k][1] / 1000.0])
 			print("BENCH %s frames=%d avg=%.2fms p95=%.2fms worst=%.2fms over100=%d"%[label,bench_frames.size(),total/bench_frames.size(),bench_frames[int(bench_frames.size()*0.95)],bench_frames[-1],stalls])

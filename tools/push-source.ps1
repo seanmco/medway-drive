@@ -1,7 +1,7 @@
 param(
   [Parameter(Mandatory = $true)][string]$Message,
   [string]$Repo = "seanmco/medway-drive",
-  [string[]]$Paths = @("scripts", "docs", "tools", "README-HANDOFF.md", "project.godot", "export_presets.cfg", "update.cfg"),
+  [string[]]$Paths = @("scripts", "docs", "tools", "assets", "data/terrain", "README-HANDOFF.md", "project.godot", "export_presets.cfg", "update.cfg"),
   [switch]$DryRun
 )
 # Commits changed and new files under the given paths to main through the GitHub API (git is not installed here).

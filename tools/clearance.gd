@@ -1,5 +1,7 @@
 extends SceneTree
-# Write foreign lane samples near tile seams for collision clearance.
+# Write foreign lane samples near tile seams for collision clearance. The margin is wide because a building
+# stored in one tile can reach far into the next (one at Castle Road, Chatham, reaches 80 m), and it must
+# still be cut back from the neighbour's roads.
 func _init():
 	var lanes := {}
 	for key in JSON.parse_string(FileAccess.get_file_as_string("res://data/tiles/index.json")):
@@ -22,7 +24,7 @@ func _init():
 					for y in range(home.y-1,home.y+2):
 						var dest := "%d_%d"%[x,y]
 						if dest==key: continue
-						if not Rect2(x*1000,y*1000,1000,1000).grow(45).has_point(mid): continue
+						if not Rect2(x*1000,y*1000,1000,1000).grow(250).has_point(mid): continue
 						if not lanes.has(dest): lanes[dest]=PackedFloat32Array()
 						lanes[dest].append_array(PackedFloat32Array([a.x,a.y,b.x,b.y,f.e[i-1]*0.1,f.e[i]*0.1,w*0.5]))
 	for key in lanes:

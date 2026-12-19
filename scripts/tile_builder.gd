@@ -333,7 +333,9 @@ class Works:
 					var a := Vector2(car_segs[o], car_segs[o + 1])
 					var b := Vector2(car_segs[o + 2], car_segs[o + 3])
 					var y := (car_segs[o + 4] + car_segs[o + 5]) * 0.5
-					if absf(y - g) > 3.0:
+					# is the road at ground level where it is? (on a hillside the building's own ground level says nothing)
+					var gm := (a + b) * 0.5
+					if absf(y - Terrain.height(gm.x, gm.y)) > 3.0:
 						continue
 					var clear := car_segs[o + 6] - 0.4   # a wall may overhang the kerb a little
 					if clear <= 0.5:
@@ -360,6 +362,7 @@ class Works:
 			hi = hi.max(q)
 		var g := Terrain.height((lo.x + hi.x) * 0.5, (lo.y + hi.y) * 0.5)
 		var pieces: Array = [ring]
+		var rects: Array = []
 		var seen := {}
 		for cx in range(floori(lo.x / 20.0), floori(hi.x / 20.0) + 1):
 			for cz in range(floori(lo.y / 20.0), floori(hi.y / 20.0) + 1):
@@ -373,23 +376,45 @@ class Works:
 					var o: int = si * 8
 					var a := Vector2(car_segs[o], car_segs[o + 1])
 					var b := Vector2(car_segs[o + 2], car_segs[o + 3])
-					if absf((car_segs[o + 4] + car_segs[o + 5]) * 0.5 - g) > 3.0 or a.distance_to(b) < 0.05:
+					var gm := (a + b) * 0.5
+					if absf((car_segs[o + 4] + car_segs[o + 5]) * 0.5 - Terrain.height(gm.x, gm.y)) > 3.0 or a.distance_to(b) < 0.05:
 						continue
 					var half := car_segs[o + 6] + 0.7
 					var u := (b - a).normalized()
 					var nrm := Vector2(-u.y, u.x) * half
 					var rect := PackedVector2Array([a - u * half + nrm, b + u * half + nrm, b + u * half - nrm, a - u * half - nrm])
-					var next: Array = []
 					if Geometry2D.is_polygon_clockwise(rect):
 						rect.reverse()
-					for piece in pieces:
-						var shape: PackedVector2Array = piece
-						if Geometry2D.is_polygon_clockwise(shape):
-							shape.reverse()
-						for part in Geometry2D.clip_polygons(shape, rect):
-							if not Geometry2D.is_polygon_clockwise(part):   # clockwise parts are holes
-								next.append(part)
-					pieces = next
+					rects.append(rect)
+		# Cut the road stretches out working inwards from the outline. A stretch wholly inside what is left would
+		# only punch a hole (which a footprint cannot hold), so it waits until a neighbouring cut reaches it.
+		var progress := true
+		while progress and not rects.is_empty():
+			progress = false
+			var waiting: Array = []
+			for rect in rects:
+				var next: Array = []
+				var holed := false
+				for piece in pieces:
+					var shape: PackedVector2Array = piece
+					if Geometry2D.is_polygon_clockwise(shape):
+						shape.reverse()
+					var res := Geometry2D.clip_polygons(shape, rect)
+					var hole := false
+					for part in res:
+						if Geometry2D.is_polygon_clockwise(part):
+							hole = true
+					if hole:
+						holed = true
+						next.append(shape)
+					else:
+						next.append_array(res)
+				pieces = next
+				if holed:
+					waiting.append(rect)
+				else:
+					progress = true
+			rects = waiting
 		var out: Array = []
 		for piece in pieces:
 			if absf(TileBuilder.area(piece)) > 14.0:
@@ -833,6 +858,661 @@ static func _curtain(points:PackedVector2Array,mesh:Solid) -> void:
 	for i in range(0,indices.size(),3):
 		mesh.tri(top[indices[i]],top[indices[i+1]],top[indices[i+2]],Vector3.UP,lin("#b4ab98"))
 
+# ------------------------------------------------------------------------------------------ bridge heights
+# The mapped heights are survey heights of the ground, which are wrong where a bridge is: a railway deck
+# dips to the street it crosses, a road bridge lies level with the tracks under it. Before a tile is built,
+# _bx_solve() raises every bridge that is too low over a road or railway it crosses, in a smooth hump that
+# fades out along the roads or tracks joined to it. A tile is built on its own, so the pass reads the roads
+# and railways of this tile and of the eight around it from the map files and uses nothing else (no state
+# of the tile being built): a way comes out the same whichever tile asks.
+
+## railway=* values that are not track
+const BX_PLAIN := ["platform", "platform_edge", "station", "proposed", "construction", "turntable", "signal_box"]
+const BX_LIVE := ["rail", "narrow_gauge", "light_rail", "tram", "preserved"]
+## streets under railway bridges that are signed low: 3.6 m headroom instead of BX_CLEAR
+const BX_LOW := ["Berengrave Lane", "Scott Avenue", "Eastcourt Lane", "Pump Lane"]
+const BX_CLEAR := 5.0         # headroom from the lower road or track to the underside of the deck
+const BX_MAX_RAISE := 7.0     # a bridge that would need more than this has bad heights under it: leave it
+const BX_REACH := 330.0       # no hump reaches further than this along a road or track
+const BX_CELL := 100.0
+static var _bx_cache := {}    # tile key -> [ways, 100 m cells -> way indices, bridge way indices, lo, hi]
+static var _bx_flag := {}     # tile key -> the tile file has a way tagged bridge
+static var _bx_mutex := Mutex.new()
+
+## One road, railway or footway as the map has it. Never changed once made: tiles being built on other
+## threads read the same ones.
+class BWay:
+	var fi := -1                      # index of the feature in its tile
+	var cls := 0                      # 0 car road, 1 railway, 2 footway
+	var n := 0
+	var px := PackedFloat32Array()    # x, z of each point in decimetres, as in the tile file
+	var e := PackedFloat32Array()     # mapped heights in decimetres; empty: read the terrain
+	var bridge := false
+	var tunnel := false
+	var fixed := false                # heights set by hand in build(): never changed, never passed through
+	var live := false                 # a railway that is in use
+	var fast := false                 # motorway or trunk road: gentler ramps
+	var layer := 0
+	var half := 0.0
+	var name := ""
+	var lo := Vector2.ZERO
+	var hi := Vector2.ZERO
+
+	## id of point i on the map's decimetre grid: ways that share one are joined there
+	func node(i: int) -> int:
+		return (int(px[i * 2]) + 1048576) * 2097152 + int(px[i * 2 + 1]) + 1048576
+
+
+## A way being worked on in one bridge pass.
+class BLive:
+	var w: BWay
+	var id := 0
+	var tile := 0                     # which of the nine tiles it is from (4: the tile being built)
+	var indexed := false
+	var p := PackedVector2Array()
+	var b := PackedFloat32Array()     # heights as build() would have them without the pass
+	var h := PackedFloat32Array()     # heights being worked on
+	var ch := PackedFloat32Array()    # metres along the way
+
+	func at(seg: int, t: float) -> float:
+		return lerpf(h[seg], h[seg + 1], t)
+
+
+## Bridge way `l` passing over way `ol`.
+class BCross:
+	var l: BLive
+	var seg := 0
+	var tt := 0.0
+	var ol: BLive
+	var oseg := 0
+	var uu := 0.0
+	var x := Vector2.ZERO
+	var dir := Vector2.ZERO
+	var need := 0.0                   # wanted height of the deck surface above the lower way
+	var flat := 0.0                   # metres either side of the crossing that stay at the full height
+	var pin := false                  # signed headroom: the deck ends exactly there
+	var ho := 0.0
+	var hb := 0.0
+	var top := 0.0
+	var a := 0.0
+	var ramp := 0.0
+
+
+class BSolve:
+	var recs: Array = []              # the nine tiles' records, see _bx_tile()
+	var lives: Array[BLive] = []
+	var by := {}
+	var nodes := {}                   # node id -> vertices (way << 12 | point) of the ways made ready by gather()
+	var done := {}
+
+	func live(t: int, wi: int) -> BLive:
+		var k := t * 100000 + wi
+		if by.has(k):
+			return by[k]
+		var rec: Array = recs[t]
+		var ways: Array = rec[0]
+		var w: BWay = ways[wi]
+		var l := BLive.new()
+		l.w = w
+		l.id = lives.size()
+		l.tile = t
+		var n := w.n
+		l.p.resize(n)
+		l.b.resize(n)
+		l.ch.resize(n)
+		var has_e := w.e.size() == n
+		for i in n:
+			var q := Vector2(w.px[i * 2] * 0.1, w.px[i * 2 + 1] * 0.1)
+			l.p[i] = q
+			l.b[i] = w.e[i] * 0.1 if has_e else Terrain.height(q.x, q.y)
+			l.ch[i] = 0.0 if i == 0 else l.ch[i - 1] + q.distance_to(l.p[i - 1])
+		if w.cls == 0:
+			TileBuilder.ease_grade(l.p, l.b)
+		l.h = l.b.duplicate()
+		lives.append(l)
+		by[k] = l
+		return l
+
+	## Make the ways of one kind around a box ready to be walked along by spread(): car roads (0) with the
+	## footways that join them, or railways (1). Each 100 m cell is gone through once.
+	func gather(lo: Vector2, hi: Vector2, cls: int) -> void:
+		for cx in range(floori(lo.x / TileBuilder.BX_CELL), floori(hi.x / TileBuilder.BX_CELL) + 1):
+			for cz in range(floori(lo.y / TileBuilder.BX_CELL), floori(hi.y / TileBuilder.BX_CELL) + 1):
+				var dk := Vector3i(cx, cz, cls)
+				if done.has(dk):
+					continue
+				done[dk] = true
+				var ck := Vector2i(cx, cz)
+				for t in recs.size():
+					var rec: Array = recs[t]
+					var grid: Dictionary = rec[1]
+					if not grid.has(ck):
+						continue
+					var ways: Array = rec[0]
+					var cell: PackedInt32Array = grid[ck]
+					for wi in cell:
+						var w: BWay = ways[wi]
+						if w.fixed or (w.cls != cls and (w.cls != 2 or cls == 1)):
+							continue
+						var l := live(t, wi)
+						if l.indexed:
+							continue
+						l.indexed = true
+						for i in w.n:
+							var nk := w.node(i)
+							if not nodes.has(nk):
+								nodes[nk] = PackedInt32Array()
+							nodes[nk].append((l.id << 12) | i)
+
+	## Every place where bridge way `l` passes over a car road or a railway in use.
+	func crossings(l: BLive, out: Array[BCross]) -> void:
+		var w := l.w
+		var seen := {}
+		for cx in range(floori(w.lo.x / TileBuilder.BX_CELL), floori(w.hi.x / TileBuilder.BX_CELL) + 1):
+			for cz in range(floori(w.lo.y / TileBuilder.BX_CELL), floori(w.hi.y / TileBuilder.BX_CELL) + 1):
+				var ck := Vector2i(cx, cz)
+				for t in recs.size():
+					var rec: Array = recs[t]
+					var grid: Dictionary = rec[1]
+					if not grid.has(ck):
+						continue
+					var ways: Array = rec[0]
+					var cell: PackedInt32Array = grid[ck]
+					for wi in cell:
+						var o: BWay = ways[wi]
+						if o == w or o.cls == 2 or o.fixed or (o.cls == 1 and not o.live):
+							continue
+						if o.hi.x < w.lo.x or o.lo.x > w.hi.x or o.hi.y < w.lo.y or o.lo.y > w.hi.y:
+							continue
+						# the upper one is the way with the higher layer, else the one that is a bridge
+						if (o.bridge and w.layer <= o.layer) or (not o.bridge and not o.tunnel and o.layer > w.layer):
+							continue
+						var k := t * 100000 + wi
+						if seen.has(k):
+							continue
+						seen[k] = true
+						_cross(l, live(t, wi), out)
+
+	func _cross(l: BLive, ol: BLive, out: Array[BCross]) -> void:
+		var w := l.w
+		var o := ol.w
+		for s in o.n - 1:
+			var c := ol.p[s]
+			var d := ol.p[s + 1]
+			if maxf(c.x, d.x) < w.lo.x or minf(c.x, d.x) > w.hi.x or maxf(c.y, d.y) < w.lo.y or minf(c.y, d.y) > w.hi.y:
+				continue
+			var r2 := d - c
+			for i in w.n - 1:
+				var a := l.p[i]
+				var r1 := l.p[i + 1] - a
+				if r1.length_squared() < 1e-6:
+					continue
+				var den := r1.x * r2.y - r1.y * r2.x
+				if absf(den) < 1e-9:
+					continue
+				var tt := ((c.x - a.x) * r2.y - (c.y - a.y) * r2.x) / den
+				var uu := ((c.x - a.x) * r1.y - (c.y - a.y) * r1.x) / den
+				if tt < 0.0 or tt > 1.0 or uu < 0.0 or uu > 1.0:
+					continue
+				# joined here: a junction, not a crossing
+				var k0 := w.node(i)
+				var k1 := w.node(i + 1)
+				var o0 := o.node(s)
+				var o1 := o.node(s + 1)
+				if k0 == o0 or k0 == o1 or k1 == o0 or k1 == o1:
+					continue
+				var x := a + r1 * tt
+				# a road mapped as a tunnel counts when it is an underpass at ground level
+				if o.tunnel and absf(lerpf(ol.b[s], ol.b[s + 1], uu) - Terrain.height(x.x, x.y)) > 1.5:
+					continue
+				var bc := BCross.new()
+				bc.l = l
+				bc.seg = i
+				bc.tt = tt
+				bc.ol = ol
+				bc.oseg = s
+				bc.uu = uu
+				bc.x = x
+				bc.dir = r1.normalized()
+				var clear := TileBuilder.BX_CLEAR
+				if w.cls == 1 and o.cls == 0:
+					if o.name in TileBuilder.BX_LOW:
+						clear = 3.6
+					if o.name == "Bryant Road" and absf(x.x + 2638.0) < 60.0 and absf(x.y + 753.0) < 60.0:
+						clear = 2.8   # signed 2.8 m: the deck ends exactly there
+						bc.pin = true
+				# the generated deck is 1.3 m deep under a railway, about 1 m under a road
+				bc.need = clear + (1.3 if w.cls == 1 else 1.0)
+				bc.flat = maxf(o.half + 3.0, r1.length() + 0.5)
+				out.append(bc)
+
+	## Distance along the joined-up ways from a crossing, out to `reach` metres: vertex (way << 12 | point)
+	## -> metres. A road passes a hump on to roads and to the footways that join it, a railway to railways;
+	## along a footway it dies away five times as fast.
+	func spread(c: BCross, reach: float) -> Dictionary:
+		var dist := {}
+		var open := {}
+		var first := c.l
+		var span := first.ch[c.seg + 1] - first.ch[c.seg]
+		open[(first.id << 12) | c.seg] = c.tt * span
+		open[(first.id << 12) | (c.seg + 1)] = (1.0 - c.tt) * span
+		var oc := first.w.cls
+		while not open.is_empty():
+			var v := -1
+			var dv := INF
+			for u: int in open:
+				var du: float = open[u]
+				if du < dv:
+					dv = du
+					v = u
+			open.erase(v)
+			dist[v] = dv
+			var cur := lives[v >> 12]
+			var i := v & 4095
+			var w := cur.w
+			var cost := 5.0 if w.cls == 2 and oc != 2 else 1.0
+			if i > 0:
+				_relax(open, dist, v - 1, dv + (cur.ch[i] - cur.ch[i - 1]) * cost, reach)
+			if i < w.n - 1:
+				_relax(open, dist, v + 1, dv + (cur.ch[i + 1] - cur.ch[i]) * cost, reach)
+			var nk := w.node(i)
+			if not nodes.has(nk):
+				continue
+			var joined: PackedInt32Array = nodes[nk]
+			for u in joined:
+				if u == v:
+					continue
+				var o := lives[u >> 12].w
+				if w.cls == 2:
+					if o.cls != 2:
+						continue
+				elif o.cls != oc and (o.cls != 2 or oc == 1):
+					continue
+				_relax(open, dist, u, dv, reach)
+		return dist
+
+	func _relax(open: Dictionary, dist: Dictionary, u: int, du: float, reach: float) -> void:
+		if du > reach or dist.has(u):
+			return
+		if not open.has(u) or du < float(open[u]):
+			open[u] = du
+
+
+static func _bx_way(f, fi: int, key: String) -> BWay:
+	if not (f is Dictionary) or not f.has("t") or not f.has("p"):
+		return null
+	var t: Dictionary = f["t"]
+	if t.has("_trees") or (t.has("building") and not t.has("highway")):
+		return null
+	var w := BWay.new()
+	if t.has("highway"):
+		var hw: String = t["highway"]
+		if t.get("area", "") == "yes":
+			return null
+		if ROAD.has(hw):
+			var st: Array = ROAD[hw]
+			var rw: float = st[0]
+			var lanes := int(t.get("lanes", "0"))
+			if lanes > 0 and st[2]:
+				rw = maxf(rw * 0.7, lanes * 3.4 + 1.0)
+			var svc: String = t.get("service", "")
+			if hw == "service" and (svc == "parking_aisle" or svc == "driveway"):
+				rw = 3.2
+			w.half = rw * 0.5
+			w.fast = hw.begins_with("motorway") or hw.begins_with("trunk")
+		elif FOOT.has(hw):
+			w.cls = 2
+			w.half = float(FOOT[hw]) * 0.5
+		else:
+			return null
+	elif t.has("waterway"):
+		return null
+	elif t.has("railway"):
+		var rv: String = t["railway"]
+		if rv in BX_PLAIN:
+			return null
+		w.cls = 1
+		w.half = 2.3
+		w.live = rv in BX_LIVE
+	else:
+		return null
+	var a: Array = f["p"]
+	var n := a.size() >> 1
+	if n < 2 or n >= 4096:
+		return null
+	w.fi = fi
+	w.n = n
+	w.px = PackedFloat32Array(a)
+	if f.has("e") and (f["e"] as Array).size() == n:
+		var ea: Array = f["e"]
+		w.e = PackedFloat32Array(ea)
+	var lx := INF
+	var lz := INF
+	var hx := -INF
+	var hz := -INF
+	for i in n:
+		var x := w.px[i * 2]
+		var z := w.px[i * 2 + 1]
+		lx = minf(lx, x)
+		hx = maxf(hx, x)
+		lz = minf(lz, z)
+		hz = maxf(hz, z)
+	w.lo = Vector2(lx * 0.1, lz * 0.1)
+	w.hi = Vector2(hx * 0.1, hz * 0.1)
+	w.bridge = t.get("bridge", "no") != "no"
+	w.tunnel = t.get("tunnel", "no") != "no" and t.get("tunnel", "") != "building_passage"
+	w.name = str(t.get("name", ""))
+	w.fixed = w.name == "Medway Tunnel" and t.get("tunnel", "") == "yes"
+	if key == "-1_0":
+		# the New Road viaduct and the footways on to it have their heights set by hand in build()
+		var first := Vector2(w.px[0], w.px[1]) * 0.1
+		var last := Vector2(w.px[n * 2 - 2], w.px[n * 2 - 1]) * 0.1
+		if w.name == "New Road Avenue" or (t.get("highway", "") == "footway" and not w.bridge \
+				and (first.distance_to(Vector2(-543.0, 916.2)) < 0.25 or last.distance_to(Vector2(-529.3, 925.6)) < 0.25)):
+			w.fixed = true
+	var ls := str(t.get("layer", ""))
+	w.layer = int(ls) if ls.is_valid_int() else (1 if w.bridge else (-1 if w.tunnel else 0))
+	return w
+
+
+## The roads, railways and footways of one tile: [ways, 100 m cells -> way indices, indices of the road and
+## railway bridges, lo, hi, indices of the footbridges]. Read once and kept (the tiles around ask again);
+## nothing in it is changed after.
+static func _bx_tile(key: String, feats = null) -> Array:
+	_bx_mutex.lock()
+	var got = _bx_cache.get(key)
+	_bx_mutex.unlock()
+	if got != null:
+		return got
+	if feats == null:
+		var path := "res://data/tiles/t_%s.json" % key
+		if FileAccess.file_exists(path):
+			feats = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var list: Array = []
+	if feats is Array:
+		list = feats
+	var ways: Array = []
+	var grid := {}
+	var bridges := PackedInt32Array()
+	var foot := PackedInt32Array()
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for fi in list.size():
+		var w := _bx_way(list[fi], fi, key)
+		if w == null:
+			continue
+		var wi := ways.size()
+		ways.append(w)
+		if w.bridge and not w.tunnel and not w.fixed:
+			if w.cls == 2:
+				foot.append(wi)
+			else:
+				bridges.append(wi)
+		lo = lo.min(w.lo)
+		hi = hi.max(w.hi)
+		for cx in range(floori(w.lo.x / BX_CELL), floori(w.hi.x / BX_CELL) + 1):
+			for cz in range(floori(w.lo.y / BX_CELL), floori(w.hi.y / BX_CELL) + 1):
+				var ck := Vector2i(cx, cz)
+				if not grid.has(ck):
+					grid[ck] = PackedInt32Array()
+				grid[ck].append(wi)
+	var rec: Array = [ways, grid, bridges, lo, hi, foot]
+	_bx_mutex.lock()
+	if _bx_cache.size() >= 64:
+		_bx_cache.erase(_bx_cache.keys()[0])   # the oldest
+	_bx_cache[key] = rec
+	_bx_flag[key] = not bridges.is_empty()
+	_bx_mutex.unlock()
+	return rec
+
+
+## Whether the tile may hold a bridge, found without reading it in full.
+static func _bx_has_bridge(key: String) -> bool:
+	_bx_mutex.lock()
+	var got = _bx_flag.get(key)
+	_bx_mutex.unlock()
+	if got != null:
+		return got
+	var path := "res://data/tiles/t_%s.json" % key
+	var has := FileAccess.file_exists(path) and FileAccess.get_file_as_string(path).contains("\"bridge\":")
+	_bx_mutex.lock()
+	if not _bx_flag.has(key):
+		_bx_flag[key] = has
+	_bx_mutex.unlock()
+	return has
+
+
+static func _bx_root(par: PackedInt32Array, x: int) -> int:
+	while par[x] != x:
+		x = par[x]
+	return x
+
+
+## The bridge pass for tile `key` (feats: its own features). Returns
+##   fix:  feature index -> new heights, for the ways of this tile whose heights change
+##   seam: Vector4i(ax, az, bx, bz in decimetres) -> Vector2(ha, hb) for changed car roads of the tiles
+##         around (their lanes near this tile are loaded from lanes_<key>.bin, baked with the old heights)
+## The rules:
+##   - a way tagged bridge that passes over a car road or a railway in use with less than BX_CLEAR (5 m)
+##     from the lower surface to the underside of its deck is raised there to give that. Signed low
+##     bridges get their signed headroom instead: 3.6 m over the BX_LOW streets, exactly 2.8 m over Bryant
+##     Road in Strood. The parallel tracks of one railway bridge all take the same height.
+##   - first the deck is brought up to the straight line between its own two ends (the survey dips under
+##     it); what is still missing is added as a hump: level across the crossing, then fading out along the
+##     bridge and on along the roads or tracks joined to it, over a length that adds no more than 4.5 % to a
+##     road's gradient (3.5 % on motorways and trunk roads) and 2.2 % to a railway's, where 300 m allow it.
+##     Nothing is raised above the height wanted at the crossing, so an embankment that is already high
+##     enough stays as it is.
+##   - twice over, since a track raised over a street may now be too close under the next line above it.
+static func _bx_solve(key: String, feats: Array) -> Dictionary:
+	var out := {"fix": {}, "seam": {}}
+	var parts := key.split("_")
+	if parts.size() != 2 or not parts[0].is_valid_int() or not parts[1].is_valid_int():
+		return out
+	var ti := int(parts[0])
+	var tj := int(parts[1])
+	var home := _bx_tile(key, feats)
+	var any := not (home[2] as PackedInt32Array).is_empty()
+	for di in range(-1, 2):
+		for dj in range(-1, 2):
+			if not any and (di != 0 or dj != 0) and _bx_has_bridge("%d_%d" % [ti + di, tj + dj]):
+				any = true
+	if not any:
+		return out
+	var sv := BSolve.new()
+	for di in range(-1, 2):
+		for dj in range(-1, 2):
+			sv.recs.append(home if di == 0 and dj == 0 else _bx_tile("%d_%d" % [ti + di, tj + dj]))
+	# what this tile draws: its own ways, and the lanes of the tiles around within 45 m of it
+	var own_lo: Vector2 = (home[3] as Vector2).min(Vector2(ti * 1000.0 - 50.0, tj * 1000.0 - 50.0))
+	var own_hi: Vector2 = (home[4] as Vector2).max(Vector2(ti * 1000.0 + 1050.0, tj * 1000.0 + 1050.0))
+	var cs: Array[BCross] = []
+	var far := 2.0 * BX_REACH + 100.0
+	for t in sv.recs.size():
+		var rec: Array = sv.recs[t]
+		var ways: Array = rec[0]
+		var bridges: PackedInt32Array = rec[2]
+		for wi in bridges:
+			var w: BWay = ways[wi]
+			# too far away to matter here, even by way of a second bridge between
+			if w.hi.x < own_lo.x - far or w.lo.x > own_hi.x + far or w.hi.y < own_lo.y - far or w.lo.y > own_hi.y + far:
+				continue
+			sv.crossings(sv.live(t, wi), cs)
+	if cs.is_empty():
+		return out
+	var pins: Array[BCross] = []
+	for pass_i in 2:
+		# decks that dip between their own ends
+		var low := {}
+		for c in cs:
+			c.ho = c.ol.at(c.oseg, c.uu)
+			if c.l.at(c.seg, c.tt) < c.ho + c.need - 0.02:
+				low[c.l.id] = c.l
+		for id in low:
+			var l: BLive = low[id]
+			var n := l.w.n
+			var length := l.ch[n - 1]
+			if length < 0.5:
+				continue
+			for i in range(1, n - 1):
+				l.h[i] = maxf(l.h[i], lerpf(l.h[0], l.h[n - 1], l.ch[i] / length))
+		for c in cs:
+			c.hb = c.l.at(c.seg, c.tt)
+		# the tracks side by side on one railway bridge are taken together
+		var par := PackedInt32Array()
+		par.resize(cs.size())
+		for i in cs.size():
+			par[i] = i
+		var cells := {}
+		for i in cs.size():
+			var c := cs[i]
+			if c.l.w.cls != 1:
+				continue
+			var g := Vector2i(floori(c.x.x / 14.0), floori(c.x.y / 14.0))
+			for gx in range(g.x - 1, g.x + 2):
+				for gz in range(g.y - 1, g.y + 2):
+					var gk := Vector2i(gx, gz)
+					if not cells.has(gk):
+						continue
+					var cell: PackedInt32Array = cells[gk]
+					for j in cell:
+						var o := cs[j]
+						if o.l == c.l or o.x.distance_to(c.x) > 14.0 or absf(o.hb - c.hb) > 2.0 or absf(o.dir.dot(c.dir)) < 0.9:
+							continue
+						par[_bx_root(par, i)] = _bx_root(par, j)
+			if not cells.has(g):
+				cells[g] = PackedInt32Array()
+			cells[g].append(i)
+		var groups := {}
+		for i in cs.size():
+			var r := _bx_root(par, i)
+			if not groups.has(r):
+				groups[r] = []
+			groups[r].append(cs[i])
+		var bumps: Array[BCross] = []
+		for r in groups:
+			var g: Array = groups[r]
+			var need := INF
+			var under := -INF
+			var highest := -INF
+			var pin := false
+			for c: BCross in g:
+				need = minf(need, c.need)
+				under = maxf(under, c.ho)
+				highest = maxf(highest, c.hb)
+				pin = pin or c.pin
+			var target := under + need
+			var is_low := false
+			for c: BCross in g:
+				if c.hb < target - 0.02:
+					is_low = true
+			if not is_low and not (pin and pass_i == 0):
+				continue
+			var first: BCross = g[0]
+			if not pin and first.l.w.cls == 1:
+				target = maxf(target, highest)   # level with the highest track of the bridge
+			for c: BCross in g:
+				c.top = target
+				c.a = target - c.hb
+				if pin and pass_i == 0:
+					c.pin = true
+					pins.append(c)
+				if c.a < 0.05 or c.a > BX_MAX_RAISE:
+					continue
+				var w := c.l.w
+				if w.cls == 1:
+					c.ramp = clampf(1.5 * c.a / 0.022, 60.0, 300.0)
+				else:
+					c.ramp = clampf(1.5 * c.a / (0.035 if w.fast else 0.045), 30.0, 240.0)
+				# a hump out of reach of this tile is left out, unless it may lift what a nearer bridge crosses
+				var m := c.flat + c.ramp + (BX_REACH + 20.0 if pass_i == 0 or not pins.is_empty() else 90.0)
+				if c.x.x < own_lo.x - m or c.x.x > own_hi.x + m or c.x.y < own_lo.y - m or c.x.y > own_hi.y + m:
+					continue
+				bumps.append(c)
+		var pos := {}
+		for c in bumps:
+			var reach := c.flat + c.ramp
+			sv.gather(c.x - Vector2(reach, reach), c.x + Vector2(reach, reach), c.l.w.cls)
+			var dist := sv.spread(c, reach)
+			for v: int in dist:
+				var o := sv.lives[v >> 12]
+				var d: float = dist[v]
+				var val := minf(c.a * (1.0 - smoothstep(0.0, 1.0, (d - c.flat) / c.ramp)), maxf(0.0, c.top - o.h[v & 4095]))
+				if val >= 0.005 and val > float(pos.get(v, 0.0)):
+					pos[v] = val
+		for v: int in pos:
+			var o := sv.lives[v >> 12]
+			o.h[v & 4095] += float(pos[v])
+	# a footbridge over a road or track that was raised goes up by as much, with the paths that lead on to it
+	# (footbridges that were low before are left as they were)
+	var fb: Array[BCross] = []
+	for t in sv.recs.size():
+		var rec: Array = sv.recs[t]
+		var ways: Array = rec[0]
+		var foot: PackedInt32Array = rec[5]
+		for wi in foot:
+			var w: BWay = ways[wi]
+			if w.hi.x < own_lo.x - 80.0 or w.lo.x > own_hi.x + 80.0 or w.hi.y < own_lo.y - 80.0 or w.lo.y > own_hi.y + 80.0:
+				continue
+			sv.crossings(sv.live(t, wi), fb)
+	var up := {}
+	for c in fb:
+		var lift := c.ol.at(c.oseg, c.uu) - lerpf(c.ol.b[c.oseg], c.ol.b[c.oseg + 1], c.uu)
+		if lift < 0.1:
+			continue
+		c.a = lift
+		c.top = c.l.at(c.seg, c.tt) + lift
+		c.ramp = clampf(1.5 * lift / 0.12, 15.0, 60.0)
+		var reach := c.flat + c.ramp
+		sv.gather(c.x - Vector2(reach, reach), c.x + Vector2(reach, reach), 2)
+		var dist := sv.spread(c, reach)
+		for v: int in dist:
+			var o := sv.lives[v >> 12]
+			var d: float = dist[v]
+			var val := minf(c.a * (1.0 - smoothstep(0.0, 1.0, (d - c.flat) / c.ramp)), maxf(0.0, c.top - o.h[v & 4095]))
+			if val >= 0.005 and val > float(up.get(v, 0.0)):
+				up[v] = val
+	for v: int in up:
+		var o := sv.lives[v >> 12]
+		o.h[v & 4095] += float(up[v])
+	# signed low bridges: measured again after the humps, and brought down to the sign if they stand higher
+	var neg := {}
+	for c in pins:
+		var a2 := c.top - c.l.at(c.seg, c.tt)
+		if a2 > -0.03:
+			continue
+		var ramp := clampf(1.5 * -a2 / 0.022, 60.0, 300.0)
+		var reach := c.flat + ramp
+		sv.gather(c.x - Vector2(reach, reach), c.x + Vector2(reach, reach), c.l.w.cls)
+		var dist := sv.spread(c, reach)
+		for v: int in dist:
+			var o := sv.lives[v >> 12]
+			var d: float = dist[v]
+			var val := maxf(a2 * (1.0 - smoothstep(0.0, 1.0, (d - c.flat) / ramp)), minf(0.0, c.top - o.h[v & 4095]))
+			if val <= -0.005 and val < float(neg.get(v, 0.0)):
+				neg[v] = val
+	for v: int in neg:
+		var o := sv.lives[v >> 12]
+		o.h[v & 4095] += float(neg[v])
+	var fix: Dictionary = out["fix"]
+	var seam: Dictionary = out["seam"]
+	for l in sv.lives:
+		var w := l.w
+		var changed := false
+		for i in w.n:
+			if absf(l.h[i] - l.b[i]) > 0.02:
+				changed = true
+				break
+		if not changed:
+			continue
+		if l.tile == 4:
+			fix[w.fi] = l.h
+		elif w.cls == 0 and not w.tunnel:
+			for i in w.n - 1:
+				seam[Vector4i(int(w.px[i * 2]), int(w.px[i * 2 + 1]), int(w.px[i * 2 + 2]), int(w.px[i * 2 + 3]))] = Vector2(l.h[i], l.h[i + 1])
+	return out
+
+
 ## feats: [{t: tags, p: [x*10, z*10, ...], e: [height*10, ...]}, ...]; key "i_j" also builds the ground.
 static func build(feats: Array, key := "") -> Dictionary:
 	var flats: Array[Flat] = []
@@ -852,11 +1532,22 @@ static func build(feats: Array, key := "") -> Dictionary:
 	var dress: Array = []                   # [points, heights, width, road index, owner, lit] for give-way lines and lamps
 	var kerb := lin("#b4afa4")
 	var works := Works.new()
+	# bridges too low over what they cross: better heights for them and for the ways that lead up to them,
+	# worked out once here so that everything below (surface, collision, lanes, navigation, dressing) agrees
+	var bx := _bx_solve(key, feats)
+	var bx_fix: Dictionary = bx["fix"]
+	var bx_seam: Dictionary = bx["seam"]
 	var seam := "res://data/terrain/lanes_%s.bin" % key
 	if FileAccess.file_exists(seam):
 		var extra := FileAccess.get_file_as_bytes(seam).to_float32_array()
 		for j in range(0,extra.size(),7):
-			works.add_car_line(PackedVector2Array([Vector2(extra[j],extra[j+1]),Vector2(extra[j+2],extra[j+3])]),PackedFloat32Array([extra[j+4],extra[j+5]]),extra[j+6])
+			var eh := Vector2(extra[j+4],extra[j+5])
+			if not bx_seam.is_empty():
+				# a neighbour's road that the bridge pass raised: its lane is baked with the old heights
+				var sk := Vector4i(roundi(extra[j]*10.0),roundi(extra[j+1]*10.0),roundi(extra[j+2]*10.0),roundi(extra[j+3]*10.0))
+				if bx_seam.has(sk):
+					eh = bx_seam[sk]
+			works.add_car_line(PackedVector2Array([Vector2(extra[j],extra[j+1]),Vector2(extra[j+2],extra[j+3])]),PackedFloat32Array([eh.x,eh.y]),extra[j+6])
 	var white := lin("#e6e3d8")
 	var yellow := lin("#d9ad25")
 	var pave := lin("#958e83")
@@ -870,7 +1561,9 @@ static func build(feats: Array, key := "") -> Dictionary:
 	var landmarks := []
 	var lidar_trees := PackedFloat32Array()
 	var pending_buildings := []   # built after the roads, so any that stand in a driving lane can be left out
+	var fi := -1                  # index of the feature in the tile, as the bridge pass counts them
 	for f in feats:
+		fi += 1
 		var t: Dictionary = f["t"]
 		if t.has("_trees"):
 			# measured tree tops: x, z, ground, height (decimetres)
@@ -960,6 +1653,13 @@ static func build(feats: Array, key := "") -> Dictionary:
 						var d:=p[j].distance_to(p[-1])
 						if d>34: break
 						hts[j]=lerpf(21.6,hts[j],smoothstep(0,34,d))
+		# heights from the bridge pass, where it changed this way. Railways and footways take them here;
+		# a car road takes them after ease_grade(), which the pass has already allowed for.
+		var lift = bx_fix.get(fi)
+		if lift != null and (lift as PackedFloat32Array).size() != hts.size():
+			lift = null
+		if lift != null and not (t.has("highway") and ROAD.has(t["highway"])):
+			hts = lift
 		if t.has("highway"):
 			var hw: String = t["highway"]
 			if t.get("area", "") == "yes":
@@ -974,6 +1674,8 @@ static func build(feats: Array, key := "") -> Dictionary:
 						works.road_collision(p, hts, FOOT[hw])
 				continue
 			ease_grade(p,hts)
+			if lift != null:
+				hts = lift
 			var st: Array = ROAD[hw]
 			works.owner_id += 1
 			for li in [L_PAVE, L_MINOR, L_MAJOR, L_MARK]:
@@ -990,7 +1692,8 @@ static func build(feats: Array, key := "") -> Dictionary:
 			if a2 and not is_bridge:
 				w=4.6 if lanes==1 else (10.5 if lanes==3 else 7.8)
 			var portal_road:bool=t.get("name","")=="Pier Road" and t.get("ref","")=="A289" and key=="0_-2"
-			if (a2 or portal_road) and not is_bridge: road_mask.append([p,w])
+			# the ground is not drawn under any tarmac at ground level, so grass on a side slope never covers the road
+			if not is_bridge and not is_tunnel and (a2 or portal_road or not SURFACE.has(t.get("surface", ""))): road_mask.append([p,w])
 			if portal_road:
 				# The approach is a continuous cutting. Keep the terrain collider
 				# off between individual wall sections, including the crown at x=405.
@@ -1134,6 +1837,7 @@ static func build(feats: Array, key := "") -> Dictionary:
 			var wall := float(pb[1].get("_hw","0"))*0.1
 			var rise := maxf(0.0,float(pb[1].get("_hr","0"))*0.1-wall)
 			landmarks.append([pb[1]._site,pb[0],float(pb[1].get("_g","0"))*0.1,wall+minf(rise,3)*0.5,rise])
+	_dress(dress, flats[L_MARK], detail, grid, segs, roads, bgrid, white, parked, parkcol, true)
 	if dropped > 0 and OS.is_debug_build() and "--verbose" in OS.get_cmdline_user_args():
 		print("tile %s: %d buildings left out of driving lanes" % [key, dropped])
 	# areas: biggest first so smaller ones (parks inside housing) draw on top
@@ -1480,7 +2184,7 @@ const RANK := {"motorway": 6, "trunk": 5, "primary": 4, "secondary": 3, "tertiar
 
 ## Dressing every road gets: give-way lines where it ends on a bigger road or a roundabout,
 ## and lamp columns along roads that have pavements.
-static func _dress(dress: Array, marks: Flat, mesh: Solid, grid: Dictionary, segs: PackedFloat32Array, roads: Array, bgrid: Dictionary, white: Color, parked: PackedFloat32Array, parkcol: Solid) -> void:
+static func _dress(dress: Array, marks: Flat, mesh: Solid, grid: Dictionary, segs: PackedFloat32Array, roads: Array, bgrid: Dictionary, white: Color, parked: PackedFloat32Array, parkcol: Solid, props := false) -> void:
 	var grey := lin("#787d80")
 	var lens := lin("#d8d8d0")
 	for d in dress:
@@ -1498,6 +2202,8 @@ static func _dress(dress: Array, marks: Flat, mesh: Solid, grid: Dictionary, seg
 			span += p[i].distance_to(p[i + 1])
 		marks.owner = d[4]
 		for e in 2:
+			if props:
+				break   # second pass: lamp columns and parked cars only, once the buildings are known
 			if rb or (e == 0 and ow == 1) or (e == 1 and ow == -1):
 				continue
 			var last := p.size() - 1
@@ -1538,7 +2244,7 @@ static func _dress(dress: Array, marks: Flat, mesh: Solid, grid: Dictionary, seg
 				var off := inward * (row * 0.45)
 				marks.dashes(PackedVector2Array([from + off, to + off]), 0.0, 0.2, 0.6, 0.3, white, PackedFloat32Array([h, h]))
 		marks.owner = -1
-		if not d[5]:
+		if not d[5] or not props:
 			continue
 		var tall := 6.0 if rank <= 1 else 8.0
 		var dist := 0.0
@@ -1584,7 +2290,7 @@ static func _dress(dress: Array, marks: Flat, mesh: Solid, grid: Dictionary, seg
 				while next < dist + length:
 					var f := (next - dist) / length
 					var here := next
-					var q: Vector2 = a.lerp(b, f) + normal * side * (w * 0.5 + 0.35)
+					var q: Vector2 = a.lerp(b, f) + normal * side * (w * 0.5 + 0.55)
 					var r := hs(q.x * 1.31 + q.y * 0.77)
 					next += 5.7 + hs(q.x * 0.37 + q.y) * 1.3
 					if here > span - 13.0 or r > 0.4:
@@ -1595,12 +2301,15 @@ static func _dress(dress: Array, marks: Flat, mesh: Solid, grid: Dictionary, seg
 					var clear := true
 					for along in [-2.7, 0.0, 2.7]:
 						var qq: Vector2 = q + axis * along
-						if _in_building(bgrid, qq) or _road_dist(grid, segs, qq) < w * 0.5 + 0.25:
+						if _in_building(bgrid, qq) or _in_building(bgrid, qq + normal * side * 0.95) or _road_dist(grid, segs, qq) < w * 0.5 + 0.25:
 							clear = false
 							break
 					if not clear:
 						continue
 					var h := lerpf(hts[j - 1], hts[j], f)
+					# no parking where the ground beside the road is a bank or a drop
+					if absf(Terrain.height(q.x, q.y) - h) > 0.35:
+						continue
 					var dir: Vector2 = axis * side
 					parked.append_array(PackedFloat32Array([q.x, h + 0.04, q.y, atan2(dir.x, dir.y), slope * side, r]))
 					parkcol.block(q, axis, h + 0.1, 4.0, 1.25, 1.72, white)
@@ -1717,23 +2426,37 @@ static func _road_dist(grid: Dictionary, segs: PackedFloat32Array, q: Vector2) -
 ## Ground for one tile: two detail levels, collision, and the land cover colour map.
 # Sub-metre coverage in terrain UVs. Leave a small inset at each kerb.
 # Exclude bridge spans so their lower roads and riverbanks remain visible.
+## Where the tile's ground is not drawn: under tarmac at ground level. Two pixels per metre.
+## Each road is stamped along its line with a disc of its half width (native image blits, not per-pixel script).
 static func _asphalt_mask(lines:Array,origin:Vector2) -> Image:
-	var img:=Image.create(2000,2000,false,Image.FORMAT_R8)
+	var img:=Image.create(2000,2000,false,Image.FORMAT_LA8)
+	var stamps:={}
 	for line in lines:
 		var points:PackedVector2Array=line[0]
-		var radius:float=line[1]-0.35
+		var radius:float=float(line[1])-0.35
+		if radius<1.0: continue
+		var ri:=ceili(radius)
+		var size:=ri*2+1
+		var sk:=int(radius*4.0)
+		if not stamps.has(sk):
+			var s:=Image.create(size,size,false,Image.FORMAT_LA8)
+			for y in size:
+				for x in size:
+					if Vector2(x-ri,y-ri).length()<radius: s.set_pixel(x,y,Color(1,1,1,1))
+			stamps[sk]=s
+		var stamp:Image=stamps[sk]
+		var rect:=Rect2i(0,0,size,size)
 		for j in range(1,points.size()):
 			var a:=(points[j-1]-origin)*2.0
 			var b:=(points[j]-origin)*2.0
-			var lo:=a.min(b)-Vector2.ONE*radius
-			var hi:=a.max(b)+Vector2.ONE*radius
-			for y in range(maxi(0,floori(lo.y)),mini(2000,ceili(hi.y))):
-				for x in range(maxi(0,floori(lo.x)),mini(2000,ceili(hi.x))):
-					var p:=Vector2(x+0.5,y+0.5)
-					if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,a,b))<radius*radius:
-						img.set_pixel(x,y,Color.WHITE)
+			if maxf(a.x,b.x)< -ri or maxf(a.y,b.y)< -ri or minf(a.x,b.x)>2000+ri or minf(a.y,b.y)>2000+ri: continue
+			var n:=maxi(1,ceili(a.distance_to(b)/maxf(radius*0.5,1.0)))
+			for k in n+1:
+				var c:=a.lerp(b,float(k)/n)
+				if c.x< -ri or c.y< -ri or c.x>2000+ri or c.y>2000+ri: continue
+				img.blend_rect(stamp,rect,Vector2i(roundi(c.x)-ri,roundi(c.y)-ri))
+	img.convert(Image.FORMAT_R8)
 	return img
-
 static func _ground(i: int, j: int) -> Dictionary:
 	var near := Terrain.mesh_arrays(i, j, 1)
 	if near.is_empty():

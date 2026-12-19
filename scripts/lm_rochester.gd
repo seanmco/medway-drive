@@ -12,6 +12,8 @@ const SKIP: Array[Vector2] = [
 	Vector2(-2103.6, 554.5),    # St Margaret's
 	Vector2(-2258.5, 933.4),    # Fort Clarence
 	Vector2(-2988.3, 1797.9),   # St Matthew's, Borstal
+	Vector2(-1656.8, 302.7),    # Eastgate House
+	Vector2(-1659.5, 295.5),    # Charles Dickens' Chalet
 ]
 
 ## Centre line of the Old Bridge carriageway (westbound A2): x, deck height, z.
@@ -39,6 +41,7 @@ static func factories(key: String) -> Array:
 			out.append(func(): return _register_office())
 			out.append(func(): return _guildhall_ship())
 			out.append(func(): return _royal_crown())
+			out.append(func(): return _guildhall_front())
 		"-2_0":
 			out.append(func(): return _station())
 			out.append(func(): return _six_poor_travellers())
@@ -51,6 +54,7 @@ static func factories(key: String) -> Array:
 			out.append(func(): return _casino_rooms())
 			out.append(func(): return _ye_arrow())
 			out.append(func(): return _travelodge())
+			out.append(func(): return _dickens_chalet())
 		"-3_0":
 			out.append(func(): return _st_margarets())
 			out.append(func(): return _fort_clarence())
@@ -77,29 +81,51 @@ static func _materials() -> void:
 	if _mats_done:
 		return
 	_mats_done = true
-	_m("rx_sage", "#b7c2a4", 0.6)       # Old Bridge arches
+	# paint, metal, glass and signs stay flat colours
+	_m("rx_sage", "#b7c2a4", 0.6)       # Old Bridge arches (painted steel)
 	_m("rx_bgreen", "#2f5646", 0.6)     # lattice ironwork
-	_m("rx_stone", "#beb7a6", 0.9)      # bridge masonry
 	_m("rx_bronze", "#2a2622", 0.5, 0.4)
-	_m("rx_stock", "#a48b5c")           # yellow-brown stock brick
-	_m("rx_buff", "#c8b07c")
-	_m("rx_rbrick", "#8f4b39")
-	_m("rx_bbrick", "#7b5a46")
 	_m("rx_black", "#1b1b1d", 0.6)
-	_m("rx_cream", "#e7dcc0")
 	_m("rx_red", "#b0282c", 0.6)
 	_m("rx_gold", "#c9a227", 0.5, 0.3)
-	_m("rx_tile", "#8a4c38")            # clay roof tile
-	_m("rx_wboard", "#5b4d43")          # weatherboard
-	_m("rx_wline", "#33291f")
+	_m("rx_wline", "#1c1712")
 	_m("rx_green", "#1f4a36", 0.6)
-	_m("rx_dbrick", "#5c4c46")
 	_m("rx_grey", "#3c4044", 0.6)
 	_m("rx_glassb", "#55707e", 0.25, 0.4)
 	_m("rx_door", "#5b3a22")
 	_m("rx_blue", "#4f86a8", 0.6)
 	_m("rx_navy", "#2b3550", 0.6)
+	_m("rx_sky", "#a9c4d6", 0.7)        # Guildhall pediment: pale blue painted tympanum
+	_m("rx_paint", "#ecebe4", 0.7)      # white gloss paint: sashes, columns, cornices
+	_m("rx_shutter", "#b9d3da", 0.7)    # the chalet's pale blue shutters
+	_m("eg_pot", "#a85c3e", 0.9)        # terracotta chimney pots
+	_m("eg_lead", "#20262b", 0.3, 0.35) # leaded lights
+	# photo textures (repeats per metre), tinted to the colour seen on the real building
+	_p("rx_stone", "large_sandstone_blocks_01", 0.5, "#beb7a6")   # bridge piers and river wall: pale dressed stone
+	_p("rx_dress", "large_sandstone_blocks_01", 0.6, "#a59a80")   # weathered ashlar dressings on the castle keep
+	_p("rx_stock", "yellow_brick", 0.6, "#a48b5c")                # yellow-brown London stock brick
+	_p("rx_buff", "yellow_brick", 0.6, "#c8b07c")                 # paler buff brick
+	_p("rx_rbrick", "Bricks097", 0.6, "#8f4b39")                  # old red brick
+	_p("rx_gbrick", "Bricks097", 0.6, "#7a4334")                  # Guildhall and Restoration House: dark red-brown brick
+	_p("rx_bbrick", "Bricks097", 0.6, "#7b5a46")                  # brown brick (Fort Clarence, bridge piers)
+	_p("rx_dbrick", "Bricks097", 0.6, "#5c4c46")                  # dark brown modern brick
+	_p("rx_cream", "Plaster001", 0.5, "#e7dcc0")                  # cream-painted stucco
+	_p("rx_render", "Plaster001", 0.5, "#f1efe8")                 # white render
+	_p("rx_tile", "clay_roof_tiles_02", 0.5, "#8a4c38")           # clay roof tile
+	_p("rx_conc", "Concrete048", 0.4, "#a8a59c")
+	_p("eg_brick", "Bricks097", 0.6, "#a8573c")                   # Eastgate House: orange-red Tudor brick
+	_p("eg_tile", "clay_roof_tiles_02", 0.5, "#80583e")           # its weathered brown peg tiles
+	_p("eg_plaster", "Plaster001", 0.5, "#f3f0e8")                # white plaster panels and rendered gables
+	# the plank photo is near-black, so lighter boards need a strong tint
+	Landmarks._mats["eg_timber"] = Landmarks.pbr("black_painted_planks", 0.5, Color(1.25, 1.2, 1.15))    # black-painted oak
+	Landmarks._mats["rx_wboard"] = Landmarks.pbr("black_painted_planks", 0.5, Color(2.6, 2.2, 1.9))      # dark brown weatherboard
+	Landmarks._mats["rx_wwhite"] = Landmarks.pbr("black_painted_planks", 0.5, Color(7.0, 7.0, 6.6))      # white weatherboard
+	Landmarks._mats["rx_chalet"] = Landmarks.pbr("black_painted_planks", 0.5, Color(6.2, 4.3, 2.0))      # the chalet's ochre boards
 
+
+## A photo-textured material under `key`, tinted so its average is `col`.
+static func _p(key: String, id: String, per_m: float, col: String) -> void:
+	Landmarks._mats[key] = Landmarks.pbr_like(id, per_m, Color(col))
 
 static func _kit(c: Vector2, ax: Vector2, y0: float) -> Landmarks.Kit:
 	var k := Landmarks.Kit.new()
@@ -348,10 +374,10 @@ static func _victoria_bull() -> Node3D:
 	k.box(0, top - 0.15, 0.15, L + 0.3, 0.35, 0.8, "portland", false)
 	for i in 9:
 		var u := (i - 4) * 2.62
-		_win(k, u, 4.2, 0.3, 1.15, 1.95, "white")
-		_win(k, u, 7.6, 0.3, 1.15, 1.6, "white")
+		_win(k, u, 4.2, 0.3, 1.15, 1.95, "rx_paint")
+		_win(k, u, 7.6, 0.3, 1.15, 1.6, "rx_paint")
 		if absf(u - arch) > 2.6:
-			_win(k, u, 0.7, 0.3, 1.25, 2.1, "white")
+			_win(k, u, 0.7, 0.3, 1.25, 2.1, "rx_paint")
 	k.box(0, 6.62, 0.33, 17.5, 0.36, 0.06, "rx_red", false)      # the hotel's name: one slim red lettering band
 	k.box(arch, 0, 0.32, 3.4, 3.4, 0.1, "dark", false)                  # carriage arch
 	for s: float in [-1.0, 1.0]:
@@ -434,8 +460,8 @@ static func _college_gate() -> Node3D:
 	for e: float in [-1.0, 1.0]:
 		_gable_u(k, e * 4.95, 7.2, 0, 9.0, 3.1, 0.14, "rx_wboard")
 		for s: float in [-1.0, 1.0]:
-			_win_u(k, e * 4.85, 5.0, s * 2.3, 1.1, 1.3, "white", e)
-		_win_u(k, e * 5.02, 7.7, 0, 0.9, 1.0, "white", e)
+			_win_u(k, e * 4.85, 5.0, s * 2.3, 1.1, 1.3, "rx_paint", e)
+		_win_u(k, e * 5.02, 7.7, 0, 0.9, 1.0, "rx_paint", e)
 		for j in 8:      # board lines
 			k.box(e * 4.87, 4.55 + j * 0.34, 0, 0.06, 0.05, 9.2, "rx_wline", false)
 			k.box(e * 5.04, 7.3 + j * 0.34, 0, 0.06, 0.05, 9.0 * (1.0 - (0.12 + j * 0.34) / 3.1), "rx_wline", false)
@@ -461,7 +487,7 @@ static func _st_nicholas() -> Node3D:
 	k.box(tu, 0, tv, 5.6, th, 5.6, "rag")
 	k.box(tu, th - 0.5, tv, 5.9, 0.3, 5.9, "caen", false)
 	_crown(k, tu, tv, 2.45, th, "rag")
-	k.box(tu, th, tv, 1.7, 1.6, 1.7, "white", false)
+	k.box(tu, th, tv, 1.7, 1.6, 1.7, "rx_paint", false)
 	k.cyl(tu, th + 1.6, tv, 0.05, 1.25, 1.2, "lead")
 	k.cyl(tu, th + 2.8, tv, 0.03, 0.03, 1.4, "dark")
 	_win_u(k, 14.7, 2.2, 0.4, 3.8, 4.4, "caen")
@@ -488,24 +514,24 @@ static func _restoration_house() -> Node3D:
 	k.roof(0, top, -4.4, 27.9, 3.2, 10.2, "rx_tile")
 	_roof_v(k, -10.6, top, 0.0, 6.6, 3.0, 19.0, "rx_tile")
 	_roof_v(k, 10.9, top, -0.95, 6.2, 3.0, 17.1, "rx_tile")
-	k.box(-10.6, -0.4, 9.2, 6.3, top + 0.4, 0.6, "rx_rbrick", false)
-	_gable(k, -10.6, top, 9.2, 6.3, 3.1, 0.6, "rx_rbrick")
-	k.box(10.9, -0.4, 7.3, 5.9, top + 0.4, 0.6, "rx_rbrick", false)
-	_gable(k, 10.9, top, 7.3, 5.9, 3.1, 0.6, "rx_rbrick")
-	k.box(0.2, -0.4, 1.0, 15.5, top + 0.4, 0.6, "rx_rbrick", false)
+	k.box(-10.6, -0.4, 9.2, 6.3, top + 0.4, 0.6, "rx_gbrick", false)
+	_gable(k, -10.6, top, 9.2, 6.3, 3.1, 0.6, "rx_gbrick")
+	k.box(10.9, -0.4, 7.3, 5.9, top + 0.4, 0.6, "rx_gbrick", false)
+	_gable(k, 10.9, top, 7.3, 5.9, 3.1, 0.6, "rx_gbrick")
+	k.box(0.2, -0.4, 1.0, 15.5, top + 0.4, 0.6, "rx_gbrick", false)
 	for h: float in [1.2, 4.7, 8.2]:
-		_win(k, -10.6, h, 9.5, 1.6, 2.1, "white")
-		_win(k, 10.9, h, 7.6, 1.6, 2.1, "white")
+		_win(k, -10.6, h, 9.5, 1.6, 2.1, "rx_paint")
+		_win(k, 10.9, h, 7.6, 1.6, 2.1, "rx_paint")
 		for u: float in [-5.6, 3.2, 6.1]:
-			_win(k, u, h, 1.3, 1.3, 2.0, "white")
-	k.box(-1.35, -0.4, 2.2, 4.6, top + 1.6, 1.9, "rx_rbrick", false)       # porch bay
+			_win(k, u, h, 1.3, 1.3, 2.0, "rx_paint")
+	k.box(-1.35, -0.4, 2.2, 4.6, top + 1.6, 1.9, "rx_gbrick", false)       # porch bay
 	k.box(-1.35, top + 1.0, 2.3, 5.0, 0.25, 2.2, "portland", false)
-	_gable(k, -1.35, top + 1.2, 2.85, 4.6, 2.5, 0.6, "rx_rbrick", 5)
-	_win(k, -1.35, 4.5, 3.15, 1.7, 2.6, "white")
-	_win(k, -1.35, 8.5, 3.15, 1.7, 2.2, "white")
+	_gable(k, -1.35, top + 1.2, 2.85, 4.6, 2.5, 0.6, "rx_gbrick", 5)
+	_win(k, -1.35, 4.5, 3.15, 1.7, 2.6, "rx_paint")
+	_win(k, -1.35, 8.5, 3.15, 1.7, 2.2, "rx_paint")
 	k.box(-1.35, 0, 3.2, 1.5, 2.5, 0.1, "rx_door", false)
 	for c: Vector2 in [Vector2(-10.6, -2.0), Vector2(10.9, -2.5), Vector2(-4.5, -6.5), Vector2(5.0, -6.5)]:
-		k.box(c.x, top + 0.4, c.y, 1.3, 5.0, 1.3, "rx_rbrick", false)
+		k.box(c.x, top + 0.4, c.y, 1.3, 5.0, 1.3, "rx_gbrick", false)
 		k.box(c.x, top + 5.4, c.y, 1.5, 0.2, 1.5, "portland", false)
 	return Landmarks._batch(k, "Restoration House")
 
@@ -530,8 +556,8 @@ static func _golden_lion() -> Node3D:
 		k.box(s * (L * 0.5 - 0.2), -0.4, 0.34, 0.4, 3.2, 0.12, "rx_black", false)
 	for i in 4:
 		var u := (i - 1.5) * 2.05
-		_win(k, u, 4.2, 0.3, 1.1, 1.8, "white")
-		_win(k, u, 6.8, 0.3, 1.1, 1.6, "white")
+		_win(k, u, 4.2, 0.3, 1.1, 1.8, "rx_paint")
+		_win(k, u, 6.8, 0.3, 1.1, 1.6, "rx_paint")
 	k.box(-3.7, 5.95, 0.95, 0.08, 0.08, 1.3, "rx_black", false)           # hanging sign
 	k.box(-3.7, 4.8, 1.1, 0.1, 1.1, 0.85, "rx_black", false)
 	k.box(-3.7, 5.05, 1.1, 0.14, 0.6, 0.5, "rx_gold", false)
@@ -636,14 +662,14 @@ static func _station() -> Node3D:
 		for s: float in [-1.0, 1.0]:
 			k.box(s * (L * 0.5 - 0.2), 0.6, (j - 1.5) * 4.2, 0.22, 7.1, 0.22, "rx_grey", false)
 	k.box(-1.5, 7.7, -2.5, L + 5.0, 0.6, W + 7.0, "rx_grey", false)        # oversailing roof
-	k.box(-1.5, 7.6, -2.5, L + 4.4, 0.12, W + 6.4, "white", false)         # soffit
+	k.box(-1.5, 7.6, -2.5, L + 4.4, 0.12, W + 6.4, "rx_paint", false)         # soffit
 	for i in 5:
 		k.cyl((i - 2) * 10.0 - 1.5, 0, -12.3, 0.16, 0.16, 7.6, "steel")
 	# station name on the fascia, as plain blocks: a red square and a white strip
 	k.box(-3.4, 7.72, -13.14, 1.0, 0.56, 0.08, "rx_red", false)
-	k.box(0.6, 7.82, -13.14, 5.6, 0.36, 0.08, "white", false)
+	k.box(0.6, 7.82, -13.14, 5.6, 0.36, 0.08, "rx_paint", false)
 	k.box(-25.54, 7.72, -3.4, 0.08, 0.56, 1.0, "rx_red", false)
-	k.box(-25.54, 7.82, 0.6, 0.08, 0.36, 5.6, "white", false)
+	k.box(-25.54, 7.82, 0.6, 0.08, 0.36, 5.6, "rx_paint", false)
 	k.box(0, 0.6, -W * 0.5 + 0.2, 9.0, 2.8, 0.2, "rx_grey", false)         # entrance doors
 	k.box(0, 3.4, -W * 0.5 - 0.6, 10.0, 0.2, 1.6, "rx_grey", false)
 	return Landmarks._batch(k, "Rochester Station")
@@ -661,11 +687,11 @@ static func _st_margarets() -> Node3D:
 	for i in 5:
 		var u := 2.15 + (i - 2) * 4.5
 		for s: float in [-1.0, 1.0]:
-			_win(k, u, 1.4, s * 11.6, 1.2, 1.7, "white", s)
-			_win(k, u, 4.4, s * 11.6, 1.3, 2.7, "white", s)
-			k.box(u, 7.1, s * 11.66, 0.9, 0.35, 0.1, "white", false)       # round head
+			_win(k, u, 1.4, s * 11.6, 1.2, 1.7, "rx_paint", s)
+			_win(k, u, 4.4, s * 11.6, 1.3, 2.7, "rx_paint", s)
+			k.box(u, 7.1, s * 11.66, 0.9, 0.35, 0.1, "rx_paint", false)       # round head
 	for v: float in [-6.5, 0.0, 6.5]:
-		_win_u(k, 14.3, 3.4, v, 1.5, 3.4, "white")
+		_win_u(k, 14.3, 3.4, v, 1.5, 3.4, "rx_paint")
 	var tu := -11.2
 	var tv := -1.55
 	var th := 19.0
@@ -762,21 +788,21 @@ static func _royal_crown() -> Node3D:
 	k.box(8.8, -0.4, -1.75, 0.5, 3.6, 10.6, "rx_black", false)
 	for i in 5:
 		var u := -1.25 + (i - 2) * 2.6
-		_win(k, u, 3.9, 7.3, 1.1, 1.8, "white")
-		_win(k, u, 6.3, 7.3, 1.1, 1.5, "white")
+		_win(k, u, 3.9, 7.3, 1.1, 1.8, "rx_paint")
+		_win(k, u, 6.3, 7.3, 1.1, 1.5, "rx_paint")
 		k.box(u, 0.5, 7.33, 1.7, 2.0, 0.06, "glass", false)
 	for i in 4:
 		var v := -1.75 + (i - 1.5) * 2.6
-		_win_u(k, 9.05, 3.9, v, 1.1, 1.8, "white")
-		_win_u(k, 9.05, 6.3, v, 1.1, 1.5, "white")
+		_win_u(k, 9.05, 3.9, v, 1.1, 1.8, "rx_paint")
+		_win_u(k, 9.05, 6.3, v, 1.1, 1.5, "rx_paint")
 		k.box(9.08, 0.5, v, 0.06, 2.0, 1.7, "glass", false)
 	k.box(0, H - 0.1, 0, 18.2, 0.3, 14.5, "portland", false)
 	k.box(0, H + 0.2, 0, 16.6, 2.4, 12.9, "slate", false)             # mansard
 	for i in 4:
-		k.box(-1.25 + (i - 1.5) * 3.0, H + 0.5, 6.5, 1.2, 1.5, 0.5, "white", false)
+		k.box(-1.25 + (i - 1.5) * 3.0, H + 0.5, 6.5, 1.2, 1.5, 0.5, "rx_paint", false)
 		k.box(-1.25 + (i - 1.5) * 3.0, H + 0.7, 6.78, 0.8, 1.0, 0.06, "glass", false)
 	for i in 3:
-		k.box(8.35, H + 0.5, -1.75 + (i - 1) * 3.2, 0.5, 1.5, 1.2, "white", false)
+		k.box(8.35, H + 0.5, -1.75 + (i - 1) * 3.2, 0.5, 1.5, 1.2, "rx_paint", false)
 		k.box(8.63, H + 0.7, -1.75 + (i - 1) * 3.2, 0.06, 1.0, 0.8, "glass", false)
 	for c: Vector2 in [Vector2(-6.5, -4.5), Vector2(0.0, 0.0), Vector2(6.0, 4.0)]:
 		k.box(c.x, H + 2.0, c.y, 1.6, 3.4, 0.8, "rx_stock", false)
@@ -789,7 +815,7 @@ static func _royal_crown() -> Node3D:
 ## window surrounds, the timber door under a small porch and the hanging sign.
 static func _ye_arrow() -> Node3D:
 	var k := _front(Vector2(-1848.6, 26.9), Vector2(-1856.3, 30.5), Vector2(-1854.8, 34.0), 7.1)
-	k.box(0, -0.4, 0.05, 8.5, 6.1, 0.5, "white", false)
+	k.box(0, -0.4, 0.05, 8.5, 6.1, 0.5, "rx_paint", false)
 	k.box(0, -0.4, 0.2, 8.5, 0.8, 0.3, "rx_black", false)
 	k.box(0.6, 3.05, 0.34, 3.6, 0.6, 0.1, "rx_green", false)
 	k.box(0.6, 3.22, 0.4, 2.4, 0.26, 0.04, "rx_cream", false)
@@ -860,3 +886,294 @@ static func _esplanade_wall() -> Node3D:
 				k.box(p.x, y - 0.6, p.y, 0.6, 1.85, 0.6, "rx_stone", false)
 				_rot(k, turn)
 	return Landmarks._batch(k, "Esplanade River Wall")
+
+# ---------------------------------------------------------------------------------------- Eastgate House
+
+## A bar in the v-height plane from (v0, h0) to (v1, h1), on a wall that runs along v.
+static func _bar_v(k: Landmarks.Kit, u: float, v0: float, h0: float, v1: float, h1: float, th: float, wd: float, m: String) -> void:
+	var dv := v1 - v0
+	var dh := h1 - h0
+	k.box(u, (h0 + h1) * 0.5 - th * 0.5, (v0 + v1) * 0.5, wd, th, sqrt(dv * dv + dh * dh), m, false)
+	_rot(k, Basis(Vector3.RIGHT, -atan2(dh, dv)))
+
+
+## Leaded mullioned window in a black timber frame, on a wall face at `v` looking towards +v (out = 1) or -v.
+static func _lwin(k: Landmarks.Kit, u: float, h: float, v: float, w: float, ht: float, out := 1.0) -> void:
+	k.box(u, h, v + out * 0.05, w, ht, 0.12, "eg_timber", false)
+	k.box(u, h + 0.1, v + out * 0.1, w - 0.2, ht - 0.2, 0.06, "eg_lead", false)
+	var n := maxi(1, int(round(w / 0.55)))
+	for i in range(1, n):
+		k.box(u - w * 0.5 + w * i / n, h + 0.1, v + out * 0.13, 0.07, ht - 0.2, 0.05, "eg_timber", false)
+	if ht > 1.25:
+		k.box(u, h + ht * 0.55, v + out * 0.13, w - 0.2, 0.07, 0.05, "eg_timber", false)
+
+
+## The same on a wall face at `u`.
+static func _lwin_u(k: Landmarks.Kit, u: float, h: float, v: float, w: float, ht: float, out := 1.0) -> void:
+	k.box(u + out * 0.05, h, v, 0.12, ht, w, "eg_timber", false)
+	k.box(u + out * 0.1, h + 0.1, v, 0.06, ht - 0.2, w - 0.2, "eg_lead", false)
+	var n := maxi(1, int(round(w / 0.55)))
+	for i in range(1, n):
+		k.box(u + out * 0.13, h + 0.1, v - w * 0.5 + w * i / n, 0.05, ht - 0.2, 0.07, "eg_timber", false)
+	if ht > 1.25:
+		k.box(u + out * 0.13, h + ht * 0.55, v, 0.05, 0.07, w - 0.2, "eg_timber", false)
+
+
+## A tall brick chimney stack with oversailing courses and a pair of pots.
+static func _eg_stack(k: Landmarks.Kit, u: float, v: float, h0: float, h1: float, su := 1.2, sv := 1.2) -> void:
+	k.box(u, h0, v, su, h1 - h0, sv, "eg_brick", false)
+	k.box(u, h1 - 1.0, v, su + 0.16, 0.16, sv + 0.16, "eg_brick", false)
+	k.box(u, h1 - 0.25, v, su + 0.2, 0.25, sv + 0.2, "eg_brick", false)
+	for e: float in [-0.28, 0.28]:
+		k.cyl(u + e * su / 1.2, h1, v, 0.15, 0.19, 0.65, "eg_pot", 8)
+
+
+## One jettied timber-framed bay of the High Street front: brick ground floor with a long mullioned
+## window, two overhanging storeys of black framing and white plaster each with an oriel, and a gable
+## with bargeboards. Nothing below 5.5 m stands more than 0.8 m out from the wall.
+static func _eg_bay(k: Landmarks.Kit, uc: float) -> void:
+	var W := 4.5
+	_lwin(k, uc, 1.35, 0.0, 3.7, 1.35)
+	k.box(uc, 0.95, 0.1, 3.9, 0.14, 0.24, "caen", false)                       # stone sill
+	# first floor
+	k.box(uc, 3.0, 0.15, W, 0.32, 0.8, "eg_timber", false)                     # bressumer
+	k.box(uc, 3.32, 0.1, W - 0.1, 2.5, 0.7, "eg_plaster", false)
+	# second floor, jettied again
+	k.box(uc, 5.82, 0.4, W, 0.3, 1.1, "eg_timber", false)
+	k.box(uc, 6.12, 0.35, W - 0.1, 2.3, 1.0, "eg_plaster", false)
+	k.box(uc, 8.42, 0.4, W + 0.1, 0.24, 1.2, "eg_timber", false)               # tie beam under the gable
+	for e: float in [-1.0, 1.0]:
+		k.box(uc + e * (W * 0.5 - 0.13), 3.32, 0.47, 0.24, 2.5, 0.08, "eg_timber", false)     # corner posts
+		k.box(uc + e * (W * 0.5 - 0.13), 6.12, 0.87, 0.24, 2.3, 0.08, "eg_timber", false)
+		k.box(uc + e * 1.5, 3.32, 0.47, 0.15, 2.5, 0.06, "eg_timber", false)                  # studs by the oriels
+		k.box(uc + e * 1.25, 6.12, 0.87, 0.15, 2.3, 0.06, "eg_timber", false)
+		_bar(k, uc + e * 2.05, 5.75, uc + e * 1.55, 3.4, 0.47, 0.15, 0.06, "eg_timber")       # braces
+		_bar(k, uc + e * 2.05, 8.35, uc + e * 1.3, 6.2, 0.87, 0.15, 0.06, "eg_timber")
+		k.box(uc + e * 1.85, 6.12, 0.36, 0.1, 2.3, 1.02, "eg_timber", false)                  # cheek framing
+		_bar(k, uc + e * 2.45, 8.62, uc, 11.6, 1.03, 0.3, 0.1, "eg_timber")                   # bargeboards
+		k.box(uc + e * 0.9, 2.7, 0.3, 0.16, 0.34, 0.5, "eg_timber", false)                    # jetty brackets
+	# oriels: shallow on the first floor, deeper on the second
+	k.box(uc, 3.95, 0.6, 2.8, 1.5, 0.3, "eg_timber", false)
+	k.box(uc, 4.07, 0.76, 2.6, 1.26, 0.04, "eg_lead", false)
+	k.box(uc, 3.83, 0.6, 3.0, 0.12, 0.4, "eg_timber", false)
+	k.box(uc, 6.55, 1.05, 2.3, 1.35, 0.4, "eg_timber", false)
+	k.box(uc, 6.67, 1.26, 2.1, 1.11, 0.04, "eg_lead", false)
+	k.box(uc, 6.43, 1.05, 2.5, 0.12, 0.5, "eg_timber", false)
+	k.box(uc, 7.9, 1.05, 2.5, 0.1, 0.5, "eg_timber", false)
+	for i in range(-2, 3):
+		k.box(uc + i * 0.52, 4.07, 0.78, 0.07, 1.26, 0.04, "eg_timber", false)
+		if absi(i) < 2:
+			k.box(uc + i * 0.52, 6.67, 1.28, 0.07, 1.11, 0.04, "eg_timber", false)
+	k.box(uc, 4.75, 0.78, 2.6, 0.07, 0.04, "eg_timber", false)
+	k.box(uc, 7.3, 1.28, 2.1, 0.07, 0.04, "eg_timber", false)
+	# gable
+	_roof_v(k, uc, 8.66, 0.85, 4.4, 2.8, 0.2, "eg_plaster")
+	_lwin(k, uc, 9.15, 0.93, 1.0, 0.8)
+	k.box(uc, 10.25, 0.96, 1.7, 0.14, 0.06, "eg_timber", false)
+	_roof_v(k, uc, 8.66, -1.2, 4.9, 2.95, 4.5, "eg_tile")
+
+
+## Eastgate House (1590-91), High Street: the whole house on its mapped outline, replacing the generic
+## block. +u runs south along the High Street front, +v is out towards the street. Red brick ranges
+## under tiled roofs; two jettied timber-framed gabled bays to the street; white rendered gables to the
+## north; on the garden (south) side the chimney gable, the octagonal brick stair turret with its
+## gabled cap, the three-storey glazed bay, the porch and a second bay; rubble stone and render behind.
+static func eastgate_house() -> Node3D:
+	_materials()
+	var k := _kit(Vector2(-1656.83, 310.94), Vector2(0.475, 0.88), 5.35)
+	var E := 6.6        # eaves of the brick ranges (the surveyed wall height is 6.8 m, the ridge 11.6 m)
+	# the three ranges
+	k.box(0, -0.6, -3.5, 14.1, E + 0.6, 7.0, "eg_brick")
+	k.box(0.1, -0.6, -11.0, 14.3, E + 0.6, 8.0, "eg_brick")
+	k.box(2.55, -0.6, -17.5, 10.1, E + 0.6, 5.0, "eg_brick")
+	k.roof(0, E, -3.5, 14.5, 4.6, 7.5, "eg_tile")
+	k.roof(0.1, E, -11.0, 14.7, 4.2, 8.4, "eg_tile")
+	k.roof(2.55, E, -17.5, 10.5, 3.2, 5.4, "eg_tile")
+	k.box(2.35, E, -1.7, 9.3, 2.06, 3.5, "eg_brick", false)                    # third storey behind the timber bays
+	# High Street front
+	k.box(0, -0.6, 0.06, 14.1, 1.1, 0.14, "caen", false)                       # stone plinth
+	_eg_bay(k, 0.0)
+	_eg_bay(k, 4.7)
+	k.box(-4.7, 3.1, 0.04, 4.7, 0.16, 0.1, "eg_brick", false)                  # brick string on the north part
+	_lwin(k, -4.7, 1.2, 0.0, 1.6, 1.5)
+	_lwin(k, -4.7, 3.9, 0.0, 2.4, 1.5)
+	k.box(-2.42, 0.5, 0.05, 0.16, E - 0.5, 0.12, "eg_timber", false)           # rainwater pipe
+	# north side: brick below, white render and gables above
+	k.roof(-7.0, E, -3.5, 0.2, 4.3, 6.9, "eg_plaster")
+	k.roof(-7.0, E, -11.0, 0.2, 3.9, 7.7, "eg_plaster")
+	k.roof(-2.45, E, -17.5, 0.2, 2.9, 4.7, "eg_plaster")
+	k.box(-7.1, 3.3, -11.0, 0.12, E - 3.3, 8.0, "eg_plaster", false)
+	k.box(-7.1, 5.4, -3.5, 0.12, E - 5.4, 7.0, "eg_plaster", false)
+	k.box(-2.55, 3.3, -17.5, 0.12, E - 3.3, 5.0, "eg_plaster", false)
+	for g: Array in [[-7.22, -3.5, 3.75, 4.6], [-7.22, -11.0, 4.2, 4.2], [-2.67, -17.5, 2.7, 3.2]]:
+		for e: float in [-1.0, 1.0]:
+			_bar_v(k, g[0], g[1] + e * g[2], E - 0.05, g[1], E + g[3], 0.28, 0.1, "eg_timber")
+	_lwin_u(k, -7.05, 3.7, -3.5, 2.2, 1.4, -1.0)
+	_lwin_u(k, -7.05, 1.0, -2.6, 1.5, 1.5, -1.0)
+	_lwin_u(k, -7.12, 7.5, -3.5, 1.3, 1.0, -1.0)
+	_lwin_u(k, -7.16, 4.1, -11.0, 2.4, 1.5, -1.0)
+	_lwin_u(k, -7.05, 1.0, -9.6, 1.6, 1.4, -1.0)
+	_lwin_u(k, -7.12, 7.4, -11.0, 1.3, 0.9, -1.0)
+	_lwin_u(k, -2.61, 4.2, -17.5, 1.5, 1.2, -1.0)
+	# back (east): a rendered gable on the middle range; rubble stone, a long window band and render on the rear range
+	_roof_v(k, -4.75, E, -14.95, 4.3, 2.8, 0.2, "eg_plaster")
+	_roof_v(k, -4.75, E, -13.0, 4.7, 3.0, 4.4, "eg_tile")
+	for e: float in [-1.0, 1.0]:
+		_bar(k, -4.75 + e * 2.35, E - 0.05, -4.75, E + 3.0, -15.17, 0.28, 0.1, "eg_timber")
+	_lwin(k, -4.75, 3.9, -15.0, 1.8, 1.3, -1.0)
+	_lwin(k, -4.75, 1.0, -15.0, 1.6, 1.4, -1.0)
+	_lwin(k, -4.75, 7.2, -15.05, 1.1, 0.9, -1.0)
+	k.box(2.55, -0.6, -20.06, 10.1, 3.2, 0.14, "rag", false)
+	_lwin(k, 2.55, 2.6, -20.0, 8.2, 1.2, -1.0)
+	k.box(2.55, 3.8, -20.06, 10.1, E - 3.8, 0.12, "eg_plaster", false)
+	_lwin(k, 5.0, 4.6, -20.1, 1.7, 1.0, -1.0)
+	# garden side: gable ends
+	k.roof(7.05, E, -3.5, 0.3, 4.4, 7.1, "eg_brick")
+	k.roof(7.2, E, -11.0, 0.3, 4.0, 8.0, "eg_brick")
+	k.roof(7.55, E, -17.5, 0.2, 2.9, 4.7, "eg_plaster")
+	for g: Array in [[7.42, -11.0, 4.2, 4.2], [7.72, -17.5, 2.7, 3.2]]:
+		for e: float in [-1.0, 1.0]:
+			_bar_v(k, g[0], g[1] + e * g[2], E - 0.05, g[1], E + g[3], 0.28, 0.1, "eg_timber")
+	_lwin_u(k, 7.36, 7.5, -11.0, 1.4, 1.0)
+	_lwin_u(k, 7.25, 5.1, -11.0, 1.7, 1.2)
+	_lwin_u(k, 7.66, 7.3, -17.5, 1.2, 0.9)
+	# chimney breast on the south gable, and the stacks
+	k.box(7.1, -0.6, -1.1, 0.3, 9.2, 1.9, "eg_brick", false)
+	k.box(7.26, 7.6, -1.1, 0.06, 1.0, 1.0, "caen", false)                      # stone panel on the stack
+	_eg_stack(k, 6.5, -1.1, 6.0, 13.3, 1.3, 1.8)
+	_eg_stack(k, 1.6, -7.2, 7.4, 13.4)
+	_eg_stack(k, -1.3, -7.2, 7.4, 13.1)
+	_eg_stack(k, 3.6, -14.0, 7.2, 12.6)
+	# octagonal stair turret: four stages of brick with moulded strings, small arched lights, gabled cap
+	var tu := 6.3
+	var tv := -3.2
+	k.cyl(tu, -0.6, tv, 1.75, 1.75, 10.9, "eg_brick", 8)
+	_rot(k, Basis(Vector3.UP, PI / 8.0))
+	for h: float in [2.55, 5.2, 7.85, 10.1]:
+		k.cyl(tu, h, tv, 1.88, 1.88, 0.2, "eg_brick", 8)
+		_rot(k, Basis(Vector3.UP, PI / 8.0))
+	for h: float in [1.1, 3.5, 6.1, 8.6]:
+		k.box(tu + 1.62, h, tv, 0.08, 0.95, 0.6, "eg_lead", false)
+		k.box(tu + 1.6, h + 0.95, tv, 0.1, 0.16, 0.8, "eg_brick", false)
+	k.cyl(tu, 10.3, tv, 1.8, 1.8, 1.2, "eg_brick", 8)
+	_rot(k, Basis(Vector3.UP, PI / 8.0))
+	for d: float in [-0.75, 0.0, 0.75]:
+		k.box(tu + 1.68, 10.5, tv + d * 0.75, 0.08, 0.7, 0.42, "eg_lead", false)
+	k.roof(tu, 11.5, tv, 3.9, 1.5, 3.9, "eg_tile")
+	k.roof(tu + 1.7, 11.5, tv, 0.14, 1.3, 3.4, "eg_plaster")
+	for e: float in [-1.0, 1.0]:
+		_bar_v(k, tu + 1.86, tv + e * 1.95, 11.45, tv, 13.0, 0.24, 0.1, "eg_timber")
+	# three-storey glazed bay beside the turret, under a tiled cap
+	var bu := 6.4
+	var bv := -7.25
+	k.cyl(bu, -0.6, bv, 1.6, 1.6, 9.1, "eg_brick", 8)
+	_rot(k, Basis(Vector3.UP, PI / 8.0))
+	for h: float in [0.9, 3.75, 6.5]:
+		k.cyl(bu, h, bv, 1.64, 1.64, 1.75, "eg_lead", 8)
+		_rot(k, Basis(Vector3.UP, PI / 8.0))
+		for hh: float in [h - 0.14, h + 0.85, h + 1.75]:
+			k.cyl(bu, hh, bv, 1.7, 1.7, 0.14, "eg_timber", 8)
+			_rot(k, Basis(Vector3.UP, PI / 8.0))
+		for a: float in [-67.5, -22.5, 22.5, 67.5]:
+			k.box(bu + 1.69 * cos(deg_to_rad(a)), h, bv + 1.69 * sin(deg_to_rad(a)), 0.16, 1.75, 0.16, "eg_timber", false)
+			_rot(k, Basis(Vector3.UP, -deg_to_rad(a)))
+		for a: float in [-45.0, 0.0, 45.0]:
+			k.box(bu + 1.54 * cos(deg_to_rad(a)), h, bv + 1.54 * sin(deg_to_rad(a)), 0.06, 1.75, 0.07, "eg_timber", false)
+			_rot(k, Basis(Vector3.UP, -deg_to_rad(a)))
+	k.cyl(bu, 8.5, bv, 0.05, 1.95, 1.7, "eg_tile", 8)
+	_rot(k, Basis(Vector3.UP, PI / 8.0))
+	# porch: brick with a hipped tiled roof and a pedimented stone doorway
+	k.box(8.05, -0.6, -11.0, 1.6, 4.2, 2.8, "eg_brick")
+	k.cyl(8.05, 3.6, -11.0, 0.05, 2.0, 1.4, "eg_tile", 4)
+	_rot(k, Basis(Vector3.UP, PI * 0.25))
+	k.box(8.88, 0, -11.0, 0.12, 2.7, 1.8, "caen", false)
+	k.box(8.93, 0, -11.0, 0.08, 2.2, 1.0, "dark", false)
+	_gable_u(k, 8.9, 2.7, -11.0, 2.1, 0.6, 0.18, "caen")
+	_lwin(k, 8.05, 1.2, -9.6, 1.0, 1.2)
+	# second bay towards the back, with a lean-to tiled top
+	k.box(8.0, -0.6, -15.9, 1.0, 6.6, 3.2, "eg_brick")
+	_lwin_u(k, 8.5, 1.0, -15.9, 2.7, 1.4)
+	_lwin_u(k, 8.5, 3.8, -15.9, 2.7, 1.4)
+	_bar(k, 7.3, 6.75, 8.75, 5.95, -15.9, 0.14, 3.5, "eg_tile")
+	# garden railings and gate along the High Street, south of the house
+	for u: float in [7.4, 9.7, 11.3, 12.9]:
+		k.box(u, 0, 0.1, 0.16, 2.3 if u > 9.0 and u < 12.0 else 1.9, 0.16, "rx_black", false)
+	for h: float in [0.25, 1.6]:
+		k.box(8.55, h, 0.1, 2.3, 0.06, 0.05, "rx_black", false)
+		k.box(12.1, h, 0.1, 1.6, 0.06, 0.05, "rx_black", false)
+		k.box(10.5, h, 0.1, 1.6, 0.06, 0.05, "rx_black", false)
+	for i in 30:
+		k.box(7.5 + i * 0.18, 0.2, 0.1, 0.035, 1.6, 0.035, "rx_black", false)
+	_bar(k, 9.7, 2.3, 10.5, 3.0, 0.1, 0.07, 0.06, "rx_black")                  # overthrow
+	_bar(k, 10.5, 3.0, 11.3, 2.3, 0.1, 0.07, 0.06, "rx_black")
+	k.box(10.5, 3.0, 0.1, 0.4, 0.55, 0.4, "lamp", false)
+	k.cyl(10.5, 3.55, 0.1, 0.03, 0.26, 0.22, "rx_black", 6)
+	return Landmarks._batch(k, "Eastgate House")
+
+
+## Charles Dickens' Swiss chalet in the garden behind Eastgate House: two storeys of ochre boards,
+## pale blue shutters, a white fretted balcony round the upper floor and deep white bargeboards under
+## a shallow roof. +u is the gable front.
+static func _dickens_chalet() -> Node3D:
+	var k := _kit(Vector2(-1654.5, 296.25), Vector2(0.892, -0.452), 5.9)
+	var L := 8.1
+	var W := 5.7
+	var H := 5.3
+	k.box(0, -0.4, 0, L, H + 0.4, W, "rx_chalet")
+	k.roof(0, H, 0, L + 2.0, 1.5, W + 2.2, "slate")
+	k.roof(L * 0.5 - 0.05, H, 0, 0.12, 1.3, W - 0.2, "rx_chalet")
+	k.box(L * 0.5 + 0.5, 2.6, 0, 1.0, 0.12, W + 1.6, "rx_paint", false)          # balcony
+	k.box(0, 2.6, W * 0.5 + 0.4, L, 0.12, 0.8, "rx_paint", false)
+	k.box(L * 0.5 + 0.97, 2.72, 0, 0.06, 0.85, W + 1.6, "rx_paint", false)
+	k.box(0.5, 2.72, W * 0.5 + 0.77, L + 1.0, 0.85, 0.06, "rx_paint", false)
+	for e: float in [-1.0, 1.0]:
+		_bar_v(k, L * 0.5 + 1.0, e * (W * 0.5 + 1.1), H - 0.05, 0.0, H + 1.5, 0.3, 0.08, "rx_paint")
+		k.box(L * 0.5 + 0.03, 0.2, e * 1.5, 0.08, 2.0, 0.9, "rx_shutter", false)
+		k.box(L * 0.5 + 0.03, 3.0, e * 1.9, 0.08, 1.7, 0.8, "rx_shutter", false)
+		k.box(L * 0.5 + 0.9, -0.4, e * (W * 0.5 + 0.7), 0.14, 3.0, 0.14, "rx_chalet", false)
+	k.box(L * 0.5 + 0.03, 3.0, 0, 0.08, 1.9, 1.3, "rx_shutter", false)
+	k.box(L * 0.5 + 0.03, 0.2, 0, 0.08, 2.1, 1.1, "rx_shutter", false)
+	for i in 3:
+		k.box((i - 1) * 2.4, 3.1, W * 0.5 + 0.03, 0.8, 1.5, 0.08, "rx_shutter", false)
+	return Landmarks._batch(k, "Charles Dickens Chalet")
+
+
+## The Guildhall (1687): a new face on its recessed High Street front. An open colonnade of paired
+## white Doric columns, dark red-brown brick above with four tall sashes and stone dressings, a white
+## modillion cornice and a segmental pediment with a pale blue tympanum carrying the arms.
+static func _guildhall_front() -> Node3D:
+	var k := _front(Vector2(-1887.1, -100.7), Vector2(-1879.6, -87.8), Vector2(-1890.0, -92.0), 6.8)
+	var L := 14.9
+	var top := 10.8
+	k.box(0, -0.3, 0.06, L, 4.2, 0.12, "dark", false)                          # the shadowed walk behind the columns
+	for u: float in [-6.95, -4.3, -3.7, -1.35, -0.75, 0.75, 1.35, 3.7, 4.3, 6.95]:
+		k.cyl(u, 0.25, 0.42, 0.19, 0.23, 3.45, "rx_paint", 12)
+		k.box(u, 0, 0.42, 0.56, 0.25, 0.56, "rx_paint", false)
+		k.box(u, 3.7, 0.42, 0.56, 0.16, 0.56, "rx_paint", false)
+	k.box(0, 3.86, 0.36, L, 0.7, 0.72, "rx_paint", false)                      # entablature
+	k.box(0, 4.56, 0.22, L, top - 4.56, 0.45, "rx_gbrick", false)
+	for e: float in [-1.0, 1.0]:
+		k.box(e * (L * 0.5 - 0.3), 4.56, 0.26, 0.6, top - 4.56, 0.5, "portland", false)       # stone quoin strips
+		for u: float in [2.2, 5.3]:
+			_win(k, e * u, 5.5, 0.45, 1.45, 3.5, "rx_paint")
+			k.box(e * u, 7.2, 0.55, 1.25, 0.07, 0.05, "rx_paint", false)
+			k.box(e * u, 5.6, 0.55, 0.07, 3.3, 0.05, "rx_paint", false)
+			k.box(e * u, 9.0, 0.5, 0.4, 0.55, 0.12, "portland", false)         # keystone
+			k.box(e * u, 5.35, 0.5, 1.7, 0.15, 0.2, "portland", false)         # sill
+	k.box(0, 6.0, 0.5, 0.9, 1.7, 0.12, "portland", false)                      # carved cartouche between the windows
+	k.box(0, top, 0.4, L + 0.4, 0.5, 0.9, "rx_paint", false)                   # cornice
+	for i in 25:
+		k.box((i - 12) * 0.6, top - 0.22, 0.6, 0.22, 0.22, 0.4, "rx_paint", false)
+	var R := 5.82
+	var ch := top + 0.5 + 1.9 - R
+	for i in 7:
+		var y := top + 0.5 + i * 0.26
+		var hw := sqrt(maxf(0.0, R * R - (y + 0.26 - ch) * (y + 0.26 - ch)))
+		k.box(0, y, 0.3, hw * 2.0, 0.26, 0.3, "rx_sky", false)
+	for j in 15:
+		var a := -0.831 + 1.662 * j / 14.0
+		k.box(R * sin(a), ch + R * cos(a) - 0.15, 0.42, 0.95, 0.3, 0.7, "rx_paint", false)
+		_rot(k, Basis(Vector3.BACK, -a))
+	k.box(0, top + 0.9, 0.5, 1.3, 1.1, 0.1, "rx_paint", false)                 # the royal arms
+	k.box(0, top + 1.1, 0.56, 0.7, 0.7, 0.04, "rx_gold", false)
+	return Landmarks._batch(k, "Guildhall Front")

@@ -19,6 +19,13 @@ static var _mats := {}
 static func mat(key: String) -> StandardMaterial3D:
 	if _mats.has(key):
 		return _mats[key]
+	# the main building materials are photo textures
+	var photo := {"rag": ["castle_wall_slates", 0.33, Color(1.05, 1.03, 1.0)], "caen": ["large_sandstone_blocks_01", 0.6, Color(1.4, 1.36, 1.3)],
+		"portland": ["large_sandstone_blocks_01", 0.6, Color(1.5, 1.5, 1.48)], "brick": ["Bricks097", 0.6, Color(1.15, 0.9, 0.85)],
+		"slate": ["slate_gemini", 0.45, Color(0.95, 0.95, 0.97)]}
+	if photo.has(key):
+		_mats[key] = pbr(photo[key][0], photo[key][1], photo[key][2])
+		return _mats[key]
 	var m := StandardMaterial3D.new()
 	match key:
 		"brick":
@@ -104,6 +111,91 @@ static func mat(key: String) -> StandardMaterial3D:
 			m.emission = Color("#f6f2dc")
 			m.emission_energy_multiplier = 0.5
 	_mats[key] = m
+	return m
+
+
+## Real surface textures (CC0, from Poly Haven and ambientCG, in assets/tex): colour, normal and roughness maps
+## projected in world space, so they need no texture coordinates and run on unbroken across boxes.
+## `per_m` is repeats per metre; `tint` multiplies the photo's colour.
+static var _tex_mats := {}
+const TEX_MEAN := {"castle_wall_slates": "#8a7e66", "large_sandstone_blocks_01": "#928568", "yellow_brick": "#a5896b",
+	"Bricks097": "#856a54", "Bricks051": "#a8705d", "roof_slates_02": "#908675", "clay_roof_tiles_02": "#91502b",
+	"black_painted_planks": "#1a1b20", "Plaster001": "#d7d3d0", "Concrete048": "#a29887", "CorrugatedSteel005": "#999b9e",
+	"PavingStones099": "#898982", "flint_gemini": "#75716e", "slate_gemini": "#595f66", "cladding_gemini": "#a9adb3", "weatherboard_gemini": "#dcdcd8"}
+
+static func pbr(id: String, per_m: float, tint := Color.WHITE) -> StandardMaterial3D:
+	var key := "%s|%.2f|%s" % [id, per_m, tint.to_html(false)]
+	if _tex_mats.has(key):
+		return _tex_mats[key]
+	var m := StandardMaterial3D.new()
+	var base := "res://assets/tex/%s/" % id
+	if ResourceLoader.exists(base + "col.jpg"):
+		m.albedo_texture = load(base + "col.jpg")
+		m.albedo_color = tint
+		if ResourceLoader.exists(base + "nrm.jpg"):
+			m.normal_enabled = true
+			m.normal_texture = load(base + "nrm.jpg")
+			m.normal_scale = 0.6
+		if ResourceLoader.exists(base + "rgh.jpg"):
+			m.roughness_texture = load(base + "rgh.jpg")
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		# walls are rarely square to the map; a sharp blend stops two projections of the same brick interfering
+		m.uv1_triplanar_sharpness = 14.0
+		m.uv1_scale = Vector3(per_m, per_m, per_m)
+	else:
+		m.albedo_color = Color(TEX_MEAN.get(id, "#888888")) * tint
+	m.roughness = 1.0
+	_tex_mats[key] = m
+	return m
+
+
+## A photo texture tinted so its average matches a flat colour the model was built with.
+static func pbr_like(id: String, per_m: float, flat: Color) -> StandardMaterial3D:
+	var mean := Color(TEX_MEAN.get(id, "#888888"))
+	var tint := Color(clampf(flat.r / maxf(mean.r, 0.05), 0.2, 2.2), clampf(flat.g / maxf(mean.g, 0.05), 0.2, 2.2), clampf(flat.b / maxf(mean.b, 0.05), 0.2, 2.2))
+	# keep some of the photo's own colour so brick still reads as brick
+	return pbr(id, per_m, tint.lerp(Color.WHITE, 0.25))
+
+
+## Give a flat-coloured landmark material a real surface, chosen from the name it was registered under.
+static func textured(m: Material) -> Material:
+	var sm := m as StandardMaterial3D
+	if sm == null or sm.albedo_texture != null or sm.emission_enabled or sm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+		return m
+	var key := ""
+	for k in _mats:
+		if _mats[k] == m:
+			key = String(k).to_lower()
+			break
+	if key == "":
+		return m
+	var c := sm.albedo_color
+	var yellowish := c.r > 0.55 and c.g > 0.45 and c.b < c.r * 0.8 and c.g > c.r * 0.72
+	if key.contains("glass") or key.contains("lamp") or key.contains("seat") or key.contains("pitch") or key.contains("water") or key.contains("gold") or key.contains("sign") or key.contains("steel") or key.contains("metal") or key.contains("iron") or key.contains("lead") or key.contains("copper"):
+		return m
+	if key.contains("clad") or key.contains("shed") or key.contains("corrug"):
+		return pbr_like("cladding_gemini", 0.35, c)
+	if key.contains("flint"):
+		return pbr_like("flint_gemini", 0.5, c)
+	if key.contains("rag") or key.contains("rubble") or key.contains("stone_dark") or key.contains("kent"):
+		return pbr_like("castle_wall_slates", 0.33, c)
+	if key.contains("brick") or key.contains("stock"):
+		return pbr_like("yellow_brick" if yellowish else "Bricks097", 0.6, c)
+	if key.contains("slate") or key.contains("shingle"):
+		return pbr_like("slate_gemini" if key.contains("slate") else "roof_slates_02", 0.45, c)
+	if key.contains("tile") or key.contains("clay"):
+		return pbr_like("clay_roof_tiles_02", 0.5, c)
+	if key.contains("board") and c.r > 0.6 and c.g > 0.6:
+		return pbr_like("weatherboard_gemini", 0.6, c)   # painted white boards
+	if key.contains("board") or key.contains("timber") or key.contains("plank") or key.contains("wood"):
+		return pbr_like("black_painted_planks", 0.5, c)
+	if key.contains("ashlar") or key.contains("portland") or key.contains("caen") or key.contains("stone") or key.contains("lime"):
+		return pbr_like("large_sandstone_blocks_01", 0.6, c)
+	if key.contains("render") or key.contains("plaster") or key.contains("stucco") or key.contains("cream") or key.contains("white"):
+		return pbr_like("Plaster001", 0.5, c)
+	if key.contains("conc"):
+		return pbr_like("Concrete048", 0.4, c)
 	return m
 
 
@@ -251,7 +343,7 @@ static func _batch(k:Kit,name:String) -> Node3D:
 	var batches := {}
 	for child in root.get_children():
 		if not child is MeshInstance3D: continue
-		var m: Material = child.material_override
+		var m: Material = textured(child.material_override)
 		if not batches.has(m):
 			var surface := SurfaceTool.new()
 			surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -276,11 +368,11 @@ static func _batch(k:Kit,name:String) -> Node3D:
 static func _details(k:Kit,nm:String,l:float,w:float,h:float,rise:float) -> void:
 	match nm:
 		"Guildhall Museum":
-			k.box(0,h,0,4,1,4,"portland",false)
+			k.box(0,h,0,4,1,4,"white",false)
 			k.cyl(0,h+1,0,1.8,1.9,2.6,"dark")
 			for i in 8:
 				var angle := TAU*i/8.0
-				k.cyl(1.8*cos(angle),h+1,1.8*sin(angle),0.15,0.18,2.7,"portland")
+				k.cyl(1.8*cos(angle),h+1,1.8*sin(angle),0.15,0.18,2.7,"white")
 			k.cyl(0,h+3.7,0,0.3,2.4,2.1,"lead")
 			k.cyl(0,h+5.8,0,0.03,0.09,2.5,"dark")
 		"Upnor Castle":
@@ -408,29 +500,8 @@ static func historic_fronts() -> Node3D:
 
 
 static func eastgate() -> Node3D:
-	var k:=Kit.new()
-	k.c=Vector2(-1656.83,310.94)
-	k.ax=Vector2(0.475,0.88).normalized()
-	k.ay=Vector2(-k.ax.y,k.ax.x)
-	k.y0=5.35
-	for side in [-1,1]:
-		var u:float=side*4.75
-		k.box(u,0,0.15,4.15,9.25,1.04,"brick",false)
-		k.roof(u,9.21,-2,6,2.34,4.36,"slate")
-		k.root.get_child(-1).basis=k.basis()
-		for level in [1.2,4.18,7.05]:
-			k.box(u,level,0.8,3.38,1.83,0.83,"dark",false)
-			for j in range(-2,3):
-				k.box(u+j*0.64,level+0.13,1.225,0.535,1.57,0.055,"glass",false)
-			k.box(u,level+1.12,1.28,3.36,0.11,0.08,"dark",false)
-			k.box(u,level-0.14,0.8,3.65,0.19,1.3,"brick",false)
-		k.box(u,8,-5,1.72,5.18,0.89,"brick",false)
-		for j in [-1,0,1]: k.cyl(u+j*0.52,13.18,-5,0.19,0.21,0.57,"brick")
-	k.box(0,0,0.69,3.18,6.52,1.71,"brick",false)
-	k.box(0,0,1.58,1.72,2.75,0.15,"dark",false)
-	k.box(0,3.5,1.58,1.36,0.84,0.15,"caen",false)
-	k.box(0,6.49,0.69,3.53,0.28,1.98,"brick",false)
-	return _batch(k,"Eastgate House")
+	# the whole house is modelled on its mapped outline in lm_rochester.gd
+	return LmRochester.eastgate_house()
 
 
 ## A stepped seating rake. a0..a1 is the stand's length, f the front and b the back edge, rising from
@@ -488,6 +559,16 @@ static func _pylon(k: Kit, u: float, v: float, H: float) -> void:
 ## v across it (positive towards Gordon Road): Medway Stand at -v, Rainham End at +u,
 ## Gordon Road Stand at +v, Brian Moore Stand at -u.
 static func priestfield() -> Node3D:
+	# Surfaces, made explicit so nothing here depends on the automatic guess: photo textures for the
+	# yellow stock brick street walls and the concrete apron; sheet cladding, roofs, paint, steel and
+	# seats are flat colours (registered under keys the guess leaves alone).
+	if not _mats.has("pf_brick"):
+		_mats["pf_brick"] = pbr_like("yellow_brick", 0.6, Color("#c2a274"))
+		_mats["pf_conc"] = pbr("Concrete048", 0.4)
+		var paint := StandardMaterial3D.new()
+		paint.albedo_color = Color("#eeeeea")
+		paint.roughness = 0.8
+		_mats["pf_paint"] = paint
 	var k := Kit.new()
 	k.c = Vector2(2136.05, 639.35)
 	k.ax = Vector2(0.9086, 0.4175).normalized()
@@ -500,18 +581,18 @@ static func priestfield() -> Node3D:
 			g = maxf(g, Terrain.height(q.x, q.y))
 	k.y0 = g + 0.1
 	# apron under the whole ground (the mapped stadium outline), carried down to meet the slope
-	k.box(-5.5, -4, -6.2, 153, 4, 97.6, "concrete")
+	k.box(-5.5, -4, -6.2, 153, 4, 97.6, "pf_conc")
 	# pitch 105 x 68 with a grass surround and markings
 	k.box(0, 0, 0, 112, 0.05, 74, "pitch", false)
 	for sv in [-1.0, 1.0]:
-		k.box(0, 0.05, sv * 34.0, 105.12, 0.03, 0.12, "white", false)
-		k.box(sv * 52.5, 0.05, 0, 0.12, 0.03, 68.12, "white", false)
-		k.box(sv * 36.0, 0.05, 0, 0.12, 0.03, 40.3, "white", false)
+		k.box(0, 0.05, sv * 34.0, 105.12, 0.03, 0.12, "pf_paint", false)
+		k.box(sv * 52.5, 0.05, 0, 0.12, 0.03, 68.12, "pf_paint", false)
+		k.box(sv * 36.0, 0.05, 0, 0.12, 0.03, 40.3, "pf_paint", false)
 		for sw in [-1.0, 1.0]:
-			k.box(sv * 44.25, 0.05, sw * 20.15, 16.5, 0.03, 0.12, "white", false)
-			k.box(sv * 52.5, 0.05, sw * 3.66, 0.12, 2.44, 0.12, "white", false)
-		k.box(sv * 52.5, 2.44, 0, 0.12, 0.12, 7.44, "white", false)
-	k.box(0, 0.05, 0, 0.12, 0.03, 68.0, "white", false)
+			k.box(sv * 44.25, 0.05, sw * 20.15, 16.5, 0.03, 0.12, "pf_paint", false)
+			k.box(sv * 52.5, 0.05, sw * 3.66, 0.12, 2.44, 0.12, "pf_paint", false)
+		k.box(sv * 52.5, 2.44, 0, 0.12, 0.12, 7.44, "pf_paint", false)
+	k.box(0, 0.05, 0, 0.12, 0.03, 68.0, "pf_paint", false)
 
 	# Street level outside, relative to the playing surface (Redfern Avenue lies lower, Gordon Road about level).
 	var pn: Vector2 = k.c + k.ay * -57.0
@@ -524,12 +605,12 @@ static func priestfield() -> Node3D:
 	# Medway Stand (north): two tiers under a deep, almost white sheet roof hung from pale blue
 	# A-frame masts along the rear. Its back is what Redfern Avenue sees: yellow brick ground floor
 	# with blue shutters, cream bays with two bands of dark windows, every third bay solid blue cladding.
-	k.box(1, -4, -54.7, 118, rh + 4.0, 0.6, "white")
+	k.box(1, -4, -54.7, 118, rh + 4.0, 0.6, "pf_paint")
 	for u in [-58.0, 60.0]:
 		k.box(u, -4, -46.5, 0.5, rh + 4.0, 17, "clad_blue")
-	k.box(1, 0, -38, 118, 1.2, 0.4, "white")
+	k.box(1, 0, -38, 118, 1.2, 0.4, "pf_paint")
 	_rake(k, -57.7, 59.7, -38.2, -45.5, 1.2, 4.6, 6, true, "seat_blue")
-	k.box(1, 4.6, -45.9, 117.4, 2.4, 0.8, "white", false)
+	k.box(1, 4.6, -45.9, 117.4, 2.4, 0.8, "pf_paint", false)
 	_rake(k, -57.7, 59.7, -45.5, -54.4, 7.0, rh - 2.8, 7, true, "seat_blue", 1.2)
 	k.box(1, rh, -46, 120, 0.4, 19.5, "roof_pale", false)
 	k.box(1, rh - 0.9, -36.35, 120, 0.9, 0.2, "clad_blue", false)
@@ -537,7 +618,7 @@ static func priestfield() -> Node3D:
 	var fv := -55.08
 	var eave := rh - 1.3
 	k.box(1, eave, fv, 118.2, 1.3, 0.2, "clad_blue", false)
-	k.box(1, hn, fv, 118.2, 3.2, 0.2, "buff", false)
+	k.box(1, hn, fv, 118.2, 3.2, 0.2, "pf_brick", false)
 	for i in 12:
 		var bu := -58.0 + (i + 0.5) * bay
 		if i % 3 == 1:
@@ -550,7 +631,7 @@ static func priestfield() -> Node3D:
 	var leg := sqrt(1.6 * 1.6 + 4.5 * 4.5)
 	for i in 13:
 		var mu := -58.0 + i * bay
-		k.box(mu, hn, fv - 0.05, 0.9, eave - hn, 0.3, "buff", false)
+		k.box(mu, hn, fv - 0.05, 0.9, eave - hn, 0.3, "pf_brick", false)
 		k.box(mu, rh + 0.4, -46, 0.25, 0.12, 19.5, "mast_blue", false)
 		k.cyl(mu, rh, -54.2, 0.08, 0.14, 6.5, "mast_blue")
 		for sd in [-1.0, 1.0]:
@@ -560,34 +641,34 @@ static func priestfield() -> Node3D:
 	# floodlights on this side sit on the stand roof, on short lattice stubs at the rear
 	for lu in [-43.25, -13.75, 15.75, 45.25]:
 		for sd in [-0.5, 0.5]:
-			k.box(lu + sd, rh + 0.4, -52.6, 0.12, 5.0, 0.12, "white", false)
-		k.box(lu, rh + 5.2, -52.6, 4.2, 2.4, 0.4, "white", false)
+			k.box(lu + sd, rh + 0.4, -52.6, 0.12, 5.0, 0.12, "pf_paint", false)
+		k.box(lu, rh + 5.2, -52.6, 4.2, 2.4, 0.4, "pf_paint", false)
 		k.box(lu, rh + 5.3, -52.35, 3.9, 2.2, 0.1, "lamp", false)
 	# club shop / offices block closing the north-west corner (inside the mapped outline)
 	k.box(-70.15, -4, -47.35, 23.7, 12.0, 14.7, "clad_blue")
 	k.box(-70.15, 8.0, -47.35, 24.1, 0.3, 15.1, "slate", false)
 
 	# Rainham End (east): single tier under a deep pale cantilever roof that joins the Medway Stand's.
-	k.box(70.7, -4, -2.25, 0.6, 16, 70.5, "white")
+	k.box(70.7, -4, -2.25, 0.6, 16, 70.5, "pf_paint")
 	for v in [-37.5, 33.0]:
 		k.box(64, -4, v, 14, 16, 0.5, "clad_blue")
-	k.box(57, 0, -2.25, 0.4, 1.2, 70.5, "white")
+	k.box(57, 0, -2.25, 0.4, 1.2, 70.5, "pf_paint")
 	_rake(k, -37.2, 32.7, 57.2, 70.4, 1.2, 9.5, 9, false, "seat_blue")
 	k.box(63.0, 12.0, -2.25, 18.5, 0.4, 72, "roof_pale", false)
 	k.box(53.85, 11.1, -2.25, 0.2, 0.9, 72, "clad_blue", false)
 	k.box(66.0, 12.0, -46.5, 12.5, 0.4, 17, "roof_pale", false)
 	# conference and banqueting block behind the north-east corner (not mapped: size approximate)
-	k.box(84.5, -4, -37, 25, 13, 30, "white")
+	k.box(84.5, -4, -37, 25, 13, 30, "pf_paint")
 	k.box(84.5, 7.6, -37, 25.2, 1.2, 30.2, "clad_blue", false)
 	k.box(84.5, 9.0, -37, 25.6, 0.35, 30.6, "roof_pale", false)
 
 	# Gordon Road Stand (south): low, long, single tier under a narrow grey roof. From Gordon Road:
 	# yellow brick below, pale blue corrugated sheet above.
-	k.box(-4, -4, 42.3, 120, 9.9, 0.4, "buff")
+	k.box(-4, -4, 42.3, 120, 9.9, 0.4, "pf_brick")
 	k.box(-4, hs + 2.9, 42.56, 120.2, 5.9 - hs - 2.9, 0.12, "clad_sky", false)
 	for u in [-64.0, 56.0]:
 		k.box(u, -4, 40, 0.4, 9.6, 5, "clad_sky")
-	k.box(-4, 0, 37.5, 120, 1.0, 0.3, "white")
+	k.box(-4, 0, 37.5, 120, 1.0, 0.3, "pf_paint")
 	_rake(k, -63.8, 55.8, 37.7, 42.1, 1.0, 3.4, 4, true, "seat_blue")
 	k.box(-4, 5.6, 39.6, 121, 0.3, 6.4, "roof_grey", false)
 
@@ -612,8 +693,8 @@ static func priestfield() -> Node3D:
 		k.box(-70, 0, v, 22, 1.1, 0.12, "steel")
 	k.box(-81, 0, -4, 0.12, 1.1, 52.2, "steel")
 	k.box(-80.9, 11.0, -4, 0.06, 1.1, 52, "steel", false)
-	k.box(-59, 0, -4, 0.3, 1.1, 52, "white")
-	k.box(-84.8, -4, -17, 5.0, 7.0, 26, "white")
+	k.box(-59, 0, -4, 0.3, 1.1, 52, "pf_paint")
+	k.box(-84.8, -4, -17, 5.0, 7.0, 26, "pf_paint")
 	k.box(-84.8, 3.0, -17, 5.3, 0.25, 26.3, "clad_sky", false)
 
 	# lattice floodlight pylons stand only at the two Gordon Road corners
@@ -625,6 +706,7 @@ static func priestfield() -> Node3D:
 ## The keep: a roofless square tower of ragstone with three square corner turrets and one round one
 ## (rebuilt after the siege of 1215), a lower forebuilding, and rows of round-headed window openings.
 static func _castle(k: Kit, L: float, W: float) -> void:
+	LmRochester._materials()
 	var s := clampf(maxf(L, W), 19.0, 23.0)
 	var hs := s * 0.5
 	var H := 34.5
@@ -643,6 +725,11 @@ static func _castle(k: Kit, L: float, W: float) -> void:
 			k.cyl(cu, 0, cv, 3.0, 3.1, H + 3.8, "rag", 16)
 		else:
 			k.box(cu, 0, cv, 5.4, H + 3.8, 5.4, "rag")
+			# pale ashlar quoins up the outer corner
+			var qu: float = corners[i][0]
+			var qv: float = corners[i][1]
+			k.box(cu + qu * 2.72, 0, cv + qv * 2.35, 0.12, H + 3.8, 0.8, "rx_dress", false)
+			k.box(cu + qu * 2.35, 0, cv + qv * 2.72, 0.8, H + 3.8, 0.12, "rx_dress", false)
 		k.merlons(cu - 2.4, cv - 2.6, cu + 2.4, cv - 2.6, H + 3.8, "rag")
 		k.merlons(cu - 2.4, cv + 2.6, cu + 2.4, cv + 2.6, H + 3.8, "rag")
 	k.merlons(-hs + 5, -hs + 0.5, hs - 5, -hs + 0.5, H, "rag")
@@ -662,12 +749,23 @@ static func _castle(k: Kit, L: float, W: float) -> void:
 					2: pos = [-hs - 0.02, u, 0.15, 1.4]
 					_: pos = [hs + 0.02, u, 0.15, 1.4]
 				k.box(pos[0], lvl, pos[1], pos[2], wh, pos[3], "dark", false)
-				k.box(pos[0], lvl-0.14, pos[1],pos[2]+0.26,0.17,pos[3]+0.26,"caen",false)
+				k.box(pos[0], lvl-0.14, pos[1],pos[2]+0.26,0.17,pos[3]+0.26,"rx_dress",false)
+				# ashlar surround: a pale slab behind the opening and a ring round its head
+				k.box(pos[0], lvl-0.3, pos[1], (pos[2]+0.7) if side<2 else 0.08, wh+0.3, 0.08 if side<2 else (pos[3]+0.7), "rx_dress", false)
+				k.cyl(pos[0],lvl+wh-0.06,pos[1],1.05,1.05,0.1,"rx_dress",12)
+				k.root.get_child(-1).basis=k.basis()*Basis(Vector3.RIGHT if side<2 else Vector3.BACK,PI/2)
 				k.cyl(pos[0],lvl+wh-0.10,pos[1],0.7,0.7,0.2,"dark",12)
 				k.root.get_child(-1).basis=k.basis()*Basis(Vector3.RIGHT if side<2 else Vector3.BACK,PI/2)
 				if lvl>20: k.box(pos[0],lvl,pos[1],0.23,wh,0.23,"rag",false)
 	# forebuilding on one face: the entrance stair tower, two-thirds height
 	k.box(0, 0, -hs - 3.5, s * 0.55, H * 0.62, 7.0, "rag")
+	for fe in [-1.0, 1.0]:
+		k.box(fe * (s * 0.275 + 0.02), 0, -hs - 6.7, 0.12, H * 0.62, 0.7, "rx_dress", false)
+		k.box(fe * (s * 0.275 - 0.3), 0, -hs - 7.02, 0.7, H * 0.62, 0.12, "rx_dress", false)
+	# flat pilaster buttress up the middle of each face, and a plinth course
+	for pe in [-1.0, 1.0]:
+		k.box(0, 0, pe * (hs + 0.12), 2.2, H - 1.0, 0.3, "rag", false)
+		k.box(pe * (hs + 0.12), 0, 0, 0.3, H - 1.0, 2.2, "rag", false)
 	k.merlons(-s * 0.27, -hs - 6.6, s * 0.27, -hs - 6.6, H * 0.62, "rag")
 
 
@@ -685,16 +783,16 @@ static func _cathedral(k: Kit, L: float, W: float) -> void:
 	var u1 := -west
 	var nave_w := 12.0
 	# nave and choir
-	k.box((u0 + u1) * 0.5, 0, 0, L - 2.0, 19.0, nave_w, "caen")
+	k.box((u0 + u1) * 0.5, 0, 0, L - 2.0, 19.0, nave_w, "rag")
 	k.roof((u0 + u1) * 0.5, 19.0, 0, L - 2.0, 6.5, nave_w + 0.8, "slate")
 	# aisles
 	for sv in [-1.0, 1.0]:
-		k.box(u0 + dir * L * 0.3, 0, sv * (nave_w * 0.5 + 3.5), L * 0.56, 10.0, 7.0, "caen")
+		k.box(u0 + dir * L * 0.3, 0, sv * (nave_w * 0.5 + 3.5), L * 0.56, 10.0, 7.0, "rag")
 		k.roof(u0 + dir * L * 0.3, 10.0, sv * (nave_w * 0.5 + 3.5), L * 0.56, 2.5, 7.4, "slate")
 	# transepts (two pairs, as at Rochester)
 	for tu in [0.5, 0.78]:
 		var u: float = u0 + dir * L * tu
-		k.box(u, 0, 0, 11.0, 17.0, minf(W, 38.0), "caen")
+		k.box(u, 0, 0, 11.0, 17.0, minf(W, 38.0), "rag")
 		var r := MeshInstance3D.new()
 		var pm := PrismMesh.new()
 		pm.size = Vector3(11.8, 5.5, minf(W, 38.0) + 0.6)
@@ -704,16 +802,20 @@ static func _cathedral(k: Kit, L: float, W: float) -> void:
 		k.root.add_child(r)
 	# central tower and spire at the first crossing
 	var tc := u0 + dir * L * 0.5
-	k.box(tc, 0, 0, 12.5, 33.0, 12.5, "caen")
+	k.box(tc, 0, 0, 12.5, 33.0, 12.5, "rag")
+	for pu in [-1.0, 1.0]:
+		for pv in [-1.0, 1.0]:
+			k.box(tc + pu * 6.0, 0, pv * 6.0, 1.3, 33.0, 1.3, "caen", false)      # ashlar angle buttresses
+			k.cyl(tc + pu * 5.9, 33.0, pv * 5.9, 0.05, 0.75, 4.2, "caen", 8)      # corner pinnacles
 	k.merlons(tc - 6, -6, tc + 6, -6, 33.0, "caen")
 	k.merlons(tc - 6, 6, tc + 6, 6, 33.0, "caen")
-	k.cyl(tc, 33.0, 0, 0.12, 5.4, 17.0, "slate", 8)
+	k.cyl(tc, 33.0, 0, 0.12, 5.4, 17.0, "lead", 8)
 	k.cyl(tc,50,0,0.06,0.09,2,"lead")
 	k.box(tc,51,0,1.2,0.1,0.1,"lead",false)
 	for z in [-1.0,1.0]:
 		for i in 8:
 			var u := u0+dir*L*(0.065+0.049*i)
-			k.box(u,0,z*13,0.8,10.5,1.45,"caen",false)
+			k.box(u,0,z*13,0.8,10.5,1.45,"rag",false)
 			k.box(u+dir*1.9,3,z*13,1.7,5,0.16,"glass",false)
 			k.box(u+dir*1.9,3,z*13,0.14,5,0.24,"portland",false)
 			k.box(u+dir*1.9,13,z*6,1.5,4,0.18,"glass",false)
@@ -733,11 +835,18 @@ static func _cathedral(k: Kit, L: float, W: float) -> void:
 		k.box(tc,28,sv*6.45,0.74,0.10,0.12,"portland",false)
 	# west front: wide screen wall, four turrets with conical caps, great window, doorway
 	var wf := u0 - dir * 0.8
-	k.box(wf, 0, 0, 2.5, 22.0, 30.0, "caen")
+	k.box(wf, 0, 0, 2.5, 22.0, 13.5, "caen")
+	for sv in [-1.0, 1.0]:
+		k.box(wf, 0, sv * 10.6, 2.5, 13.0, 8.0, "caen")                     # lower aisle ends
+		k.box(wf - dir * 1.3, 2.0, sv * 10.6, 0.12, 6.0, 2.2, "glass", false)
+		k.box(wf - dir * 1.32, 12.4, sv * 10.6, 0.16, 0.5, 8.0, "portland", false)
 	for tv in [-14.5, -6.5, 6.5, 14.5]:
 		var th := 27.0 if absf(tv) < 10.0 else 26.0
 		k.cyl(wf - dir * 0.3, 0, tv, 1.9, 2.1, th, "caen", 8)
 		k.cyl(wf - dir * 0.3, th, tv, 0.05, 2.1, 6.0, "caen", 8)
+		for ring in [5.0, 9.5, 14.0, 18.5, 23.0]:
+			if ring < th: k.cyl(wf - dir * 0.3, ring, tv, 2.22, 2.22, 0.3, "portland", 8)   # arcaded stages
+		k.cyl(wf - dir * 0.3, th - 0.4, tv, 2.3, 2.3, 0.4, "portland", 8)
 	k.box(wf - dir * 1.28, 9.5, 0, 0.12, 9.5, 7.0, "glass", false)     # great west window
 	k.box(wf - dir * 1.28, 0, 0, 0.12, 5.0, 3.0, "dark", false)       # doorway
 	for i in range(-3,4):

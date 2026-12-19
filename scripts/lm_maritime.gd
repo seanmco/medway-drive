@@ -60,27 +60,40 @@ static func _materials() -> void:
 	if _made:
 		return
 	_made = true
+	# Photo-textured building surfaces (CC0 sets in assets/tex), every one named here so that nothing in this
+	# file depends on the automatic guess in Landmarks.textured(): [texture, repeats per metre, tint].
+	var tex := {
+		"mt_gate": ["Bricks097", 0.6, Color(1.15, 0.9, 0.84)],            # old red-brown brick of the 1722 gatehouse
+		"mt_gate_dark": ["Bricks097", 0.6, Color(0.78, 0.6, 0.56)],       # blind recesses
+		"mt_rubbed": ["Bricks051", 0.8, Color(0.95, 0.74, 0.68)],         # red rubbed-brick arches and window heads
+		"mt_brick_red": ["Bricks097", 0.6, Color(1.25, 0.88, 0.8)],       # Commissioner's House, Ship & Trades
+		"mt_brick_drill": ["Bricks051", 0.6, Color(0.97, 0.86, 0.82)],    # bright Edwardian red brick
+		"mt_brick_buff": ["yellow_brick", 0.45, Color(1.12, 1.06, 0.95)], # yellow London stock (Dockyard Church)
+		"mt_brick_stock": ["yellow_brick", 0.45, Color(1.0, 0.92, 0.8)],  # browner, weathered stock (Sail Loft, Clocktower)
+		"mt_stone": ["large_sandstone_blocks_01", 0.6, Color(1.5, 1.5, 1.48)],     # Portland stone bands and dressings
+		"mt_ashlar": ["large_sandstone_blocks_01", 0.5, Color(1.42, 1.38, 1.3)],   # pale ashlar of the Crimean Arch
+		"mt_dockstone": ["large_sandstone_blocks_01", 0.45, Color(1.06, 1.12, 1.2)], # grey granite dock coping
+		"mt_dockfloor": ["Concrete048", 0.4, Color(0.6, 0.6, 0.6)],
+		"mt_slate": ["roof_slates_02", 0.4, Color(0.55, 0.58, 0.66)],     # Welsh slate
+		"mt_board": ["black_painted_planks", 0.5, Color(5.2, 5.1, 4.6)],  # white-painted boarding (photo is black paint; tint worked out in linear light)
+		"mt_deck": ["black_painted_planks", 0.7, Color(4.8, 4.05, 2.85)], # scrubbed deck planking
+	}
+	for key in tex:
+		Landmarks._mats[key] = Landmarks.pbr(tex[key][0], tex[key][1], tex[key][2])
+	# Paint, metal, glass and water stay flat (key names avoid every word the automatic pass looks for).
 	var cols := {
-		"mt_gate": ["#80503f", 0.95, 0.0],        # red-brown stock brick of the 1720 gatehouse
-		"mt_gate_dark": ["#5e3a2e", 0.95, 0.0],
-		"mt_dockstone": ["#a09a8c", 0.95, 0.0],
 		"mt_dockwater": ["#2c4648", 0.25, 0.2],
-		"mt_dockfloor": ["#5d5b55", 0.95, 0.0],
 		"mt_maroon": ["#7a2f2a", 0.8, 0.0],
-		"mt_brick_red": ["#8c4636", 0.95, 0.0],
-		"mt_brick_drill": ["#a34a35", 0.95, 0.0], # bright Edwardian red brick
-		"mt_brick_buff": ["#b3976b", 0.95, 0.0],  # yellow stock brick
-		"mt_stone": ["#e6e2d6", 0.85, 0.0],
+		"mt_paint": ["#eeeeea", 0.7, 0.0],        # white gloss paint: sashes, cupolas, hulls, balcony bands
+		"mt_roofw": ["#e6e9ea", 0.5, 0.1],        # white sheet roof of the Dockside hall
 		"mt_zinc": ["#8f979b", 0.5, 0.35],
 		"mt_light": ["#dfe6e8", 0.3, 0.1],        # rooflights
-		"mt_board": ["#d9d8d0", 0.9, 0.0],        # white weatherboarding
 		"mt_slipw": ["#c9cecd", 0.7, 0.1],        # pale corrugated iron
 		"mt_slipglass": ["#7c9099", 0.3, 0.3],
 		"mt_iron": ["#868d8b", 0.6, 0.4],
 		"mt_hull_black": ["#17191c", 0.7, 0.0],
 		"mt_hull_grey": ["#8b959c", 0.7, 0.1],
 		"mt_buff": ["#c9a264", 0.8, 0.0],         # masts, yards and funnel
-		"mt_deck": ["#b39b76", 0.9, 0.0],
 		"mt_gold": ["#d6b13f", 0.5, 0.4],
 		"mt_arms_red": ["#b22a25", 0.7, 0.0],
 		"mt_arms_blue": ["#27408f", 0.7, 0.0],
@@ -155,6 +168,44 @@ static func _line(k: Landmarks.Kit, u0: float, h0: float, u1: float, h1: float, 
 	(k.root.get_child(-1) as MeshInstance3D).basis = k.basis() * Basis(Vector3.BACK, d.angle())
 
 
+## Flat ornament on a wall. Walls facing +-v: a = position along u, b = the wall's v. With `end` (walls facing +-u):
+## a = position along v, b = the wall's u. `off` is the distance out from the wall (signed), sa wide, sb deep.
+static func _pb(k: Landmarks.Kit, a: float, h: float, b: float, off: float, sa: float, sh: float, sb: float, m: String, end := false) -> void:
+	if end:
+		k.box(b + off, h, a, sb, sh, sa, m, false)
+	else:
+		k.box(a, h, b + off, sa, sh, sb, m, false)
+
+
+## Sash window: white painted frame, dark glass, meeting rail and centre bar, stone sill; `o` is the outward
+## sign of the wall. `arched` adds a round head (upper church windows).
+static func _win(k: Landmarks.Kit, a: float, h: float, b: float, o: float, w: float, ht: float, end := false, arched := false) -> void:
+	_pb(k, a, h, b, o * 0.03, w, ht, 0.08, "mt_paint", end)
+	_pb(k, a, h + 0.1, b, o * 0.07, w - 0.2, ht - 0.2, 0.06, "glass", end)
+	_pb(k, a, h + ht * 0.5 - 0.03, b, o * 0.1, w - 0.2, 0.07, 0.04, "mt_paint", end)
+	_pb(k, a, h + 0.1, b, o * 0.1, 0.05, ht - 0.2, 0.04, "mt_paint", end)
+	_pb(k, a, h - 0.14, b, o * 0.08, w + 0.3, 0.14, 0.2, "mt_stone", end)
+	if arched:
+		var rot := Basis(Vector3.BACK, PI * 0.5) if end else Basis(Vector3.RIGHT, PI * 0.5)
+		for d in [[w * 0.5, 0.03, "mt_paint"], [w * 0.5 - 0.1, 0.07, "glass"]]:
+			var r: float = d[0]
+			if end:
+				k.cyl(b + o * d[1], h + ht - 0.04, a, r, r, 0.08, d[2], 16)
+			else:
+				k.cyl(a, h + ht - 0.04, b + o * d[1], r, r, 0.08, d[2], 16)
+			(k.root.get_child(-1) as MeshInstance3D).basis = k.basis() * rot
+
+
+## Stepped brick gable filling the end of a k.roof prism (which would otherwise show its roof material):
+## at u = eu, base height h, `rise` high over a span `w`, in `n` courses, with a stone coping on each step.
+static func _gable(k: Landmarks.Kit, eu: float, h: float, rise: float, w: float, m: String, n := 12, cope := true) -> void:
+	for i in n:
+		var ww := w * (1.0 - (i + 0.6) / n)
+		k.box(eu, h + rise * i / n, 0, 0.3, rise / n + 0.02, ww, m, false)
+		if cope:
+			k.box(eu, h + rise * (i + 1) / n - 0.06, 0, 0.36, 0.08, ww + 0.1, "mt_stone", false)
+
+
 ## Ship's hull as a row of blocks: bow at +u, widths tapering to a point forward and a little aft.
 static func _hull(k: Landmarks.Kit, L: float, B: float, h0: float, h1: float, m: String, bow := 0.34, stern := 0.12, t0 := 0.0, n := 16) -> void:
 	for i in n:
@@ -191,11 +242,17 @@ static func _main_gate() -> Node3D:
 			for j in 3:
 				k.box(u + (j - 1) * 1.3, 13.6, 0.5 + su * 2.85, 0.65, 0.6, 0.5, B, false)
 				k.box(u + su * 3.0, 13.6, 0.5 + (j - 1) * 1.3, 0.5, 0.6, 0.65, B, false)
+				k.box(u + (j - 1) * 1.3, 14.2, 0.5 + su * 2.85, 0.75, 0.1, 0.6, "mt_stone", false)
+				k.box(u + su * 3.0, 14.2, 0.5 + (j - 1) * 1.3, 0.6, 0.1, 0.75, "mt_stone", false)
 		for row in 3:
-			# yard side: white sash windows; road side: blind recesses in darker brick
+			# yard side: white sash windows; road side: blind recesses in darker brick under rubbed-brick heads
 			for col in 2:
-				k.box(u + (col - 0.5) * 2.6, 3.4 + row * 3.1, -2.64, 1.0, 1.7, 0.1, "mt_stone", false)
-				k.box(u + (col - 0.5) * 2.6, 4.9 + row * 2.6, 3.62, 1.0, 1.2 if row < 2 else 1.0, 0.08, "mt_gate_dark", false)
+				var wu := u + (col - 0.5) * 2.6
+				var rh := 1.2 if row < 2 else 1.0
+				_win(k, wu, 3.4 + row * 3.1, -2.6, -1.0, 1.0, 1.7)
+				k.box(wu, 4.9 + row * 2.6, 3.62, 1.0, rh, 0.08, "mt_gate_dark", false)
+				k.box(wu, 4.9 + row * 2.6 + rh, 3.63, 1.3, 0.28, 0.08, "mt_rubbed", false)
+				k.box(wu, 4.78 + row * 2.6, 3.66, 1.2, 0.12, 0.14, "mt_stone", false)
 	# link: piers either side of the arch (opening 5.2 m for the 4 m road), wall over it clear of 5.6 m
 	for su: float in [-1.0, 1.0]:
 		k.box(su * 3.8, 0, 0.5, 2.4, 10.0, 6.2, B)
@@ -207,15 +264,15 @@ static func _main_gate() -> Node3D:
 	k.box(0, 10.25, 0.5, 10.0, 0.4, 6.2, B, false)
 	for sv: float in [-1.0, 1.0]:
 		var v := 0.5 + sv * 3.14
-		k.box(0, 5.6, v, 5.8, 0.55, 0.12, "mt_brick_red", false)     # arch ring
+		k.box(0, 5.6, v, 5.8, 0.55, 0.12, "mt_rubbed", false)     # arch ring
 		for su: float in [-1.0, 1.0]:
-			k.box(su * 2.75, 4.7, v, 0.5, 0.9, 0.12, "mt_brick_red", false)
+			k.box(su * 2.75, 4.7, v, 0.5, 0.9, 0.12, "mt_rubbed", false)
 			k.box(su * 3.8, 3.9, v, 2.4, 0.3, 0.1, "mt_stone", false)   # impost band
 		k.box(0, 6.15, v, 0.7, 0.5, 0.16, "mt_stone", false)         # keystone
 	# royal arms over the arch, road side: framed white panel, gold supporters, quartered shield, crown, motto
 	var a := 3.66
 	k.box(0, 6.3, a, 4.6, 3.6, 0.1, "mt_gold", false)
-	k.box(0, 6.45, a + 0.04, 4.3, 3.3, 0.08, "white", false)
+	k.box(0, 6.45, a + 0.04, 4.3, 3.3, 0.08, "mt_paint", false)
 	for su: float in [-1.0, 1.0]:
 		k.box(su * 1.45, 6.9, a + 0.09, 0.9, 2.2, 0.08, "mt_gold", false)
 		k.box(su * 1.45, 9.1, a + 0.09, 0.5, 0.45, 0.08, "mt_gold", false)
@@ -227,16 +284,21 @@ static func _main_gate() -> Node3D:
 	k.box(0, 8.8, a + 0.1, 0.9, 0.6, 0.08, "mt_gold", false)
 	k.box(0, 9.25, a + 0.11, 0.5, 0.3, 0.08, "mt_arms_red", false)
 	# yard side: smaller arms
-	k.box(0, 6.5, -2.66, 2.4, 2.6, 0.1, "white", false)
+	k.box(0, 6.5, -2.66, 2.4, 2.6, 0.1, "mt_paint", false)
 	k.box(0, 6.8, -2.72, 1.6, 1.9, 0.08, "mt_gold", false)
 	k.box(0, 7.2, -2.76, 0.7, 0.9, 0.06, "mt_arms_red", false)
-	# the two lower ranges running back into the yard
+	# the two lower ranges running back into the yard: slate roofs, sashes towards the gate road
 	k.box(-9.6, 0, -9.8, 5.6, 6.2, 14.4, B)
-	k.box(-9.6, 6.2, -9.8, 5.9, 0.3, 14.7, "slate", false)
+	k.box(-9.6, 6.2, -9.8, 5.9, 0.3, 14.7, "mt_slate", false)
 	k.box(7.7, 0, -10.0, 5.8, 6.2, 14.8, B)
-	k.box(7.7, 6.2, -10.0, 6.1, 0.3, 15.1, "slate", false)
-	# start of the perimeter wall to the west (visual only: its line is not mapped)
+	k.box(7.7, 6.2, -10.0, 6.1, 0.3, 15.1, "mt_slate", false)
+	for i in 4:
+		for row in 2:
+			_win(k, -15.2 + i * 3.4, 1.0 + row * 2.7, -6.8, 1.0, 0.95, 1.5, true)
+			_win(k, -15.2 + i * 3.4, 1.0 + row * 2.7, 4.8, -1.0, 0.95, 1.5, true)
+	# start of the perimeter wall to the west (visual only: its line is not mapped), with a stone coping
 	k.box(-18.4, 0, 3.0, 12.0, 4.5, 0.7, B, false)
+	k.box(-18.4, 4.5, 3.0, 12.0, 0.15, 0.9, "mt_stone", false)
 	return _done(k, "Dockyard Main Gate")
 
 
@@ -355,19 +417,40 @@ static func _commissioners_house() -> Node3D:
 	for h: float in [4.2, 7.8]:
 		k.box(0, h, 0, L + 0.16, 0.28, W + 0.16, "mt_stone", false)
 	k.box(0, H - 0.4, 0, L + 0.5, 0.45, W + 0.5, "mt_stone", false)
-	k.roof(0, H, 0, L - 1.0, 2.9, W + 0.3, "slate")
+	k.box(0, 0, 0, L + 0.12, 0.7, W + 0.12, "mt_stone", false)          # stone plinth
+	k.roof(0, H, 0, L - 1.0, 2.9, W + 0.3, "mt_slate")
 	for s: float in [-1.0, 1.0]:
+		_gable(k, s * (L * 0.5 - 0.62), H, 2.9, W + 0.3, "mt_brick_red", 10, false)
 		k.box(s * (L * 0.5 - 0.9), H, 0, 1.3, 5.2, 2.8, "mt_brick_red", false)
+		k.box(s * (L * 0.5 - 0.9), H + 5.2, 0, 1.5, 0.2, 3.0, "mt_stone", false)
+		for j in 3:
+			k.cyl(s * (L * 0.5 - 0.9), H + 5.4, (j - 1) * 0.85, 0.16, 0.2, 0.6, "mt_rubbed", 8)
 		for i in 7:
 			var u := (i - 3) * L / 7.6
 			for row in 3:
 				var wh := 1.4 if row == 2 else 1.8
-				k.box(u, 1.5 + row * 3.55, s * (W * 0.5 + 0.03), 1.15, wh, 0.08, "mt_stone", false)
-				k.box(u, 1.62 + row * 3.55, s * (W * 0.5 + 0.08), 0.85, wh - 0.24, 0.04, "glass", false)
+				if i == 3 and row == 0 and s == front:
+					continue   # the front door
+				_win(k, u, 1.5 + row * 3.55, s * W * 0.5, s, 1.15, wh)
+				k.box(u, 1.5 + row * 3.55 + wh, s * (W * 0.5 + 0.03), 1.4, 0.26, 0.06, "mt_rubbed", false)
+		# end walls: two sashes a floor either side of the stack
+		for row in 3:
+			for sv: float in [-1.0, 1.0]:
+				_win(k, sv * W * 0.3, 1.5 + row * 3.55, s * L * 0.5, s, 1.05, 1.4 if row == 2 else 1.8, true)
+	# dormers on the entrance slope: white cheeks, glazed front, lead top
 	for i in 5:
-		k.box((i - 2) * L / 6.5, H + 0.5, front * W * 0.36, 1.0, 1.1, 0.9, "mt_stone", false)
-	k.box(0, 0, front * (W * 0.5 + 1.1), 3.2, 3.1, 2.2, "mt_stone", false)
-	k.box(0, 0.2, front * (W * 0.5 + 2.22), 1.2, 2.3, 0.06, "dark", false)
+		var du := (i - 2) * L / 6.5
+		k.box(du, H + 0.5, front * W * 0.36, 1.0, 1.1, 0.9, "mt_paint", false)
+		k.box(du, H + 0.62, front * (W * 0.36 + 0.46), 0.74, 0.8, 0.04, "glass", false)
+		k.box(du, H + 1.6, front * W * 0.36, 1.16, 0.08, 1.0, "lead", false)
+	# porch: white painted, two columns, flat lead top, panelled door behind
+	k.box(0, 2.75, front * (W * 0.5 + 1.1), 3.4, 0.4, 2.4, "mt_paint", false)
+	k.box(0, 3.15, front * (W * 0.5 + 1.1), 3.5, 0.06, 2.5, "lead", false)
+	for su: float in [-1.0, 1.0]:
+		k.cyl(su * 1.4, 0, front * (W * 0.5 + 2.0), 0.16, 0.19, 2.75, "mt_paint", 10)
+		k.box(su * 1.5, 0, front * (W * 0.5 + 0.12), 0.3, 2.75, 0.2, "mt_paint", false)
+	k.box(0, 0, front * (W * 0.5 + 1.1), 3.4, 0.2, 2.4, "mt_stone", false)
+	k.box(0, 0.2, front * (W * 0.5 + 0.05), 1.3, 2.3, 0.08, "dark", false)
 	return _done(k, "Commissioners House")
 
 
@@ -382,24 +465,34 @@ static func _dockyard_church() -> Node3D:
 	k.box(0, 0, 0, L, H, W, "mt_brick_buff")
 	k.box(0, H - 0.35, 0, L + 0.5, 0.5, W + 0.5, "mt_stone", false)
 	k.box(0, 6.2, 0, L + 0.14, 0.25, W + 0.14, "mt_stone", false)
-	k.roof(0, H + 0.15, 0, L + 0.4, 4.0, W + 0.5, "slate")
+	k.box(0, 0, 0, L + 0.14, 0.8, W + 0.14, "mt_stone", false)           # stone plinth
+	k.roof(0, H + 0.15, 0, L + 0.4, 4.0, W + 0.5, "mt_slate")
 	for s: float in [-1.0, 1.0]:
-		k.box(s * (L * 0.5 + 0.06), H + 0.15, 0, 0.3, 1.5, W * 0.56, "mt_brick_buff", false)
-		k.box(s * (L * 0.5 + 0.24), H + 0.45, 0, 0.08, 1.1, 1.1, "glass", false)
+		# pedimented gable: brick tympanum with a stone raking cornice and a round window
+		_gable(k, s * (L * 0.5 + 0.1), H + 0.15, 4.0, W + 0.5, "mt_brick_buff")
+		k.cyl(s * (L * 0.5 + 0.27), H + 1.0, 0, 0.7, 0.7, 0.08, "mt_stone", 16)
+		(k.root.get_child(-1) as MeshInstance3D).basis = k.basis() * Basis(Vector3.BACK, PI * 0.5)
+		k.cyl(s * (L * 0.5 + 0.3), H + 1.0, 0, 0.52, 0.52, 0.08, "glass", 16)
+		(k.root.get_child(-1) as MeshInstance3D).basis = k.basis() * Basis(Vector3.BACK, PI * 0.5)
+		# side walls: six bays, short windows below the gallery and tall round-headed ones above
 		for i in 6:
 			var u := (i - 2.5) * L / 6.4
-			k.box(u, 1.8, s * (W * 0.5 + 0.04), 1.3, 2.4, 0.08, "glass", false)
-			k.box(u, 7.2, s * (W * 0.5 + 0.04), 1.3, 3.6, 0.08, "glass", false)
-			k.box(u, 10.8, s * (W * 0.5 + 0.05), 1.6, 0.25, 0.1, "mt_stone", false)
+			_win(k, u, 1.8, s * W * 0.5, s, 1.3, 2.4)
+			k.box(u, 4.2, s * (W * 0.5 + 0.03), 1.6, 0.3, 0.06, "mt_stone", false)
+			_win(k, u, 7.2, s * W * 0.5, s, 1.3, 3.0, false, true)
 		for i in 3:
 			var v := (i - 1) * W / 3.6
-			k.box(s * (L * 0.5 + 0.04), 7.2, v, 0.08, 3.6, 1.3, "glass", false)
+			_win(k, v, 7.2, s * L * 0.5, s, 1.3, 3.0, true, true)
 			if i != 1:
-				k.box(s * (L * 0.5 + 0.04), 1.8, v, 0.08, 2.4, 1.3, "glass", false)
+				_win(k, v, 1.8, s * L * 0.5, s, 1.3, 2.4, true)
+		# doorway in the middle of each end: stone surround and cornice, dark double doors
+		k.box(s * (L * 0.5 + 0.08), 0, 0, 0.16, 3.7, 2.6, "mt_stone", false)
+		k.box(s * (L * 0.5 + 0.14), 3.7, 0, 0.5, 0.25, 3.1, "mt_stone", false)
+		k.box(s * (L * 0.5 + 0.18), 0, 0, 0.08, 3.1, 1.7, "dark", false)
 	# cupola over the end towards the Main Gate (which end carries it was not confirmed)
 	var cu := -L * 0.5 + 3.0
-	k.box(cu, H + 3.5, 0, 2.6, 1.7, 2.6, "white", false)
-	k.cyl(cu, H + 5.2, 0, 1.05, 1.05, 2.4, "white", 8)
+	k.box(cu, H + 3.5, 0, 2.6, 1.7, 2.6, "mt_paint", false)
+	k.cyl(cu, H + 5.2, 0, 1.05, 1.05, 2.4, "mt_paint", 8)
 	k.cyl(cu, H + 7.6, 0, 0.15, 1.3, 1.3, "lead", 8)
 	k.cyl(cu, H + 8.9, 0, 0.04, 0.04, 1.6, "dark", 4)
 	return _done(k, "Royal Dockyard Church")
@@ -409,12 +502,36 @@ static func _dockyard_church() -> Node3D:
 static func _clocktower() -> Node3D:
 	var made := _on_ring([Vector2(-159.7, -541.7), Vector2(-151.5, -536.4), Vector2(-182.2, -489.2), Vector2(-190.4, -494.5)], 4.6)
 	var k: Landmarks.Kit = made[0]
-	k.box(0, 10.2, 0, 2.5, 3.2, 2.5, "white", false)
+	var L: float = made[1]
+	var W: float = made[2]
+	# brick facing over the generic block (LIDAR wall height 9.0 m): three storeys of sashes, stone eaves band
+	var H := 9.0
+	for s: float in [-1.0, 1.0]:
+		k.box(0, -1.0, s * (W * 0.5 + 0.08), L + 0.3, H + 1.0, 0.12, "mt_brick_stock", false)
+		k.box(s * (L * 0.5 + 0.08), -1.0, 0, 0.12, H + 1.0, W + 0.3, "mt_brick_stock", false)
+		k.box(0, H - 0.25, s * (W * 0.5 + 0.12), L + 0.4, 0.25, 0.2, "mt_stone", false)
+		for i in 12:
+			for row in 3:
+				_win(k, (i - 5.5) * L / 12.4, 1.0 + row * 2.8, s * (W * 0.5 + 0.14), s, 1.1, 1.6)
+		for row in 3:
+			for sv: float in [-1.0, 1.0]:
+				_win(k, sv * W * 0.24, 1.0 + row * 2.8, s * (L * 0.5 + 0.14), s, 1.0, 1.6, true)
+	# clock turret: white boarded stage with a dial on each face, lead ogee cap, vane
+	k.box(0, 10.2, 0, 2.5, 3.2, 2.5, "mt_paint", false)
 	for s: float in [-1.0, 1.0]:
 		k.box(0, 11.5, s * 1.27, 1.4, 1.4, 0.06, "dark", false)
 		k.box(s * 1.27, 11.5, 0, 0.06, 1.4, 1.4, "dark", false)
-	k.box(0, 13.4, 0, 2.9, 0.2, 2.9, "white", false)
-	k.cyl(0, 13.6, 0, 0.85, 0.85, 1.7, "white", 8)
+		k.cyl(0, 12.17, s * 1.31, 0.58, 0.58, 0.06, "mt_paint", 20)
+		(k.root.get_child(-1) as MeshInstance3D).basis = k.basis() * Basis(Vector3.RIGHT, PI * 0.5)
+		k.cyl(s * 1.31, 12.17, 0, 0.58, 0.58, 0.06, "mt_paint", 20)
+		(k.root.get_child(-1) as MeshInstance3D).basis = k.basis() * Basis(Vector3.BACK, PI * 0.5)
+		# hands
+		k.box(0, 12.2, s * 1.35, 0.06, 0.45, 0.03, "dark", false)
+		k.box(0.14, 12.17, s * 1.35, 0.3, 0.06, 0.03, "dark", false)
+		k.box(s * 1.35, 12.2, 0, 0.03, 0.45, 0.06, "dark", false)
+		k.box(s * 1.35, 12.17, 0.14, 0.03, 0.06, 0.3, "dark", false)
+	k.box(0, 13.4, 0, 2.9, 0.2, 2.9, "mt_paint", false)
+	k.cyl(0, 13.6, 0, 0.85, 0.85, 1.7, "mt_paint", 8)
 	k.cyl(0, 15.3, 0, 0.1, 1.05, 1.1, "lead", 8)
 	k.cyl(0, 16.4, 0, 0.04, 0.04, 1.5, "dark", 4)
 	return _done(k, "Clocktower Building turret")
@@ -429,13 +546,17 @@ static func _sail_loft() -> Node3D:
 	var W: float = made[2]
 	var H := 8.6
 	for s: float in [-1.0, 1.0]:
-		k.box(0, -1.0, s * (W * 0.5 + 0.08), L + 0.3, H + 1.0, 0.12, "mt_brick_buff", false)
-		k.box(s * (L * 0.5 + 0.08), -1.0, 0, 0.12, H + 1.0, W + 0.3, "mt_brick_buff", false)
+		k.box(0, -1.0, s * (W * 0.5 + 0.08), L + 0.3, H + 1.0, 0.12, "mt_brick_stock", false)
+		k.box(s * (L * 0.5 + 0.08), -1.0, 0, 0.12, H + 1.0, W + 0.3, "mt_brick_stock", false)
+		_gable(k, s * (L * 0.5 - 1.0), H + 0.1, 3.2, W + 0.5, "mt_brick_stock", 10, false)
 		for i in 14:
 			for row in 3:
-				k.box((i - 6.5) * L / 14.4, 0.9 + row * 2.75, s * (W * 0.5 + 0.16), 1.1, 1.6, 0.06, "mt_stone", false)
+				_win(k, (i - 6.5) * L / 14.4, 0.9 + row * 2.75, s * (W * 0.5 + 0.14), s, 1.1, 1.6)
+		for row in 3:
+			for j in 2:
+				_win(k, (j - 0.5) * W * 0.44, 0.9 + row * 2.75, s * (L * 0.5 + 0.14), s, 1.1, 1.6, true)
 	k.box(0, H - 0.2, 0, L + 0.6, 0.3, W + 0.6, "mt_stone", false)
-	k.roof(0, H + 0.1, 0, L - 2.0, 3.2, W + 0.5, "slate")
+	k.roof(0, H + 0.1, 0, L - 2.0, 3.2, W + 0.5, "mt_slate")
 	return _done(k, "Sail and Colour Loft")
 
 
@@ -461,11 +582,16 @@ static func _ship_and_trades() -> Node3D:
 	k.box(0, 0, -7.82, 42.8, 6.4, 0.12, R, false)
 	for s: float in [-1.0, 1.0]:
 		k.box(s * 21.46, 0, 0, 0.12, 6.4, 15.5, R, false)
-		k.box(s * 21.3, 6.4, 0, 0.3, 2.0, 7.6, R, false)
+		_gable(k, s * 21.3, 6.4, 3.8, 15.9, R, 10, false)
 		k.box(s * 20.4, 8.6, 0, 1.0, 2.6, 1.6, R, false)
-	k.roof(0, 6.4, 0, 42.6, 3.8, 15.9, "slate")
+	k.roof(0, 6.4, 0, 42.6, 3.8, 15.9, "mt_slate")
+	k.box(0, 0, -7.9, 42.8, 0.6, 0.08, "mt_stone", false)
 	for i in 9:
-		k.box((i - 4) * 4.6, 3.9, -7.9, 1.0, 1.6, 0.06, "mt_stone", false)
+		_win(k, (i - 4) * 4.6, 3.9, -7.88, -1.0, 1.0, 1.6)
+		k.box((i - 4) * 4.6, 5.5, -7.9, 1.3, 0.26, 0.06, "mt_rubbed", false)
+	for s: float in [-1.0, 1.0]:
+		for j in 3:
+			_win(k, (j - 1) * 4.2, 3.0, s * 21.52, s, 1.1, 2.0, true)
 	_slope(k, 0, 36.0, -7.9, 3.6, -12.2, 2.75, 0.15, "mt_zinc")
 	for i in 8:
 		k.box((i - 3.5) * 5.0, 0, -12.0, 0.15, 2.75, 0.15, "mt_iron", false)
@@ -481,7 +607,7 @@ static func _gannet() -> Node3D:
 	var k := _kit(c, ax, _ground(c, ax.normalized(), 26.0))
 	_dock(k, 0.5, 63.0, 19.0, "mt_dockwater")
 	_hull(k, 52.0, 10.6, 0.0, 1.2, "mt_hull_black")
-	_hull(k, 52.0, 11.0, 1.2, 4.3, "white")
+	_hull(k, 52.0, 11.0, 1.2, 4.3, "mt_paint")
 	_hull(k, 51.0, 10.0, 4.3, 4.42, "mt_deck")
 	var D := 4.3
 	var masts := [[13.0, 27.0], [-1.0, 29.0], [-15.0, 22.0]]
@@ -565,8 +691,8 @@ static func _quay_tower(c: Vector2, r: float, g: float, H: float, floors: int, c
 	k.box(0, 0, 0, r * 1.38, H, r * 1.38, "glass")
 	k.cyl(0, 0, 0, r, r, H + 0.4, "mt_tglass", 28)
 	for i in floors + 1:
-		k.cyl(0, 0.2 + i * H / floors, 0, r + 0.12, r + 0.12, 0.4, "white", 28)
-	k.cyl(0, H + 0.4, 0, r + 0.25, r + 0.25, 1.0, "white", 28)
+		k.cyl(0, 0.2 + i * H / floors, 0, r + 0.12, r + 0.12, 0.4, "mt_paint", 28)
+	k.cyl(0, H + 0.4, 0, r + 0.25, r + 0.25, 1.0, "mt_paint", 28)
 	k.cyl(0, H + 0.4, 0, r * 0.55, r * 0.55, crown, "mt_slipw", 16)
 	return _done(k, name, true)
 
@@ -581,26 +707,26 @@ static func _dockside() -> Node3D:
 	for i in 10:
 		var a0 := PI * i / 10.0
 		var a1 := PI * (i + 1) / 10.0
-		_slope(k, 0, 96.0, hw * cos(a0), base + rise * sin(a0), hw * cos(a1), base + rise * sin(a1), 0.3, "white")
+		_slope(k, 0, 96.0, hw * cos(a0), base + rise * sin(a0), hw * cos(a1), base + rise * sin(a1), 0.3, "mt_roofw")
 	for s: float in [-1.0, 1.0]:
 		var eu := s * 48.1
 		k.box(eu, base, 0, 0.25, 2.2, 34.0, "glass", false)
 		k.box(eu, base + 2.2, 0, 0.25, 2.1, 26.0, "glass", false)
 		k.box(eu, base + 4.3, 0, 0.25, 1.5, 15.0, "glass", false)
 	k.box(48.3, 4.2, 0, 0.2, 6.2, 36.0, "glass", false)
-	k.box(48.36, 9.9, 0, 0.25, 0.6, 37.0, "white", false)
+	k.box(48.36, 9.9, 0, 0.25, 0.6, 37.0, "mt_paint", false)
 	# clock turret: cream stage with a dial on each face, lead cap, lantern and finial
 	var tu := 45.0
 	var th := base + rise - 0.4
-	k.box(tu, th, 0, 2.8, 5.6, 2.8, "portland", false)
-	k.box(tu, th + 5.6, 0, 3.3, 0.3, 3.3, "portland", false)
+	k.box(tu, th, 0, 2.8, 5.6, 2.8, "mt_stone", false)
+	k.box(tu, th + 5.6, 0, 3.3, 0.3, 3.3, "mt_stone", false)
 	for s: float in [-1.0, 1.0]:
 		k.box(tu + s * 1.42, th + 3.0, 0, 0.06, 2.0, 2.0, "dark", false)
-		k.box(tu + s * 1.46, th + 3.15, 0, 0.06, 1.7, 1.7, "white", false)
+		k.box(tu + s * 1.46, th + 3.15, 0, 0.06, 1.7, 1.7, "mt_paint", false)
 		k.box(tu, th + 3.0, s * 1.42, 2.0, 2.0, 0.06, "dark", false)
-		k.box(tu, th + 3.15, s * 1.46, 1.7, 1.7, 0.06, "white", false)
+		k.box(tu, th + 3.15, s * 1.46, 1.7, 1.7, 0.06, "mt_paint", false)
 	k.cyl(tu, th + 5.9, 0, 0.7, 1.9, 1.6, "lead", 8)
-	k.cyl(tu, th + 7.5, 0, 0.55, 0.55, 1.0, "portland", 8)
+	k.cyl(tu, th + 7.5, 0, 0.55, 0.55, 1.0, "mt_stone", 8)
 	k.cyl(tu, th + 8.5, 0, 0.05, 0.7, 0.9, "lead", 8)
 	k.cyl(tu, th + 9.4, 0, 0.04, 0.04, 1.6, "dark", 4)
 	return _done(k, "Dockside clock turret and hall roof", true)
@@ -634,8 +760,8 @@ static func _drill_hall() -> Node3D:
 			k.box(wu, 1.75, fv + o * 0.11, 1.5, 2.7, 0.08, "glass", false)
 	for s: float in [-1.0, 1.0]:
 		k.box(s * 92.5, 0, -0.3, 0.12, H, 32.4, R, false)
-		k.box(s * 92.5, H, -0.3, 0.12, 2.6, 18.0, R, false)
-	k.roof(0, H, -0.3, 184.8, 5.4, 32.6, "slate")
+		_gable(k, s * 92.45, H, 5.4, 32.6, R, 12, false)
+	k.roof(0, H, -0.3, 184.8, 5.4, 32.6, "mt_slate")
 	for s: float in [-1.0, 1.0]:
 		_on_slope(k, 0, 170.0, s * 16.3 - 0.3, H, -0.3, H + 5.4, 0.62, 2.6, "mt_light")
 	# the two entrances: a pair of square towers, a gable between them and an arched doorway
@@ -677,16 +803,16 @@ static func _re_museum() -> Node3D:
 		for j in 7:
 			k.box(s * 9.0, 3.1 + j * 2.2, -2.1, 4.74, 0.3, 4.74, "mt_stone", false)
 		k.box(s * 9.0, 17.5, -2.1, 5.0, 0.4, 5.0, "mt_stone", false)
-		k.cyl(s * 9.0, 17.9, -2.1, 2.05, 2.05, 1.2, "white", 12)
-		k.cyl(s * 9.0, 19.1, -2.1, 0.5, 2.1, 1.7, "white", 12)
+		k.cyl(s * 9.0, 17.9, -2.1, 2.05, 2.05, 1.2, "mt_paint", 12)
+		k.cyl(s * 9.0, 19.1, -2.1, 0.5, 2.1, 1.7, "mt_paint", 12)
 		k.cyl(s * 9.0, 20.8, -2.1, 0.05, 0.05, 1.4, "dark", 4)
 		k.box(s * 9.0, 11.6, 0.24, 1.3, 2.4, 0.06, "glass", false)
 		# end turret
 		k.box(s * 26.2, 0, -6.0, 3.0, 13.2, 3.0, R, false)
 		for j in 4:
 			k.box(s * 26.2, 3.1 + j * 3.2, -6.0, 3.14, 0.3, 3.14, "mt_stone", false)
-		k.cyl(s * 26.2, 13.2, -6.0, 1.45, 1.45, 0.8, "white", 10)
-		k.cyl(s * 26.2, 14.0, -6.0, 0.3, 1.5, 1.2, "white", 10)
+		k.cyl(s * 26.2, 13.2, -6.0, 1.45, 1.45, 0.8, "mt_paint", 10)
+		k.cyl(s * 26.2, 14.0, -6.0, 0.3, 1.5, 1.2, "mt_paint", 10)
 	# centre between the towers: banded brick, glazed lunette over the doorway
 	k.box(0, 0, 0.1, 13.5, H, 0.15, R, false)
 	for h: float in [3.1, 6.3, 9.5]:
@@ -707,10 +833,16 @@ static func _re_museum() -> Node3D:
 static func _crimean_arch() -> Node3D:
 	var c := Vector2(262.1, -351.4)
 	var k := _kit(c, Vector2(0.40, -0.916), Terrain.height(c.x, c.y) - 0.2)
-	var S := "portland"
+	var S := "mt_ashlar"
 	for s: float in [-1.0, 1.0]:
 		k.box(s * 6.05, 0, 0, 1.5, 8.2, 4.2, S)
 		k.box(s * 2.8, 0, 0, 1.2, 8.2, 4.2, S)
+		# plinth and impost courses on the piers, cornice lines on both faces
+		k.box(s * 6.05, 0, 0, 1.7, 0.9, 4.4, S, false)
+		k.box(s * 2.8, 0, 0, 1.4, 0.9, 4.4, S, false)
+		k.box(s * 4.35, 4.2, 0, 5.0, 0.22, 4.34, "mt_stone", false)
+		k.box(0, 9.12, s * 2.42, 14.6, 0.2, 0.12, "mt_stone", false)
+		k.box(0, 7.2, s * 2.14, 0.7, 1.0, 0.14, "mt_stone", false)      # keystone of the centre arch
 		k.box(s * 4.35, 4.2, 0, 1.9, 4.0, 4.2, S, false)
 		k.box(s * 4.35, 5.2, 2.12, 1.3, 1.6, 0.08, "mt_stone", false)
 		k.box(s * 4.35, 5.2, -2.12, 1.3, 1.6, 0.08, "mt_stone", false)
