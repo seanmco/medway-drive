@@ -60,10 +60,44 @@ static func hs(n: float) -> float:
 	return v - floor(v)
 
 
+## Height of a road's own profile `along` metres from its point i (negative: back towards the start),
+## following the line's rises and falls; past either end it carries on at the end stretch's slope.
+static func prof(p: PackedVector2Array, hts: PackedFloat32Array, i: int, along: float) -> float:
+	var n := p.size()
+	if n < 2 or hts.size() != n:
+		return hts[i] if i < hts.size() else 0.0
+	var j := i
+	var left := absf(along)
+	var step := 1 if along >= 0.0 else -1
+	while true:
+		var k := j + step
+		if k < 0 or k >= n:
+			# past the end: keep the slope of the last stretch
+			var m := j - step
+			var L0 := p[j].distance_to(p[m])
+			if L0 < 0.01:
+				return hts[j]
+			return hts[j] + (hts[j] - hts[m]) / L0 * minf(left, 12.0)
+		var L := p[j].distance_to(p[k])
+		if left <= L:
+			return hts[j] if L < 0.01 else lerpf(hts[j], hts[k], left / L)
+		left -= L
+		j = k
+	return hts[i]
+
+
+## Direction of a line at point i (average of the stretches either side).
+static func line_dir(p: PackedVector2Array, i: int) -> Vector2:
+	var d := p[mini(i + 1, p.size() - 1)] - p[maxi(i - 1, 0)]
+	return d.normalized() if d.length() > 0.001 else Vector2.RIGHT
+
+
 class Flat:
 	var v := PackedVector3Array()
 	var c := PackedColorArray()
 	var y := 0.0
+	var own := PackedInt32Array()   # per triangle: id of the road it belongs to, -1 for none
+	var owner := -1
 
 	func _init(h: float) -> void:
 		y = h
@@ -75,6 +109,7 @@ class Flat:
 		else:
 			v.append(Vector3(ax, y + ha, az)); v.append(Vector3(cx, y + hc, cz)); v.append(Vector3(bx, y + hb, bz))
 		c.append(col); c.append(col); c.append(col)
+		own.append(owner)
 
 	func quad(a: Vector2, b: Vector2, d: Vector2, e: Vector2, col: Color, ha := 0.0, hb := 0.0, hd := 0.0, he := 0.0) -> void:
 		tri(a.x, a.y, b.x, b.y, d.x, d.y, col, ha, hb, hd)
@@ -135,7 +170,9 @@ class Flat:
 				for k in seg:
 					var x:=Vector2.from_angle(TAU*k/seg)*h
 					var z:=Vector2.from_angle(TAU*(k+1)/seg)*h
-					tri(p[i].x,p[i].y,p[i].x+x.x,p[i].y+x.y,p[i].x+z.x,p[i].y+z.y,col,hts[i],hts[i]+grad.dot(x),hts[i]+grad.dot(z))
+					# follow the road's own rises and falls, so a joint never stands proud of the surface on a hump
+					var jd := TileBuilder.line_dir(p, i)
+					tri(p[i].x,p[i].y,p[i].x+x.x,p[i].y+x.y,p[i].x+z.x,p[i].y+z.y,col,hts[i],TileBuilder.prof(p,hts,i,x.dot(jd)),TileBuilder.prof(p,hts,i,z.dot(jd)))
 
 	func dashes(p: PackedVector2Array, off: float, w: float, dash: float, gap: float, col: Color, hts := PackedFloat32Array()) -> void:
 		var period := dash + gap
@@ -344,6 +381,63 @@ class Works:
 		for v in [a, b, c]:
 			out.append(Vector3(v.x, merged_height(Vector2(v.x, v.z), v.y, owner), v.z))
 
+	## Fit a flat layer (pavement, footway, road surface, markings) to the roads around it: where a piece
+	## lies over another road it is eased down to that road's level, and with `cut` (pavements, footways)
+	## the part inside another road's carriageway is taken away, so no pavement shows on the tarmac.
+	func fit_flat(fl: Flat, cut: bool) -> void:
+		if car_segs.is_empty() or fl.v.is_empty():
+			return
+		var ov := PackedVector3Array()
+		var oc := PackedColorArray()
+		for ti in fl.v.size() / 3:
+			var owner: int = fl.own[ti] if ti < fl.own.size() else -1
+			_fit(fl.v[ti * 3], fl.v[ti * 3 + 1], fl.v[ti * 3 + 2], fl.c[ti * 3], owner, cut, fl.y, ov, oc, 0)
+		fl.v = ov
+		fl.c = oc
+
+	func _fit(a: Vector3, b: Vector3, c: Vector3, col: Color, owner: int, cut: bool, ly: float, ov: PackedVector3Array, oc: PackedColorArray, depth: int) -> void:
+		var longest := maxf(a.distance_to(b), maxf(b.distance_to(c), c.distance_to(a)))
+		if longest > 8.0 and depth < 4:
+			var ab := (a + b) * 0.5
+			var bc := (b + c) * 0.5
+			var ca := (c + a) * 0.5
+			_fit(a, ab, ca, col, owner, cut, ly, ov, oc, depth + 1)
+			_fit(ab, b, bc, col, owner, cut, ly, ov, oc, depth + 1)
+			_fit(ca, bc, c, col, owner, cut, ly, ov, oc, depth + 1)
+			_fit(ab, bc, ca, col, owner, cut, ly, ov, oc, depth + 1)
+			return
+		var touched := false
+		for v in [a, b, c, (a + b + c) / 3.0, (a + b) * 0.5, (b + c) * 0.5, (c + a) * 0.5]:
+			var q := Vector2(v.x, v.z)
+			var y0: float = v.y - ly
+			if (cut and in_lane(q, y0, 3.0, 3.0, 0.0, owner)) or merged_height(q, y0 + 0.04, owner) < y0 + 0.035:
+				touched = true
+				break
+		if not touched:
+			ov.append(a); ov.append(b); ov.append(c)
+			oc.append(col); oc.append(col); oc.append(col)
+			return
+		_fit_fine(a, b, c, col, owner, cut, ly, ov, oc, 0)
+
+	func _fit_fine(a: Vector3, b: Vector3, c: Vector3, col: Color, owner: int, cut: bool, ly: float, ov: PackedVector3Array, oc: PackedColorArray, depth: int) -> void:
+		var longest := maxf(a.distance_to(b), maxf(b.distance_to(c), c.distance_to(a)))
+		if longest > 1.2 and depth < 5:
+			var ab := (a + b) * 0.5
+			var bc := (b + c) * 0.5
+			var ca := (c + a) * 0.5
+			_fit_fine(a, ab, ca, col, owner, cut, ly, ov, oc, depth + 1)
+			_fit_fine(ab, b, bc, col, owner, cut, ly, ov, oc, depth + 1)
+			_fit_fine(ca, bc, c, col, owner, cut, ly, ov, oc, depth + 1)
+			_fit_fine(ab, bc, ca, col, owner, cut, ly, ov, oc, depth + 1)
+			return
+		var m := (a + b + c) / 3.0
+		if cut and in_lane(Vector2(m.x, m.z), m.y - ly, 3.0, 3.0, 0.0, owner):
+			return
+		for v in [a, b, c]:
+			var y0: float = v.y - ly
+			ov.append(Vector3(v.x, merged_height(Vector2(v.x, v.z), y0 + 0.04, owner) - 0.04 + ly, v.z))
+			oc.append(col)
+
 	func overlaps_lower(a: Vector3, b: Vector3, c: Vector3, owner: int) -> bool:
 		for v in [a, b, c, (a + b + c) / 3.0, (a + b) * 0.5, (b + c) * 0.5, (c + a) * 0.5]:
 			if merged_height(Vector2(v.x, v.z), v.y, owner) < v.y - 0.005:
@@ -460,21 +554,18 @@ class Works:
 			var nr := Vector2(-d.y, d.x).normalized() * h
 			ctri(V(a + nr, hts[i] + 0.04), V(b + nr, hts[i + 1] + 0.04), V(b - nr, hts[i + 1] + 0.04))
 			ctri(V(a + nr, hts[i] + 0.04), V(b - nr, hts[i + 1] + 0.04), V(a - nr, hts[i] + 0.04))
-		# round pads fill the gaps at bends; each is tilted to the road's own slope there, so on a hill
-		# its downhill edge doesn't stand up as a kerb
+		# round pads fill the gaps at bends. Each follows the road's own rises and falls: a flat or simply
+		# tilted pad sticks out past a short hump and stands up as a ledge that stops the car dead
 		for i in p.size():
-			var i0 := maxi(i - 1, 0)
-			var i1 := mini(i + 1, p.size() - 1)
-			var run := p[i0].distance_to(p[i1])
-			var grad := Vector2.ZERO
-			if run > 0.01:
-				grad = (p[i1] - p[i0]) / run * ((hts[i1] - hts[i0]) / run)
+			if i > 0 and i < p.size() - 1 and (p[i] - p[i - 1]).normalized().dot((p[i + 1] - p[i]).normalized()) > 0.9995:
+				continue   # straight on: the two stretches already meet
+			var dir := TileBuilder.line_dir(p, i)
 			for k in 12:
 				var a0 := TAU * k / 12.0
 				var a1 := TAU * (k + 1) / 12.0
 				var o0 := Vector2(cos(a0), sin(a0)) * h
 				var o1 := Vector2(cos(a1), sin(a1)) * h
-				ctri(V(p[i], hts[i] + 0.04), V(p[i] + o0, hts[i] + 0.04 + o0.dot(grad)), V(p[i] + o1, hts[i] + 0.04 + o1.dot(grad)))
+				ctri(V(p[i], hts[i] + 0.04), V(p[i] + o0, TileBuilder.prof(p, hts, i, o0.dot(dir)) + 0.04), V(p[i] + o1, TileBuilder.prof(p, hts, i, o1.dot(dir)) + 0.04))
 
 	func structure(p: PackedVector2Array, hts: PackedFloat32Array, w: float, bridge: bool, tunnel: bool, ps: bool, pe: bool) -> void:
 		var half := w * 0.5
@@ -800,6 +891,9 @@ static func build(feats: Array, key := "") -> Dictionary:
 				continue
 			ease_grade(p,hts)
 			var st: Array = ROAD[hw]
+			works.owner_id += 1
+			for li in [L_PAVE, L_MINOR, L_MAJOR, L_MARK]:
+				flats[li].owner = works.owner_id
 			var w: float = st[0]
 			var lanes := int(t.get("lanes", "0"))
 			if lanes > 0 and st[2]:
@@ -828,7 +922,6 @@ static func build(feats: Array, key := "") -> Dictionary:
 				rc.a=0.6
 			flats[L_MAJOR if st[2] else L_MINOR].ribbon(p, w, rc, true, hts)
 			if raised:
-				works.owner_id += 1
 				works.owner_car = true
 				works.add_car_line(p, hts, w * 0.5)
 				works.road_collision(p, hts, deck_w)
@@ -847,6 +940,8 @@ static func build(feats: Array, key := "") -> Dictionary:
 				if st[2]:
 					flats[L_MARK].dashes(p, w / 2.0 - 0.45, 0.15, 1000.0, 0.0, white, hts)
 					flats[L_MARK].dashes(p, -w / 2.0 + 0.45, 0.15, 1000.0, 0.0, yellow if oneway else white, hts)
+			for li in [L_PAVE, L_MINOR, L_MAJOR, L_MARK]:
+				flats[li].owner = -1
 			var ri := roads.size()
 			# [name, ref, type, width, oneway (1 along the points, -1 against, 0 both ways), lanes, roundabout]
 			var ow := -1 if t.get("oneway", "") == "-1" else (1 if oneway else 0)
@@ -894,6 +989,12 @@ static func build(feats: Array, key := "") -> Dictionary:
 		elif LAND.has(kind):
 			lands.append([p, lin(LAND[kind]), 0, kind, ""])
 
+	# pavements and footways never lie on another road's tarmac; surfaces meet crossing roads at their level
+	works.fit_flat(flats[L_PAVE], true)
+	works.fit_flat(flats[L_FOOT], true)
+	works.fit_flat(flats[L_MINOR], false)
+	works.fit_flat(flats[L_MAJOR], false)
+	works.fit_flat(flats[L_MARK], false)
 	var dropped := 0
 	for pb in pending_buildings:
 		if works.blocks_lane(pb[0]):

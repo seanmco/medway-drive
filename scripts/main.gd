@@ -68,6 +68,17 @@ var name_box: PanelContainer
 var place_lbl: Label
 var msg_lbl: Label
 var load_lbl: Label
+var load_screen: Control
+var load_aerial: TextureRect
+var load_bar: ProgressBar
+var load_tip: Label
+var load_t := 0.0
+const LOAD_TIPS := ["Press M for the big map. Click anywhere on it to set a sat nav destination.",
+	"Hold the right mouse button and drag to look around the car.",
+	"Press C to change camera, R to get back onto the road.",
+	"Every street, hill and building comes from open map and LIDAR data of the real Medway towns.",
+	"Pick a different car and colour from the start menu.",
+	"Press F to switch between high and fast graphics."]
 var fps_lbl: Label
 var minimap: Control
 var big_map: Control = null
@@ -754,7 +765,9 @@ func _start(i: int) -> void:
 	car.global_position = spawn_point + Vector3.UP * 0.6
 	menu.visible = false
 	hud.visible = true
-	load_lbl.visible = true
+	load_screen.visible = true
+	load_t = 0.0
+	load_bar.value = 0.0
 	_update_tiles()
 
 
@@ -1083,6 +1096,8 @@ func _process(dt: float) -> void:
 				var needed:="%d_%d"%[x,z]
 				if _rect_dist(x,z,spawn_point)<700 and index.has(needed) and not tiles.has(needed):
 					all_ready=false
+		var n_all := 0
+		var n_ready := 0
 		for t in tiles.values():
 			if t.has("keep"):
 				if t.state != "ready":
@@ -1090,11 +1105,26 @@ func _process(dt: float) -> void:
 				continue
 			if _rect_dist(t.i, t.j, spawn_point) < 700.0:
 				have = true
+				n_all += 1
 				if t.state != "ready":
 					all_ready = false
+				else:
+					n_ready += 1
+		if load_screen.visible:
+			# the aerial view turns slowly about the middle of the screen, a little larger than the window
+			load_t += dt
+			var vs := get_viewport().get_visible_rect().size
+			var side := maxf(vs.x, vs.y) * 1.75 * (1.0 + 0.04 * sin(load_t * 0.15))
+			load_aerial.size = Vector2(side, side)
+			load_aerial.pivot_offset = load_aerial.size * 0.5
+			load_aerial.position = vs * 0.5 - load_aerial.size * 0.5
+			load_aerial.rotation = load_t * 0.035
+			var frac := float(n_ready) / float(maxi(n_all, 1)) if have else 0.0
+			load_bar.value = maxf(load_bar.value, lerpf(load_bar.value, 0.08 + frac * 0.92, minf(1.0, dt * 3.0)))
+			load_tip.text = LOAD_TIPS[int(load_t / 5.0) % LOAD_TIPS.size()]
 		if all_ready and have:
 			waiting_spawn = false
-			load_lbl.visible = false
+			load_screen.visible = false
 			if not snap_car_to_road(Vector2(spawn_point.x, spawn_point.z), 15, spawn_point.y):
 				car.place(spawn_point + Vector3.UP * 0.6, Vector3.FORWARD)
 			car.freeze = false
@@ -1370,11 +1400,59 @@ func _setup_ui() -> void:
 	msg_lbl.offset_top = 90
 	msg_lbl.visible = false
 	hud.add_child(msg_lbl)
-	load_lbl = _label("Building the streets…", 34)
-	load_lbl.set_anchors_preset(Control.PRESET_CENTER)
-	load_lbl.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	load_lbl.grow_vertical = Control.GROW_DIRECTION_BOTH
-	hud.add_child(load_lbl)
+	# loading screen: the towns from the air at night, turning slowly, with the logo and a progress bar
+	load_screen = Control.new()
+	load_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	load_screen.mouse_filter = Control.MOUSE_FILTER_STOP
+	load_screen.clip_contents = true
+	load_screen.visible = false
+	load_screen.z_index = 20      # over the rest of the HUD, key hints included
+	hud.add_child(load_screen)
+	var lbg := ColorRect.new()
+	lbg.color = Color(0.04, 0.07, 0.06)
+	lbg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	load_screen.add_child(lbg)
+	load_aerial = TextureRect.new()
+	load_aerial.texture = load("res://icon/aerial.jpg")
+	load_aerial.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	load_aerial.stretch_mode = TextureRect.STRETCH_SCALE
+	load_screen.add_child(load_aerial)
+	var lshade := ColorRect.new()
+	lshade.color = Color(0, 0, 0, 0.35)
+	lshade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	load_screen.add_child(lshade)
+	var lrow := HBoxContainer.new()
+	lrow.add_theme_constant_override("separation", 22)
+	lrow.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	lrow.position = Vector2(56, -210)
+	load_screen.add_child(lrow)
+	var logo := TextureRect.new()
+	logo.texture = load("res://icon/icon.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.custom_minimum_size = Vector2(120, 120)
+	lrow.add_child(logo)
+	var lcol := VBoxContainer.new()
+	lcol.alignment = BoxContainer.ALIGNMENT_CENTER
+	lrow.add_child(lcol)
+	var ltitle := _label("MEDWAY DRIVE", 62, Color(1.0, 0.84, 0.5))
+	lcol.add_child(ltitle)
+	load_lbl = _label("Building the streets…", 24, Color(0.92, 0.92, 0.9))
+	lcol.add_child(load_lbl)
+	load_bar = ProgressBar.new()
+	load_bar.show_percentage = false
+	load_bar.max_value = 1.0
+	load_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	load_bar.offset_left = 56
+	load_bar.offset_right = -56
+	load_bar.offset_top = -64
+	load_bar.offset_bottom = -54
+	load_bar.add_theme_stylebox_override("background", _box(Color(1, 1, 1, 0.15), Color(0, 0, 0, 0), 0, 5))
+	load_bar.add_theme_stylebox_override("fill", _box(Color(1.0, 0.78, 0.4), Color(0, 0, 0, 0), 0, 5))
+	load_screen.add_child(load_bar)
+	load_tip = _label("", 18, Color(0.85, 0.86, 0.88))
+	load_tip.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	load_tip.position = Vector2(56, -46)
+	load_screen.add_child(load_tip)
 	fps_lbl = _label("", 14, Color(1, 1, 1, 0.7))
 	fps_lbl.position = Vector2(22, 58)
 	hud.add_child(fps_lbl)
@@ -1552,6 +1630,28 @@ func _run_autotest() -> void:
 func _drive_suite() -> void:
 	# drive right across each structure, steering by the sat nav route
 	var results := []
+	if "--accel" in OS.get_cmdline_user_args():
+		await _accel_test()
+		return
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--road="):
+			# drive the longest stretches of one named road, e.g. --road=New_Road
+			var want := arg.substr(7).replace("_", " ").to_lower()
+			var picks := []
+			for e in nav.e_a.size():
+				if nav.e_name[e] >= 0 and nav.names[nav.e_name[e]].to_lower().ends_with(want) and nav.e_len[e] > 80.0:
+					picks.append(e)
+			picks.sort_custom(func(x, y): return nav.e_len[x] > nav.e_len[y])
+			for k in mini(4, picks.size()):
+				var e: int = picks[k]
+				var a2: Vector2 = nav.nodes[nav.e_a[e]]
+				var b2: Vector2 = nav.nodes[nav.e_b[e]]
+				if nav.e_dir[e] == -1:
+					var sw := a2
+					a2 = b2
+					b2 = sw
+				await _drive_test("%s %d" % [nav.names[nav.e_name[e]], k], a2, b2, nav.e_len[e] / 4.0 + 40.0)
+			return
 	var only := ""
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="): only = arg.substr(7)
@@ -1603,6 +1703,81 @@ func _drive_suite() -> void:
 		if r:
 			ok += 1
 	print("TEST drive-through summary: %d of %d passed" % [ok, results.size()])
+
+
+## Times each car from rest to 60 mph (and 100 where there is room) on the longest straight, flat road.
+func _accel_test() -> void:
+	var best := -1
+	for e in nav.e_a.size():
+		if nav.e_name[e] >= 0 and nav.names[nav.e_name[e]].to_lower().ends_with("grain road") and (best < 0 or nav.e_len[e] > nav.e_len[best]):
+			best = e
+	if best < 0:
+		print("TEST accel: no road")
+		return
+	var a: Vector2 = nav.nodes[nav.e_a[best]]
+	var b: Vector2 = nav.nodes[nav.e_b[best]]
+	var keep_max := traffic.max_cars
+	traffic.max_cars = 0
+	for style in CarModel.STYLES:
+		car.set_style(style)
+		await _spawn_at(a)
+		set_destination(b, "accel")
+		if route_pts.size() < 2:
+			continue
+		var dir0 := (route_pts[mini(3, route_pts.size() - 1)] - route_pts[0]).normalized()
+		car.place(car.global_position, Vector3(dir0.x, 0, dir0.y))
+		car.auto_input = true
+		for i in 60:
+			await get_tree().physics_frame
+		var t := 0.0
+		var t60 := -1.0
+		var t100 := -1.0
+		var top := 0.0
+		while t < 40.0:
+			await get_tree().physics_frame
+			t += get_physics_process_delta_time()
+			var p := car.global_position
+			var spd := car.linear_velocity.length()
+			top = maxf(top, spd)
+			if t60 < 0.0 and spd >= 26.82:
+				t60 = t
+			if t100 < 0.0 and spd >= 44.7:
+				t100 = t
+			var left := Vector2(p.x, p.z).distance_to(b)
+			if left < 40.0 + spd * spd / 12.0 or route_pts.size() < 2:
+				break
+			var tp := route_pts[route_pts.size() - 1]
+			var acc := 0.0
+			var pv := Vector2(p.x, p.z)
+			for i in range(1, route_pts.size()):
+				acc += pv.distance_to(route_pts[i])
+				pv = route_pts[i]
+				if acc >= 12.0 + spd:
+					tp = route_pts[i]
+					break
+			var f := car.fwd()
+			var dv := Vector3(tp.x - p.x, 0, tp.y - p.z).normalized()
+			car.steer_in = clampf(atan2(f.z * dv.x - f.x * dv.z, f.x * dv.x + f.z * dv.z) * 2.0, -1.0, 1.0)
+			car.throttle_in = 1.0
+			car.brake_in = 0.0
+			if fmod(t, 4.0) < get_physics_process_delta_time() and "--verbose" in OS.get_cmdline_user_args():
+				var side := car.global_transform.basis.x
+				var eng_sum := 0.0
+				var contacts := 0
+				for w in car.wheels:
+					eng_sum += w.engine_force
+					contacts += 1 if w.is_in_contact() else 0
+				print("DBG accel %s t%.0f spd %.1f mph, sideways %.2f m/s, steer %.2f, engine %.0f N, wheels down %d, slope %.3f" % [style, t, spd * 2.237, car.linear_velocity.dot(side), car.steer_in, eng_sum, contacts, f.y])
+		car.throttle_in = 0.0
+		car.brake_in = 1.0
+		for i in 120:
+			await get_tree().physics_frame
+		car.brake_in = 0.0
+		car.auto_input = false
+		set_destination(null, "")
+		print("TEST accel %s: 0-60 mph %.1f s, 0-100 mph %.1f s, reached %.0f mph in %.0f m of road" % [style, t60, t100, top * 2.237, nav.e_len[best]])
+	traffic.max_cars = keep_max
+	car.set_style("civic")
 
 
 ## Approach a bridge or tunnel from `half` metres away on one side and drive to the same distance past it.
@@ -1658,10 +1833,15 @@ func _spawn_at(p: Vector2) -> void:
 	car.freeze = true
 	car.global_position = spawn_point + Vector3.UP * 0.6
 	waiting_spawn = true
+	load_screen.visible = true
 	_update_tiles()
 	var t0 := Time.get_ticks_msec()
+	var shot_done := not ("--loadshot" in OS.get_cmdline_user_args())
 	while waiting_spawn and Time.get_ticks_msec() - t0 < 60000:
 		await get_tree().process_frame
+		if not shot_done and Time.get_ticks_msec() - t0 > 2500:
+			shot_done = true
+			await _shot("loading_screen")
 
 
 ## Drives from a to b along the sat nav route with a simple autopilot; fails if the car stalls, flips or falls.
@@ -1682,6 +1862,8 @@ func _drive_test(label: String, a: Vector2, b: Vector2, max_t: float) -> bool:
 	traffic.max_cars = 0          # the test is of the roads themselves, not of dodging traffic
 	traffic.clear()
 	var t := 0.0
+	var vmax := 15.5
+	var top_seen := 0.0
 	var next_shot := 2.0
 	var shot_n := 0
 	var stuck := 0.0
@@ -1723,9 +1905,32 @@ func _drive_test(label: String, a: Vector2, b: Vector2, max_t: float) -> bool:
 		var dv := Vector3(tp.x - p.x, 0, tp.y - p.z).normalized()
 		var ang := atan2(f.z * dv.x - f.x * dv.z, f.x * dv.x + f.z * dv.z)
 		car.steer_in = clampf(ang * 2.5, -1.0, 1.0)
-		var tgt := maxf(5.0, 14.0 - absf(ang) * 18.0)
+		# drive at the speed the road allows, not a fixed 30 mph: check the road type twice a second
+		if fmod(t, 0.5) < dt:
+			var nr := nearest_road(Vector2(p.x, p.z), 1, false, p.y)
+			if not nr.is_empty():
+				var rt: String = nr.road[2]
+				vmax = 31.0 if rt in ["motorway", "trunk", "motorway_link", "trunk_link"] else (24.0 if rt in ["primary", "primary_link"] else (20.0 if rt in ["secondary", "tertiary", "secondary_link", "tertiary_link"] else (9.0 if rt in ["service", "track", "pedestrian"] else 15.5)))
+		top_seen = maxf(top_seen, spd)
+		# slow for the sharpest bend within braking distance
+		var bend := 0.0
+		var reach := 18.0 + spd * spd / 9.0
+		var run := 0.0
+		var pv := Vector2(p.x, p.z)
+		var d0 := Vector2(f.x, f.z).normalized()
+		for i in range(1, route_pts.size()):
+			var seg: Vector2 = route_pts[i] - pv
+			var sl := seg.length()
+			if sl > 0.5:
+				bend = maxf(bend, absf(d0.angle_to(seg / sl)))
+			run += sl
+			pv = route_pts[i]
+			if run > reach:
+				break
+		var tgt := clampf(vmax * (1.0 - bend / 1.1), 5.0, vmax)
+		tgt = minf(tgt, maxf(5.0, vmax - absf(ang) * 22.0))
 		car.throttle_in = 1.0 if spd < tgt - 0.5 else 0.0
-		car.brake_in = 0.6 if spd > tgt + 2.5 else 0.0
+		car.brake_in = 0.8 if spd > tgt + 2.0 else 0.0
 		stuck = stuck + dt if spd < 1.0 and t > 3.0 else 0.0
 		if "--verbose" in OS.get_cmdline_user_args() and fmod(t, 0.5) < dt:
 			var wl := []
@@ -1772,7 +1977,7 @@ func _drive_test(label: String, a: Vector2, b: Vector2, max_t: float) -> bool:
 	car.auto_input = false
 	traffic.max_cars = keep_max
 	set_destination(null, "")
-	print("TEST drive %s: %s in %.1f s, height %.1f..%.1f m, steepest %.0f%%, biggest drop in one step %.2f m" % [label, verdict, t, lo, hi, tan(asin(clampf(steepest, 0.0, 0.99))) * 100.0, worst_drop])
+	print("TEST drive %s: %s top speed %.0f mph in %.1f s, height %.1f..%.1f m, steepest %.0f%%, biggest drop in one step %.2f m" % [label, verdict, top_seen * 2.237, t, lo, hi, tan(asin(clampf(steepest, 0.0, 0.99))) * 100.0, worst_drop])
 	return verdict == "PASS"
 
 

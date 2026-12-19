@@ -22,10 +22,17 @@ var paint := Color(-1, 0, 0)        # negative: the style's own colour
 var _body_root: Node3D = null
 var engine_n := 7000.0
 var top_speed := 62.0
+var power_w := 50000.0
+var launch_a := 4.5
+var drag_c := 0.4
 var grip := 1.0
 
 
 func _ready() -> void:
+	# no engine-default damping: it braked the car in proportion to speed and capped a hatchback near 40 mph.
+	# Air drag and rolling resistance are applied explicitly instead.
+	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	linear_damp = 0.0
 	_apply_stats()
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0.0, 0.3, 0.0)
@@ -62,6 +69,11 @@ func _apply_stats() -> void:
 	mass = st.mass
 	engine_n = st.engine
 	top_speed = st.top
+	# real engines give roughly constant power once rolling: push = power / speed, capped at launch by
+	# what the tyres can put down. Air drag is sized so the car tops out at its real top speed.
+	power_w = float(st.get("kw", 80.0)) * 1000.0 * float(st.get("eff", 0.62))
+	launch_a = st.get("launch", 4.5)
+	drag_c = power_w / pow(top_speed, 3.0)
 	grip = st.grip
 
 
@@ -143,7 +155,7 @@ func _physics_process(delta: float) -> void:
 			brk = 30.0 * throttle_in
 			braking = throttle_in
 		else:
-			eng = engine_n * throttle_in * clampf(1.0 - v / top_speed, 0.0, 1.0)
+			eng = minf(mass * launch_a, power_w / maxf(v, 1.0)) * throttle_in
 	# Keep the brake applied through a stop. Release and press again to reverse.
 	if brake_in <= 0.01: reverse_ready = true
 	if brake_in > 0.01:
@@ -169,7 +181,9 @@ func _physics_process(delta: float) -> void:
 			w.engine_force = eng * 0.5
 			w.brake = 9.0 if handbrake else brk
 			w.wheel_friction_slip = 1.3 if handbrake else 4.2 * grip
-	apply_central_force(-linear_velocity * spd * 0.8)            # air resistance
+	apply_central_force(-linear_velocity * spd * drag_c)         # air resistance
+	if spd > 0.3 and _on_ground():
+		apply_central_force(-linear_velocity / spd * mass * 0.13)   # tyre rolling resistance, about 1.3% of weight
 	# brake assist: real cars stop at about 8 m/s2; the raycast wheels alone lock up and slide
 	if braking > 0.01 and _on_ground() and spd > 0.3:
 		var flat := linear_velocity - global_transform.basis.y * linear_velocity.dot(global_transform.basis.y)
