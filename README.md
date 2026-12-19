@@ -1,5 +1,7 @@
 # Medway Drive
 
+**Development checkpoint 1.1.4.5** · [Start here for the Claude handoff](docs/CHECKPOINT_1_1_4_5.md) · [Bridge comparison](docs/COMPARE.md) · [Roadmap](docs/ROADMAP.md)
+
 Version 1.1.2 includes a [3D aerial map and new street details](docs/VISUAL_1_1_2.md). The links below point to the public release.
 
 [Download Medway Drive for Windows](https://github.com/seanmco/medway-drive/releases/latest/download/MedwayDrive.exe) or [browse releases](https://github.com/seanmco/medway-drive/releases).

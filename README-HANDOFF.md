@@ -1,3 +1,7 @@
+# Current handoff
+
+Read [the 1.1.4.5 checkpoint](docs/CHECKPOINT_1_1_4_5.md) first. The material below is an archived record of 1.1.1 and contains obsolete release and repository instructions.
+
 # Medway Drive: handoff (18 Dec 2026)
 
 A 3D driving game of the Medway towns (Rochester, Strood, Chatham, Gillingham, Rainham, Hoo, Grain),

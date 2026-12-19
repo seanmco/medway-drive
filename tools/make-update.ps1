@@ -32,7 +32,8 @@ function Set-Text($file, $pattern, $value) {
   [IO.File]::WriteAllText($p, $t, $utf8)
 }
 Set-Text "project.godot" 'config/version="[^"]*"' "config/version=`"$Version`""
-Set-Text "export_presets.cfg" 'application/(file|product)_version="[^"]*"' "application/`$1_version=`"$Version.0`""
+$windowsVersion = (($Version.Split('.') + @('0','0','0'))[0..3] -join '.')
+Set-Text "export_presets.cfg" 'application/(file|product)_version="[^"]*"' "application/`$1_version=`"$windowsVersion`""
 
 if (Test-Path "build\update") {
   Rename-Item -LiteralPath "build\update" -NewName ("previous-" + [guid]::NewGuid().ToString("N"))

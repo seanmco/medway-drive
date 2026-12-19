@@ -7,6 +7,8 @@ render_mode cull_disabled;
 #include "res://shaders/cuts.gdshaderinc"
 
 uniform sampler2D land : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D asphalt : filter_linear, repeat_disable;
+uniform bool has_asphalt = false;
 uniform bool has_land = false;
 uniform sampler2D mask : filter_linear, repeat_disable;
 uniform vec4 rect; // x0, z0, width, height of the water map in metres
@@ -27,6 +29,7 @@ void vertex() {
 }
 
 void fragment() {
+	if (has_asphalt && texture(asphalt,UV).r>0.5) discard;
 	if (in_cut(wpos.xz)) {
 		discard;
 	}

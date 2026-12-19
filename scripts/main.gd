@@ -97,7 +97,7 @@ var autotest := false
 
 
 func _ready() -> void:
-	max_jobs = maxi(2, OS.get_processor_count() - 2)
+	max_jobs = clampi(OS.get_processor_count() - 2, 2, 6)
 	Terrain.setup()
 	water_level = Terrain.water_level
 	meta = JSON.parse_string(FileAccess.get_file_as_string("res://data/meta.json"))
@@ -389,7 +389,7 @@ var held_velocity:=Vector3.ZERO
 var held_spin:=Vector3.ZERO
 
 func aerial_open(at:Vector2) -> void:
-	if waiting_spawn or aerial: return
+	if waiting_spawn or aerial or streaming_hold: return
 	if big_map.visible: toggle_big_map()
 	orbit_held=false
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
@@ -498,7 +498,7 @@ func _update_tiles() -> void:
 	var p := _focus()
 	var ci := floori(p.x / TILE)
 	var cj := floori(p.z / TILE)
-	var rr := ceili(load_r / TILE)
+	var rr := ceili((load_r+400.0) / TILE)
 	var want := []
 	for i in range(ci - rr, ci + rr + 1):
 		for j in range(cj - rr, cj + rr + 1):
@@ -506,8 +506,12 @@ func _update_tiles() -> void:
 			if tiles.has(key) or not index.has(key):
 				continue
 			var d := _rect_dist(i, j, p)
-			if d <= load_r:
-				want.append([d, key, i, j])
+			var ahead:=not aerial and not waiting_spawn and _rect_dist(i,j,p+car.linear_velocity.limit_length(40)*10.0)<=load_r
+			if d <= load_r or ahead:
+				var priority:=d
+				if not aerial and not waiting_spawn and d>260:
+					priority=0.4*d+0.6*_rect_dist(i,j,p+car.linear_velocity.limit_length(36)*10.0)
+				want.append([priority, key, i, j])
 	for key in tiles.keys():
 		var t: Dictionary = tiles[key]
 		if aerial and _rect_dist(t.i,t.j,held_pos)<750.0: continue
@@ -529,20 +533,67 @@ func _job(key: String) -> void:
 	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
 	var t0 := Time.get_ticks_msec()
 	var res := TileBuilder.build(data if data is Array else [], key)
+	res["bridges"]=LmBridges.prepare(key)
 	res["ms"] = Time.get_ticks_msec() - t0
-	_job_done.call_deferred(key, res)
+	for item in [["roads_shape",res.col],["terrain_shape",res.ground.get("faces",PackedVector3Array())]]:
+		if not item[1].is_empty(): res[item[0]]=_collision_shape(item[1])
+	if not res.walls[0].is_empty():
+		var solid:PackedVector3Array=res.walls[0].duplicate()
+		solid.append_array(res.roofs[0])
+		res["building_shape"]=_collision_shape(solid)
+	_queue_tile.call_deferred(key,res)
+
+static func _collision_shape(faces:PackedVector3Array) -> ConcavePolygonShape3D:
+	var shape:=ConcavePolygonShape3D.new()
+	shape.backface_collision=true
+	shape.set_faces(faces)
+	return shape
+
+var uploads: Array=[]
+var uploading:=false
+
+func _queue_tile(key:String,res:Dictionary) -> void:
+	uploads.append([key,res])
+	if uploading: return
+	uploading=true
+	while not uploads.is_empty():
+		var p:=_focus()
+		var best:=0
+		var distance:=INF
+		for j in uploads.size():
+			var tile:Dictionary=tiles.get(uploads[j][0],{})
+			var d:=_rect_dist(tile.i,tile.j,p) if tile.has("i") and not tile.has("keep") else -1.0
+			if d<distance:
+				best=j
+				distance=d
+		var entry:Array=uploads.pop_at(best)
+		await _job_done(entry[0],entry[1])
+		if not uploads.is_empty(): await get_tree().process_frame
+	uploading=false
 
 
 func _job_done(key: String, res: Dictionary) -> void:
-	jobs -= 1
 	if not tiles.has(key):
+		jobs-=1
 		return
 	var node := Node3D.new()
 	add_child(node)
+	var colv: PackedVector3Array = res.col
+	if not colv.is_empty():
+		var sb := StaticBody3D.new()
+		sb.name = "Roads"
+		var scs := CollisionShape3D.new()
+		scs.shape = res.roads_shape
+		sb.add_child(scs)
+		node.add_child(sb)
+	var upload_start:=Time.get_ticks_usec()
 	var tmats := []
 	var gd: Dictionary = res.ground
 	if not gd.is_empty():
 		var mat: ShaderMaterial = terrain_mat.duplicate()
+		if gd.has("asphalt"):
+			mat.set_shader_parameter("asphalt",ImageTexture.create_from_image(gd.asphalt))
+			mat.set_shader_parameter("has_asphalt",true)
 		if gd.land != null:
 			mat.set_shader_parameter("land", ImageTexture.create_from_image(gd.land))
 			mat.set_shader_parameter("has_land", true)
@@ -568,12 +619,13 @@ func _job_done(key: String, res: Dictionary) -> void:
 		gb.collision_layer = 2
 		gb.collision_mask = 0
 		var gcs := CollisionShape3D.new()
-		var gsh := ConcavePolygonShape3D.new()
-		gsh.backface_collision = true
-		gsh.set_faces(gd.faces)
-		gcs.shape = gsh
+		gcs.shape = res.get("terrain_shape")
 		gb.add_child(gcs)
 		node.add_child(gb)
+	upload_peak=maxi(upload_peak,Time.get_ticks_usec()-upload_start)
+	if not waiting_spawn and Time.get_ticks_usec()-upload_start>=3000:
+		await get_tree().process_frame
+		upload_start=Time.get_ticks_usec()
 	var layers: Array = res.layers
 	for li in layers.size():
 		var v: PackedVector3Array = layers[li][0]
@@ -586,6 +638,10 @@ func _job_done(key: String, res: Dictionary) -> void:
 		mi.mesh = TileBuilder.array_mesh(v, n, layers[li][1], PackedVector2Array(), layer_mats[li])
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(mi)
+		if not waiting_spawn and Time.get_ticks_usec()-upload_start>=3000:
+			upload_peak=maxi(upload_peak,Time.get_ticks_usec()-upload_start)
+			await get_tree().process_frame
+			upload_start=Time.get_ticks_usec()
 	var w: Array = res.walls
 	if not (w[0] as PackedVector3Array).is_empty():
 		var wm := MeshInstance3D.new()
@@ -598,12 +654,7 @@ func _job_done(key: String, res: Dictionary) -> void:
 		var body := StaticBody3D.new()
 		body.name = "Buildings"
 		var cs := CollisionShape3D.new()
-		var sh := ConcavePolygonShape3D.new()
-		sh.backface_collision = true
-		var solid: PackedVector3Array = w[0].duplicate()
-		solid.append_array(r[0])   # roofs too, so the car can't land in a house and get stuck
-		sh.set_faces(solid)
-		cs.shape = sh
+		cs.shape = res.building_shape
 		body.add_child(cs)
 		node.add_child(body)
 	var gw: Array = res.get("gwalls", [])
@@ -655,17 +706,10 @@ func _job_done(key: String, res: Dictionary) -> void:
 		if part[0] == "glow":
 			smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(smi)
-	var colv: PackedVector3Array = res.col
-	if not colv.is_empty():
-		var sb := StaticBody3D.new()
-		sb.name = "Roads"
-		var scs := CollisionShape3D.new()
-		var ssh := ConcavePolygonShape3D.new()
-		ssh.backface_collision = true
-		ssh.set_faces(colv)
-		scs.shape = ssh
-		sb.add_child(scs)
-		node.add_child(sb)
+	upload_peak=maxi(upload_peak,Time.get_ticks_usec()-upload_start)
+	if not waiting_spawn and Time.get_ticks_usec()-upload_start>=3000:
+		await get_tree().process_frame
+		upload_start=Time.get_ticks_usec()
 	_add_parked(node, res.get("parked", PackedFloat32Array()), res.get("parkcol", PackedVector3Array()))
 	for lp in (res.lamps as PackedVector3Array):
 		var ol := OmniLight3D.new()
@@ -682,7 +726,11 @@ func _job_done(key: String, res: Dictionary) -> void:
 	if key=="-2_-1": node.add_child(Landmarks.historic_fronts())
 	if key=="-2_0": node.add_child(Landmarks.eastgate())
 	if key=="2_0": node.add_child(Landmarks.priestfield())
-	for extra in LandmarkSets.build(key):
+	upload_peak=maxi(upload_peak,Time.get_ticks_usec()-upload_start)
+	if not waiting_spawn and Time.get_ticks_usec()-upload_start>=3000:
+		await get_tree().process_frame
+		upload_start=Time.get_ticks_usec()
+	for extra in LandmarkSets.build(key,res.bridges):
 		node.add_child(extra)
 	for lm in res.get("landmarks", []):
 		node.add_child(Landmarks.make(lm[0],lm[1],lm[2],lm[3] if lm.size()>3 else 0.0,lm[4] if lm.size()>4 else 0.0))
@@ -697,7 +745,9 @@ func _job_done(key: String, res: Dictionary) -> void:
 	t.roads = res.roads
 	t.grid = res.grid
 	t.state = "ready"
+	upload_peak=maxi(upload_peak,Time.get_ticks_usec()-upload_start)
 	t.ms = res.ms
+	jobs-=1
 
 
 # ---------- roads ----------
@@ -787,6 +837,7 @@ func _start(i: int) -> void:
 
 
 func _show_menu() -> void:
+	_release_stream_hold()
 	if big_map.visible: toggle_big_map()
 	orbit_held = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -1151,7 +1202,16 @@ func _message(t: String) -> void:
 	msg_t = 2.5
 
 
+var upload_peak:=0
+var bench_failed:=false
+var bench_time:=0
+var bench_frames:=PackedFloat32Array()
+
 func _process(dt: float) -> void:
+	if bench_time>0:
+		var now:=Time.get_ticks_usec()
+		bench_frames.append((now-bench_time)/1000.0)
+		bench_time=now
 	if playing:
 		_update_tiles()
 	if waiting_spawn:
@@ -1199,7 +1259,7 @@ func _process(dt: float) -> void:
 				car.place(spawn_point + Vector3.UP * 0.6, Vector3.FORWARD)
 			car.freeze = false
 	if playing and not waiting_spawn and not aerial:
-		_check_trouble(dt)
+		if not streaming_hold: _check_trouble(dt)
 		_update_route(dt)
 		_animate_robson()
 		_point_landmarks()
@@ -1611,6 +1671,14 @@ func _run_autotest() -> void:
 			get_tree().quit()
 			return
 	print("TEST spawned after %d ms at %s" % [Time.get_ticks_msec() - t0, car.global_position])
+	if "--bench" in OS.get_cmdline_user_args():
+		for route in [["M2",Vector2(-3724.9,1615.8),650.0],["Rochester",Vector2(-2029.8,-273),260.0]]:
+			if not await _cross(route[0],route[1],route[2]): bench_failed=true
+		set_process(false)
+		while jobs>0: await get_tree().process_frame
+		print("BENCH gate ","FAIL" if bench_failed else "PASS")
+		get_tree().quit(1 if bench_failed else 0)
+		return
 	if "--tour" in OS.get_cmdline_user_args():
 		await _tour()
 		set_process(false)
@@ -1642,7 +1710,7 @@ func _run_autotest() -> void:
 		return
 	if "--drives" in OS.get_cmdline_user_args():
 		if DisplayServer.get_name()=="headless":
-			load_r = 950.0
+			load_r = 1200.0
 			unload_r = 1450.0
 		await _drive_suite()
 		set_process(false)
@@ -1746,7 +1814,7 @@ func _drive_suite() -> void:
 			["strood_rail_road_bridge",Vector2(-2105,-330),250.0]]:
 		if only == "" or only.contains(s[0]):
 			results.append(await _cross(s[0],s[1],s[2]))
-	for lane in [["Bicknor Lane",Vector2(10070.6,9598.5),Vector2(10140.4,8594.5)],["Bimbury Lane",Vector2(5386.8,9180.4),Vector2(5807.4,7841.1)],["Luton High Street",Vector2(1142.5,2329),Vector2(1148,2100.2)]]:
+	for lane in [["Pier approach",Vector2(724.9,-999.1),Vector2(235.8,-1133.2)],["New Road east",Vector2(-1432,750),Vector2(248,1229)],["New Road west",Vector2(255,1244),Vector2(-1432,750)],["Bicknor Lane",Vector2(10070.6,9598.5),Vector2(10140.4,8594.5)],["Bimbury Lane",Vector2(5386.8,9180.4),Vector2(5807.4,7841.1)],["Luton High Street",Vector2(1142.5,2329),Vector2(1148,2100.2)]]:
 		if only == "" or only.contains(lane[0]):
 			results.append(await _drive_test(lane[0],lane[1],lane[2],175.0))
 	for h in _steep_streets(6):
@@ -1954,6 +2022,7 @@ func _cross(label: String, mid: Vector2, half: float) -> bool:
 
 
 func _spawn_at(p: Vector2) -> void:
+	_release_stream_hold()
 	traffic.clear()
 	spawn_point = Vector3(p.x, Terrain.height(p.x, p.y), p.y)
 	car.freeze = true
@@ -1999,8 +2068,17 @@ func _drive_test(label: String, a: Vector2, b: Vector2, max_t: float) -> bool:
 	var prev_y := car.global_position.y
 	var steepest := 0.0
 	var verdict := ""
+	if "--bench" in OS.get_cmdline_user_args():
+		bench_frames.clear()
+		upload_peak=0
+		bench_time=Time.get_ticks_usec()
 	while t < max_t:
 		await get_tree().physics_frame
+		if streaming_hold:
+			if Time.get_ticks_msec()-hold_start>45000:
+				verdict="FAIL road streaming timeout"
+				break
+			continue
 		var dt := get_physics_process_delta_time()
 		t += dt
 		var p := car.global_position
@@ -2089,6 +2167,7 @@ func _drive_test(label: String, a: Vector2, b: Vector2, max_t: float) -> bool:
 			verdict = "FAIL flipped at %s" % p
 			break
 		if car.linear_velocity.y < -14.0:
+			print("TEST fall tile ",tiles.get("%d_%d"%[floori(p.x/TILE),floori(p.z/TILE)],{}).get("state","absent"))
 			verdict = "FAIL fell at %s" % p
 			break
 	if verdict == "PASS" and (worst_drop > 0.08 or steepest > 0.62):
@@ -2103,6 +2182,18 @@ func _drive_test(label: String, a: Vector2, b: Vector2, max_t: float) -> bool:
 	car.auto_input = false
 	traffic.max_cars = keep_max
 	set_destination(null, "")
+	if bench_time>0:
+		bench_time=0
+		var total:=0.0
+		var stalls:=0
+		for ms in bench_frames:
+			total+=ms
+			if ms>100: stalls+=1
+		bench_frames.sort()
+		if stalls>0 or bench_frames.is_empty(): bench_failed=true
+		if bench_frames.size()>0:
+			print("BENCH peak upload slice %.2fms"%(upload_peak/1000.0))
+			print("BENCH %s frames=%d avg=%.2fms p95=%.2fms worst=%.2fms over100=%d"%[label,bench_frames.size(),total/bench_frames.size(),bench_frames[int(bench_frames.size()*0.95)],bench_frames[-1],stalls])
 	print("TEST drive %s: %s top speed %.0f mph in %.1f s, height %.1f..%.1f m, steepest %.0f%%, biggest drop in one step %.2f m" % [label, verdict, top_seen * 2.237, t, lo, hi, tan(asin(clampf(steepest, 0.0, 0.99))) * 100.0, worst_drop])
 	return verdict == "PASS"
 
@@ -2217,10 +2308,12 @@ func _shot_list(path: String) -> void:
 		var target := Vector3(q.x, Terrain.height(q.x, q.y) + 4.0, q.y)
 		set_process(false)
 		car.visible = false
+		hud.hide()
 		cam.global_position = target + Vector3(float(s[3]), float(s[4]), float(s[5]))
 		cam.look_at(target)
 		await get_tree().create_timer(0.4).timeout
 		await _shot("lm_" + String(s[0]))
+		hud.show()
 		car.visible = true
 		set_process(true)
 		print("TEST shot ", s[0])
@@ -2337,13 +2430,47 @@ func _apply_cuts(m: ShaderMaterial) -> void:
 
 
 ## In a cutting or the tunnel the car must not touch the ground plane above it.
+var streaming_hold:=false
+var saved_speed:=Vector3.ZERO
+var saved_spin:=Vector3.ZERO
+var hold_start:=0
+
+func _release_stream_hold() -> void:
+	if not streaming_hold: return
+	streaming_hold=false
+	car.freeze=false
+	car.linear_velocity=saved_speed
+	car.angular_velocity=saved_spin
+	traffic.set_physics_process(true)
+	if autotest: print("STREAM waited ",Time.get_ticks_msec()-hold_start," ms at ",car.global_position)
+
+# Prevent a moving vehicle from entering an unfinished physics tile.
+# Do not block the render loop or the worker pool while it loads.
+func _check_stream_edge() -> void:
+	var vel:=saved_speed if streaming_hold else car.linear_velocity
+	var predicted:=car.global_position+vel*0.33
+	var key:="%d_%d"%[floori(predicted.x/TILE),floori(predicted.z/TILE)]
+	if not index.has(key) or tiles.get(key,{}).get("state","")=="ready":
+		_release_stream_hold()
+	elif not streaming_hold:
+		saved_speed=vel
+		saved_spin=car.angular_velocity
+		hold_start=Time.get_ticks_msec()
+		streaming_hold=true
+		car.freeze=true
+		traffic.set_physics_process(false)
+		_message("Loading road…")
+
 func _physics_process(_dt: float) -> void:
+	if car!=null and playing and not waiting_spawn and not aerial and (not car.freeze or streaming_hold):
+		_check_stream_edge()
 	if car == null or car.freeze:
 		return
 	var p := car.global_position
 	var q := Vector2(p.x, p.z)
 	var inside := false
-	if p.y < Terrain.height(p.x, p.z) + 1.5:
+	# Check the complete vehicle length before its nose reaches the cut.
+	if p.y < Terrain.height(p.x,p.z)+4.0 or (p.x>220 and p.x<530 and p.z< -1000 and p.z> -1200):
 		for t in tiles.values():
 			if t.state != "ready" or not t.has("below"):
 				continue

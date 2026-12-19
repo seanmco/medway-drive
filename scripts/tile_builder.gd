@@ -124,13 +124,14 @@ class Flat:
 	# Miter both sides at the same centreline vertex. A full-width
 	# pavement under the asphalt can break through on a changing grade.
 	# The pavement stands `rise` above the road, with a sloping kerbstone face.
-	func verge(p:PackedVector2Array,width:float,ht:PackedFloat32Array,col:Color,kerb:=Color(-1,0,0),rise:=0.0) -> void:
+	func verge(p:PackedVector2Array,width:float,ht:PackedFloat32Array,col:Color,kerb:=Color(-1,0,0),rise:=0.0,outer_only:=false) -> void:
 		var last:=Vector2.ZERO
 		for j in p.size():
 			var d:=(p[mini(j+1,p.size()-1)]-p[maxi(j-1,0)]).normalized()
 			var nrm:=Vector2(-d.y,d.x)
 			if j>0:
 				for side in [-1.0,1.0]:
+					if outer_only and side>0: continue
 					var x:Vector2=last*side
 					var y1:Vector2=nrm*side
 					var h:=width*0.5-0.08
@@ -556,7 +557,7 @@ class Works:
 				if in_lane(q, top - 2.0, 0.0, top - 2.0 - G(q) + 6.0, -1.5):
 					blocked = true
 					break
-			if not blocked:
+			if not blocked and not LmBridges.skip_pier(c):
 				_pier(c, top, u, nr, half)
 		if car_segs.is_empty():
 			return
@@ -846,6 +847,7 @@ static func build(feats: Array, key := "") -> Dictionary:
 	var lands := []
 	var detail:=Solid.new()
 	var walks: Array=[]
+	var road_mask:=[]
 	var edge := Flat.new(flats[L_MARK].y)   # kerb and edge lines: cut where another road crosses them
 	var dress: Array = []                   # [points, heights, width, road index, owner, lit] for give-way lines and lamps
 	var kerb := lin("#b4afa4")
@@ -937,6 +939,27 @@ static func build(feats: Array, key := "") -> Dictionary:
 		var raised := true
 		var is_bridge: bool = t.get("bridge", "no") != "no"
 		var is_tunnel: bool = t.get("tunnel", "no") != "no" and t.get("tunnel", "") != "building_passage"
+		# Survey way 1415 follows the north edge of deck 918. Bare-earth
+		# heights incorrectly dropped this walk into Railway Street below.
+		if key=="-1_0" and t.get("name","")=="New Road Avenue" and t.get("highway","")=="footway" and is_bridge and p[0].distance_to(Vector2(-529.3,925.6))<1:
+			hts.fill(21.6)
+		if key=="-1_0" and hts.size()==p.size():
+			# Interpolate the elevated A2 approach between its measured ends.
+			# The ground survey follows the lower level near the approach.
+			if p[0].distance_to(Vector2(-629.6,866.3))<0.25 and t.get("name","")=="New Road Avenue" and p[-1].distance_to(Vector2(-545.7,921.2))<0.25:
+				for j in p.size():
+					hts[j]=lerpf(19.6,21.6,p[j].distance_to(p[0])/p[-1].distance_to(p[0]))
+			if t.get("highway","")=="footway" and not is_bridge:
+				if p[0].distance_to(Vector2(-543,916.2))<0.25:
+					for j in p.size():
+						var d:=p[j].distance_to(p[0])
+						if d>106: break
+						hts[j]=lerpf(21.6,hts[j],smoothstep(69,106,d))
+				if p[-1].distance_to(Vector2(-529.3,925.6))<0.25:
+					for j in range(p.size()-1,-1,-1):
+						var d:=p[j].distance_to(p[-1])
+						if d>34: break
+						hts[j]=lerpf(21.6,hts[j],smoothstep(0,34,d))
 		if t.has("highway"):
 			var hw: String = t["highway"]
 			if t.get("area", "") == "yes":
@@ -963,13 +986,24 @@ static func build(feats: Array, key := "") -> Dictionary:
 			if hw == "service" and (svc == "parking_aisle" or svc == "driveway"):
 				w = 3.2
 			var oneway: bool = t.get("oneway", "") == "yes" or t.get("junction", "") == "roundabout" or hw == "motorway"
+			var a2:bool=t.get("ref","")=="A2" and t.get("name","") in ["New Road","New Road Avenue"]
+			if a2 and not is_bridge:
+				w=4.6 if lanes==1 else (10.5 if lanes==3 else 7.8)
+			var portal_road:bool=t.get("name","")=="Pier Road" and t.get("ref","")=="A289" and key=="0_-2"
+			if (a2 or portal_road) and not is_bridge: road_mask.append([p,w])
+			if portal_road:
+				# The approach is a continuous cutting. Keep the terrain collider
+				# off between individual wall sections, including the crown at x=405.
+				for j in range(1,p.size()):
+					if minf(p[j-1].x,p[j].x)<520:
+						works.below.append_array(PackedFloat32Array([p[j-1].x,p[j-1].y,p[j].x,p[j].y,w*0.5+0.65]))
 			var sw: String = t.get("sidewalk", "")
 			var deck_w := w
 			var has_pave := false
 			edge.owner = works.owner_id
 			if hw in ["residential", "living_street", "tertiary", "secondary", "primary", "unclassified"] and sw != "no" and sw != "none" \
-					and (hw == "residential" or hw == "living_street" or sw != ""):
-				flats[L_PAVE].verge(p,w,hts,pave,kerb,0.1)
+					and (hw == "residential" or hw == "living_street" or sw != "" or (a2 and not is_bridge)):
+				flats[L_PAVE].verge(p,w,hts,pave,kerb,0.1,a2 and oneway)
 				deck_w = w + 4.0
 				has_pave = true
 			var old_town:bool=t.get("name","")=="High Street" and p[0].x < -1540 and p[0].x > -1950 and t.get("surface","")=="paving_stones"
@@ -1005,6 +1039,7 @@ static func build(feats: Array, key := "") -> Dictionary:
 				if hw in ["primary", "secondary", "tertiary"] and plain and has_pave:
 					# town main roads: double yellow lines at each kerb
 					for side in [-1, 1]:
+						if a2 and oneway and side>0: continue
 						edge.dashes(p, side * (w / 2.0 - 0.22), 0.08, 1000.0, 0.0, yellow, hts)
 						edge.dashes(p, side * (w / 2.0 - 0.40), 0.08, 1000.0, 0.0, yellow, hts)
 				elif st[2]:
@@ -1108,7 +1143,13 @@ static func build(feats: Array, key := "") -> Dictionary:
 		l[0] = ring
 		l.append(absf(area(ring)))
 	lands.sort_custom(func(a, b): return a[2] < b[2] if a[2] != b[2] else a[5] > b[5])
-	var trees := lidar_trees
+	# Canopy peaks can lie over the road even when the real trunk is on
+	# the verge. Do not turn those returns into trunks inside a live lane.
+	var trees:=PackedFloat32Array()
+	for j in range(0,lidar_trees.size(),5):
+		var at:=Vector2(lidar_trees[j],lidar_trees[j+1])
+		if not works.in_lane(at,lidar_trees[j+3],2.5,2.5,-0.25):
+			trees.append_array(lidar_trees.slice(j,j+5))
 	# where the LIDAR saw no trees (or there is no LIDAR), plant some by land use
 	var budget := 3500 if lidar_trees.is_empty() else 0
 	for l in lands:
@@ -1151,6 +1192,8 @@ static func build(feats: Array, key := "") -> Dictionary:
 	var ij := key.split("_")
 	if ij.size() == 2 and ij[0].is_valid_int() and Terrain.available():
 		ground = _ground(int(ij[0]), int(ij[1]))
+		if not ground.is_empty() and not road_mask.is_empty():
+			ground["asphalt"]=_asphalt_mask(road_mask,Vector2(int(ij[0]),int(ij[1]))*1000.0)
 	return {"detail":[detail.v,detail.n,detail.c],"ground": ground,"layers": layers, "walls": [walls.v, walls.n, walls.c, walls.uv], "roofs": [roofs.v, roofs.n, roofs.c],
 		"trees": trees, "segs": segs, "roads": roads, "grid": grid, "signs": signs, "landmarks": landmarks,
 		"conc": [works.conc.v, works.conc.n, works.conc.c], "earth": [works.earth.v, works.earth.n, works.earth.c],
@@ -1672,6 +1715,25 @@ static func _road_dist(grid: Dictionary, segs: PackedFloat32Array, q: Vector2) -
 
 
 ## Ground for one tile: two detail levels, collision, and the land cover colour map.
+# Sub-metre coverage in terrain UVs. Leave a small inset at each kerb.
+# Exclude bridge spans so their lower roads and riverbanks remain visible.
+static func _asphalt_mask(lines:Array,origin:Vector2) -> Image:
+	var img:=Image.create(2000,2000,false,Image.FORMAT_R8)
+	for line in lines:
+		var points:PackedVector2Array=line[0]
+		var radius:float=line[1]-0.35
+		for j in range(1,points.size()):
+			var a:=(points[j-1]-origin)*2.0
+			var b:=(points[j]-origin)*2.0
+			var lo:=a.min(b)-Vector2.ONE*radius
+			var hi:=a.max(b)+Vector2.ONE*radius
+			for y in range(maxi(0,floori(lo.y)),mini(2000,ceili(hi.y))):
+				for x in range(maxi(0,floori(lo.x)),mini(2000,ceili(hi.x))):
+					var p:=Vector2(x+0.5,y+0.5)
+					if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,a,b))<radius*radius:
+						img.set_pixel(x,y,Color.WHITE)
+	return img
+
 static func _ground(i: int, j: int) -> Dictionary:
 	var near := Terrain.mesh_arrays(i, j, 1)
 	if near.is_empty():

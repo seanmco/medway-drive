@@ -919,34 +919,65 @@ class Br:
 		return out
 
 
-static func build(key: String) -> Array:
-	var out: Array = []
-	if not DATA.has(key):
-		return out
-	_materials()
-	var k := Landmarks.Kit.new()
-	var hero := Landmarks.Kit.new()
+# Workers collect transforms only. Do not create a temporary scene node
+# and unique BoxMesh for every railing post, beam and girder.
+class BridgeBatch:
+	var groups:Dictionary={}
+	func add(material:String,t:Transform3D) -> void:
+		if not groups.has(material): groups[material]=[]
+		groups[material].append(t)
+
+static func prepare(key:String) -> Array:
+	if not DATA.has(key): return []
+	var k:=BridgeBatch.new()
+	var hero:=BridgeBatch.new()
 	for rec: Array in DATA[key]:
 		var b := _load(rec)
 		if b == null:
 			continue
 		_dress(k, hero, b, int(rec[0]), int(rec[1]), float(rec[6]) if rec.size() > 6 else -1.0)
-	for pair in [[k, "Bridges " + key, 950.0], [hero, "Medway Viaducts " + key, 3200.0]]:
-		var kit: Landmarks.Kit = pair[0]
-		if kit.root.get_child_count() == 0:
-			kit.root.free()
-			continue
-		var node := Landmarks._batch(kit, pair[1])
-		for child in node.get_children():
-			if child is MeshInstance3D:
-				child.visibility_range_end = pair[2]
+	return [k.groups,hero.groups]
+
+static func build(key:String, prepared:Array) -> Array:
+	if prepared.is_empty(): return []
+	_materials()
+	var out:=[]
+	var box:=BoxMesh.new()
+	box.size=Vector3.ONE
+	for i in prepared.size():
+		var groups:Dictionary=prepared[i]
+		if groups.is_empty(): continue
+		var node:=Node3D.new()
+		node.name=("Bridges " if i==0 else "Medway Viaducts ")+key
+		for material in groups:
+			var transforms:Array=groups[material]
+			var batch:=MultiMesh.new()
+			batch.transform_format=MultiMesh.TRANSFORM_3D
+			batch.mesh=box
+			batch.instance_count=transforms.size()
+			for j in transforms.size():
+				batch.set_instance_transform(j,transforms[j])
+			var child:=MultiMeshInstance3D.new()
+			child.multimesh=batch
+			child.material_override=Landmarks.mat(material)
+			child.visibility_range_end=1250.0 if i==0 else 3200.0
+			node.add_child(child)
 		out.append(node)
 	return out
 
 
-## For the lead (not wired in by this file): true where the generic bridge legs of TileBuilder.Works should be
-## left out because this file builds the real piers - the 152 m river spans of the M2 and HS1 Medway viaducts.
+## Reject generic supports in the navigation span, at the paired concrete
+## leaves, and at the outer M2 anchor piers. Use world positions across seams.
 static func skip_pier(c: Vector2) -> bool:
+	# Dedicated piers in LmRochester cover the old road and rail spans.
+	# Preserve supports under the separate newer carriageway between them.
+	if c.x > -2140 and c.x < -1910:
+		var local:=c-Vector2(-1969.4,-186.6)
+		var axis:=Vector2(-137.2,-137.5).normalized()
+		var along:=local.dot(axis)
+		var across:=axis.cross(local)
+		if along>3 and along<189 and (absf(across)<7 or absf(across-34.8)<6):
+			return true
 	if c.x < -4100.0 or c.x > -3500.0 or c.y < 1000.0 or c.y > 2100.0:
 		return false
 	for rec: Array in DATA.get("-4_1", []):
@@ -955,6 +986,15 @@ static func skip_pier(c: Vector2) -> bool:
 			var m := b.at(float(rec[6]))
 			if Vector2(m.x, m.z).distance_to(c) < MAIN_SPAN * 0.5 - 6.0:
 				return true
+			for signum in [-1.0,1.0]:
+				var station:float=float(rec[6])+signum*MAIN_SPAN*0.5
+				for offset in ([0.0, ANCHOR_SPAN] if rec[0]==7 else [0.0]):
+					var at_s:float=station+signum*offset
+					var q:=b.at(at_s)
+					var delta:=c-Vector2(q.x,q.z)
+					var tangent:=b.dir(at_s)
+					if absf(delta.cross(tangent))<b.half+1.3 and absf(delta.dot(tangent))<(13.0 if rec[0]==8 else 6.0):
+						return true
 	return false
 
 
@@ -1027,7 +1067,7 @@ static func _materials() -> void:
 # ---------------------------------------------------------------------------------------------- pieces
 
 ## A box centred on `c`: `sx` long along `along` (may slope), `sy` high, `sz` wide across. No collision.
-static func _box(k: Landmarks.Kit, c: Vector3, along: Vector3, sx: float, sy: float, sz: float, m: String) -> void:
+static func _box(k: BridgeBatch, c: Vector3, along: Vector3, sx: float, sy: float, sz: float, m: String) -> void:
 	if sx < 0.02 or sy < 0.02 or sz < 0.02:
 		return
 	var x := along.normalized()
@@ -1036,23 +1076,17 @@ static func _box(k: Landmarks.Kit, c: Vector3, along: Vector3, sx: float, sy: fl
 		z = Vector3.BACK
 	z = z.normalized()
 	var y := z.cross(x).normalized()
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(sx, sy, sz)
-	mi.mesh = bm
-	mi.material_override = Landmarks.mat(m)
-	mi.transform = Transform3D(Basis(x, y, z), c)
-	k.root.add_child(mi)
+	k.add(m,Transform3D(Basis(x*sx,y*sy,z*sz),c))
 
 
 ## A square bar between two points.
-static func _bar(k: Landmarks.Kit, a: Vector3, c: Vector3, th: float, wd: float, m: String) -> void:
+static func _bar(k: BridgeBatch, a: Vector3, c: Vector3, th: float, wd: float, m: String) -> void:
 	_box(k, (a + c) * 0.5, c - a, a.distance_to(c), th, wd, m)
 
 
 ## A band following the deck from s0 to s1: `lat` metres out from the centre line on `side` (+1 left of the
 ## direction of the points, -1 right), from y0 to y1 relative to the deck surface, `th` thick.
-static func _strip(k: Landmarks.Kit, b: Br, side: float, s0: float, s1: float, lat: float, y0: float, y1: float, th: float, m: String, need_deck := true) -> void:
+static func _strip(k: BridgeBatch, b: Br, side: float, s0: float, s1: float, lat: float, y0: float, y1: float, th: float, m: String, need_deck := true) -> void:
 	for i in b.p.size() - 1:
 		if need_deck and b.deck[i] == 0:
 			continue
@@ -1069,14 +1103,14 @@ static func _strip(k: Landmarks.Kit, b: Br, side: float, s0: float, s1: float, l
 
 ## Uprights every `step` metres between s0 and s1. With `ground` they stand on the ground (1 m into it) and reach
 ## up to y1 below/above the deck; otherwise they run from y0 to y1 relative to the deck.
-static func _ticks(k: Landmarks.Kit, b: Br, side: float, s0: float, s1: float, step: float, lat: float, y0: float, y1: float, w: float, th: float, m: String, ground := false, need_deck := true) -> void:
+static func _ticks(k: BridgeBatch, b: Br, side: float, s0: float, s1: float, step: float, lat: float, y0: float, y1: float, w: float, th: float, m: String, ground := false, need_deck := true) -> void:
 	var n := maxi(int((s1 - s0) / step + 0.5), 1)
 	for j in n + 1:
 		var s := lerpf(s0, s1, float(j) / n)
 		_tick(k, b, side, s, lat, y0, y1, w, th, m, ground, need_deck)
 
 
-static func _tick(k: Landmarks.Kit, b: Br, side: float, s: float, lat: float, y0: float, y1: float, w: float, th: float, m: String, ground := false, need_deck := true) -> void:
+static func _tick(k: BridgeBatch, b: Br, side: float, s: float, lat: float, y0: float, y1: float, w: float, th: float, m: String, ground := false, need_deck := true) -> void:
 	if need_deck and b.deck[b.seg(s)] == 0:
 		return
 	var q := b.at(s)
@@ -1101,7 +1135,7 @@ static func _sides(b: Br) -> Array:
 
 
 ## Wall under each end of the deck where the ground is well below it, and a pilaster at each outside corner.
-static func _ends(k: Landmarks.Kit, b: Br, wall: String, pil: String, pil_top := 1.4) -> void:
+static func _ends(k: BridgeBatch, b: Br, wall: String, pil: String, pil_top := 1.4) -> void:
 	var n := b.p.size()
 	for e in 2:
 		var i := 0 if e == 0 else n - 1
@@ -1124,14 +1158,14 @@ static func _ends(k: Landmarks.Kit, b: Br, wall: String, pil: String, pil_top :=
 		_box(k, Vector3(q.x + d.x * 0.6, (g - 1.5 + top) * 0.5, q.z + d.y * 0.6), Vector3(d.x, 0.0, d.y), 1.1, top - g + 1.5, b.half * 2.0 + 0.5, wall)
 
 
-static func _railing(k: Landmarks.Kit, b: Br, side: float, s0: float, s1: float, lat: float, y0: float, y1: float, m: String) -> void:
+static func _railing(k: BridgeBatch, b: Br, side: float, s0: float, s1: float, lat: float, y0: float, y1: float, m: String) -> void:
 	_ticks(k, b, side, s0, s1, maxf(2.4, (s1 - s0) / 60.0), lat, y0, y1, 0.07, 0.07, m)
 	_strip(k, b, side, s0, s1, lat, y1 - 0.06, y1, 0.07, m)
 	_strip(k, b, side, s0, s1, lat, (y0 + y1) * 0.5, (y0 + y1) * 0.5 + 0.05, 0.05, m)
 
 
 ## Riveted plate girder on the outside of the deck edge, with a railing along the top.
-static func _girder(k: Landmarks.Kit, b: Br, side: float, s0: float, s1: float, m: String, rail := true) -> void:
+static func _girder(k: BridgeBatch, b: Br, side: float, s0: float, s1: float, m: String, rail := true) -> void:
 	_strip(k, b, side, s0, s1, b.half + 0.07, -1.3, 1.1, 0.14, m)
 	_strip(k, b, side, s0, s1, b.half + 0.12, 1.1, 1.22, 0.5, m)
 	_strip(k, b, side, s0, s1, b.half + 0.12, -1.3, -1.18, 0.5, m)
@@ -1141,7 +1175,7 @@ static func _girder(k: Landmarks.Kit, b: Br, side: float, s0: float, s1: float, 
 
 
 ## Steel post-and-rail parapet look on the generated concrete upstand, and a string course under it.
-static func _steel_parapet(k: Landmarks.Kit, b: Br, side: float, m: String) -> void:
+static func _steel_parapet(k: BridgeBatch, b: Br, side: float, m: String) -> void:
 	_strip(k, b, side, 0.0, b.length, b.half + 0.04, 0.3, 1.1, 0.08, m)
 	_strip(k, b, side, 0.0, b.length, b.half - 0.39, 0.15, 1.1, 0.08, m)
 	_strip(k, b, side, 0.0, b.length, b.half - 0.175, 1.1, 1.22, 0.2, m)
@@ -1151,7 +1185,7 @@ static func _steel_parapet(k: Landmarks.Kit, b: Br, side: float, m: String) -> v
 
 # ---------------------------------------------------------------------------------------------- styles
 
-static func _dress(k: Landmarks.Kit, hero: Landmarks.Kit, b: Br, style: int, col: int, river: float) -> void:
+static func _dress(k: BridgeBatch, hero: BridgeBatch, b: Br, style: int, col: int, river: float) -> void:
 	var L := b.length
 	match style:
 		0, 7:
@@ -1210,7 +1244,7 @@ static func _dress(k: Landmarks.Kit, hero: Landmarks.Kit, b: Br, style: int, col
 
 ## Brick railway viaduct: brick face and coping, piers and stepped arch haunches below; plain girder spans
 ## (no pier, nothing below the deck) wherever a street, path or track passes under.
-static func _viaduct(k: Landmarks.Kit, b: Br, side: float) -> void:
+static func _viaduct(k: BridgeBatch, b: Br, side: float) -> void:
 	var L := b.length
 	for sp: Array in b.spans(0.0, L, true):
 		_girder(k, b, side, sp[0], sp[1], "br_g_grey")
@@ -1238,7 +1272,7 @@ static func _viaduct(k: Landmarks.Kit, b: Br, side: float) -> void:
 
 
 ## Pier Road: the dockyard branch crosses on red X-braced side frames with pale panels, on blue columns.
-static func _truss(k: Landmarks.Kit, b: Br) -> void:
+static func _truss(k: BridgeBatch, b: Br) -> void:
 	var L := b.length
 	var bay := L / maxf(roundf(L / 3.2), 1.0)
 	for side: float in [1.0, -1.0]:
@@ -1263,7 +1297,7 @@ static func _truss(k: Landmarks.Kit, b: Br) -> void:
 
 
 ## Deepening of the box girder either side of a main pier (the haunched cantilever profile).
-static func _haunch(k: Landmarks.Kit, b: Br, s_pier: float, depth: float, reach: float, wide: float) -> void:
+static func _haunch(k: BridgeBatch, b: Br, s_pier: float, depth: float, reach: float, wide: float) -> void:
 	var n := 10
 	for sg: float in [-1.0, 1.0]:
 		for j in n:
@@ -1279,7 +1313,7 @@ static func _haunch(k: Landmarks.Kit, b: Br, s_pier: float, depth: float, reach:
 			_box(k, q + Vector3.UP * (-1.3 - d * 0.5), Vector3(u.x, 0.0, u.y), reach / n + 0.1, d, wide, "br_conc")
 
 
-static func _leaf(k: Landmarks.Kit, b: Br, s: float, below: float, along: float, wide: float) -> void:
+static func _leaf(k: BridgeBatch, b: Br, s: float, below: float, along: float, wide: float) -> void:
 	if s < 0.0 or s > b.length:
 		return
 	var q := b.at(s)
@@ -1290,7 +1324,7 @@ static func _leaf(k: Landmarks.Kit, b: Br, s: float, below: float, along: float,
 
 
 ## M2 Medway bridges: 152.4 m river span between twin-leaf main piers, 95.4 m side spans, haunched girder.
-static func _m2(k: Landmarks.Kit, b: Br, river: float) -> void:
+static func _m2(k: BridgeBatch, b: Br, river: float) -> void:
 	var wide := b.half * 1.5
 	for sg: float in [-1.0, 1.0]:
 		var s := river + sg * MAIN_SPAN * 0.5
@@ -1301,7 +1335,7 @@ static func _m2(k: Landmarks.Kit, b: Br, river: float) -> void:
 
 
 ## HS1 Medway viaduct: the same 152 m river span and profile, on V-shaped concrete piers.
-static func _hs1(k: Landmarks.Kit, b: Br, river: float) -> void:
+static func _hs1(k: BridgeBatch, b: Br, river: float) -> void:
 	var wide := b.half * 2.0
 	for sg: float in [-1.0, 1.0]:
 		var s := river + sg * MAIN_SPAN * 0.5
