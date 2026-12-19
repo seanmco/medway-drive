@@ -2,6 +2,19 @@
 
 Start here. This is a source checkpoint toward 1.1.5, based on public commit fe5ccfc29dc6a19bbef69020e4e523794b3d3786. The live release remains 1.1.4. Keep the release gates and open-data policy in [ROADMAP.md](ROADMAP.md). The older README-HANDOFF.md describes the pre-publication project and is historical.
 
+## Verified checkpoint results
+
+The Windows build passed [eight targeted drives](bridges/DRIVES_1145.md) including both previous failures. It also passed all 16 support checks on the four M2 and HS1 paths, and the navigation regression passed in Godot. The accelerated eastbound New Road run waited 2.322 seconds for the next tile. Review the [six current screenshots](COMPARE.md) before editing the models. A full suite rerun after the fixes is pending.
+
+The 1920 × 1080 benchmark ran on the laptop's RTX PRO 2000 Blackwell GPU. Both drives completed. The 100 ms performance gate **failed** after batching.
+
+| Route | Mean ms | 95th percentile ms | Worst ms | Frames above 100 ms | Peak measured upload slice ms |
+|---|---:|---:|---:|---:|---:|
+| M2 | 17.06 | 20.96 | 483.81 | 6 | 59.73 |
+| Rochester | 18.75 | 23.42 | 396.11 | 10 | 387.95 |
+
+Measure per-frame timings for worker completion, scene-tree attachment, collision registration, shader compilation, landmark construction and tile removal. The upload timer begins after roads are attached. Its peak alone does not explain the M2 stall. Benchmark the same routes without other test jobs running. Preserve the functional fixes even if tuning the graphics.
+
 ## What changed in GitHub history
 
 | Commit | Content | Implication |
