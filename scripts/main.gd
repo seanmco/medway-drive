@@ -1,0 +1,1842 @@
+extends Node3D
+## Medway Drive: streams 1 km map tiles around the car, builds them on worker threads,
+## and runs the camera, HUD, menu and the automatic test (--autotest).
+
+const TILE := 1000.0
+const PAINTS := [["Factory colour", ""], ["White", "#ececec"], ["Black", "#111214"], ["Silver", "#a8adb3"], ["Grey", "#4a4e54"],
+	["Blue", "#1d4fa8"], ["Red", "#a3121a"], ["Yellow", "#e6b800"], ["Orange", "#e0601a"], ["Green", "#1f5a3a"]]
+const SPOTS := [
+	["Rochester", "High Street", 51.3887, 0.5040],
+	["Strood", "Town centre", 51.3945, 0.4930],
+	["Chatham", "Town centre", 51.3825, 0.5260],
+	["Gillingham", "High Street", 51.3880, 0.5480],
+	["Rainham", "Town centre", 51.3620, 0.6090],
+	["Walderslade", "Village", 51.3420, 0.5280],
+	["Hoo St Werburgh", "Hoo Peninsula", 51.4180, 0.5640],
+	["Isle of Grain", "Hoo Peninsula", 51.4570, 0.7140],
+]
+
+var load_r := 2600.0
+var unload_r := 3400.0
+var max_jobs := 4
+var high_quality := true
+
+var meta := {}
+var index := {}
+var tiles := {}
+var jobs := 0
+var car: Car
+var traffic: Traffic
+var cam: Camera3D
+var cam_dir := Vector3.FORWARD
+var cam_mode := 0
+var env: Environment
+var sun: DirectionalLight3D
+var ground: MeshInstance3D
+var water: MeshInstance3D
+var terrain_mat: ShaderMaterial
+var far_mat: ShaderMaterial
+var water_level := 1.0
+var layer_mats: Array[Material] = []
+var wall_mat: ShaderMaterial
+var roof_mat: StandardMaterial3D
+var tube_mat: ShaderMaterial
+var glow_mat: StandardMaterial3D
+var cut_mats: Array[ShaderMaterial] = []
+var cut_t := 0.0
+var car_below := false
+var tree_mesh: ArrayMesh
+var tree_far_mesh: ArrayMesh
+var mask_img: Image
+var water_map_tex: Texture2D
+var spawn_point := Vector3.ZERO
+var waiting_spawn := false
+var playing := false
+var trouble_t := 0.0
+var flip_t := 0.0
+var hud_t := 0.0
+var msg_t := 0.0
+
+var menu: Control
+var hud: Control
+var speed_lbl: Label
+var name_lbl: Label
+var ref_lbl: Label
+var ref_box: PanelContainer
+var name_box: PanelContainer
+var place_lbl: Label
+var msg_lbl: Label
+var load_lbl: Label
+var fps_lbl: Label
+var minimap: Control
+var big_map: Control = null
+var nav: Nav = null
+var nav_box: PanelContainer
+var nav_lbl: Label
+var dest = null              # Vector2 or null
+var dest_name := ""
+var route_pts := PackedVector2Array()
+var route_steps := []
+var route_left := 0.0
+var _off_route_t := 0.0
+var sign_mat: StandardMaterial3D
+
+var autotest := false
+
+
+func _ready() -> void:
+	max_jobs = maxi(2, OS.get_processor_count() - 2)
+	Terrain.setup()
+	water_level = Terrain.water_level
+	meta = JSON.parse_string(FileAccess.get_file_as_string("res://data/meta.json"))
+	for k in JSON.parse_string(FileAccess.get_file_as_string("res://data/tiles/index.json")):
+		index[k] = true
+	var mask_tex: Texture2D = load("res://data/water_mask.png")
+	mask_img = mask_tex.get_image()
+	if mask_img.is_compressed():
+		mask_img.decompress()
+	water_map_tex = load("res://data/water_map.png")
+	autotest = "--autotest" in OS.get_cmdline_user_args()
+	_setup_world(mask_tex)
+	_setup_ui()
+	tiles["global"] = {"state": "loading", "keep": true, "i": 0, "j": 0}
+	jobs += 1
+	WorkerThreadPool.add_task(_job.bind("global"))
+	autotest = "--autotest" in OS.get_cmdline_user_args()
+	if autotest:
+		_run_autotest()
+
+
+# ---------- world setup ----------
+
+func _setup_world(mask_tex: Texture2D) -> void:
+	env = Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var psm := ProceduralSkyMaterial.new()
+	psm.sky_top_color = Color(0.26, 0.45, 0.75)
+	psm.sky_horizon_color = Color(0.7, 0.77, 0.84)
+	psm.ground_horizon_color = Color(0.62, 0.66, 0.66)
+	psm.ground_bottom_color = Color(0.3, 0.33, 0.3)
+	psm.sky_curve = 0.12
+	psm.sun_angle_max = 25.0
+	var sky := Sky.new()
+	sky.sky_material = psm
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.9
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.05
+	env.tonemap_white = 6.0
+	env.glow_enabled = true
+	env.glow_intensity = 0.55
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.1
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.66, 0.73, 0.8)
+	env.fog_density = 0.00038
+	env.fog_sun_scatter = 0.2
+	env.fog_aerial_perspective = 0.6
+	env.fog_sky_affect = 0.4
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.12
+	env.adjustment_contrast = 1.06
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+
+	sun = DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-38.0, -128.0, 0.0)
+	sun.light_color = Color(1.0, 0.95, 0.86)
+	sun.light_energy = 1.5
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.shadow_blur = 1.2
+	add_child(sun)
+	_apply_quality()
+
+	var surface: Shader = load("res://shaders/surface.gdshader")
+	var land := ShaderMaterial.new(); land.shader = surface
+	land.set_shader_parameter("grain", 0.35); land.set_shader_parameter("rough", 0.92)
+	var road := ShaderMaterial.new(); road.shader = surface
+	road.set_shader_parameter("grain", 0.3); road.set_shader_parameter("rough", 0.78)
+	var marks := ShaderMaterial.new(); marks.shader = surface
+	marks.set_shader_parameter("grain", 0.12); marks.set_shader_parameter("rough", 0.6)
+	var wmat := ShaderMaterial.new(); wmat.shader = load("res://shaders/water.gdshader")
+	# land, water, rail, pavement, footpath, minor road, major road, markings
+	layer_mats = [land, wmat, road, land, land, road, road, marks]
+	wall_mat = ShaderMaterial.new()
+	wall_mat.shader = load("res://shaders/walls.gdshader")
+	roof_mat = StandardMaterial3D.new()
+	roof_mat.vertex_color_use_as_albedo = true
+	roof_mat.roughness = 0.85
+	tube_mat = ShaderMaterial.new()
+	tube_mat.shader = load("res://shaders/tunnel.gdshader")
+	glow_mat = StandardMaterial3D.new()
+	glow_mat.albedo_color = Color(1.0, 0.95, 0.85)
+	glow_mat.emission_enabled = true
+	glow_mat.emission = Color(1.0, 0.93, 0.8)
+	glow_mat.emission_energy_multiplier = 3.0
+
+	# LIDAR ground: each tile gets its own copy of this material with its land cover map
+	var rect := Vector4(meta.x0, meta.z0, meta.w, meta.h)
+	terrain_mat = ShaderMaterial.new()
+	terrain_mat.shader = load("res://shaders/terrain.gdshader")
+	terrain_mat.set_shader_parameter("mask", mask_tex)
+	terrain_mat.set_shader_parameter("rect", rect)
+	terrain_mat.set_shader_parameter("water_level", water_level)
+	far_mat = terrain_mat.duplicate()
+	ground = MeshInstance3D.new()
+	ground.mesh = _far_ground()
+	ground.material_override = far_mat
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ground)
+	cut_mats = [wmat, land, road, marks]
+	# the river and the sea at mid tide; the water map keeps it off low-lying land
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(9000, 9000)
+	wmat.set_shader_parameter("mask", mask_tex)
+	wmat.set_shader_parameter("rect", rect)
+	water = MeshInstance3D.new()
+	water.mesh = plane
+	water.material_override = wmat.duplicate()
+	(water.material_override as ShaderMaterial).set_shader_parameter("use_mask", true)
+	cut_mats.append(water.material_override)
+	water.position.y = water_level
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(water)
+
+	tree_mesh = _make_tree_mesh()
+	tree_far_mesh = _make_far_tree_mesh()
+
+	car = Car.new()
+	add_child(car)
+	nav = Nav.new()
+	WorkerThreadPool.add_task(nav.load_all)
+	traffic = Traffic.new()
+	traffic.game = self
+	add_child(traffic)
+	car.freeze = true
+	car.collision_mask = 3
+	cam = Camera3D.new()
+	cam.far = load_r + 200.0
+	cam.near = 0.1
+	add_child(cam)
+	cam.current = true
+	cam.position = Vector3(0, 300, 300)
+	cam.look_at(Vector3.ZERO)
+
+
+## The whole map at 50 m, for the distance beyond the detailed tiles.
+func _far_ground() -> ArrayMesh:
+	var c: Dictionary = Terrain.info.get("coarse", {})
+	if c.is_empty():
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(30000, 30000)
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pm.get_mesh_arrays())
+		return am
+	var raw := FileAccess.get_file_as_bytes("res://data/terrain/coarse.bin").decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP)
+	var w := int(c.w)
+	var h := int(c.h)
+	var r: float = c.res
+	var v := PackedVector3Array()
+	var nr := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var idx := PackedInt32Array()
+	v.resize(w * h)
+	nr.resize(w * h)
+	uv.resize(w * h)
+	for j in h:
+		for i in w:
+			# a little low, so it never shows through the detailed ground
+			v[j * w + i] = Vector3(c.x0 + i * r, raw.decode_s16((j * w + i) * 2) * 0.1 - 2.0, c.z0 + j * r)
+			uv[j * w + i] = Vector2(-1, -1)
+	for j in h:
+		for i in w:
+			var hl := v[j * w + maxi(i - 1, 0)].y
+			var hr := v[j * w + mini(i + 1, w - 1)].y
+			var hu := v[maxi(j - 1, 0) * w + i].y
+			var hd := v[mini(j + 1, h - 1) * w + i].y
+			nr[j * w + i] = Vector3((hl - hr) / (2.0 * r), 1.0, (hu - hd) / (2.0 * r)).normalized()
+	for j in h - 1:
+		for i in w - 1:
+			var k := j * w + i
+			idx.append_array(PackedInt32Array([k, k + 1, k + w, k + 1, k + w + 1, k + w]))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_NORMAL] = nr
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
+
+func _apply_quality() -> void:
+	var hq := high_quality
+	if traffic:
+		traffic.max_cars = 45 if hq else 25
+	env.ssao_enabled = true
+	env.ssao_radius = 1.4
+	env.ssao_intensity = 1.6
+	env.ssil_enabled = false   # costly for little gain at street level
+	env.ssr_enabled = hq
+	env.ssr_max_steps = 64
+	env.sdfgi_enabled = false
+	sun.directional_shadow_max_distance = 300.0 if hq else 160.0
+	# haze: everything fades out before the edge of what is loaded, so nothing beyond it is drawn
+	load_r = 1900.0 if hq else 1200.0
+	unload_r = load_r + 500.0
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_begin = 350.0 if hq else 220.0
+	env.fog_depth_end = load_r - 250.0
+	env.fog_depth_curve = 1.6
+	env.fog_density = 1.0
+	if cam:
+		cam.far = load_r + 200.0
+	var vp := get_viewport()
+	vp.msaa_3d = Viewport.MSAA_4X if hq else Viewport.MSAA_DISABLED
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	vp.scaling_3d_scale = 1.0 if hq else 0.75
+	RenderingServer.directional_shadow_atlas_set_size(8192 if hq else 4096, true)
+
+
+## Distant trees: one low crown, no trunk.
+func _make_far_tree_mesh() -> ArrayMesh:
+	var leaf := StandardMaterial3D.new()
+	leaf.albedo_color = Color(0.13, 0.25, 0.08)
+	leaf.vertex_color_use_as_albedo = true
+	leaf.roughness = 0.9
+	var blob := SphereMesh.new()
+	blob.radius = 2.8
+	blob.height = 5.6
+	blob.radial_segments = 6
+	blob.rings = 3
+	var arr: Array = blob.get_mesh_arrays()
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	for i in v.size():
+		v[i] += Vector3(0, 5.2, 0)
+	arr[Mesh.ARRAY_VERTEX] = v
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	am.surface_set_material(0, leaf)
+	return am
+
+
+func _make_tree_mesh() -> ArrayMesh:
+	var am := ArrayMesh.new()
+	var bark := StandardMaterial3D.new()
+	bark.albedo_color = Color(0.22, 0.16, 0.11)
+	bark.roughness = 0.95
+	var leaf := StandardMaterial3D.new()
+	leaf.albedo_color = Color(0.13, 0.25, 0.08)
+	leaf.vertex_color_use_as_albedo = true
+	leaf.roughness = 0.9
+	var trunk := CylinderMesh.new()
+	trunk.top_radius = 0.16
+	trunk.bottom_radius = 0.27
+	trunk.height = 3.4
+	trunk.radial_segments = 6
+	trunk.rings = 1
+	var blob1 := SphereMesh.new()
+	blob1.radius = 2.6
+	blob1.height = 4.4
+	blob1.radial_segments = 9
+	blob1.rings = 5
+	var blob2 := SphereMesh.new()
+	blob2.radius = 1.9
+	blob2.height = 3.2
+	blob2.radial_segments = 8
+	blob2.rings = 4
+	var parts := [[trunk, Vector3(0, 1.7, 0), bark], [blob1, Vector3(0, 5.0, 0), leaf], [blob2, Vector3(0.9, 6.5, 0.5), leaf], [blob2, Vector3(-0.8, 6.0, -0.7), leaf]]
+	for p in parts:
+		var arr: Array = p[0].get_mesh_arrays()
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		for i in v.size():
+			if p[2] == leaf:
+				var q := v[i]
+				var jitter := 1.0+0.12*sin(q.dot(Vector3(13.1,7.4,4.3)))+0.07*cos(q.dot(Vector3(3.9,11.2,1.1)))
+				v[i] *= jitter
+			v[i] += p[1]
+		arr[Mesh.ARRAY_VERTEX] = v
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		am.surface_set_material(am.get_surface_count() - 1, p[2])
+	return am
+
+
+# ---------- tile streaming ----------
+
+func _focus() -> Vector3:
+	return spawn_point if waiting_spawn or not playing else car.global_position
+
+
+func _rect_dist(i: int, j: int, p: Vector3) -> float:
+	var dx := maxf(maxf(i * TILE - p.x, 0.0), p.x - (i + 1) * TILE)
+	var dz := maxf(maxf(j * TILE - p.z, 0.0), p.z - (j + 1) * TILE)
+	return sqrt(dx * dx + dz * dz)
+
+
+func _update_tiles() -> void:
+	var p := _focus()
+	var ci := floori(p.x / TILE)
+	var cj := floori(p.z / TILE)
+	var rr := ceili(load_r / TILE)
+	var want := []
+	for i in range(ci - rr, ci + rr + 1):
+		for j in range(cj - rr, cj + rr + 1):
+			var key := "%d_%d" % [i, j]
+			if tiles.has(key) or not index.has(key):
+				continue
+			var d := _rect_dist(i, j, p)
+			if d <= load_r:
+				want.append([d, key, i, j])
+	for key in tiles.keys():
+		var t: Dictionary = tiles[key]
+		if not t.has("keep") and t.state == "ready" and _rect_dist(t.i, t.j, p) > unload_r:
+			t.node.queue_free()
+			Terrain.forget(t.i, t.j)
+			tiles.erase(key)
+	want.sort_custom(func(a, b): return a[0] < b[0])
+	for w in want:
+		if jobs >= max_jobs:
+			break
+		tiles[w[1]] = {"state": "loading", "i": w[2], "j": w[3]}
+		jobs += 1
+		WorkerThreadPool.add_task(_job.bind(w[1]))
+
+
+func _job(key: String) -> void:
+	var path := "res://data/tiles/global.json" if key == "global" else "res://data/tiles/t_%s.json" % key
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var t0 := Time.get_ticks_msec()
+	var res := TileBuilder.build(data if data is Array else [], key)
+	res["ms"] = Time.get_ticks_msec() - t0
+	_job_done.call_deferred(key, res)
+
+
+func _job_done(key: String, res: Dictionary) -> void:
+	jobs -= 1
+	if not tiles.has(key):
+		return
+	var node := Node3D.new()
+	add_child(node)
+	var tmats := []
+	var gd: Dictionary = res.ground
+	if not gd.is_empty():
+		var mat: ShaderMaterial = terrain_mat.duplicate()
+		if gd.land != null:
+			mat.set_shader_parameter("land", ImageTexture.create_from_image(gd.land))
+			mat.set_shader_parameter("has_land", true)
+		tmats.append(mat)
+		for lod in [["near", 0.0, 900.0], ["mid", 900.0, 1700.0], ["far", 1700.0, 0.0]]:
+			var a: Array = gd[lod[0]]
+			var arr := []
+			arr.resize(Mesh.ARRAY_MAX)
+			arr[Mesh.ARRAY_VERTEX] = a[0]
+			arr[Mesh.ARRAY_NORMAL] = a[1]
+			arr[Mesh.ARRAY_TEX_UV] = a[2]
+			arr[Mesh.ARRAY_INDEX] = a[3]
+			var am := ArrayMesh.new()
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			var gmi := MeshInstance3D.new()
+			gmi.mesh = am
+			gmi.material_override = mat
+			gmi.visibility_range_begin = lod[1]
+			gmi.visibility_range_end = lod[2]
+			gmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.add_child(gmi)
+		var gb := StaticBody3D.new()
+		gb.collision_layer = 2
+		gb.collision_mask = 0
+		var gcs := CollisionShape3D.new()
+		var gsh := ConcavePolygonShape3D.new()
+		gsh.backface_collision = true
+		gsh.set_faces(gd.faces)
+		gcs.shape = gsh
+		gb.add_child(gcs)
+		node.add_child(gb)
+	var layers: Array = res.layers
+	for li in layers.size():
+		var v: PackedVector3Array = layers[li][0]
+		if v.is_empty():
+			continue
+		var n := PackedVector3Array()
+		n.resize(v.size())
+		n.fill(Vector3.UP)
+		var mi := MeshInstance3D.new()
+		mi.mesh = TileBuilder.array_mesh(v, n, layers[li][1], PackedVector2Array(), layer_mats[li])
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(mi)
+	var w: Array = res.walls
+	if not (w[0] as PackedVector3Array).is_empty():
+		var wm := MeshInstance3D.new()
+		wm.mesh = TileBuilder.array_mesh(w[0], w[1], w[2], w[3], wall_mat)
+		node.add_child(wm)
+		var r: Array = res.roofs
+		var rm := MeshInstance3D.new()
+		rm.mesh = TileBuilder.array_mesh(r[0], r[1], r[2], PackedVector2Array(), roof_mat)
+		node.add_child(rm)
+		var body := StaticBody3D.new()
+		body.name = "Buildings"
+		var cs := CollisionShape3D.new()
+		var sh := ConcavePolygonShape3D.new()
+		sh.backface_collision = true
+		var solid: PackedVector3Array = w[0].duplicate()
+		solid.append_array(r[0])   # roofs too, so the car can't land in a house and get stuck
+		sh.set_faces(solid)
+		cs.shape = sh
+		body.add_child(cs)
+		node.add_child(body)
+	var tr: PackedFloat32Array = res.trees
+	if tr.size() >= 5:
+		# x, z, random, ground, measured height (0 = unknown); full trees near, simple crowns far off
+		var count := tr.size() / 5
+		for lod in [[tree_mesh, 0.0, 420.0], [tree_far_mesh, 420.0, 1700.0]]:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.mesh = lod[0]
+			mm.instance_count = count
+			for i in count:
+				var rnd := tr[i * 5 + 2]
+				var hgt := tr[i * 5 + 4]
+				var s := 0.7 + rnd * 0.8
+				var sy := s * (0.85 + rnd * 0.4)
+				if hgt > 0.0:
+					sy = clampf(hgt / 8.0, 0.4, 3.5)
+					s = clampf(sy * (0.8 + rnd * 0.4), 0.45, 2.6)
+				var b := Basis(Vector3.UP, rnd * 40.0).scaled(Vector3(s, sy, s))
+				mm.set_instance_transform(i, Transform3D(b, Vector3(tr[i * 5], tr[i * 5 + 3] - 0.2, tr[i * 5 + 1])))
+				mm.set_instance_color(i, Color(0.75 + rnd * 0.4, 0.8 + fmod(rnd * 7.0, 1.0) * 0.35, 0.7 + rnd * 0.25))
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.visibility_range_begin = lod[1]
+			mmi.visibility_range_end = lod[2]
+			if lod[1] > 0.0:
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.add_child(mmi)
+	for part in [["conc", roof_mat], ["earth", roof_mat], ["tube", tube_mat], ["glow", glow_mat]]:
+		var arr: Array = res[part[0]]
+		if (arr[0] as PackedVector3Array).is_empty():
+			continue
+		var smi := MeshInstance3D.new()
+		smi.mesh = TileBuilder.array_mesh(arr[0], arr[1], arr[2], PackedVector2Array(), part[1])
+		if part[0] == "glow":
+			smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(smi)
+	var colv: PackedVector3Array = res.col
+	if not colv.is_empty():
+		var sb := StaticBody3D.new()
+		sb.name = "Roads"
+		var scs := CollisionShape3D.new()
+		var ssh := ConcavePolygonShape3D.new()
+		ssh.backface_collision = true
+		ssh.set_faces(colv)
+		scs.shape = ssh
+		sb.add_child(scs)
+		node.add_child(sb)
+	for lp in (res.lamps as PackedVector3Array):
+		var ol := OmniLight3D.new()
+		ol.position = lp
+		ol.light_color = Color(1.0, 0.9, 0.75)
+		ol.light_energy = 2.2
+		ol.omni_range = 24.0
+		ol.omni_attenuation = 1.2
+		node.add_child(ol)
+	for s in res.get("signs", []):
+		node.add_child(_shop_sign(s))
+		if s[2] == "KFC" and (s[0] as Vector3).distance_to(Vector3(1014, 4.6, 583)) < 80.0:
+			_place_robson(node, s)
+	for lm in res.get("landmarks", []):
+		node.add_child(Landmarks.make(lm[0],lm[1],lm[2],lm[3] if lm.size()>3 else 0.0,lm[4] if lm.size()>4 else 0.0))
+	var t: Dictionary = tiles[key]
+	t.cuts = res.cuts
+	t.mats = tmats
+	for m in tmats:
+		_apply_cuts(m)
+	t.below = res.below
+	t.node = node
+	t.segs = res.segs
+	t.roads = res.roads
+	t.grid = res.grid
+	t.state = "ready"
+	t.ms = res.ms
+
+
+# ---------- roads ----------
+
+## Nearest road segment to p within `cells` grid cells (40 m each).
+func nearest_road(p: Vector2, cells: int, drivable_only := false, y := NAN) -> Dictionary:
+	var best := {}
+	var bd := INF
+	var cx := floori(p.x / 40.0)
+	var cz := floori(p.y / 40.0)
+	var reach := cells * 40.0 + 400.0
+	for t in tiles.values():
+		if t.state != "ready":
+			continue
+		if not t.has("keep") and _rect_dist(t.i, t.j, Vector3(p.x, 0, p.y)) > reach:
+			continue
+		var grid: Dictionary = t.grid
+		var segs: PackedFloat32Array = t.segs
+		var roads: Array = t.roads
+		for dx in range(-cells, cells + 1):
+			for dz in range(-cells, cells + 1):
+				var k := Vector2i(cx + dx, cz + dz)
+				if not grid.has(k):
+					continue
+				for si in grid[k]:
+					var o := int(si) * TileBuilder.SEG
+					var road: Array = roads[int(segs[o + 4])]
+					if drivable_only and road[2] in ["track", "pedestrian", "service"]:
+						continue
+					var a := Vector2(segs[o], segs[o + 1])
+					var b := Vector2(segs[o + 2], segs[o + 3])
+					var q := Geometry2D.get_closest_point_to_segment(p, a, b)
+					var tt := 0.0 if a.distance_squared_to(b) < 0.0001 else a.distance_to(q) / a.distance_to(b)
+					var h := lerpf(segs[o + 5], segs[o + 6], tt)
+					var d := p.distance_to(q)
+					var score := d if is_nan(y) else sqrt(d * d + (y - h) * (y - h) * 4.0)
+					if score < bd:
+						bd = score
+						best = {"d": d, "point": q, "dir": (b - a).normalized(), "road": road, "h": h}
+	return best
+
+
+func snap_car_to_road(p: Vector2, cells: int, y := NAN) -> bool:
+	var n := nearest_road(p, cells, true, y)
+	if n.is_empty():
+		n = nearest_road(p, cells, false, y)
+	if n.is_empty():
+		return false
+	var dir := Vector3(n.dir.x, 0.0, n.dir.y)
+	var road: Array = n.road
+	var pos := Vector3(n.point.x, n.h + 0.7, n.point.y)
+	var rt: String = road[2]
+	if not (rt.begins_with("motorway") or rt.ends_with("_link")):
+		pos += Vector3(dir.z, 0.0, -dir.x) * minf(road[3] * 0.25, 1.8)   # keep left
+	car.place(pos, dir)
+	cam_dir = dir
+	_snap_camera()
+	return true
+
+
+func _water_at(x: float, z: float) -> bool:
+	var u: float = (x - meta.x0) / meta.w
+	var v: float = (z - meta.z0) / meta.h
+	if u < 0.0 or v < 0.0 or u >= 1.0 or v >= 1.0:
+		return false
+	return mask_img.get_pixel(int(u * mask_img.get_width()), int(v * mask_img.get_height())).r > 0.5
+
+
+# ---------- game flow ----------
+
+func _start(i: int) -> void:
+	traffic.clear()
+	var s: Array = SPOTS[i]
+	spawn_point = Vector3((s[3] - meta.lon0) * meta.lonm, 0.0, -(s[2] - meta.lat0) * meta.latm)
+	spawn_point.y = Terrain.height(spawn_point.x, spawn_point.z)
+	place_lbl.text = s[0]
+	waiting_spawn = true
+	playing = true
+	car.freeze = true
+	car.global_position = spawn_point + Vector3.UP * 0.6
+	menu.visible = false
+	hud.visible = true
+	load_lbl.visible = true
+	_update_tiles()
+
+
+func _show_menu() -> void:
+	if big_map.visible: toggle_big_map()
+	orbit_held = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	playing = false
+	car.freeze = true
+	menu.visible = true
+	hud.visible = false
+
+
+## Hold the right mouse button and drag to look around the car; let go and the view eases back.
+var orbit_yaw := 0.0
+var orbit_pitch := 0.0
+var orbit_held := false
+
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT:
+		if big_map != null and big_map.visible:
+			return
+		orbit_held = e.pressed and playing
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if orbit_held else Input.MOUSE_MODE_VISIBLE
+	elif e is InputEventMouseMotion and orbit_held:
+		orbit_yaw = wrapf(orbit_yaw - e.relative.x * 0.006, -PI, PI)
+		orbit_pitch = clampf(orbit_pitch - e.relative.y * 0.004, -0.25, 1.3)
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if not (e is InputEventKey and e.pressed and not e.echo):
+		return
+	match e.physical_keycode:
+		KEY_ESCAPE:
+			if playing:
+				_show_menu()
+		KEY_M:
+			if playing:
+				toggle_big_map()
+		KEY_C:
+			cam_mode = (cam_mode + 1) % 3
+			_snap_camera()
+		KEY_R:
+			if playing and not waiting_spawn:
+				snap_car_to_road(Vector2(car.global_position.x, car.global_position.z), 6)
+		KEY_F:
+			high_quality = not high_quality
+			_apply_quality()
+			_message("Graphics: " + ("high" if high_quality else "fast"))
+
+
+## A shop's name board: light lettering on a dark fascia, readable from the street.
+func _shop_sign(s: Array) -> Node3D:
+	var root := Node3D.new()
+	var pos: Vector3 = s[0]
+	var nrm: Vector3 = s[1]
+	root.transform = Transform3D(Basis.looking_at(-nrm, Vector3.UP), pos)
+	var text: String = s[2]
+	var wlen: float = s[3]
+	var board_w := clampf(text.length() * 0.42 + 0.8, 2.0, minf(wlen * 0.9, 12.0))
+	var board := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(board_w, 0.75, 0.12)
+	board.mesh = bm
+	board.material_override = _sign_mat(text)
+	board.visibility_range_end = 260.0
+	root.add_child(board)
+	var lb := Label3D.new()
+	lb.text = text
+	lb.font_size = 72
+	lb.pixel_size = 0.0075
+	lb.outline_size = 0
+	lb.modulate = Color(1.0, 0.97, 0.9)
+	lb.position = Vector3(0, 0, 0.07)
+	lb.width = board_w / lb.pixel_size
+	lb.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var fit := minf(1.0, (board_w - 0.3) / maxf(0.01, text.length() * 72 * 0.55 * lb.pixel_size))
+	lb.pixel_size *= fit
+	lb.double_sided = false
+	lb.visibility_range_end = 160.0
+	root.add_child(lb)
+	return root
+
+
+var _sign_mats := {}
+const SIGN_COLS := ["#1d2a44", "#2b2b2e", "#5a1420", "#173d2c", "#3d2a1a", "#0f3550", "#44204a"]
+const BRAND_COLS := {"Medway Maritime": "#005eb8", "Gun Wharf": "#00645b", "Pav": "#292331", "KFC": "#b5121b", "Tesco": "#00539f", "Greggs": "#00558f", "Boots": "#05054b", "McDonald": "#c8102e",
+	"Costa": "#6d1f37", "Iceland": "#d2212e", "Lidl": "#0050aa", "Aldi": "#00005f", "Superdrug": "#e5006d", "Specsavers": "#00703c",
+	"Wetherspoon": "#1b3a5c", "Subway": "#008c15", "Domino": "#006491", "Sainsbury": "#f06c00", "Primark": "#0db4e9"}
+
+
+func _sign_mat(text: String) -> StandardMaterial3D:
+	var col: String = SIGN_COLS[hash(text) % SIGN_COLS.size()]
+	for b in BRAND_COLS:
+		if text.begins_with(b) or text.contains(b):
+			col = BRAND_COLS[b]
+	if not _sign_mats.has(col):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color.html(col)
+		m.roughness = 0.5
+		_sign_mats[col] = m
+	return _sign_mats[col]
+
+
+
+
+func toggle_big_map() -> void:
+	big_map.visible = not big_map.visible
+	if big_map.visible:
+		orbit_held = false
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		big_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		big_map.open()
+		if autotest: print("TEST map visible ",big_map.is_visible_in_tree()," size ",big_map.size)
+		if not autotest:
+			car.auto_input = true
+			car.brake_hold = true
+			car.handbrake = false
+			car.throttle_in = 0.0
+			car.steer_in = 0.0
+			car.brake_in = 1.0
+	elif not autotest:
+		car.auto_input = false
+		car.brake_hold = false
+		big_map.search.release_focus()
+		big_map.release_focus()
+
+
+## Sets (or with null clears) the sat nav destination and plans the route.
+func set_destination(p, label: String) -> void:
+	dest = p
+	dest_name = label if p != null else ""
+	route_pts = PackedVector2Array()
+	route_steps = []
+	route_left = 0.0
+	if p != null:
+		_plan_route()
+	nav_box.visible = p != null
+	if big_map.visible:
+		big_map.queue_redraw()
+
+
+func _plan_route() -> void:
+	if nav == null or not nav.ready or dest == null:
+		return
+	var cp := car.global_position
+	var f := car.fwd()
+	var r := nav.route(Vector2(cp.x, cp.z), Vector2(f.x, f.z).normalized(), dest)
+	if r.is_empty():
+		route_pts.clear()
+		route_steps.clear()
+		route_left = 0.0
+		nav_lbl.text = "No route found to " + dest_name
+		return
+	route_pts = r.pts
+	route_steps = r.steps
+	route_left = r.length
+
+
+## Turn-by-turn: where the car is along the route, the next instruction, and a new route when it goes off course.
+func _update_route(dt: float) -> void:
+	if dest == null or route_pts.size() < 2:
+		return
+	var cp := Vector2(car.global_position.x, car.global_position.z)
+	var best := INF
+	var bi := 0
+	for i in mini(route_pts.size() - 1, 400):
+		var q := Geometry2D.get_closest_point_to_segment(cp, route_pts[i], route_pts[i + 1])
+		var d := q.distance_squared_to(cp)
+		if d < best:
+			best = d
+			bi = i
+	best = sqrt(best)
+	if best > 35.0:
+		_off_route_t += dt
+		if _off_route_t > 2.0:
+			_off_route_t = 0.0
+			_plan_route()
+			_message("Recalculating route")
+			return
+	else:
+		_off_route_t = 0.0
+	# drop the part already driven, so the line on the map starts at the car
+	if bi > 0:
+		route_pts = route_pts.slice(bi)
+	var left := cp.distance_to(route_pts[mini(1, route_pts.size() - 1)])
+	for i in range(1, route_pts.size() - 1):
+		left += route_pts[i].distance_to(route_pts[i + 1])
+	route_left = left
+	if cp.distance_to(dest) < 30.0 or (left < 15.0 and cp.distance_to(route_pts[-1]) < 15.0):
+		nav_lbl.text = "You have arrived at " + dest_name
+		_message("You have arrived: " + dest_name)
+		dest = null
+		route_pts = PackedVector2Array()
+		get_tree().create_timer(4.0).timeout.connect(func(): if dest == null: nav_box.visible = false)
+		return
+	# next instruction: the first step still ahead along the route
+	while route_steps.size() > 1:
+		var sp: Vector2 = route_steps[0][0]
+		if cp.distance_to(sp) < 14.0 or _step_behind(sp):
+			route_steps.pop_front()
+		else:
+			break
+	if route_steps.is_empty():
+		return
+	var st: Array = route_steps[0]
+	var d := _along_route_to(st[0])
+	var arrow := "↑"
+	var a: float = st[2]
+	if a > 35.0: arrow = "↱"
+	elif a > 12.0: arrow = "↗"
+	elif a < -35.0: arrow = "↰"
+	elif a < -12.0: arrow = "↖"
+	nav_lbl.text = "%s  %s  %s\n%s · %.1f miles to go" % [arrow, _dist_text(d), st[1], dest_name, route_left / 1609.0]
+
+
+func _dist_text(d: float) -> String:
+	var yards := d * 1.094
+	if yards < 300.0:
+		return "In %d yards" % (roundi(yards / 10.0) * 10)
+	return "In %.1f miles" % (d / 1609.0)
+
+
+## Distance along the remaining route line to point p (the route line passes through each step).
+func _along_route_to(p: Vector2) -> float:
+	var cp := Vector2(car.global_position.x, car.global_position.z)
+	var acc := 0.0
+	var prev := cp
+	for i in range(1, route_pts.size()):
+		var q := route_pts[i]
+		acc += prev.distance_to(q)
+		if q.distance_to(p) < 1.0:
+			return acc
+		prev = q
+	return acc
+
+
+func _step_behind(p: Vector2) -> bool:
+	for i in range(1, route_pts.size()):
+		if route_pts[i].distance_to(p) < 1.0:
+			return false
+	return true
+
+
+## Robson stands on the pavement in front of KFC in Gillingham, facing the street, and waves at passing drivers.
+var robson: Node3D = null
+
+
+func _place_robson(node: Node3D, s: Array) -> void:
+	var pos: Vector3 = s[0]
+	var nrm: Vector3 = s[1]
+	var at := pos + nrm * 1.5 + (nrm.cross(Vector3.UP)).normalized() * 1.5
+	at.y = Terrain.height(at.x, at.z) if Terrain.available() else pos.y - 3.4
+	robson = Landmarks.robson()
+	robson.transform = Transform3D(Basis.looking_at(-nrm, Vector3.UP), at)
+	node.add_child(robson)
+
+
+func _animate_robson() -> void:
+	if robson == null or not is_instance_valid(robson):
+		return
+	var t := Time.get_ticks_msec() * 0.001
+	var near := robson.global_position.distance_to(car.global_position) < 40.0
+	var arm: Node3D = robson.get_node("ArmR")
+	arm.rotation.z = lerpf(arm.rotation.z, (2.6 + sin(t * 8.0) * 0.35) if near else 0.05, 0.15)
+	robson.get_node("ArmL").rotation.x = sin(t * 1.3) * 0.05
+
+
+var _points_done := false
+
+
+## Landmarks mapped as points: placed once the places list has loaded.
+func _point_landmarks() -> void:
+	if _points_done or nav == null or not nav.ready or not Terrain.available():
+		return
+	_points_done = true
+	for p in nav.places:
+		if p[0] == "Chatham Naval Memorial":
+			var q: Vector2 = p[2]
+			add_child(Landmarks.naval_memorial(q, Terrain.height(q.x, q.y)))
+			break
+
+
+## If the frame rate stays low on high quality, switch to fast graphics once (F switches back).
+var _slow_t := 0.0
+var _auto_done := false
+
+
+func _auto_quality() -> void:
+	if autotest or _auto_done or not high_quality or waiting_spawn:
+		return
+	_slow_t = _slow_t + 0.1 if Engine.get_frames_per_second() < 38 else maxf(0.0, _slow_t - 0.05)
+	if _slow_t > 6.0:
+		_auto_done = true
+		high_quality = false
+		_apply_quality()
+		_message("Switched to fast graphics for a smoother frame rate (F to change)")
+
+
+func _message(t: String) -> void:
+	msg_lbl.text = t
+	msg_lbl.visible = true
+	msg_t = 2.5
+
+
+func _process(dt: float) -> void:
+	if playing:
+		_update_tiles()
+	if waiting_spawn:
+		var all_ready := true
+		var have := false
+		for t in tiles.values():
+			if t.has("keep"):
+				if t.state != "ready":
+					all_ready = false
+				continue
+			if _rect_dist(t.i, t.j, spawn_point) < 700.0:
+				have = true
+				if t.state != "ready":
+					all_ready = false
+		if all_ready and have:
+			waiting_spawn = false
+			load_lbl.visible = false
+			if not snap_car_to_road(Vector2(spawn_point.x, spawn_point.z), 15, spawn_point.y):
+				car.place(spawn_point + Vector3.UP * 0.6, Vector3.FORWARD)
+			car.freeze = false
+	if playing and not waiting_spawn:
+		_check_trouble(dt)
+		_update_route(dt)
+		_animate_robson()
+		_point_landmarks()
+	cut_t -= dt
+	if cut_t <= 0.0:
+		cut_t = 0.5
+		_update_cuts()
+	_update_camera(dt)
+	var p := cam.global_position
+	var fp := _focus()
+	far_mat.set_shader_parameter("hole", Vector4(fp.x, fp.z, maxf(load_r - 700.0, 300.0), 0.0))
+	water.position = Vector3(snappedf(p.x, 50.0), water_level, snappedf(p.z, 50.0))
+	hud_t -= dt
+	if hud.visible and hud_t <= 0.0:
+		hud_t = 0.1
+		_update_hud()
+	if msg_t > 0.0:
+		msg_t -= dt
+		if msg_t <= 0.0:
+			msg_lbl.visible = false
+
+
+func _check_trouble(dt: float) -> void:
+	var p := car.global_position
+	# in the river with no bridge underneath
+	var wet := false
+	if _water_at(p.x, p.z) and p.y < water_level + 0.6:
+		var n := nearest_road(Vector2(p.x, p.z), 1, false, p.y)
+		wet = n.is_empty() or n.d > n.road[3] * 0.5 + 3.0
+	trouble_t = trouble_t + dt if wet else 0.0
+	flip_t = flip_t + dt if car.global_transform.basis.y.y < 0.4 else 0.0
+	var outside: bool = p.x < meta.x0 or p.z < meta.z0 or p.x > meta.x0 + meta.w or p.z > meta.z0 + meta.h
+	if outside:
+		var edge := nearest_road(Vector2(p.x,p.z),1,true,p.y)
+		if not edge.is_empty() and edge.d < edge.road[3]*0.5+10.0 and absf(edge.h-p.y)<6.0:
+			outside = false
+	if trouble_t > 1.0 or flip_t > 2.0 or outside or p.y < Terrain.height(p.x, p.z) - 25.0:
+		_message("Splash! Back to the road." if trouble_t > 1.0 else ("Edge of the map." if outside else "Back on your wheels."))
+		var back := Vector2(clampf(p.x, meta.x0 + 100.0, meta.x0 + meta.w - 100.0), clampf(p.z, meta.z0 + 100.0, meta.z0 + meta.h - 100.0))
+		snap_car_to_road(back, 12)
+		trouble_t = 0.0
+		flip_t = 0.0
+
+
+func _snap_camera() -> void:
+	_update_camera(10.0)
+
+
+func _update_camera(dt: float) -> void:
+	if not playing and not autotest:
+		var t := Time.get_ticks_msec() * 0.00005
+		cam.global_position = spawn_point + Vector3(cos(t) * 500.0, 260.0, sin(t) * 500.0)
+		cam.look_at(spawn_point)
+		return
+	var cp := car.global_position
+	var f := car.fwd()
+	f.y = 0.0
+	if f.length() < 0.1:
+		f = cam_dir
+	f = f.normalized()
+	cam_dir = cam_dir.lerp(f, 1.0 - exp(-dt * 5.0)).normalized()
+	var spd := car.linear_velocity.length()
+	if not orbit_held:
+		var k := 1.0 - exp(-dt * 2.5)
+		orbit_yaw = lerpf(orbit_yaw, 0.0, k)
+		orbit_pitch = lerpf(orbit_pitch, 0.0, k)
+	var odir := cam_dir.rotated(Vector3.UP, orbit_yaw)
+	var orbiting := absf(orbit_yaw) > 0.01 or absf(orbit_pitch) > 0.01
+	var target: Vector3
+	var look: Vector3
+	match cam_mode:
+		0:
+			var d0 := 6.2 + spd * 0.04
+			target = cp - odir * d0 * cos(orbit_pitch * 0.8) + Vector3.UP * (2.1 + spd * 0.005 + sin(orbit_pitch * 0.8) * d0)
+			look = cp + odir * (3.0 if not orbiting else 3.0 * (1.0 - minf(absf(orbit_yaw), 1.0))) + Vector3.UP * 1.0
+		1:
+			target = car.to_global(Vector3(-0.35 * Car.FRONT, 1.52, 0.75 * Car.FRONT))
+			var lf := car.fwd().rotated(Vector3.UP, orbit_yaw)
+			look = target + (lf + Vector3.UP * orbit_pitch * 0.6) * 20.0
+		_:
+			target = cp - odir * 16.0 * cos(orbit_pitch * 0.7) + Vector3.UP * (6.5 + sin(orbit_pitch * 0.7) * 16.0)
+			look = cp + odir * 6.0 * (1.0 - minf(absf(orbit_yaw), 1.0))
+	if cam_mode == 1 or dt >= 1.0 or orbit_held:
+		cam.global_position = target
+	else:
+		cam.global_position = cam.global_position.lerp(target, 1.0 - exp(-dt * 8.0))
+	if cam_mode != 1:
+		if cam.global_position.y < cp.y + 0.6:
+			cam.global_position.y = cp.y + 0.6
+		if car_below and cam.global_position.y > cp.y + 4.0:
+			cam.global_position.y = cp.y + 4.0
+		elif not car_below:
+			var gy := Terrain.height(cam.global_position.x, cam.global_position.z) + 0.5
+			if cam.global_position.y < gy:
+				cam.global_position.y = gy
+	cam.look_at(look, Vector3.UP)
+	cam.fov = 68.0 + minf(spd, 50.0) * 0.22
+
+
+# ---------- UI ----------
+
+func _box(bg: Color, border: Color, bw: int, radius: int) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(bw)
+	s.set_corner_radius_all(radius)
+	s.content_margin_left = 14
+	s.content_margin_right = 14
+	s.content_margin_top = 6
+	s.content_margin_bottom = 6
+	return s
+
+
+func _label(t: String, sz: int, col := Color.WHITE) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_font_size_override("font_size", sz)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
+	l.add_theme_constant_override("shadow_offset_y", 2)
+	return l
+
+
+func _setup_ui() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var paint := Color("#f2c230")
+
+	menu = Control.new()
+	menu.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(menu)
+	var shade := ColorRect.new()
+	shade.color = Color(0.07, 0.08, 0.1, 0.55)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu.add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu.add_child(center)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _box(Color(0.08, 0.09, 0.11, 0.94), Color(0.25, 0.27, 0.3), 1, 14))
+	center.add_child(panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	panel.add_child(vb)
+	vb.add_child(_label("Medway Drive", 64, paint))
+	var sub := _label("The real streets of Rochester, Strood, Chatham, Gillingham, Rainham and the Hoo Peninsula. Pick where to start.", 18, Color(0.85, 0.86, 0.88))
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.custom_minimum_size = Vector2(760, 0)
+	vb.add_child(sub)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	vb.add_child(grid)
+	for i in SPOTS.size():
+		var b := Button.new()
+		b.text = SPOTS[i][0] + "\n" + SPOTS[i][1]
+		b.custom_minimum_size = Vector2(180, 64)
+		b.add_theme_font_size_override("font_size", 17)
+		b.add_theme_stylebox_override("normal", _box(Color.WHITE, Color.BLACK, 3, 8))
+		b.add_theme_stylebox_override("hover", _box(paint, Color.BLACK, 3, 8))
+		b.add_theme_stylebox_override("pressed", _box(paint.darkened(0.2), Color.BLACK, 3, 8))
+		b.add_theme_stylebox_override("focus", _box(Color(0, 0, 0, 0), paint, 3, 8))
+		for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(st, Color.BLACK)
+		b.pressed.connect(_start.bind(i))
+		grid.add_child(b)
+	# car choice, remembered between games
+	var cars := HBoxContainer.new()
+	cars.add_theme_constant_override("separation", 12)
+	vb.add_child(cars)
+	cars.add_child(_label("Your car:", 18, Color(0.9, 0.9, 0.9)))
+	var pick := OptionButton.new()
+	pick.add_theme_font_size_override("font_size", 17)
+	var keys := []
+	for k in CarModel.STYLES:
+		if k != "hatch":
+			keys.append(k)
+			pick.add_item(CarModel.STYLES[k].name)
+	cars.add_child(pick)
+	cars.add_child(_label("Colour:", 18, Color(0.9, 0.9, 0.9)))
+	var cpick := OptionButton.new()
+	cpick.add_theme_font_size_override("font_size", 17)
+	for c in PAINTS:
+		cpick.add_item(c[0])
+	cars.add_child(cpick)
+	var cfg := ConfigFile.new()
+	cfg.load("user://settings.cfg")
+	var saved_style: String = cfg.get_value("car", "style", "civic")
+	var saved_paint: int = cfg.get_value("car", "paint", 0)
+	pick.select(maxi(0, keys.find(saved_style)))
+	cpick.select(clampi(saved_paint, 0, PAINTS.size() - 1))
+	var apply := func() -> void:
+		var k: String = keys[pick.selected]
+		var pc: Array = PAINTS[cpick.selected]
+		car.set_style(k, Color(-1, 0, 0) if pc[1] == "" else Color.html(pc[1]).srgb_to_linear())
+		cfg.set_value("car", "style", k)
+		cfg.set_value("car", "paint", cpick.selected)
+		cfg.save("user://settings.cfg")
+	pick.item_selected.connect(func(_i): apply.call())
+	cpick.item_selected.connect(func(_i): apply.call())
+	apply.call()
+	vb.add_child(_label("W / Up  accelerate     S / Down  brake, tap again to reverse     A D / Left Right  steer     Space  handbrake\nC  camera     R  back onto the road     F  graphics high / fast     Esc  menu     Gamepad: triggers and left stick", 15, Color(0.8, 0.82, 0.85)))
+	vb.add_child(_label("Map data © OpenStreetMap contributors, ODbL. Contains Environment Agency information © Environment Agency and/or database right, and OS data © Crown copyright and database right 2026 (Open Government Licence).", 13, Color(0.6, 0.63, 0.66)))
+	var ver_lbl := _label("Version " + str(ProjectSettings.get_setting("application/config/version", "")), 13, Color(0.6, 0.63, 0.66))
+	vb.add_child(ver_lbl)
+	if not autotest:
+		var upd: Node = load("res://scripts/updater.gd").new()
+		upd.status.connect(func(t: String) -> void: ver_lbl.text = t)
+		add_child(upd)
+
+	hud = Control.new()
+	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.visible = false
+	layer.add_child(hud)
+	speed_lbl = _label("0", 72)
+	speed_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	speed_lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	speed_lbl.offset_left = -300; speed_lbl.offset_top = -130; speed_lbl.offset_right = -30; speed_lbl.offset_bottom = -40
+	hud.add_child(speed_lbl)
+	var mph := _label("mph", 20, Color(0.9, 0.9, 0.9))
+	mph.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	mph.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	mph.offset_left = -200; mph.offset_top = -46; mph.offset_right = -30; mph.offset_bottom = -16
+	hud.add_child(mph)
+
+	var plate := HBoxContainer.new()
+	plate.add_theme_constant_override("separation", 6)
+	plate.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	plate.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	plate.offset_top = -80; plate.offset_bottom = -26
+	hud.add_child(plate)
+	ref_box = PanelContainer.new()
+	ref_box.add_theme_stylebox_override("panel", _box(Color("#00703c"), Color.WHITE, 3, 6))
+	ref_lbl = _label("", 26, paint)
+	ref_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	ref_box.add_child(ref_lbl)
+	plate.add_child(ref_box)
+	name_box = PanelContainer.new()
+	name_box.add_theme_stylebox_override("panel", _box(Color.WHITE, Color.BLACK, 3, 6))
+	name_lbl = _label("", 26, Color.BLACK)
+	name_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	name_box.add_child(name_lbl)
+	plate.add_child(name_box)
+
+	var info := PanelContainer.new()
+	info.add_theme_stylebox_override("panel", _box(Color(0, 0, 0, 0.55), Color(0, 0, 0, 0), 0, 8))
+	info.position = Vector2(20, 18)
+	hud.add_child(info)
+	place_lbl = _label("Medway", 20, paint)
+	info.add_child(place_lbl)
+
+	minimap = Control.new()
+	minimap.set_script(load("res://scripts/minimap.gd"))
+	minimap.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	minimap.offset_left = -270; minimap.offset_top = 18; minimap.offset_right = -20; minimap.offset_bottom = 268
+	minimap.set("game", self)
+	hud.add_child(minimap)
+
+	msg_lbl = _label("", 30)
+	msg_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	msg_lbl.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	msg_lbl.offset_top = 90
+	msg_lbl.visible = false
+	hud.add_child(msg_lbl)
+	load_lbl = _label("Building the streets…", 34)
+	load_lbl.set_anchors_preset(Control.PRESET_CENTER)
+	load_lbl.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	load_lbl.grow_vertical = Control.GROW_DIRECTION_BOTH
+	hud.add_child(load_lbl)
+	fps_lbl = _label("", 14, Color(1, 1, 1, 0.7))
+	fps_lbl.position = Vector2(22, 58)
+	hud.add_child(fps_lbl)
+
+	nav_box = PanelContainer.new()
+	nav_box.add_theme_stylebox_override("panel", _box(Color(0.08, 0.3, 0.6, 0.92), Color.WHITE, 2, 10))
+	nav_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	nav_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	nav_box.offset_top = 18
+	nav_box.visible = false
+	hud.add_child(nav_box)
+	nav_lbl = _label("", 24)
+	nav_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nav_box.add_child(nav_lbl)
+
+	big_map = Control.new()
+	big_map.set_script(load("res://scripts/bigmap.gd"))
+	big_map.set("game", self)
+	big_map.visible = false
+	layer.add_child(big_map)
+	var hint := _label("M: map and sat nav   Right mouse: look around   C: camera", 14, Color(1, 1, 1, 0.6))
+	hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	hint.offset_left = 22; hint.offset_top = -34; hint.offset_right = 600; hint.offset_bottom = -12
+	hud.add_child(hint)
+
+
+func _update_hud() -> void:
+	speed_lbl.text = str(roundi(car.linear_velocity.length() * 2.237))
+	var p := car.global_position
+	var n := nearest_road(Vector2(p.x, p.z), 1, false, p.y)
+	var road: Array = n.road if not n.is_empty() and n.d < n.road[3] * 0.5 + 6.0 else ["", "", "", 0.0]
+	var nm: String = road[0]
+	var rf: String = String(road[1]).split(";")[0]
+	name_lbl.text = nm
+	name_box.visible = nm != ""
+	ref_lbl.text = rf
+	ref_box.visible = rf != ""
+	var best := ""
+	var bd := INF
+	for s in SPOTS:
+		var q := Vector3((s[3] - meta.lon0) * meta.lonm, 0.0, -(s[2] - meta.lat0) * meta.latm)
+		var d := Vector2(p.x - q.x, p.z - q.z).length()
+		if d < bd:
+			bd = d
+			best = s[0]
+	place_lbl.text = best if bd < 1200.0 else "%.1f miles from %s" % [bd / 1609.0, best]
+	var loading := 0
+	for t in tiles.values():
+		if t.state == "loading":
+			loading += 1
+	_auto_quality()
+	fps_lbl.text = "%d fps%s" % [Engine.get_frames_per_second(), ("  ·  building %d tiles" % loading) if loading > 0 else ""]
+	minimap.queue_redraw()
+
+
+# ---------- automatic test: drives a short route and saves screenshots ----------
+
+func _shot(name: String) -> void:
+	if DisplayServer.get_name() == "headless": return
+	await RenderingServer.frame_post_draw
+	var dir := ProjectSettings.globalize_path("res://shots")
+	DirAccess.make_dir_recursive_absolute(dir)
+	get_viewport().get_texture().get_image().save_png(dir + "/" + name + ".png")
+
+
+func _run_autotest() -> void:
+	await get_tree().create_timer(0.5).timeout
+	var t0 := Time.get_ticks_msec()
+	_start(0)
+	while waiting_spawn:
+		await get_tree().process_frame
+		if Time.get_ticks_msec() - t0 > 90000:
+			print("TEST spawn timed out")
+			get_tree().quit()
+			return
+	print("TEST spawned after %d ms at %s" % [Time.get_ticks_msec() - t0, car.global_position])
+	if "--smoke" in OS.get_cmdline_user_args():
+		load_r = 1200
+		unload_r = 1750
+		await _sat_nav_test()
+		await _landmark_shots()
+		print("TEST roundabouts completed ",traffic.rb_done)
+		set_process(false)
+		while jobs>0: await get_tree().process_frame
+		get_tree().quit()
+		return
+	if "--drives" in OS.get_cmdline_user_args():
+		if DisplayServer.get_name()=="headless":
+			load_r = 950.0
+			unload_r = 1450.0
+		await _drive_suite()
+		set_process(false)
+		while jobs>0: await get_tree().process_frame
+		get_tree().quit()
+		return
+	var times := []
+	for t in tiles.values():
+		if t.has("ms"):
+			times.append(t.ms)
+	print("TEST tile build ms: ", times)
+	for k in 3:
+		await get_tree().create_timer(4.0).timeout
+		_traffic_stats("after %ds" % (4 * (k + 1)))
+	cam_mode = 2
+	await get_tree().create_timer(0.5).timeout
+	await _shot("0_traffic_high")
+	cam_mode = 0
+	car.auto_input = true
+	await get_tree().create_timer(1.5).timeout
+	await _shot("1_start")
+	var p0 := car.global_position
+	car.throttle_in = 1.0
+	await get_tree().create_timer(3.0).timeout
+	var v := car.linear_velocity
+	print("TEST after 3s throttle: speed %.1f m/s, along +Z %.2f, moved %s, up %.2f" % [v.length(), v.normalized().dot(car.global_transform.basis.z), car.global_position - p0, car.global_transform.basis.y.y])
+	await _shot("2_driving")
+	car.throttle_in = 0.4
+	car.steer_in = 1.0
+	await get_tree().create_timer(0.3).timeout
+	print("TEST steer left: yaw rate %.2f (positive = turning left)" % car.angular_velocity.y)
+	car.steer_in = 0.0
+	car.throttle_in = 0.0
+	var s0 := car.linear_velocity.length()
+	car.brake_in = 1.0
+	await get_tree().create_timer(1.0).timeout
+	print("TEST braking 1s: %.1f -> %.1f m/s" % [s0, car.linear_velocity.length()])
+	_traffic_stats("after braking")
+	car.brake_in = 0.0
+	cam_mode = 2
+	await get_tree().create_timer(0.6).timeout
+	await _shot("3_high")
+	cam_mode = 1
+	await get_tree().create_timer(0.3).timeout
+	await _shot("4_cockpit")
+	cam_mode = 0
+	car.freeze = true
+	cam.global_position = car.global_position + Vector3(60, 45, 60)
+	cam.look_at(car.global_position)
+	set_process(false)
+	await get_tree().create_timer(0.3).timeout
+	await _shot("5_overview")
+	print("TEST fps %d" % Engine.get_frames_per_second())
+	_traffic_stats("overview")
+	set_process(true)
+	# structures: start on each one and drive along it
+	await _visit("rochester_bridge", Vector3(-2029.8, 8.0, -273.0), "6_rochester_bridge")
+	await _visit("m2_viaduct", Vector3(-3724.9, 15.9, 1615.8), "7_m2_viaduct")
+	await _visit("medway_tunnel_approach", Vector3(-632.0, -5.0, -1232.0), "8_tunnel_approach")
+	await _visit("medway_tunnel", Vector3(-300.0, -11.0, -1199.0), "9_tunnel_inside")
+	await _drive_suite()
+	await _sat_nav_test()
+	await _landmark_shots()
+	print("TEST roundabouts: traffic cars that went round and left by an exit: %d" % traffic.rb_done)
+	get_tree().quit()
+
+
+func _drive_suite() -> void:
+	# drive right across each structure, steering by the sat nav route
+	var results := []
+	var only := ""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--only="): only = arg.substr(7)
+	for s in [["medway_tunnel", Vector2(-300,-1199),600.0], ["west_tunnel",Vector2(-300,-1188),600.0],
+			["m2_viaduct",Vector2(-3724.9,1615.8),650.0], ["rochester_bridge", Vector2(-2029.8,-273),260.0],
+			["strood_rail_road_bridge",Vector2(-2105,-330),250.0]]:
+		if only == "" or only.contains(s[0]):
+			results.append(await _cross(s[0],s[1],s[2]))
+	for lane in [["Bicknor Lane",Vector2(10070.6,9598.5),Vector2(10140.4,8594.5)],["Bimbury Lane",Vector2(5386.8,9180.4),Vector2(5807.4,7841.1)],["Luton High Street",Vector2(1142.5,2329),Vector2(1148,2100.2)]]:
+		if only == "" or only.contains(lane[0]):
+			results.append(await _drive_test(lane[0],lane[1],lane[2],175.0))
+	for h in _steep_streets(6):
+		if only != "" and not only.contains(h[0]): continue
+		results.append(await _drive_test("hill " + h[0], h[1], h[2], 120.0))
+	# a fixed random sample of ordinary roads around every town
+	var per := 6 if only == "" else 0
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--sample="):
+			per = int(a.substr(9))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1101
+	var fails := []
+	for s in SPOTS:
+		var c := Vector2((s[3] - meta.lon0) * meta.lonm, -(s[2] - meta.lat0) * meta.latm)
+		var pool := []
+		for e in nav.e_a.size():
+			if nav.e_cls[e] < 1 or nav.e_cls[e] > 3 or nav.e_len[e] < 150.0 or nav.e_len[e] > 600.0:
+				continue
+			var a2: Vector2 = nav.nodes[nav.e_a[e]]
+			if a2.distance_to(c) < 1800.0:
+				pool.append(e)
+		for k in mini(per, pool.size()):
+			var e: int = pool[rng.randi() % pool.size()]
+			var nm: String = nav.names[nav.e_name[e]] if nav.e_name[e] >= 0 else "road"
+			var a2: Vector2 = nav.nodes[nav.e_a[e]]
+			var b2: Vector2 = nav.nodes[nav.e_b[e]]
+			if nav.e_dir[e] == -1:
+				var sw := a2
+				a2 = b2
+				b2 = sw
+			var lbl := "%s %s %d" % [s[0], nm, k]
+			var ok2 := await _drive_test(lbl, a2, b2, nav.e_len[e] / 4.0 + 40.0)
+			results.append(ok2)
+			if not ok2:
+				fails.append(lbl)
+	print("TEST sample failures: " + ", ".join(fails))
+	var ok := 0
+	for r in results:
+		if r:
+			ok += 1
+	print("TEST drive-through summary: %d of %d passed" % [ok, results.size()])
+
+
+## Approach a bridge or tunnel from `half` metres away on one side and drive to the same distance past it.
+func _cross(label: String, mid: Vector2, half: float) -> bool:
+	await _spawn_at(mid)
+	var n := nearest_road(mid, 2, true)
+	if n.is_empty():
+		print("TEST %s: FAIL no road found" % label)
+		return false
+	var hit := nav.snap(mid)
+	if hit.is_empty(): return false
+	var ends := []
+	for side in [-1,1]:
+		var edge: int = hit.e
+		var forward: bool = side * nav.e_dir[edge] >= 0
+		var path := nav.pts.slice(hit.k+1,nav.e_p0[edge]+nav.e_pn[edge]) if forward else nav.pts.slice(nav.e_p0[edge],hit.k+1)
+		if not forward: path.reverse()
+		var at: Vector2 = hit.point
+		var left := half
+		for iteration in 60:
+			for q in path:
+				var length := at.distance_to(q)
+				if length >= left:
+					at = at.move_toward(q,left)
+					left = 0
+					break
+				left -= length
+				at = q
+			if left <= 0: break
+			var u := nav.e_b[edge] if forward else nav.e_a[edge]
+			var next := -1
+			var score := -INF
+			for e in nav.adj[u]:
+				if e == edge: continue
+				var sign_dir := 1 if nav.e_a[e] == u else -1
+				if sign_dir * side * nav.e_dir[e] < 0: continue
+				var ep := nav.edge_points(e,u)
+				var rank := (ep[1]-ep[0]).normalized().dot((at-mid).normalized()) + (2.0 if nav.e_cls[e]==nav.e_cls[edge] else 0.0)
+				if rank > score:
+					next = e
+					score = rank
+			if next < 0: break
+			edge = next
+			forward = nav.e_a[edge] == u
+			path = nav.edge_points(edge,u)
+		ends.append(at)
+	return await _drive_test(label,ends[0],ends[1],half*0.5+40.0)
+
+
+func _spawn_at(p: Vector2) -> void:
+	traffic.clear()
+	spawn_point = Vector3(p.x, Terrain.height(p.x, p.y), p.y)
+	car.freeze = true
+	car.global_position = spawn_point + Vector3.UP * 0.6
+	waiting_spawn = true
+	_update_tiles()
+	var t0 := Time.get_ticks_msec()
+	while waiting_spawn and Time.get_ticks_msec() - t0 < 60000:
+		await get_tree().process_frame
+
+
+## Drives from a to b along the sat nav route with a simple autopilot; fails if the car stalls, flips or falls.
+func _drive_test(label: String, a: Vector2, b: Vector2, max_t: float) -> bool:
+	await _spawn_at(a)
+	var start := nearest_road(a,2,true)
+	if not start.is_empty():
+		car.place(Vector3(start.point.x,start.h+0.65,start.point.y),Vector3(start.dir.x,0,start.dir.y))
+	set_destination(b, label)
+	print("TEST route ",label," ",a," -> ",b," length ",route_left)
+	if route_pts.size() < 2:
+		print("TEST %s: FAIL no route" % label)
+		return false
+	var dir0 := (route_pts[1]-route_pts[0]).normalized()
+	car.place(car.global_position, Vector3(dir0.x, 0, dir0.y))
+	car.auto_input = true
+	var keep_max := traffic.max_cars
+	traffic.max_cars = 0          # the test is of the roads themselves, not of dodging traffic
+	traffic.clear()
+	var t := 0.0
+	var next_shot := 2.0
+	var shot_n := 0
+	var stuck := 0.0
+	var lo := 1e9
+	var hi := -1e9
+	var worst_drop := 0.0
+	var prev_y := car.global_position.y
+	var steepest := 0.0
+	var verdict := ""
+	while t < max_t:
+		await get_tree().physics_frame
+		var dt := get_physics_process_delta_time()
+		t += dt
+		var p := car.global_position
+		lo = minf(lo, p.y)
+		hi = maxf(hi, p.y)
+		worst_drop = maxf(worst_drop, prev_y - p.y)
+		prev_y = p.y
+		steepest = maxf(steepest, absf(car.fwd().y))
+		var spd := car.linear_velocity.length()
+		if Vector2(p.x, p.z).distance_to(b) < 25.0 or (dest == null and route_pts.is_empty()):
+			verdict = "PASS"
+			break
+		# pure pursuit along the remaining route
+		var look := 7.0 + spd * 0.8
+		if route_pts.size()<2:
+			verdict = "FAIL route lost"
+			break
+		var tp := route_pts[-1]
+		var acc := 0.0
+		var prevp := Vector2(p.x, p.z)
+		for i in range(1, route_pts.size()):
+			acc += prevp.distance_to(route_pts[i])
+			prevp = route_pts[i]
+			if acc >= look:
+				tp = route_pts[i].move_toward(route_pts[i-1] if i>1 else Vector2(p.x,p.z),acc-look)
+				break
+		var f := car.fwd()
+		var dv := Vector3(tp.x - p.x, 0, tp.y - p.z).normalized()
+		var ang := atan2(f.z * dv.x - f.x * dv.z, f.x * dv.x + f.z * dv.z)
+		car.steer_in = clampf(ang * 2.5, -1.0, 1.0)
+		var tgt := maxf(5.0, 14.0 - absf(ang) * 18.0)
+		car.throttle_in = 1.0 if spd < tgt - 0.5 else 0.0
+		car.brake_in = 0.6 if spd > tgt + 2.5 else 0.0
+		stuck = stuck + dt if spd < 1.0 and t > 3.0 else 0.0
+		if "--verbose" in OS.get_cmdline_user_args() and fmod(t, 0.5) < dt:
+			var wl := []
+			for w in car.wheels:
+				var cb = w.get_contact_body()
+				wl.append("%s rpm%.0f eng%.0f brk%.1f skid%.2f %s" % ["C" if w.is_in_contact() else "-", w.get_rpm(), w.engine_force, w.brake, w.get_skidinfo(), (cb.get_class() + ":" + str(cb.collision_layer)) if cb else ""])
+			if spd < 0.5 and t > 3.0:
+				var q := PhysicsShapeQueryParameters3D.new()
+				var bx := BoxShape3D.new()
+				bx.size = Vector3(1.9, 0.9, 4.6)
+				q.shape = bx
+				q.transform = car.global_transform.translated_local(Vector3(0, 0.85, 0))
+				q.collision_mask = 0xFFFF
+				q.exclude = [car.get_rid()]
+				for hit in get_world_3d().direct_space_state.intersect_shape(q, 8):
+					var co: Object = hit.collider
+					print("DBG touching %s %s layer %d" % [co.get_class(), co.name, co.collision_layer])
+				var rest := get_world_3d().direct_space_state.get_rest_info(q)
+				if not rest.is_empty():
+					print("DBG contact point %s normal %s (car at %s)" % [rest.point, rest.normal, p])
+			print("DBG t%.1f spd%.2f thr%.1f brk%.1f steer%.2f slope%.2f frozen%s pos%s | %s" % [t, spd, car.throttle_in, car.brake_in, car.steer_in, car.fwd().y, car.freeze, p, " ; ".join(wl)])
+		if t >= next_shot and shot_n < 4 and "--record" in OS.get_cmdline_user_args():
+			next_shot += maxf(4.0, max_t / 5.0)
+			shot_n += 1
+			await _shot("drive_" + label.replace(" ", "_").replace("'", "") + "_" + str(shot_n))
+		if stuck > 4.0:
+			verdict = "FAIL stalled at %s" % p
+			break
+		if car.global_transform.basis.y.y < 0.3:
+			verdict = "FAIL flipped at %s" % p
+			break
+		if car.linear_velocity.y < -14.0:
+			verdict = "FAIL fell at %s" % p
+			break
+	if verdict == "PASS" and (worst_drop > 0.08 or steepest > 0.62):
+		verdict = "FAIL abrupt grade or drop"
+	if verdict != "" and verdict != "PASS":
+		await _shot("fail_" + label.replace(" ", "_"))
+	if verdict == "":
+		verdict = "FAIL too slow (%.0f m short)" % Vector2(car.global_position.x, car.global_position.z).distance_to(b)
+	car.throttle_in = 0.0
+	car.steer_in = 0.0
+	car.brake_in = 0.0
+	car.auto_input = false
+	traffic.max_cars = keep_max
+	set_destination(null, "")
+	print("TEST drive %s: %s in %.1f s, height %.1f..%.1f m, steepest %.0f%%, biggest drop in one step %.2f m" % [label, verdict, t, lo, hi, tan(asin(clampf(steepest, 0.0, 0.99))) * 100.0, worst_drop])
+	return verdict == "PASS"
+
+
+## The named streets with the steepest climb (by the terrain at their two ends), as [name, low end, high end].
+func _steep_streets(count: int) -> Array:
+	var by_name := {}
+	for e in nav.e_a.size():
+		var nm := nav.names[nav.e_name[e]]
+		if nm == "" or nav.e_cls[e] > 3:
+			continue
+		if not by_name.has(nm):
+			by_name[nm] = []
+		by_name[nm].append(e)
+	var cands := []
+	for nm in by_name:
+		# the two ends of the longest edge chain is overkill here: use the edge pair farthest apart
+		var pts_list := PackedVector2Array()
+		for e in by_name[nm]:
+			pts_list.append(nav.nodes[nav.e_a[e]])
+			pts_list.append(nav.nodes[nav.e_b[e]])
+		var a := pts_list[0]
+		var b := a
+		for q in pts_list:
+			if q.distance_to(a) > b.distance_to(a):
+				b = q
+		for q in pts_list:
+			if q.distance_to(b) > a.distance_to(b):
+				a = q
+		var L := a.distance_to(b)
+		if L < 250.0 or L > 1500.0:
+			continue
+		var ha := Terrain.height(a.x, a.y)
+		var hb := Terrain.height(b.x, b.y)
+		var grade := absf(hb - ha) / L
+		cands.append([nm, a if ha < hb else b, b if ha < hb else a, grade])
+	cands.sort_custom(func(x, y): return x[3] > y[3])
+	var out := []
+	for c in cands.slice(0, count):
+		print("TEST hill candidate %s: average %.0f%% over %.0f m" % [c[0], c[3] * 100.0, (c[1] as Vector2).distance_to(c[2])])
+		out.append(c)
+	return out
+
+
+func _sat_nav_test() -> void:
+	await _spawn_at(Vector2(-1773.0, 124.0))
+	var t0 := Time.get_ticks_usec()
+	var target: Vector2
+	for p in nav.places:
+		if p[0] == "KFC" and (p[2] as Vector2).distance_to(Vector2(1014, 583)) < 100.0:
+			target = p[2]
+	set_destination(target, "KFC Gillingham")
+	print("TEST sat nav: route Rochester -> KFC Gillingham %.1f miles, %d instructions, planned in %d ms; first: %s" % [route_left / 1609.0, route_steps.size(), (Time.get_ticks_usec() - t0) / 1000, route_steps[0][1] if not route_steps.is_empty() else "-"])
+	await get_tree().create_timer(0.5).timeout
+	toggle_big_map()
+	big_map.zoom = 0.09
+	big_map.centre = (Vector2(car.global_position.x, car.global_position.z) + target) * 0.5
+	big_map.queue_redraw()
+	await get_tree().create_timer(0.5).timeout
+	await _shot("10_big_map_route")
+	toggle_big_map()
+	await _shot("11_satnav_hud")
+	set_destination(null, "")
+
+
+func _landmark_shots() -> void:
+	for s in [["12_castle", Vector2(-1998.4, -23.2), Vector3(-60, 25, 55)], ["13_cathedral", Vector2(-1834.7, 121.0), Vector3(-90, 30, -20)],
+			["14_kfc_robson", Vector2(1014.3, 583.3), Vector3(-14, 5, 10)], ["15_naval_memorial", Vector2(165.5, 696.5), Vector3(-45, 12, 35)],
+			["16_pavs_phones", Vector2(-1752.4, 197.5), Vector3(-18, 6, 14)],
+			["17_dockyard",Vector2(-160,-775),Vector3(-175,110,100)],
+			["18_luton",Vector2(1148,2100.2),Vector3(0,12,42)],
+			["19_upnor",Vector2(-208,-1871),Vector3(80,36,48)]]:
+		await _spawn_at(s[1])
+		await get_tree().create_timer(1.0).timeout
+		var q: Vector2 = s[1]
+		var target := Vector3(q.x, Terrain.height(q.x, q.y) + 3.0, q.y)
+		if s[0] == "14_kfc_robson": print("TEST Robson outside KFC ",is_instance_valid(robson))
+		if s[0] == "14_kfc_robson" and robson != null and is_instance_valid(robson):
+			target = robson.global_position + Vector3(0, 1.5, 0)
+			s[2] = robson.global_basis.z*4.3 + Vector3.UP*1.1
+		set_process(false)
+		car.visible = false
+		cam.global_position = target + s[2]
+		cam.look_at(target)
+		await get_tree().create_timer(0.4).timeout
+		await _shot(s[0])
+		car.visible = true
+		set_process(true)
+	print("TEST landmark tour finished")
+
+
+func _visit(label: String, at: Vector3, shot: String) -> void:
+	traffic.clear()
+	at.y += Terrain.height(at.x, at.z)   # heights given above the ground
+	spawn_point = at
+	cam_mode = 0
+	car.freeze = true
+	car.global_position = at + Vector3.UP * 0.6
+	waiting_spawn = true
+	_update_tiles()
+	var t0 := Time.get_ticks_msec()
+	while waiting_spawn and Time.get_ticks_msec() - t0 < 60000:
+		await get_tree().process_frame
+	var p0 := car.global_position
+	print("TEST %s: placed at %s" % [label, p0])
+	car.throttle_in = 0.8
+	var lo := 1e9
+	var hi := -1e9
+	for k in 40:
+		await get_tree().create_timer(0.1).timeout
+		lo = minf(lo, car.global_position.y)
+		hi = maxf(hi, car.global_position.y)
+	print("TEST %s: after 4s speed %.1f m/s, y range %.1f..%.1f, moved %.0f m, up %.2f, below-ground mode %s" % [label, car.linear_velocity.length(), lo, hi, (car.global_position - p0).length(), car.global_transform.basis.y.y, car_below])
+	car.throttle_in = 0.0
+	await get_tree().create_timer(0.4).timeout
+	await _shot(shot)
+	if label.ends_with("bridge") or label.ends_with("viaduct"):
+		var keep := cam.global_transform
+		var cp := car.global_position
+		set_process(false)
+		cam.global_position = cp + Vector3(-70, 0.0, 50)
+		cam.global_position.y = maxf(Terrain.height(cam.global_position.x, cam.global_position.z), water_level) + 3.0
+		cam.look_at(cp + Vector3(0, -4, 0))
+		await get_tree().create_timer(0.3).timeout
+		await _shot(shot + "_side")
+		cam.global_transform = keep
+		set_process(true)
+
+
+# ---------- cuttings and tunnels ----------
+
+## Send the nearest open cuttings to the shaders that cut the ground away above them.
+func _update_cuts() -> void:
+	var p := car.global_position if playing else spawn_point
+	var items := []
+	for t in tiles.values():
+		if t.state != "ready" or not t.has("cuts"):
+			continue
+		var c: PackedFloat32Array = t.cuts
+		for i in range(0, c.size(), 5):
+			var d := Vector2(c[i] - p.x, c[i + 1] - p.z).length()
+			if d < 2500.0:
+				items.append([d, Vector4(c[i], c[i + 1], c[i + 2], c[i + 3]), c[i + 4]])
+	items.sort_custom(func(a, b): return a[0] < b[0])
+	var segs := PackedVector4Array()
+	var radii := PackedFloat32Array()
+	for it in items.slice(0, 96):
+		segs.append(it[1])
+		radii.append(it[2])
+	segs.resize(96)
+	radii.resize(96)
+	cut_segs = segs
+	cut_radii = radii
+	cut_n = mini(items.size(), 96)
+	for m in cut_mats:
+		_apply_cuts(m)
+	_apply_cuts(far_mat)
+	for t in tiles.values():
+		for m in t.get("mats", []):
+			_apply_cuts(m)
+
+
+var cut_segs := PackedVector4Array()
+var cut_radii := PackedFloat32Array()
+var cut_n := 0
+
+func _apply_cuts(m: ShaderMaterial) -> void:
+	m.set_shader_parameter("cuts", cut_segs)
+	m.set_shader_parameter("cut_r", cut_radii)
+	m.set_shader_parameter("cut_count", cut_n)
+
+
+## In a cutting or the tunnel the car must not touch the ground plane above it.
+func _physics_process(_dt: float) -> void:
+	if car == null or car.freeze:
+		return
+	var p := car.global_position
+	var q := Vector2(p.x, p.z)
+	var inside := false
+	if p.y < Terrain.height(p.x, p.z) + 1.5:
+		for t in tiles.values():
+			if t.state != "ready" or not t.has("below"):
+				continue
+			var b: PackedFloat32Array = t.below
+			for i in range(0, b.size(), 5):
+				var c := Geometry2D.get_closest_point_to_segment(q, Vector2(b[i], b[i + 1]), Vector2(b[i + 2], b[i + 3]))
+				if q.distance_to(c) < b[i + 4]:
+					inside = true
+					break
+			if inside:
+				break
+	if inside != car_below:
+		car_below = inside
+		car.collision_mask = 1 if inside else 3
+
+
+
+func _traffic_stats(label: String) -> void:
+	var n := traffic.cars.size()
+	var moving := 0
+	var sum := 0.0
+	var close := 0
+	var near := 0
+	for c in traffic.cars:
+		sum += c.speed
+		if c.speed > 1.0:
+			moving += 1
+		if c.position.distance_to(car.global_position) < 150.0:
+			near += 1
+		for o in traffic.cars:
+			if o != c and o.position.distance_to(c.position) < 3.0:
+				close += 1
+	print("TEST traffic %s: %d cars (%d within 150 m), %d moving, mean speed %.1f m/s, overlapping pairs %d, fps %d, traffic step %d us, draw calls %d" % [label, n, near, moving, sum / maxf(n, 1), close / 2, Engine.get_frames_per_second(), traffic.last_us, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
+	print("TEST perf: process %.1f ms, physics %.1f ms, primitives %d, objects %d, physics pairs %d, active bodies %d" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), Performance.get_monitor(Performance.PHYSICS_3D_COLLISION_PAIRS), Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS)])

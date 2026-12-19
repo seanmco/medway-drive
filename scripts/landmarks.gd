@@ -1,0 +1,518 @@
+class_name Landmarks
+## Hand-made models for landmarks the generic building shapes can't do justice to, placed on their real
+## OpenStreetMap outlines: Rochester Castle keep, Rochester Cathedral, the Chatham Naval Memorial.
+## Shapes follow photos and published dimensions (keep about 21 m square and 34 m high, cathedral spire about 47 m).
+
+const NAMES := ["Rochester Castle", "Rochester Cathedral"]
+
+const SITES := {
+	"The Victorian Ropery":"The Victorian Ropery", "Guildhall Museum":"Guildhall Museum",
+	"Medway Council":"Gun Wharf", "Medway League of Friends":"Medway Maritime Hospital",
+	"The Pentagon Shopping Centre":"The Pentagon Shopping Centre",
+	"Dockside Outlet Centre":"Dockside Outlet Centre", "Upnor Castle":"Upnor Castle",
+	"The Cannon Café":"Fort Amherst"
+}
+
+static var _mats := {}
+
+
+static func mat(key: String) -> StandardMaterial3D:
+	if _mats.has(key):
+		return _mats[key]
+	var m := StandardMaterial3D.new()
+	match key:
+		"brick":
+			m.albedo_color = Color("#9b5141")
+		"nhs":
+			m.albedo_color = Color("#005eb8")
+		"rag":   # Kentish ragstone: grey-brown rubble
+			m.albedo_color = Color("#eeeae1")
+			m.albedo_texture = _noise(0.08, Color("#6e665a"), Color("#a59a87"))
+			m.uv1_triplanar = true
+			m.uv1_scale = Vector3(0.12, 0.12, 0.12)
+			m.roughness = 1.0
+		"caen":  # pale cream limestone
+			m.albedo_color = Color("#e4e0dc")
+			m.albedo_texture = _noise(0.05, Color("#c7b48c"), Color("#e6d8b6"))
+			m.uv1_triplanar = true
+			m.uv1_scale = Vector3(0.1, 0.1, 0.1)
+			m.roughness = 0.9
+		"slate":
+			m.albedo_color = Color("#4f5258")
+			m.roughness = 0.7
+		"lead":
+			m.albedo_color = Color("#a8adb2")
+			m.metallic = 0.4
+			m.roughness = 0.45
+		"glass":
+			m.albedo_color = Color("#1d2430")
+			m.metallic = 0.3
+			m.roughness = 0.2
+		"dark":
+			m.albedo_color = Color("#1a1714")
+			m.roughness = 1.0
+		"clock":
+			m.albedo_color = Color("#2a5fa8")
+			m.roughness = 0.4
+		"portland":
+			m.albedo_color = Color("#d8d4c8")
+			m.roughness = 0.85
+		"copper":
+			m.albedo_color = Color("#5aa58c")
+			m.metallic = 0.3
+			m.roughness = 0.5
+		"grass":
+			m.albedo_color = Color("#5d7d3c")
+			m.roughness = 1.0
+	_mats[key] = m
+	return m
+
+
+static func _noise(freq: float, a: Color, b: Color) -> Texture2D:
+	var n := FastNoiseLite.new()
+	n.frequency = freq
+	n.fractal_octaves = 4
+	var t := NoiseTexture2D.new()
+	t.width = 256
+	t.height = 256
+	t.seamless = true
+	t.noise = n
+	var g := Gradient.new()
+	g.set_color(0, a)
+	g.set_color(1, b)
+	t.color_ramp = g
+	return t
+
+
+## Oriented box of a footprint: [centre, along (unit), across (unit), length, width].
+static func frame(ring: PackedVector2Array) -> Array:
+	var best := 0.0
+	var ax := Vector2.RIGHT
+	for i in ring.size():
+		var d := ring[(i + 1) % ring.size()] - ring[i]
+		if d.length() > best:
+			best = d.length()
+			ax = d.normalized()
+	var ay := Vector2(-ax.y, ax.x)
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for p in ring:
+		var q := Vector2(p.dot(ax), p.dot(ay))
+		lo = lo.min(q)
+		hi = hi.max(q)
+	var mid := (lo + hi) * 0.5
+	var c := ax * mid.x + ay * mid.y
+	return [c, ax, ay, hi.x - lo.x, hi.y - lo.y]
+
+
+class Kit:
+	var root := Node3D.new()
+	var shapes := PackedVector3Array()   # collision faces
+	var c := Vector2.ZERO
+	var ax := Vector2.RIGHT
+	var ay := Vector2.DOWN
+	var y0 := 0.0
+
+	## World point from local (along, up, across) metres.
+	func at(u: float, h: float, v: float) -> Vector3:
+		var p := c + ax * u + ay * v
+		return Vector3(p.x, y0 + h, p.y)
+
+	func basis() -> Basis:
+		return Basis(Vector3(ax.x, 0, ax.y), Vector3.UP, Vector3(ay.x, 0, ay.y))
+
+	func box(u: float, h: float, v: float, su: float, sh: float, sv: float, m: String, solid := true) -> void:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(su, sh, sv)
+		mi.mesh = bm
+		mi.material_override = Landmarks.mat(m)
+		mi.transform = Transform3D(basis(), at(u, h + sh * 0.5, v))
+		root.add_child(mi)
+		if solid:
+			var f := bm.get_faces()
+			for i in f.size():
+				shapes.append(mi.transform * f[i])
+
+	func cyl(u: float, h: float, v: float, r_top: float, r_bot: float, sh: float, m: String, sides := 8) -> void:
+		var mi := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = r_top
+		cm.bottom_radius = r_bot
+		cm.height = sh
+		cm.radial_segments = sides
+		cm.rings = 1
+		mi.mesh = cm
+		mi.material_override = Landmarks.mat(m)
+		mi.transform = Transform3D(basis(), at(u, h + sh * 0.5, v))
+		root.add_child(mi)
+
+	## Pitched roof along u: a triangular prism.
+	func roof(u: float, h: float, v: float, su: float, rise: float, sv: float, m: String) -> void:
+		var mi := MeshInstance3D.new()
+		var pm := PrismMesh.new()
+		pm.size = Vector3(sv, rise, su)
+		mi.mesh = pm
+		mi.material_override = Landmarks.mat(m)
+		mi.transform = Transform3D(basis() * Basis(Vector3.UP, PI * 0.5), at(u, h + rise * 0.5, v))
+		root.add_child(mi)
+
+	## A row of battlements along a wall top.
+	func merlons(u0: float, v0: float, u1: float, v1: float, h: float, m: String) -> void:
+		var L := Vector2(u1 - u0, v1 - v0).length()
+		var n := int(L / 1.6)
+		for k in n:
+			var t := (k + 0.5) / n
+			var mi := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.9, 1.1, 0.9)
+			mi.mesh = bm
+			mi.material_override = Landmarks.mat(m)
+			mi.transform = Transform3D(basis(), at(lerpf(u0, u1, t), h + 0.55, lerpf(v0, v1, t)))
+			root.add_child(mi)
+
+	func finish() -> Node3D:
+		if not shapes.is_empty():
+			var body := StaticBody3D.new()
+			var cs := CollisionShape3D.new()
+			var sh := ConcavePolygonShape3D.new()
+			sh.backface_collision = true
+			sh.set_faces(shapes)
+			cs.shape = sh
+			body.add_child(cs)
+			root.add_child(body)
+		return root
+
+
+static func make(name: String, ring: PackedVector2Array, ground: float, height := 0.0, rise := 0.0) -> Node3D:
+	var f := frame(ring)
+	var k := Kit.new()
+	k.c = f[0]
+	k.ax = f[1]
+	k.ay = f[2]
+	k.y0 = ground - 0.3
+	match name:
+		"Rochester Castle":
+			_castle(k, f[3], f[4])
+		"Rochester Cathedral":
+			_cathedral(k, f[3], f[4])
+		_:
+			_details(k,name,f[3],f[4],height+0.28,rise)
+	var root := k.finish()
+	# Batch static stonework by material while preserving the original collision.
+	var batches := {}
+	for child in root.get_children():
+		if not child is MeshInstance3D: continue
+		var m: Material = child.material_override
+		if not batches.has(m):
+			var surface := SurfaceTool.new()
+			surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+			batches[m]=surface
+		batches[m].append_from(child.mesh,0,child.transform)
+		child.free()
+	for m in batches:
+		var mesh := MeshInstance3D.new()
+		mesh.mesh=batches[m].commit()
+		mesh.material_override=m
+		root.add_child(mesh)
+	root.name = name.replace(".","")
+	for child in root.get_children():
+		if child is MeshInstance3D:
+			child.visibility_range_end = 1800 if name in NAMES else 950
+			child.visibility_range_end_margin = 70
+	return root
+
+
+# Retain the surveyed footprint and wall collision. Roof ornaments and
+# facade bands are visual only, so they cannot obstruct adjacent streets.
+static func _details(k:Kit,nm:String,l:float,w:float,h:float,rise:float) -> void:
+	match nm:
+		"Guildhall Museum":
+			k.box(0,h,0,4,1,4,"portland",false)
+			k.cyl(0,h+1,0,1.8,1.9,2.6,"dark")
+			for i in 8:
+				var angle := TAU*i/8.0
+				k.cyl(1.8*cos(angle),h+1,1.8*sin(angle),0.15,0.18,2.7,"portland")
+			k.cyl(0,h+3.7,0,0.3,2.4,2.1,"lead")
+			k.cyl(0,h+5.8,0,0.03,0.09,2.5,"dark")
+		"Upnor Castle":
+			k.box(0,h-0.2,0,32,4.2,12,"rag",false)
+			k.roof(0,h+4,0,33,3.2,13,"slate")
+			for side in [-1,1]:
+				k.box(side*16,h-1,0,7,8,9,"rag",false)
+				k.roof(side*16,h+7,0,8,2.8,10,"slate")
+				for i in 7:
+					k.box((i-3)*3.9,h+1,side*6.04,1.1,1.8,0.15,"dark",false)
+		"The Victorian Ropery":
+			k.roof(0,h,0,l,2.2,w,"slate")
+			for i in 12:
+				k.box((i-5.5)*l/12,h+1,0,1.2,2,1,"brick",false)
+		"Mountbatten House":
+			for i in 13:
+				for side in [-1,1]:
+					k.box(0,h-3.15*(i+1),side*w*0.5,l,0.54,0.55,"portland",false)
+			k.box(0,h,0,l*0.48,3,w*0.54,"slate",false)
+			k.cyl(0,h+3,0,0.06,0.15,7,"lead")
+		"Dockside Outlet Centre","The Pentagon Shopping Centre":
+			var length := maxf(l,w)*0.65
+			for side in [-1,1]:
+				k.box(0,h,side*5,length if l>w else 18,0.6,0.6,"lead",false)
+			k.roof(0,h,0,length if l>w else 18,3.5,10 if l>w else length,"glass")
+			for i in 8:
+				k.box((i-3.5)*l*0.07,h,0,0.45,3.6,10,"lead",false)
+		"Gun Wharf","Medway Maritime Hospital":
+			for i in 4:
+				k.box((i-1.5)*l*0.09,h,0,5.2,1.8,4.5,"lead",false)
+			var cross := nm=="Medway Maritime Hospital"
+			k.box(0,h,0,13,4,1,"nhs" if cross else "slate",false)
+			for side in [-1,1]:
+				var label := Label3D.new()
+				label.text = "NHS" if cross else "Medway Council"
+				label.font_size = 84
+				label.pixel_size = 0.041 if cross else 0.018
+				label.transform = Transform3D(k.basis()*Basis(Vector3.UP,PI if side<0 else 0.0),k.at(0,h+2,side*0.55))
+				k.root.add_child(label)
+		"Fort Amherst":
+			for side in [-1,1]:
+				k.box(side*l*0.39,h,0,2.2,1.1,2.2,"brick",false)
+				var barrel := MeshInstance3D.new()
+				var tube := CylinderMesh.new()
+				tube.top_radius=0.23
+				tube.bottom_radius=0.34
+				tube.height=3.5
+				barrel.mesh=tube
+				barrel.material_override=mat("dark")
+				barrel.transform=Transform3D(k.basis()*Basis(Vector3.RIGHT,1.32),k.at(side*l*0.39,h+1.4,1))
+				k.root.add_child(barrel)
+		_:
+			if nm.contains("Covered Slipway"):
+				var radius := maxf(3,rise)
+				for i in 12:
+					var a := PI*i/12.0
+					var b := PI*(i+1)/12.0
+					var start := Vector2(w*0.5*cos(a),radius*sin(a))
+					var end := Vector2(w*0.5*cos(b),radius*sin(b))
+					var mid := (start+end)*0.5
+					k.box(0,h+mid.y-0.13,mid.x,l,0.26,start.distance_to(end)+0.12,"glass" if i in [4,7] else "slate",false)
+					var panel := k.root.get_child(-1) as MeshInstance3D
+					panel.basis=k.basis()*Basis(Vector3.RIGHT,-(end-start).angle())
+
+
+## The keep: a roofless square tower of ragstone with three square corner turrets and one round one
+## (rebuilt after the siege of 1215), a lower forebuilding, and rows of round-headed window openings.
+static func _castle(k: Kit, L: float, W: float) -> void:
+	var s := clampf(maxf(L, W), 19.0, 23.0)
+	var hs := s * 0.5
+	var H := 34.5
+	var t := 3.4   # wall thickness
+	k.box(0, 0, -hs + t * 0.5, s, H, t, "rag")
+	k.box(0, 0, hs - t * 0.5, s, H, t, "rag")
+	k.box(-hs + t * 0.5, 0, 0, t, H, s - 2 * t, "rag")
+	k.box(hs - t * 0.5, 0, 0, t, H, s - 2 * t, "rag")
+	k.box(0, 0, 0.0, s - 2 * t, 6.0, s - 2 * t, "grass")   # floor of the ruined interior
+	k.box(0, 0, 0, t * 0.6, H - 4.0, s - 2 * t, "rag")      # the cross wall that divides the keep
+	var corners := [[-1, -1], [1, -1], [1, 1], [-1, 1]]
+	for i in 4:
+		var cu: float = corners[i][0] * (hs - 2.2)
+		var cv: float = corners[i][1] * (hs - 2.2)
+		if i == 2:
+			k.cyl(cu, 0, cv, 3.0, 3.1, H + 3.8, "rag", 16)
+		else:
+			k.box(cu, 0, cv, 5.4, H + 3.8, 5.4, "rag")
+		k.merlons(cu - 2.4, cv - 2.6, cu + 2.4, cv - 2.6, H + 3.8, "rag")
+		k.merlons(cu - 2.4, cv + 2.6, cu + 2.4, cv + 2.6, H + 3.8, "rag")
+	k.merlons(-hs + 5, -hs + 0.5, hs - 5, -hs + 0.5, H, "rag")
+	k.merlons(-hs + 5, hs - 0.5, hs - 5, hs - 0.5, H, "rag")
+	k.merlons(-hs + 0.5, -hs + 5, -hs + 0.5, hs - 5, H, "rag")
+	k.merlons(hs - 0.5, -hs + 5, hs - 0.5, hs - 5, H, "rag")
+	# window openings on every face, four storeys
+	for lvl in [7.0, 14.0, 21.5, 28.0]:
+		var wh := 2.6 if lvl < 20.0 else 3.4
+		for side in 4:
+			for col in [-0.25, 0.25]:
+				var u: float = col * s
+				var pos: Array
+				match side:
+					0: pos = [u, -hs - 0.02, 1.4, 0.15]
+					1: pos = [u, hs + 0.02, 1.4, 0.15]
+					2: pos = [-hs - 0.02, u, 0.15, 1.4]
+					_: pos = [hs + 0.02, u, 0.15, 1.4]
+				k.box(pos[0], lvl, pos[1], pos[2], wh, pos[3], "dark", false)
+	# forebuilding on one face: the entrance stair tower, two-thirds height
+	k.box(0, 0, -hs - 3.5, s * 0.55, H * 0.62, 7.0, "rag")
+	k.merlons(-s * 0.27, -hs - 6.6, s * 0.27, -hs - 6.6, H * 0.62, "rag")
+
+
+## The cathedral: long nave and aisles, transepts, central tower with lead spire and clock, and the
+## pale west front with its four turrets, great window and round-arched doorway.
+static func _cathedral(k: Kit, L: float, W: float) -> void:
+	L = clampf(L, 70.0, 110.0)
+	W = clampf(W, 24.0, 45.0)
+	var west := -L * 0.5    # the end with the lower x (west); flip if the long axis points west
+	var dir := 1.0
+	if k.ax.x < 0.0:
+		dir = -1.0
+		west = L * 0.5
+	var u0 := west
+	var u1 := -west
+	var nave_w := 12.0
+	# nave and choir
+	k.box((u0 + u1) * 0.5, 0, 0, L - 2.0, 19.0, nave_w, "caen")
+	k.roof((u0 + u1) * 0.5, 19.0, 0, L - 2.0, 6.5, nave_w + 0.8, "slate")
+	# aisles
+	for sv in [-1.0, 1.0]:
+		k.box(u0 + dir * L * 0.3, 0, sv * (nave_w * 0.5 + 3.5), L * 0.56, 10.0, 7.0, "caen")
+		k.roof(u0 + dir * L * 0.3, 10.0, sv * (nave_w * 0.5 + 3.5), L * 0.56, 2.5, 7.4, "slate")
+	# transepts (two pairs, as at Rochester)
+	for tu in [0.5, 0.78]:
+		var u: float = u0 + dir * L * tu
+		k.box(u, 0, 0, 11.0, 17.0, minf(W, 38.0), "caen")
+		var r := MeshInstance3D.new()
+		var pm := PrismMesh.new()
+		pm.size = Vector3(11.8, 5.5, minf(W, 38.0) + 0.6)
+		r.mesh = pm
+		r.material_override = mat("slate")
+		r.transform = Transform3D(k.basis(), k.at(u, 17.0 + 2.75, 0))
+		k.root.add_child(r)
+	# central tower and spire at the first crossing
+	var tc := u0 + dir * L * 0.5
+	k.box(tc, 0, 0, 12.5, 33.0, 12.5, "caen")
+	k.merlons(tc - 6, -6, tc + 6, -6, 33.0, "caen")
+	k.merlons(tc - 6, 6, tc + 6, 6, 33.0, "caen")
+	k.cyl(tc, 33.0, 0, 0.12, 5.4, 17.0, "slate", 8)
+	k.cyl(tc,50,0,0.06,0.09,2,"lead")
+	k.box(tc,51,0,1.2,0.1,0.1,"lead",false)
+	for z in [-1.0,1.0]:
+		for i in 8:
+			var u := u0+dir*L*(0.065+0.049*i)
+			k.box(u,0,z*13,0.8,10.5,1.45,"caen",false)
+			k.box(u+dir*1.9,3,z*13,1.7,5,0.16,"glass",false)
+			k.box(u+dir*1.9,3,z*13,0.14,5,0.24,"portland",false)
+			k.box(u+dir*1.9,13,z*6,1.5,4,0.18,"glass",false)
+			k.box(u+dir*1.9,13,z*6,0.13,4,0.24,"caen",false)
+		for a in [0.5,0.78]:
+			for j in range(-2,3):
+				k.box(u0+dir*L*a+1.6*j,6,z*minf(W,38)*0.5,1.1,8-abs(j)*0.7,0.17,"glass",false)
+		for j in [-4,-2,2,4]:
+			k.box(j,26,z*6.25,1.1,5,0.18,"dark",false)
+			k.box(z*6.25,26,j,0.18,5,1.1,"dark",false)
+		k.box(0,32,z*6.25,13,0.65,0.65,"portland",false)
+		k.box(z*6.25,32,0,0.65,0.65,13,"portland",false)
+	for sv in [-1.0, 1.0]:
+		k.cyl(tc, 28.0, sv * 6.3, 1.3, 1.3, 0.2, "clock", 20)
+		k.root.get_child(-1).basis=k.basis()*Basis(Vector3.RIGHT,PI*0.5)
+		k.box(tc,28,sv*6.45,0.11,1.0,0.12,"portland",false)
+		k.box(tc,28,sv*6.45,0.74,0.10,0.12,"portland",false)
+	# west front: wide screen wall, four turrets with conical caps, great window, doorway
+	var wf := u0 - dir * 0.8
+	k.box(wf, 0, 0, 2.5, 22.0, 30.0, "caen")
+	for tv in [-14.5, -6.5, 6.5, 14.5]:
+		var th := 27.0 if absf(tv) < 10.0 else 26.0
+		k.cyl(wf - dir * 0.3, 0, tv, 1.9, 2.1, th, "caen", 8)
+		k.cyl(wf - dir * 0.3, th, tv, 0.05, 2.1, 6.0, "caen", 8)
+	k.box(wf - dir * 1.28, 9.5, 0, 0.12, 9.5, 7.0, "glass", false)     # great west window
+	k.box(wf - dir * 1.28, 0, 0, 0.12, 5.0, 3.0, "dark", false)       # doorway
+	for i in range(-3,4):
+		k.box(wf-dir*1.38,9.5,i,0.2,9.5,0.12,"caen",false)
+	for y in [9.3,13.2,17.1,19.0]:
+		k.box(wf-dir*1.38,y,0,0.2,0.24,7.6,"caen",false)
+	k.merlons(wf, -6, wf, 6, 22.0, "caen")
+
+
+## Chatham Naval Memorial on the Great Lines: a Portland stone obelisk on a stepped base,
+## topped by a copper globe carried on four ship's prows.
+static func naval_memorial(pos: Vector2, ground: float) -> Node3D:
+	var k := Kit.new()
+	k.c = pos
+	k.y0 = ground - 0.2
+	k.box(0, 0, 0, 14.0, 1.0, 14.0, "portland")
+	k.box(0, 1.0, 0, 10.0, 1.0, 10.0, "portland")
+	k.box(0, 2.0, 0, 6.5, 4.0, 6.5, "portland")
+	k.cyl(0, 6.0, 0, 1.6, 2.6, 22.0, "portland", 4)
+	for i in 4:
+		var a := i * PI * 0.5 + PI * 0.25
+		k.box(cos(a) * 1.4, 26.0, sin(a) * 1.4, 0.6, 2.2, 0.6, "copper", false)
+	var ball := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.6
+	sm.height = 3.2
+	ball.mesh = sm
+	ball.material_override = mat("copper")
+	ball.position = k.at(0, 29.4, 0)
+	k.root.add_child(ball)
+	return k.finish()
+
+
+## Robson, who is always outside KFC in Gillingham.
+static func robson() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Robson"
+	var skin := StandardMaterial3D.new()
+	skin.albedo_color = Color("#8d5b3e")
+	skin.roughness = 0.8
+	var hoodie := StandardMaterial3D.new()
+	hoodie.albedo_color = Color("#2b2f38")
+	hoodie.roughness = 0.9
+	var jeans := StandardMaterial3D.new()
+	jeans.albedo_color = Color("#2f4a6e")
+	jeans.roughness = 0.9
+	var shoe := StandardMaterial3D.new()
+	shoe.albedo_color = Color("#f2f2f2")
+	var hair := StandardMaterial3D.new()
+	hair.albedo_color = Color("#16110d")
+	hair.roughness = 1.0
+	var parts := [
+		[Vector3(-0.11, 0.42, 0), Vector3(0.15, 0.84, 0.17), jeans], [Vector3(0.11, 0.42, 0), Vector3(0.15, 0.84, 0.17), jeans],
+		[Vector3(-0.11, 0.05, 0.04), Vector3(0.16, 0.1, 0.28), shoe], [Vector3(0.11, 0.05, 0.04), Vector3(0.16, 0.1, 0.28), shoe],
+		[Vector3(0, 1.18, 0), Vector3(0.46, 0.66, 0.26), hoodie],
+		[Vector3(0, 1.58, 0), Vector3(0.12, 0.12, 0.12), skin],
+		[Vector3(0, 1.75, 0), Vector3(0.23, 0.26, 0.24), skin],
+		[Vector3(0, 1.9, -0.01), Vector3(0.25, 0.07, 0.26), hair],
+	]
+	for p in parts:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = p[1]
+		mi.mesh = bm
+		mi.material_override = p[2]
+		mi.position = p[0]
+		root.add_child(mi)
+	for side in [-1.0, 1.0]:
+		var arm := Node3D.new()
+		arm.name = "ArmL" if side < 0 else "ArmR"
+		arm.position = Vector3(side * 0.3, 1.47, 0)
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.13, 0.62, 0.15)
+		mi.mesh = bm
+		mi.material_override = hoodie
+		mi.position = Vector3(0, -0.3, 0)
+		arm.add_child(mi)
+		var hand := MeshInstance3D.new()
+		var hm := BoxMesh.new()
+		hm.size = Vector3(0.1, 0.12, 0.1)
+		hand.mesh = hm
+		hand.material_override = skin
+		hand.position = Vector3(0, -0.66, 0)
+		arm.add_child(hand)
+		root.add_child(arm)
+	var lb := Label3D.new()
+	lb.text = "Robson"
+	lb.font_size = 48
+	lb.pixel_size = 0.006
+	lb.outline_size = 10
+	lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lb.position = Vector3(0, 2.3, 0)
+	lb.no_depth_test = false
+	lb.visibility_range_end = 120.0
+	root.add_child(lb)
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.3
+	cap.height = 1.9
+	cs.shape = cap
+	cs.position = Vector3(0, 0.95, 0)
+	body.add_child(cs)
+	root.add_child(body)
+	return root

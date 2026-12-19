@@ -1,0 +1,280 @@
+extends Control
+## Full-screen map (M). Scroll to zoom, drag to move, click a spot or search for a place to set the sat nav.
+
+var game: Node = null
+var zoom := 0.12          # pixels per metre
+var centre := Vector2.ZERO
+var _drag := false
+var _moved := 0.0
+var search: LineEdit
+var results: ItemList
+var info: Label
+var _hits := []
+
+const ROAD_COLS := [Color(0.35, 0.62, 0.95), Color(0.98, 0.82, 0.35), Color(0.98, 0.93, 0.7), Color(0.92, 0.92, 0.92), Color(0.7, 0.7, 0.68)]
+const ROAD_W := [3.0, 2.5, 2.0, 1.4, 1.0]
+const KIND_COLS := {"landmark": Color(0.85, 0.35, 0.95), "hospital": Color(0.95, 0.25, 0.25), "shopping": Color(0.25, 0.8, 0.85),
+	"station": Color(0.3, 0.5, 1.0), "leisure": Color(0.35, 0.8, 0.35), "food": Color(1.0, 0.6, 0.2), "shop": Color(0.9, 0.9, 0.5),
+	"church": Color(0.75, 0.75, 0.75), "school": Color(0.6, 0.6, 0.9)}
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	clip_contents = true
+	var panel := PanelContainer.new()
+	panel.position = Vector2(16,16)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#101d2b")
+	style.set_corner_radius_all(12)
+	style.set_content_margin_all(14)
+	style.set_border_width_all(1)
+	style.border_color = Color("#486074")
+	panel.add_theme_stylebox_override("panel",style)
+	panel.custom_minimum_size = Vector2(380, 0)
+	add_child(panel)
+	var vb := VBoxContainer.new()
+	panel.add_child(vb)
+	var title := Label.new()
+	title.text = "Medway   /   Sat nav"
+	title.add_theme_font_size_override("font_size",22)
+	title.add_theme_color_override("font_color",Color("#89e1d3"))
+	vb.add_theme_constant_override("separation",8)
+	vb.add_child(title)
+	search = LineEdit.new()
+	search.placeholder_text = "Where to? e.g. Rochester Castle, KFC, Hospital"
+	search.text_changed.connect(_on_search)
+	search.text_submitted.connect(func(_t): if results.item_count > 0: _pick(0))
+	vb.add_child(search)
+	results = ItemList.new()
+	results.custom_minimum_size = Vector2(360, 0)
+	results.auto_height = false
+	results.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	results.add_theme_constant_override("v_separation",7)
+	results.custom_minimum_size.y = clampf(get_viewport_rect().size.y-325,90,310)
+	results.item_activated.connect(_pick)
+	results.item_clicked.connect(func(i, _p, _b): _pick(i))
+	vb.add_child(results)
+	var hb := HBoxContainer.new()
+	vb.add_child(hb)
+	var clear := Button.new()
+	clear.text = "Clear route"
+	clear.pressed.connect(func(): game.set_destination(null, ""); _update_info())
+	hb.add_child(clear)
+	var close := Button.new()
+	close.text = "Close (M)"
+	close.pressed.connect(func(): game.toggle_big_map())
+	hb.add_child(close)
+	info = Label.new()
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD
+	info.custom_minimum_size = Vector2(360, 0)
+	vb.add_child(info)
+	var help := Label.new()
+	help.text = "Scroll: zoom   Drag: move   Click: go there"
+	help.modulate = Color(1, 1, 1, 0.7)
+	vb.add_child(help)
+
+
+func open() -> void:
+	var cp: Vector3 = game.car.global_position
+	centre = Vector2(cp.x, cp.z)
+	search.text = ""
+	_on_search("")
+	_update_info()
+	queue_redraw()
+
+
+const NOTES := {
+	"Rochester Castle":"Norman keep beside the Medway",
+	"Rochester Cathedral":"Cathedral precinct, Rochester",
+	"Gun Wharf":"Medway Council offices, Chatham",
+	"Medway Maritime Hospital":"Hospital campus, Windmill Road",
+	"Fort Amherst":"Historic defences above Chatham",
+	"The Victorian Ropery":"Historic Dockyard, Chatham",
+	"Upnor Castle":"Riverside artillery fort",
+	"Guildhall Museum":"High Street, Rochester",
+	"KFC Gillingham":"Robson waits outside the entrance",
+	"Robson":"Outside KFC in Gillingham",
+	"Dockside Outlet Centre":"Shopping at Chatham Maritime"
+}
+
+func _update_info() -> void:
+	if game.dest_name != "":
+		var miles: float = game.route_left / 1609.344
+		info.text = game.dest_name + ("  ·  %.1f mi" % miles if miles>0 else "  ·  No route")
+		if NOTES.has(game.dest_name): info.text += "\n" + NOTES[game.dest_name]
+	else:
+		info.text = ""
+
+
+func _on_search(t: String) -> void:
+	results.clear()
+	_hits.clear()
+	var nav: Nav = game.nav
+	if nav == null or not nav.ready:
+		return
+	var cp: Vector3 = game.car.global_position
+	var here := Vector2(cp.x, cp.z)
+	var q := t.strip_edges().to_lower()
+	var cands := []
+	q = q.replace("'","").replace("’","")
+	if q.length()>=2:
+		for road in nav.streets:
+			if road[0].to_lower().replace("'","").contains(q): cands.append(road)
+	for p in nav.places:
+		var nm: String = p[0]
+		if q == "":
+			if p[1] in ["landmark", "hospital", "shopping", "station"] and (p[2] as Vector2).distance_to(here) < 6000.0:
+				cands.append(p)
+		elif nm.to_lower().replace("'","").replace("’","").contains(q) or (p[1] as String) == q:
+			cands.append(p)
+	cands.sort_custom(func(a, b):
+		var sa: float = (a[2] as Vector2).distance_to(here) - (3000.0 if (a[0] as String).to_lower().begins_with(q) else 0.0)
+		var sb: float = (b[2] as Vector2).distance_to(here) - (3000.0 if (b[0] as String).to_lower().begins_with(q) else 0.0)
+		return sa < sb)
+	for p in cands.slice(0, 10):
+		_hits.append(p)
+		results.add_item("%s    %.1f mi" % [p[0], (p[2] as Vector2).distance_to(here) / 1609.0])
+
+
+func _pick(i: int) -> void:
+	if i < 0 or i >= _hits.size():
+		return
+	var p: Array = _hits[i]
+	search.release_focus()
+	game.set_destination(p[2], p[0])
+	centre = p[2]
+	zoom = maxf(zoom, 0.25)
+	_update_info()
+	queue_redraw()
+
+
+func _gui_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton:
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP and e.pressed:
+			_zoom_at(e.position, 1.2)
+		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN and e.pressed:
+			_zoom_at(e.position, 1.0 / 1.2)
+		elif e.button_index == MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				_drag = true
+				_moved = 0.0
+			else:
+				_drag = false
+				if _moved < 6.0:
+					var w := _to_world(e.position)
+					game.set_destination(w, _nearest_name(w))
+					_update_info()
+					queue_redraw()
+	elif e is InputEventMouseMotion and _drag:
+		centre -= e.relative / zoom
+		_moved += e.relative.length()
+		queue_redraw()
+
+
+func _nearest_name(w: Vector2) -> String:
+	var nav: Nav = game.nav
+	var best := ""
+	var bd := 60.0
+	for p in nav.places:
+		var d := (p[2] as Vector2).distance_to(w)
+		if d < bd:
+			bd = d
+			best = p[0]
+	if best != "":
+		return best
+	var n := nav.nearest_node(w)
+	if n >= 0:
+		for e in nav.adj[n]:
+			var nm := nav.names[nav.e_name[e]]
+			if nm != "":
+				return nm
+	return "Map point"
+
+
+func _zoom_at(pos: Vector2, f: float) -> void:
+	var before := _to_world(pos)
+	zoom = clampf(zoom * f, 0.01, 3.0)
+	centre += before - _to_world(pos)
+	queue_redraw()
+
+
+func _origin() -> Vector2:
+	return Vector2(size.x*0.5+minf(212.0,size.x*0.23),size.y*0.5)
+
+func _to_world(s: Vector2) -> Vector2:
+	return centre + (s - _origin()) / zoom
+
+
+func _to_screen(w: Vector2) -> Vector2:
+	return (w - centre) * zoom + _origin()
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.17, 0.2, 0.17))
+	if game == null:
+		return
+	var m: Dictionary = game.meta
+	draw_set_transform(_origin() - centre * zoom, 0.0, Vector2(zoom, zoom))
+	draw_texture_rect(game.water_map_tex, Rect2(Vector2(m.x0, m.z0), Vector2(m.w, m.h)), false)
+	var nav: Nav = game.nav
+	if nav != null and nav.ready:
+		for c in [4, 3, 2, 1, 0]:
+			if c == 4 and zoom < 0.15:
+				continue
+			if c == 3 and zoom < 0.04:
+				continue
+			var L: PackedVector2Array = nav.lines[c]
+			if not L.is_empty():
+				var ink: Color = ROAD_COLS[c]
+				if c>=3: ink = Color("#687470") if zoom<0.3 else Color("#a7afac")
+				draw_multiline(L,ink,ROAD_W[c]/zoom*(1.0+minf(zoom,1.0)))
+	if game.route_pts.size() > 1:
+		draw_polyline(game.route_pts, Color("#082746"), 9.0 / zoom)
+		draw_polyline(game.route_pts, Color("#30bdff"), 5.0 / zoom)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var font := get_theme_default_font()
+	if nav != null and nav.ready:
+		var taken: Array[Rect2] = [Rect2(0,0,440,size.y),Rect2(size.x-200,size.y-75,200,75)]
+		var here: Vector3 = game.car.global_position
+		taken.append(Rect2(_to_screen(Vector2(here.x,here.z))-Vector2(17,17),Vector2(34,34)))
+		if game.dest != null: taken.append(Rect2(_to_screen(game.dest)-Vector2(15,15),Vector2(30,30)))
+		for priority in [true,false]:
+			for p in nav.places:
+				var k: String = p[1]
+				var key: bool = NOTES.has(p[0]) or k=="hospital" or k=="station"
+				if key!=priority: continue
+				if not key and (zoom<0.16 or (zoom<0.5 and k not in ["landmark","shopping"])): continue
+				var sp := _to_screen(p[2])
+				if sp.x<440 or sp.x>size.x-30 or sp.y<18 or sp.y>size.y-18: continue
+				var width := font.get_string_size(p[0],HORIZONTAL_ALIGNMENT_LEFT,-1,14).x
+				var rect := Rect2(sp-Vector2(7,12),Vector2(width+24,24))
+				if rect.end.x>size.x-5: continue
+				var blocked := false
+				for box in taken:
+					if box.intersects(rect):
+						blocked=true
+						break
+				if blocked: continue
+				taken.append(rect.grow(4))
+				draw_rect(rect,Color(0.045,0.085,0.12,0.88))
+				draw_circle(sp,4.0,KIND_COLS.get(k,Color.WHITE))
+				draw_string(font,sp+Vector2(9,5),p[0],HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color.WHITE)
+	if game.dest != null:
+		var dp := _to_screen(game.dest)
+		draw_circle(dp, 9.0, Color(0.9, 0.15, 0.15))
+		draw_circle(dp, 4.0, Color.WHITE)
+	var cp: Vector3 = game.car.global_position
+	var f: Vector3 = game.car.fwd()
+	var c := _to_screen(Vector2(cp.x, cp.z))
+	var ang := atan2(f.x, -f.z)
+	var arrow := PackedVector2Array([Vector2(0, -13), Vector2(9, 10), Vector2(0, 5), Vector2(-9, 10)])
+	for i in arrow.size():
+		arrow[i] = c + arrow[i].rotated(ang)
+	draw_colored_polygon(arrow, Color(0.95, 0.2, 0.2))
+	draw_polyline(arrow + PackedVector2Array([arrow[0]]), Color.WHITE, 2.0)
+	# scale bar
+	var metres := 1000.0 if zoom < 0.2 else (200.0 if zoom < 1.0 else 50.0)
+	var bl := metres * zoom
+	draw_line(Vector2(size.x - 40 - bl, size.y - 40), Vector2(size.x - 40, size.y - 40), Color.WHITE, 3.0)
+	draw_string(font, Vector2(size.x - 40 - bl, size.y - 48), ("%d m" % metres) if metres < 1000 else "1 km", HORIZONTAL_ALIGNMENT_LEFT, -1, 14)

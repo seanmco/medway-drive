@@ -1,0 +1,13 @@
+.godot/
+build/
+shots/
+side-jobs/
+tools/export_templates/
+README-HANDOFF.md
+SIDE-JOBS.md
+*.tmp
+*.log
+*.pbf
+*.tif
+*.zip
+.env

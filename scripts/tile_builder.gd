@@ -1,0 +1,1154 @@
+class_name TileBuilder
+extends RefCounted
+## Turns one tile of OpenStreetMap features into mesh arrays.
+## Runs on worker threads, so nothing here may touch the scene tree.
+
+enum { L_LAND, L_WATER, L_RAIL, L_PAVE, L_FOOT, L_MINOR, L_MAJOR, L_MARK }
+## Height of each flat layer above the ground, so they stack without flicker.
+const LAYER_Y: Array[float] = [0.010, 0.020, 0.024, 0.028, 0.032, 0.036, 0.042, 0.048]
+
+## highway type: [width m, colour, is major road]
+const ROAD := {
+	"motorway": [15.0, "#2e3134", true], "motorway_link": [7.5, "#34373a", true],
+	"trunk": [14.0, "#303336", true], "trunk_link": [7.0, "#34373a", true],
+	"primary": [11.0, "#323538", true], "primary_link": [7.0, "#36393c", true],
+	"secondary": [10.0, "#34373a", true], "secondary_link": [6.5, "#36393c", true],
+	"tertiary": [8.5, "#36393c", false], "tertiary_link": [6.0, "#36393c", false],
+	"unclassified": [6.5, "#383b3e", false], "residential": [6.5, "#383b3e", false],
+	"living_street": [5.5, "#404246", false], "road": [6.0, "#383b3e", false],
+	"service": [4.0, "#424447", false], "track": [3.2, "#7d6e52", false],
+	"pedestrian": [5.0, "#a8a399", false], "busway": [6.0, "#383b3e", false],
+}
+## road surfaces that are not asphalt
+const SURFACE := {"paving_stones": "#837870", "sett": "#6e6760", "bricks": "#8a5548", "cobblestone": "#6f675e",
+	"unhewn_cobblestone": "#6f675e", "concrete": "#8f8f8c", "concrete:plates": "#8f8f8c", "gravel": "#9b8f78",
+	"compacted": "#8f8470", "fine_gravel": "#a39780", "dirt": "#7a6a52", "grass": "#6f8f4c", "ground": "#7a6a52"}
+const FOOT := {"footway": 1.8, "path": 1.6, "cycleway": 2.0, "bridleway": 1.8, "steps": 1.6}
+const LAND := {
+	"grass": "#7c9e57", "meadow": "#84a35c", "village_green": "#7c9e57", "recreation_ground": "#76a253",
+	"park": "#71a050", "garden": "#76a054", "grassland": "#86a35a", "common": "#82a058",
+	"forest": "#466f33", "wood": "#466f33", "farmland": "#9aab63", "farmyard": "#9c9478",
+	"residential": "#8f9a7a", "industrial": "#9e9b94", "commercial": "#a29e96", "retail": "#a39d94",
+	"cemetery": "#749560", "allotments": "#879d56", "orchard": "#82a054", "vineyard": "#889f5a",
+	"pitch": "#579a49", "golf_course": "#70a953", "playground": "#b0a181", "scrub": "#75884c",
+	"heath": "#848252", "wetland": "#6f8a6b", "mud": "#7d7462", "beach": "#d2c7a0", "sand": "#d2c7a0",
+	"nature_reserve": "#7e9c58", "construction": "#a08f74", "brownfield": "#9a917b", "landfill": "#928867",
+	"quarry": "#a89e88", "railway": "#958f85", "military": "#8b8c74", "plant_nursery": "#7c9e57",
+	"greenhouse_horticulture": "#b3bab2", "religious": "#959c80", "education": "#97a084", "parking": "#5d5f61",
+}
+## trees per square metre for areas that get trees
+const TREES := {"forest": 1.0 / 110.0, "wood": 1.0 / 110.0, "park": 1.0 / 450.0, "orchard": 1.0 / 90.0,
+	"cemetery": 1.0 / 500.0, "residential": 1.0 / 700.0, "scrub": 1.0 / 280.0, "nature_reserve": 1.0 / 380.0,
+	"garden": 1.0 / 380.0, "recreation_ground": 1.0 / 2500.0, "grass": 1.0 / 2000.0}
+const BUILD_H := {"house": 7.0, "detached": 7.5, "semidetached_house": 7.5, "terrace": 8.0, "bungalow": 4.5,
+	"garage": 2.8, "garages": 2.8, "shed": 2.5, "hut": 3.0, "roof": 4.0, "carport": 2.6, "apartments": 13.0,
+	"flats": 13.0, "commercial": 10.0, "retail": 7.0, "office": 14.0, "industrial": 8.0, "warehouse": 9.0,
+	"church": 15.0, "cathedral": 28.0, "castle": 22.0, "school": 8.0, "hospital": 14.0, "university": 14.0,
+	"hotel": 16.0, "civic": 10.0, "public": 10.0, "train_station": 8.0, "barn": 7.0, "farm_auxiliary": 6.0,
+	"greenhouse": 3.0, "static_caravan": 3.0, "houseboat": 3.0, "service": 4.0, "kiosk": 3.0}
+## brick, then the render, pebbledash and painted fronts seen all over Medway
+const BRICK := ["#8d4f3a", "#7e4533", "#985d44", "#a46f55", "#7c4e3e", "#c2b296", "#d4cbb9", "#ddd8cc", "#a19c93", "#b3ab9c",
+	"#e6e2d6", "#cfc6b0", "#bdb5a5", "#e8e0c8"]
+const SHED := ["#b2b6b9", "#9aa0a6", "#beb9b0", "#87929c", "#a99f8f"]
+const ROOF := ["#3f4045", "#4f423e", "#6e3d2f", "#37393e", "#57504b"]
+
+static func lin(h: String) -> Color:
+	return Color(h).srgb_to_linear()
+
+static func hs(n: float) -> float:
+	var v := sin(n * 12.9898 + 78.233) * 43758.5453
+	return v - floor(v)
+
+
+class Flat:
+	var v := PackedVector3Array()
+	var c := PackedColorArray()
+	var y := 0.0
+
+	func _init(h: float) -> void:
+		y = h
+
+	func tri(ax: float, az: float, bx: float, bz: float, cx: float, cz: float, col: Color, ha := 0.0, hb := 0.0, hc := 0.0) -> void:
+		# Godot's front faces wind clockwise: keep every face pointing up.
+		if (cz - az) * (bx - ax) - (cx - ax) * (bz - az) > 0.0:
+			v.append(Vector3(ax, y + ha, az)); v.append(Vector3(bx, y + hb, bz)); v.append(Vector3(cx, y + hc, cz))
+		else:
+			v.append(Vector3(ax, y + ha, az)); v.append(Vector3(cx, y + hc, cz)); v.append(Vector3(bx, y + hb, bz))
+		c.append(col); c.append(col); c.append(col)
+
+	func quad(a: Vector2, b: Vector2, d: Vector2, e: Vector2, col: Color, ha := 0.0, hb := 0.0, hd := 0.0, he := 0.0) -> void:
+		tri(a.x, a.y, b.x, b.y, d.x, d.y, col, ha, hb, hd)
+		tri(a.x, a.y, d.x, d.y, e.x, e.y, col, ha, hd, he)
+
+	func disc(o: Vector2, r: float, col: Color, n: int, h := 0.0) -> void:
+		for k in n:
+			var a0 := TAU * k / n
+			var a1 := TAU * (k + 1) / n
+			tri(o.x, o.y, o.x + cos(a0) * r, o.y + sin(a0) * r, o.x + cos(a1) * r, o.y + sin(a1) * r, col, h, h, h)
+
+	## hts: optional height of each point (bridges, ramps, tunnels)
+	func ribbon(p: PackedVector2Array, w: float, col: Color, joints: bool, hts := PackedFloat32Array()) -> void:
+		var h := w * 0.5
+		var has := hts.size() == p.size()
+		for i in p.size() - 1:
+			var a := p[i]
+			var b := p[i + 1]
+			var d := b - a
+			var L := d.length()
+			if L < 0.01:
+				continue
+			var nrm := Vector2(-d.y, d.x) / L * h
+			var ha := hts[i] if has else 0.0
+			var hb := hts[i + 1] if has else 0.0
+			quad(a + nrm, a - nrm, b - nrm, b + nrm, col, ha, ha, hb, hb)
+		if joints:
+			# round joints only where the line bends (or ends), not at every point along a straight
+			var seg := 12 if w > 9.0 else 8
+			for i in p.size():
+				if i > 0 and i < p.size() - 1:
+					var d0 := (p[i] - p[i - 1]).normalized()
+					var d1 := (p[i + 1] - p[i]).normalized()
+					if d0.dot(d1) > 0.995:
+						continue
+				disc(p[i], h, col, seg, hts[i] if has else 0.0)
+
+	func dashes(p: PackedVector2Array, off: float, w: float, dash: float, gap: float, col: Color, hts := PackedFloat32Array()) -> void:
+		var period := dash + gap
+		var h := w * 0.5
+		var phase := 0.0
+		var has := hts.size() == p.size()
+		for i in p.size() - 1:
+			var a := p[i]
+			var d := p[i + 1] - a
+			var L := d.length()
+			if L < 0.01:
+				continue
+			var ha := hts[i] if has else 0.0
+			var hb := hts[i + 1] if has else 0.0
+			var u := d / L
+			var nrm := Vector2(-u.y, u.x)
+			var s := 0.0
+			var guard := 0
+			while s < L and guard < 4000:
+				guard += 1
+				var pos := fmod(phase + s, period)
+				if pos < dash:
+					var ln := minf(dash - pos, L - s)
+					var p0 := a + u * s + nrm * off
+					var p1 := p0 + u * ln
+					var h0 := lerpf(ha, hb, s / L)
+					var h1 := lerpf(ha, hb, (s + ln) / L)
+					quad(p0 + nrm * h, p0 - nrm * h, p1 - nrm * h, p1 + nrm * h, col, h0, h0, h1, h1)
+					s += maxf(ln, 0.001)
+				else:
+					s += period - pos
+			phase = fmod(phase + L, period)
+	func poly(ring: PackedVector2Array, col: Color, h := 0.0) -> void:
+		var idx := Geometry2D.triangulate_polygon(ring)
+		for i in range(0, idx.size(), 3):
+			var a := ring[idx[i]]
+			var b := ring[idx[i + 1]]
+			var d := ring[idx[i + 2]]
+			tri(a.x, a.y, b.x, b.y, d.x, d.y, col, h, h, h)
+
+
+class Solid:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var uv := PackedVector2Array()
+
+	func tri(a: Vector3, b: Vector3, d: Vector3, nn: Vector3, col: Color) -> void:
+		if (d - a).cross(b - a).dot(nn) >= 0.0:
+			v.append(a); v.append(b); v.append(d)
+		else:
+			v.append(a); v.append(d); v.append(b)
+		n.append(nn); n.append(nn); n.append(nn)
+		c.append(col); c.append(col); c.append(col)
+
+	func tri_uv(a: Vector3, b: Vector3, d: Vector3, ua: Vector2, ub: Vector2, ud: Vector2, nn: Vector3, col: Color) -> void:
+		if (d - a).cross(b - a).dot(nn) >= 0.0:
+			v.append(a); v.append(b); v.append(d)
+			uv.append(ua); uv.append(ub); uv.append(ud)
+		else:
+			v.append(a); v.append(d); v.append(b)
+			uv.append(ua); uv.append(ud); uv.append(ub)
+		n.append(nn); n.append(nn); n.append(nn)
+		c.append(col); c.append(col); c.append(col)
+
+
+## Main thread only: wrap triangle arrays in a mesh.
+static func array_mesh(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, uv: PackedVector2Array, mat: Material) -> ArrayMesh:
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_NORMAL] = n
+	arr[Mesh.ARRAY_COLOR] = c
+	if not uv.is_empty():
+		arr[Mesh.ARRAY_TEX_UV] = uv
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	if mat:
+		m.surface_set_material(0, mat)
+	return m
+
+
+## Bridges, embankments, cuttings and tunnels along a road or railway.
+## Heights are absolute (metres above Ordnance Datum); the ground comes from the LIDAR terrain.
+class Works:
+	var conc := Solid.new()    # concrete and steel
+	var earth := Solid.new()   # grassy embankment slopes
+	var tube := Solid.new()    # tunnel lining
+	var glow := Solid.new()    # tunnel light strips
+	var colli := Solid.new()   # extra collision faces (road surfaces, decks, parapets, walls)
+	var cuts := PackedFloat32Array()    # open cuttings, ax az bx bz radius: the ground is cut away here
+	var below := PackedFloat32Array()   # cuttings and tunnels: the car ignores the ground here
+	var lamps := PackedVector3Array()
+	const TOP := 5.6                    # tunnel ceiling height above the road
+	var concrete := TileBuilder.lin("#a09d95")
+	var dark := TileBuilder.lin("#77746d")
+	var grass := TileBuilder.lin("#6f8f4c")
+	var steel := TileBuilder.lin("#a9adb1")
+	var lining := TileBuilder.lin("#c9c6bb")
+	var roof := TileBuilder.lin("#3c3e41")
+
+	static func V(p: Vector2, h: float) -> Vector3:
+		return Vector3(p.x, h, p.y)
+
+	static func G(p: Vector2) -> float:
+		return Terrain.height(p.x, p.y)
+
+	var owner_car := false              # set while adding the faces of a road cars drive on
+	var owner_id := 0
+	var colli_car := PackedInt32Array()  # per collision triangle: road id + 1 if it is a car road's own driving surface, else 0
+	var car_segs := PackedFloat32Array()   # ax az bx bz ha hb half id: lanes that must stay clear
+	var car_grid := {}                     # 20 m cells -> segment indices
+	var pier_q := []
+	const BLEND := 3.0   # metres over which a road surface eases down to meet a lower crossing road
+
+	## Height for a point of road `owner`'s driving surface where it overlaps another, lower road: the same as
+	## that road inside its carriageway, easing back to its own height over BLEND metres outside it.
+	## True if a building footprint overlaps a car road's carriageway at street level (not a road far
+	## above it on a bridge or below it in a tunnel).
+	func blocks_lane(ring: PackedVector2Array) -> bool:
+		var lo := Vector2(INF, INF)
+		var hi := Vector2(-INF, -INF)
+		for q in ring:
+			lo = lo.min(q)
+			hi = hi.max(q)
+		var g := Terrain.height((lo.x + hi.x) * 0.5, (lo.y + hi.y) * 0.5)
+		var seen := {}
+		for cx in range(floori(lo.x / 20.0), floori(hi.x / 20.0) + 1):
+			for cz in range(floori(lo.y / 20.0), floori(hi.y / 20.0) + 1):
+				var k := Vector2i(cx, cz)
+				if not car_grid.has(k):
+					continue
+				for si in car_grid[k]:
+					if seen.has(si):
+						continue
+					seen[si] = true
+					var o: int = si * 8
+					var a := Vector2(car_segs[o], car_segs[o + 1])
+					var b := Vector2(car_segs[o + 2], car_segs[o + 3])
+					var y := (car_segs[o + 4] + car_segs[o + 5]) * 0.5
+					if absf(y - g) > 3.0:
+						continue
+					var clear := car_segs[o + 6] - 0.4   # a wall may overhang the kerb a little
+					if clear <= 0.5:
+						continue
+					if Geometry2D.is_point_in_polygon(a, ring) or Geometry2D.is_point_in_polygon(b, ring) or Geometry2D.is_point_in_polygon((a + b) * 0.5, ring):
+						return true
+					var n := ring.size()
+					for i in n:
+						var c := ring[i]
+						var d := ring[(i + 1) % n]
+						var cp: PackedVector2Array = Geometry2D.get_closest_points_between_segments(a, b, c, d)
+						if cp[0].distance_to(cp[1]) < clear:
+							return true
+		return false
+
+	func merged_height(q: Vector2, y: float, owner: int) -> float:
+		var best := y
+		var k := Vector2i(floori(q.x / 20.0), floori(q.y / 20.0))
+		if not car_grid.has(k):
+			return y
+		for si in car_grid[k]:
+			var o: int = si * 8
+			if int(car_segs[o + 7]) == owner:
+				continue
+			var half := car_segs[o + 6]
+			var a := Vector2(car_segs[o], car_segs[o + 1])
+			var b := Vector2(car_segs[o + 2], car_segs[o + 3])
+			var cp := Geometry2D.get_closest_point_to_segment(q, a, b)
+			var r := cp.distance_to(q)
+			if r > half + BLEND:
+				continue
+			var t := 0.0 if a.distance_squared_to(b) < 1e-4 else a.distance_to(cp) / a.distance_to(b)
+			var h := lerpf(car_segs[o + 4], car_segs[o + 5], t) + 0.04
+			if h >= y - 0.01 or h < y - 2.5:
+				continue
+			var f := 0.0 if r <= half else smoothstep(0.0, 1.0, (r - half) / BLEND)
+			best = minf(best, lerpf(h, y, f))
+		return best
+
+	## Re-emit a driving-surface triangle in small pieces, each corner eased to meet lower crossing roads.
+	func merge_tri(a: Vector3, b: Vector3, c: Vector3, owner: int, out: PackedVector3Array, depth := 0) -> void:
+		var longest := maxf(a.distance_to(b), maxf(b.distance_to(c), c.distance_to(a)))
+		if longest > 1.6 and depth < 6:
+			var ab := (a + b) * 0.5
+			var bc := (b + c) * 0.5
+			var ca := (c + a) * 0.5
+			merge_tri(a, ab, ca, owner, out, depth + 1)
+			merge_tri(ab, b, bc, owner, out, depth + 1)
+			merge_tri(ca, bc, c, owner, out, depth + 1)
+			merge_tri(ab, bc, ca, owner, out, depth + 1)
+			return
+		for v in [a, b, c]:
+			out.append(Vector3(v.x, merged_height(Vector2(v.x, v.z), v.y, owner), v.z))
+
+	func overlaps_lower(a: Vector3, b: Vector3, c: Vector3, owner: int) -> bool:
+		for v in [a, b, c, (a + b + c) / 3.0, (a + b) * 0.5, (b + c) * 0.5, (c + a) * 0.5]:
+			if merged_height(Vector2(v.x, v.z), v.y, owner) < v.y - 0.005:
+				return true
+		return false
+
+	func ctri(a: Vector3, b: Vector3, c: Vector3) -> void:
+		# physics: skip slivers, a zero-area face gives the wheel rays a NaN normal
+		if (b - a).cross(c - a).length_squared() > 1e-4:
+			colli.v.append(a); colli.v.append(b); colli.v.append(c)
+			colli_car.append(owner_id + 1 if owner_car else 0)
+
+	## Lanes of a road cars use: nothing else may stand in them.
+	func add_car_line(p: PackedVector2Array, hts: PackedFloat32Array, half: float) -> void:
+		for i in p.size() - 1:
+			var si := car_segs.size() / 8
+			car_segs.append_array(PackedFloat32Array([p[i].x, p[i].y, p[i + 1].x, p[i + 1].y, hts[i], hts[i + 1], half, owner_id]))
+			var reach := half + BLEND
+			var x0 := floori((minf(p[i].x, p[i + 1].x) - reach) / 20.0)
+			var x1 := floori((maxf(p[i].x, p[i + 1].x) + reach) / 20.0)
+			var z0 := floori((minf(p[i].y, p[i + 1].y) - reach) / 20.0)
+			var z1 := floori((maxf(p[i].y, p[i + 1].y) + reach) / 20.0)
+			for gx in range(x0, x1 + 1):
+				for gz in range(z0, z1 + 1):
+					var k := Vector2i(gx, gz)
+					if not car_grid.has(k):
+						car_grid[k] = PackedInt32Array()
+					car_grid[k].append(si)
+
+	## True when point q (height y) is inside a car lane, between `below` under and `above` over the road surface.
+	func in_lane(q: Vector2, y: float, below: float, above: float, margin: float, ignore := -1) -> bool:
+		var k := Vector2i(floori(q.x / 20.0), floori(q.y / 20.0))
+		if not car_grid.has(k):
+			return false
+		for si in car_grid[k]:
+			var o: int = si * 8
+			if int(car_segs[o + 7]) == ignore:
+				continue
+			var a := Vector2(car_segs[o], car_segs[o + 1])
+			var b := Vector2(car_segs[o + 2], car_segs[o + 3])
+			var cp := Geometry2D.get_closest_point_to_segment(q, a, b)
+			if cp.distance_to(q) > car_segs[o + 6] - margin:
+				continue
+			var t := 0.0 if a.distance_squared_to(b) < 1e-4 else a.distance_to(cp) / a.distance_to(b)
+			var h := lerpf(car_segs[o + 4], car_segs[o + 5], t)
+			if y > h - below and y < h + above:
+				return true
+		return false
+
+	## After all roads: build the bridge legs that don't land in a road, and take away the collision of
+	## anything else (walls, parapets, rails, footbridge decks, other bores) that stands in a car lane.
+	func finish() -> void:
+		for pq in pier_q:
+			var c: Vector2 = pq[0]
+			var top: float = pq[1]
+			var u: Vector2 = pq[2]
+			var nr: Vector2 = pq[3]
+			var half: float = pq[4]
+			var blocked := false
+			for s in [Vector2.ZERO, nr * half * 0.6, -nr * half * 0.6, u * 1.1, -u * 1.1]:
+				var q: Vector2 = c + s
+				# a lane under this bridge, anywhere between the ground and just below the deck
+				if in_lane(q, top - 2.0, 0.0, top - 2.0 - G(q) + 6.0, -1.5):
+					blocked = true
+					break
+			if not blocked:
+				_pier(c, top, u, nr, half)
+		if car_segs.is_empty():
+			return
+		var keep := PackedVector3Array()
+		var n := colli.v.size() / 3
+		for i in n:
+			var a := colli.v[i * 3]
+			var b := colli.v[i * 3 + 1]
+			var c := colli.v[i * 3 + 2]
+			var nrm := (b - a).cross(c - a).normalized()
+			var owner := colli_car[i] - 1 if i < colli_car.size() else -1
+			var car_floor := owner >= 0 and absf(nrm.y) > 0.7
+			var drop := false
+			if car_floor:
+				# where this road's surface lies over a lower crossing road (a level street across a hill),
+				# ease it down to meet that road so it leaves no ledge
+				if overlaps_lower(a, b, c, owner):
+					merge_tri(a, b, c, owner, keep)
+					continue
+			else:
+				# sample the face: corners, edge midpoints, centre and a few inner points
+				for w in [Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.5, 0.5, 0), Vector3(0, 0.5, 0.5), Vector3(0.5, 0, 0.5),
+						Vector3(0.34, 0.33, 0.33), Vector3(0.7, 0.15, 0.15), Vector3(0.15, 0.7, 0.15), Vector3(0.15, 0.15, 0.7)]:
+					var q: Vector3 = a * w.x + b * w.y + c * w.z
+					if in_lane(Vector2(q.x, q.z), q.y, -0.12, 3.2, 0.55):
+						drop = true
+						break
+			if not drop:
+				keep.append(a); keep.append(b); keep.append(c)
+		colli.v = keep
+
+	func quad(s: Solid, a: Vector3, b: Vector3, c: Vector3, d: Vector3, nn: Vector3, col: Color, solid := false) -> void:
+		s.tri(a, b, c, nn, col)
+		s.tri(a, c, d, nn, col)
+		if solid:
+			ctri(a, b, c)
+			ctri(a, c, d)
+
+	## the driving surface, for physics: the car rides on the road itself, not the terrain under it
+	func road_collision(p: PackedVector2Array, hts: PackedFloat32Array, w: float) -> void:
+		var h := w * 0.5
+		for i in p.size() - 1:
+			var a := p[i]
+			var b := p[i + 1]
+			var d := b - a
+			if d.length() < 0.01:
+				continue
+			var nr := Vector2(-d.y, d.x).normalized() * h
+			ctri(V(a + nr, hts[i] + 0.04), V(b + nr, hts[i + 1] + 0.04), V(b - nr, hts[i + 1] + 0.04))
+			ctri(V(a + nr, hts[i] + 0.04), V(b - nr, hts[i + 1] + 0.04), V(a - nr, hts[i] + 0.04))
+		# round pads fill the gaps at bends; each is tilted to the road's own slope there, so on a hill
+		# its downhill edge doesn't stand up as a kerb
+		for i in p.size():
+			var i0 := maxi(i - 1, 0)
+			var i1 := mini(i + 1, p.size() - 1)
+			var run := p[i0].distance_to(p[i1])
+			var grad := Vector2.ZERO
+			if run > 0.01:
+				grad = (p[i1] - p[i0]) / run * ((hts[i1] - hts[i0]) / run)
+			for k in 12:
+				var a0 := TAU * k / 12.0
+				var a1 := TAU * (k + 1) / 12.0
+				var o0 := Vector2(cos(a0), sin(a0)) * h
+				var o1 := Vector2(cos(a1), sin(a1)) * h
+				ctri(V(p[i], hts[i] + 0.04), V(p[i] + o0, hts[i] + 0.04 + o0.dot(grad)), V(p[i] + o1, hts[i] + 0.04 + o1.dot(grad)))
+
+	func structure(p: PackedVector2Array, hts: PackedFloat32Array, w: float, bridge: bool, tunnel: bool, ps: bool, pe: bool) -> void:
+		var half := w * 0.5
+		var dist := 0.0
+		var next_pier := 14.0
+		var next_lamp := 8.0
+		var gr := PackedFloat32Array()
+		for q in p:
+			gr.append(G(q))
+		for i in p.size() - 1:
+			var a := p[i]
+			var b := p[i + 1]
+			var d := b - a
+			var L := d.length()
+			if L < 0.01:
+				continue
+			var u := d / L
+			var nr := Vector2(-u.y, u.x)
+			var ha := hts[i]
+			var hb := hts[i + 1]
+			var ra := ha - gr[i]
+			var rb := hb - gr[i + 1]
+			var hi := maxf(ra, rb)
+			var lo := minf(ra, rb)
+			if bridge and hi > 1.0:
+				_deck(a, b, ha, hb, nr, half)
+				while next_pier < dist + L:
+					var t := (next_pier - dist) / L
+					var c := a + d * t
+					var top := lerpf(ha, hb, t)
+					if top - G(c) > 3.0:
+						pier_q.append([c, top, u, nr, half])
+					next_pier += 34.0
+			elif not bridge and not tunnel and hi > 0.6 and lo > -0.3:
+				_bank(a, b, ha, hb, nr, half)
+			elif lo < -0.6:
+				if tunnel and hi < -3.0:
+					_tube(a, b, ha, hb, nr, half)
+					while next_lamp < dist + L:
+						var t := (next_lamp - dist) / L
+						var q := a + d * t
+						lamps.append(Vector3(q.x, lerpf(ha, hb, t) + TOP - 0.5, q.y))
+						next_lamp += 42.0
+				else:
+					_cut(a, b, ha, hb, nr, half)
+			dist += L
+		if tunnel and p.size() >= 2:
+			if ps and hts[0] - gr[0] < -0.3:
+				_portal(p[0], (p[0] - p[1]).normalized(), hts[0], half)
+			if pe and hts[hts.size() - 1] - gr[gr.size() - 1] < -0.3:
+				var n := p.size()
+				_portal(p[n - 1], (p[n - 1] - p[n - 2]).normalized(), hts[n - 1], half)
+
+	func _deck(a: Vector2, b: Vector2, ha: float, hb: float, nr: Vector2, half: float) -> void:
+		for s in [-1.0, 1.0]:
+			var o: Vector2 = nr * s * half
+			var oi: Vector2 = nr * s * (half - 0.35)
+			var n3 := Vector3(nr.x * s, 0.0, nr.y * s)
+			quad(conc, V(a + o, ha - 1.3), V(b + o, hb - 1.3), V(b + o, hb + 1.1), V(a + o, ha + 1.1), n3, concrete, true)
+			quad(conc, V(a + o, ha + 1.1), V(b + o, hb + 1.1), V(b + oi, hb + 1.1), V(a + oi, ha + 1.1), Vector3.UP, concrete)
+			quad(conc, V(a + oi, ha), V(b + oi, hb), V(b + oi, hb + 1.1), V(a + oi, ha + 1.1), -n3, concrete, true)
+		var o2 := nr * half
+		quad(conc, V(a + o2, ha - 1.3), V(b + o2, hb - 1.3), V(b - o2, hb - 1.3), V(a - o2, ha - 1.3), Vector3.DOWN, dark)
+
+	func _pier(c: Vector2, h: float, u: Vector2, nr: Vector2, half: float) -> void:
+		var across := maxf(half * 0.6, 1.0)
+		var along := 1.1
+		var bottom := G(c) - 4.0
+		var top := h - 1.3
+		var corners := [c + nr * across + u * along, c - nr * across + u * along, c - nr * across - u * along, c + nr * across - u * along]
+		var normals := [Vector3(u.x, 0, u.y), Vector3(-nr.x, 0, -nr.y), Vector3(-u.x, 0, -u.y), Vector3(nr.x, 0, nr.y)]
+		for k in 4:
+			var p0: Vector2 = corners[k]
+			var p1: Vector2 = corners[(k + 1) % 4]
+			quad(conc, V(p0, bottom), V(p1, bottom), V(p1, top), V(p0, top), normals[k], concrete, true)
+
+	## embankment: grass verge, slopes down to the real ground either side, guard rails when high
+	func _bank(a: Vector2, b: Vector2, ha: float, hb: float, nr: Vector2, half: float) -> void:
+		for s in [-1.0, 1.0]:
+			var e: Vector2 = nr * s * (half + 0.5)
+			var o: Vector2 = nr * s * half
+			var ra := maxf(ha - G(a + e), 0.0)
+			var rb := maxf(hb - G(b + e), 0.0)
+			var ea: Vector2 = nr * s * (half + 0.5 + ra * 1.6)
+			var eb: Vector2 = nr * s * (half + 0.5 + rb * 1.6)
+			var slope := Vector3(nr.x * s, 1.6, nr.y * s).normalized()
+			quad(earth, V(a + o, ha), V(b + o, hb), V(b + e, hb), V(a + e, ha), Vector3.UP, grass)
+			quad(earth, V(a + e, ha), V(b + e, hb), V(b + eb, minf(G(b + eb), hb) - 0.3), V(a + ea, minf(G(a + ea), ha) - 0.3), slope, grass)
+			if maxf(ra, rb) > 1.2:
+				var g: Vector2 = nr * s * (half + 0.3)
+				var n3 := Vector3(nr.x * s, 0.0, nr.y * s)
+				quad(conc, V(a + g, ha + 0.45), V(b + g, hb + 0.45), V(b + g, hb + 0.8), V(a + g, ha + 0.8), -n3, steel)
+				quad(conc, V(a + g, ha + 0.45), V(b + g, hb + 0.45), V(b + g, hb + 0.8), V(a + g, ha + 0.8), n3, steel)
+				ctri(V(a + g, ha), V(b + g, hb), V(b + g, hb + 0.9))
+				ctri(V(a + g, ha), V(b + g, hb + 0.9), V(a + g, ha + 0.9))
+
+	## open cutting: retaining walls from the road up to just above the ground either side
+	func _cut(a: Vector2, b: Vector2, ha: float, hb: float, nr: Vector2, half: float) -> void:
+		for s in [-1.0, 1.0]:
+			var o: Vector2 = nr * s * half
+			var e: Vector2 = nr * s * (half + 0.8)
+			var e2: Vector2 = nr * s * (half + 1.1)
+			var ta := maxf(G(a + e2), ha) + 0.9
+			var tb := maxf(G(b + e2), hb) + 0.9
+			var n_in := Vector3(-nr.x * s, 0.0, -nr.y * s)
+			quad(conc, V(a + e, ha), V(b + e, hb), V(b + e, tb), V(a + e, ta), n_in, concrete, true)
+			quad(conc, V(a + e, ta), V(b + e, tb), V(b + e2, tb), V(a + e2, ta), Vector3.UP, concrete)
+			quad(conc, V(a + e2, ta - 1.4), V(b + e2, tb - 1.4), V(b + e2, tb), V(a + e2, ta), -n_in, concrete, true)
+			quad(conc, V(a + o, ha + 0.03), V(b + o, hb + 0.03), V(b + e, hb + 0.03), V(a + e, ha + 0.03), Vector3.UP, dark, true)
+		cuts.append_array(PackedFloat32Array([a.x, a.y, b.x, b.y, half + 1.15]))
+		below.append_array(PackedFloat32Array([a.x, a.y, b.x, b.y, half + 1.0]))
+
+	func _tube(a: Vector2, b: Vector2, ha: float, hb: float, nr: Vector2, half: float) -> void:
+		var hw := half + 0.9
+		for s in [-1.0, 1.0]:
+			var e: Vector2 = nr * s * hw
+			var o: Vector2 = nr * s * half
+			var n_in := Vector3(-nr.x * s, 0.0, -nr.y * s)
+			quad(tube, V(a + e, ha), V(b + e, hb), V(b + e, hb + TOP), V(a + e, ha + TOP), n_in, lining, true)
+			# raised service walkway along each wall
+			quad(tube, V(a + o, ha + 0.25), V(b + o, hb + 0.25), V(b + e, hb + 0.25), V(a + e, ha + 0.25), Vector3.UP, dark, true)
+			quad(tube, V(a + o, ha), V(b + o, hb), V(b + o, hb + 0.25), V(a + o, ha + 0.25), n_in, dark, true)
+			# light strip
+			var l0: Vector2 = nr * s * (half * 0.55)
+			var l1: Vector2 = nr * s * (half * 0.55 + 0.3)
+			quad(glow, V(a + l0, ha + TOP - 0.03), V(b + l0, hb + TOP - 0.03), V(b + l1, hb + TOP - 0.03), V(a + l1, ha + TOP - 0.03), Vector3.DOWN, Color.WHITE)
+		var c := nr * hw
+		quad(tube, V(a + c, ha + TOP), V(b + c, hb + TOP), V(b - c, hb + TOP), V(a - c, ha + TOP), Vector3.DOWN, roof, true)
+		below.append_array(PackedFloat32Array([a.x, a.y, b.x, b.y, hw + 0.5]))
+
+	## headwall over a tunnel mouth, facing out along `out`
+	func _portal(c: Vector2, out: Vector2, h: float, half: float) -> void:
+		var nr := Vector2(-out.y, out.x) * (half + 1.5)
+		var n3 := Vector3(out.x, 0.0, out.y)
+		var top := maxf(G(c) + 1.2, h + TOP)
+		quad(conc, V(c + nr, h + TOP), V(c - nr, h + TOP), V(c - nr, top), V(c + nr, top), n3, concrete, true)
+		quad(conc, V(c + nr, h + TOP), V(c - nr, h + TOP), V(c - nr, top), V(c + nr, top), -n3, concrete)
+		quad(conc, V(c + nr, h + TOP - 0.6), V(c - nr, h + TOP - 0.6), V(c - nr, h + TOP), V(c + nr, h + TOP), n3, dark)
+
+
+static func _pts(a: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	out.resize(a.size() >> 1)
+	for i in out.size():
+		out[i] = Vector2(float(a[i * 2]) * 0.1, float(a[i * 2 + 1]) * 0.1)
+	return out
+
+static func area(r: PackedVector2Array) -> float:
+	var s := 0.0
+	var n := r.size()
+	for i in n:
+		var p := r[i]
+		var q := r[(i + 1) % n]
+		s += p.x * q.y - q.x * p.y
+	return s * 0.5
+
+static func _grid_add(grid: Dictionary, x0: float, z0: float, x1: float, z1: float, item) -> void:
+	for cx in range(floori(x0 / 40.0), floori(x1 / 40.0) + 1):
+		for cz in range(floori(z0 / 40.0), floori(z1 / 40.0) + 1):
+			var k := Vector2i(cx, cz)
+			if not grid.has(k):
+				grid[k] = []
+			grid[k].append(item)
+
+## Road segments are stored 7 floats each: ax, az, bx, bz, road index, height at a, height at b.
+const SEG := 7
+
+static func seg_dist(segs: PackedFloat32Array, i: int, p: Vector2) -> float:
+	var a := Vector2(segs[i * SEG], segs[i * SEG + 1])
+	var b := Vector2(segs[i * SEG + 2], segs[i * SEG + 3])
+	return p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b))
+
+
+# Project steep outliers onto a grade envelope anchored at the junctions.
+static func ease_grade(p:PackedVector2Array, h:PackedFloat32Array) -> void:
+	if p.size()<3 or p.size()!=h.size(): return
+	var length := 0.0
+	var peak := 0.0
+	for j in range(1,p.size()):
+		var d := p[j].distance_to(p[j-1])
+		length += d
+		peak = maxf(peak,absf(h[j]-h[j-1])/maxf(d,0.01))
+	if peak<0.24 or length<1: return
+	var limit := maxf(0.19,absf(h[-1]-h[0])/length+0.01)
+	var left := length
+	for j in range(1,p.size()-1):
+		var d := p[j].distance_to(p[j-1])
+		left -= d
+		var lo := maxf(h[j-1]-limit*d,h[-1]-limit*left)
+		var hi := minf(h[j-1]+limit*d,h[-1]+limit*left)
+		h[j] = clampf(h[j],lo,hi)
+
+## feats: [{t: tags, p: [x*10, z*10, ...], e: [height*10, ...]}, ...]; key "i_j" also builds the ground.
+static func build(feats: Array, key := "") -> Dictionary:
+	var flats: Array[Flat] = []
+	for y in LAYER_Y:
+		flats.append(Flat.new(y))
+	var walls := Solid.new()
+	var roofs := Solid.new()
+	var segs := PackedFloat32Array()
+	var roads := []
+	var grid := {}     # Vector2i -> [segment index]
+	var bgrid := {}    # Vector2i -> [building ring], for keeping trees off buildings
+	var lands := []
+	var works := Works.new()
+	var seam := "res://data/terrain/lanes_%s.bin" % key
+	if FileAccess.file_exists(seam):
+		var extra := FileAccess.get_file_as_bytes(seam).to_float32_array()
+		for j in range(0,extra.size(),7):
+			works.add_car_line(PackedVector2Array([Vector2(extra[j],extra[j+1]),Vector2(extra[j+2],extra[j+3])]),PackedFloat32Array([extra[j+4],extra[j+5]]),extra[j+6])
+	var white := lin("#e6e3d8")
+	var yellow := lin("#d9ad25")
+	var pave := lin("#9c9a94")
+	var water := lin("#3a6a8a")
+	var rail := lin("#5f574f")
+	var steel := lin("#9a9a9a")
+	var foot := lin("#b9b3a7")
+
+	var named_shops := []
+	var landmarks := []
+	var lidar_trees := PackedFloat32Array()
+	var pending_buildings := []   # built after the roads, so any that stand in a driving lane can be left out
+	for f in feats:
+		var t: Dictionary = f["t"]
+		if t.has("_trees"):
+			# measured tree tops: x, z, ground, height (decimetres)
+			var tr: Array = f["tr"]
+			for k in range(0, tr.size() - 3, 4):
+				var x := float(tr[k]) * 0.1
+				var z := float(tr[k + 1]) * 0.1
+				lidar_trees.append_array(PackedFloat32Array([x, z, hs(x * 0.37 + z), float(tr[k + 2]) * 0.1, float(tr[k + 3]) * 0.1]))
+			continue
+		var p := _pts(f["p"])
+		if p.size() < 2:
+			continue
+		if t.has("building") and not t.has("highway"):
+			if t.get("name", "") in Landmarks.NAMES:
+				landmarks.append([t["name"], p, float(t.get("_g", "0")) * 0.1])
+				continue
+			var nm: String = t.get("name","")
+			var site: String = Landmarks.SITES.get(nm,"")
+			if nm=="Warhammer" and p[0].distance_to(Vector2(-369,667))<100 and float(t.get("_hw","0"))>350: site="Mountbatten House"
+			if nm.contains("Covered Slipway"): site=nm
+			if site!="":
+				t=t.duplicate()
+				t["_site"]=site
+				t["roof:shape"]="flat"
+				t["building:colour"]="#995d47" if site in ["The Victorian Ropery","Guildhall Museum","Fort Amherst","Medway Maritime Hospital"] else ("#958570" if site=="Upnor Castle" else "#b6b5ae")
+				var sign := t.duplicate()
+				sign["name"]=site
+				named_shops.append([p,sign])
+			pending_buildings.append([p, t])
+			if site=="" and t.has("name") and (t.has("shop") or t.has("_shop") or t.get("amenity", "") in ["fast_food", "restaurant", "cafe", "pub", "bank", "pharmacy"]):
+				named_shops.append([p, t])
+			continue
+		var hts := PackedFloat32Array()
+		if f.has("e") and (f["e"] as Array).size() == p.size():
+			for e in f["e"]:
+				hts.append(float(e) * 0.1)
+		elif t.has("highway") or t.has("railway") or t.has("waterway"):
+			for q in p:
+				hts.append(Terrain.height(q.x, q.y))
+		# The two A289 bores are split into OSM ways with independent depth
+		# estimates. Keep the measured outer portals and interpolate through
+		# the submerged section, so both tiles use identical seam elevations.
+		if t.get("name","") == "Medway Tunnel" and t.get("tunnel","") == "yes" and hts.size() == p.size():
+			var east := p[-1].x > p[0].x
+			for j in p.size():
+				var x := p[j].x
+				var l := -483.4 if east else -484.6
+				var r := 237.1 if east else 235.8
+				var a := -9.4 if east else -9.9
+				var b := -10.5 if east else -11.1
+				hts[j] = lerpf(a,b,smoothstep(l,r,x)) - 1.8*sin(PI*clampf((x-l)/(r-l),0,1))
+			t = t.duplicate()
+			if minf(p[0].x,p[-1].x)>-480: t.erase("_ps" if east else "_pe")
+			if maxf(p[0].x,p[-1].x)<230: t.erase("_pe" if east else "_ps")
+		var raised := true
+		var is_bridge: bool = t.get("bridge", "no") != "no"
+		var is_tunnel: bool = t.get("tunnel", "no") != "no" and t.get("tunnel", "") != "building_passage"
+		if t.has("highway"):
+			var hw: String = t["highway"]
+			if t.get("area", "") == "yes":
+				var ac: String = ROAD[hw][1] if ROAD.has(hw) else "#a8a399"
+				lands.append([p, lin(ac), 1, "", ""])
+				continue
+			if not ROAD.has(hw):
+				if FOOT.has(hw):
+					flats[L_FOOT].ribbon(p, FOOT[hw], foot, false, hts)
+					works.structure(p, hts, FOOT[hw], is_bridge, false, false, false)
+					if is_bridge:
+						works.road_collision(p, hts, FOOT[hw])
+				continue
+			ease_grade(p,hts)
+			var st: Array = ROAD[hw]
+			var w: float = st[0]
+			var lanes := int(t.get("lanes", "0"))
+			if lanes > 0 and st[2]:
+				w = maxf(w * 0.7, lanes * 3.4 + 1.0)
+			var svc: String = t.get("service", "")
+			if hw == "service" and (svc == "parking_aisle" or svc == "driveway"):
+				w = 3.2
+			var oneway: bool = t.get("oneway", "") == "yes" or t.get("junction", "") == "roundabout" or hw == "motorway"
+			var sw: String = t.get("sidewalk", "")
+			var deck_w := w
+			if hw in ["residential", "living_street", "tertiary", "secondary", "primary", "unclassified"] and sw != "no" and sw != "none" \
+					and (hw == "residential" or hw == "living_street" or sw != ""):
+				flats[L_PAVE].ribbon(p, w + 4.0, pave, true, hts)
+				deck_w = w + 4.0
+			var rc := lin(st[1])
+			var surf: String = t.get("surface", "")
+			if SURFACE.has(surf):
+				rc = lin(SURFACE[surf])
+			flats[L_MAJOR if st[2] else L_MINOR].ribbon(p, w, rc, true, hts)
+			if raised:
+				works.owner_id += 1
+				works.owner_car = true
+				works.add_car_line(p, hts, w * 0.5)
+				works.road_collision(p, hts, deck_w)
+				works.owner_car = false
+				works.structure(p, hts, deck_w, is_bridge, is_tunnel, t.has("_ps"), t.has("_pe"))
+			if hw != "track" and hw != "pedestrian" and hw != "service" and w >= 5.5:
+				var n := lanes if lanes > 0 else 2
+				if not oneway:
+					flats[L_MARK].dashes(p, 0.0, 0.14, 3.0, 6.0, white, hts)
+				else:
+					for k in range(1, n):
+						flats[L_MARK].dashes(p, -w / 2.0 + k * w / n, 0.14, 3.0, 6.0, white, hts)
+				if st[2]:
+					flats[L_MARK].dashes(p, w / 2.0 - 0.45, 0.15, 1000.0, 0.0, white, hts)
+					flats[L_MARK].dashes(p, -w / 2.0 + 0.45, 0.15, 1000.0, 0.0, yellow if oneway else white, hts)
+			var ri := roads.size()
+			# [name, ref, type, width, oneway (1 along the points, -1 against, 0 both ways), lanes, roundabout]
+			var ow := -1 if t.get("oneway", "") == "-1" else (1 if oneway else 0)
+			var rb: bool = t.get("junction", "") in ["roundabout", "circular"]
+			roads.append([t.get("name", ""), t.get("ref", ""), hw, w, ow, lanes if lanes > 0 else (2 if ow == 0 else 1), rb])
+			for i in p.size() - 1:
+				var a := p[i]
+				var b := p[i + 1]
+				var si := segs.size() / SEG
+				segs.append_array(PackedFloat32Array([a.x, a.y, b.x, b.y, ri, hts[i] if raised else 0.0, hts[i + 1] if raised else 0.0]))
+				_grid_add(grid, minf(a.x, b.x), minf(a.y, b.y), maxf(a.x, b.x), maxf(a.y, b.y), si)
+			continue
+		if t.has("waterway"):
+			var ww: String = t["waterway"]
+			if ww == "riverbank" or ww == "dock":
+				lands.append([p, water, 2, "water", t.get("_wl", "sea")])
+			else:
+				var wwid := {"river": 22.0, "canal": 12.0, "stream": 3.0}
+				var lifted := PackedFloat32Array()
+				for k in hts.size():
+					lifted.append(maxf(hts[k], Terrain.water_level) if ww == "river" or ww == "canal" else hts[k])
+				flats[L_WATER].ribbon(p, wwid.get(ww, 4.0), water, true, lifted)
+			continue
+		if t.has("railway"):
+			if t.get("tunnel", "no") == "no":
+				flats[L_RAIL].ribbon(p, 3.6, rail, true, hts)
+				flats[L_MARK].dashes(p, 0.72, 0.1, 1000.0, 0.0, steel, hts)
+				flats[L_MARK].dashes(p, -0.72, 0.1, 1000.0, 0.0, steel, hts)
+				if raised:
+					works.structure(p, hts, 4.6, is_bridge, false, false, false)
+			continue
+		var kind := ""
+		if t.get("natural", "") == "water" or t.get("landuse", "") in ["reservoir", "basin"]:
+			kind = "water"
+		elif t.has("leisure"):
+			kind = t["leisure"]
+		elif t.has("landuse"):
+			kind = t["landuse"]
+		elif t.has("natural"):
+			kind = t["natural"]
+		elif t.get("amenity", "") == "parking":
+			kind = "parking"
+		if kind == "water":
+			lands.append([p, water, 2, "water", t.get("_wl", "sea")])
+		elif LAND.has(kind):
+			lands.append([p, lin(LAND[kind]), 0, kind, ""])
+
+	var dropped := 0
+	for pb in pending_buildings:
+		if works.blocks_lane(pb[0]):
+			dropped += 1
+			for si in range(named_shops.size() - 1, -1, -1):
+				if named_shops[si][0] == pb[0]:
+					named_shops.remove_at(si)
+			continue
+		_building(pb[0], pb[1], walls, roofs, bgrid)
+		if pb[1].has("_site"):
+			var wall := float(pb[1].get("_hw","0"))*0.1
+			var rise := maxf(0.0,float(pb[1].get("_hr","0"))*0.1-wall)
+			landmarks.append([pb[1]._site,pb[0],float(pb[1].get("_g","0"))*0.1,wall+minf(rise,3)*0.5,rise])
+	if dropped > 0 and OS.is_debug_build() and "--verbose" in OS.get_cmdline_user_args():
+		print("tile %s: %d buildings left out of driving lanes" % [key, dropped])
+	# areas: biggest first so smaller ones (parks inside housing) draw on top
+	for l in lands:
+		var ring: PackedVector2Array = l[0]
+		ring = ring.slice(0, ring.size() - 1)
+		l[0] = ring
+		l.append(absf(area(ring)))
+	lands.sort_custom(func(a, b): return a[2] < b[2] if a[2] != b[2] else a[5] > b[5])
+	var trees := lidar_trees
+	# where the LIDAR saw no trees (or there is no LIDAR), plant some by land use
+	var budget := 3500 if lidar_trees.is_empty() else 0
+	for l in lands:
+		var ring: PackedVector2Array = l[0]
+		if ring.size() < 3:
+			continue
+		# the ground texture shows land cover; only lakes above the tidal level are drawn as water here
+		if l[3] == "water" and l[4] != "sea":
+			flats[L_WATER].poly(ring, l[1], float(l[4]) * 0.1 - LAYER_Y[L_WATER])
+		var dens: float = TREES.get(l[3], 0.0)
+		if dens <= 0.0 or budget <= 0:
+			continue
+		var want := mini(mini(int(l[5] * dens), 900), budget)
+		var bb := Rect2(ring[0], Vector2.ZERO)
+		for q in ring:
+			bb = bb.expand(q)
+		var sd: float = l[5] * 0.37 + bb.position.x
+		var got := 0
+		var tries := 0
+		while got < want and tries < want * 4:
+			tries += 1
+			var q := bb.position + Vector2(hs(sd), hs(sd + 1.0)) * bb.size
+			sd += 2.0
+			if not Geometry2D.is_point_in_polygon(q, ring):
+				continue
+			if _in_building(bgrid, q) or _near_road(grid, segs, roads, q):
+				continue
+			trees.append_array(PackedFloat32Array([q.x, q.y, hs(sd), Terrain.height(q.x, q.y), 0.0]))
+			sd += 1.0
+			got += 1
+			budget -= 1
+
+	var layers := []
+	works.finish()
+	var signs := _signs(named_shops, grid, segs)
+	for fl in flats:
+		layers.append([fl.v, fl.c])
+	var ground := {}
+	var ij := key.split("_")
+	if ij.size() == 2 and ij[0].is_valid_int() and Terrain.available():
+		ground = _ground(int(ij[0]), int(ij[1]))
+	return {"ground": ground,"layers": layers, "walls": [walls.v, walls.n, walls.c, walls.uv], "roofs": [roofs.v, roofs.n, roofs.c],
+		"trees": trees, "segs": segs, "roads": roads, "grid": grid, "signs": signs, "landmarks": landmarks,
+		"conc": [works.conc.v, works.conc.n, works.conc.c], "earth": [works.earth.v, works.earth.n, works.earth.c],
+		"tube": [works.tube.v, works.tube.n, works.tube.c], "glow": [works.glow.v, works.glow.n, works.glow.c],
+		"col": works.colli.v, "cuts": works.cuts, "below": works.below, "lamps": works.lamps}
+
+
+static func _in_building(bgrid: Dictionary, q: Vector2) -> bool:
+	var k := Vector2i(floori(q.x / 40.0), floori(q.y / 40.0))
+	if not bgrid.has(k):
+		return false
+	for r in bgrid[k]:
+		if Geometry2D.is_point_in_polygon(q, r):
+			return true
+	return false
+
+static func _near_road(grid: Dictionary, segs: PackedFloat32Array, roads: Array, q: Vector2) -> bool:
+	var k := Vector2i(floori(q.x / 40.0), floori(q.y / 40.0))
+	if not grid.has(k):
+		return false
+	for si in grid[k]:
+		var w: float = roads[int(segs[si * SEG + 4])][3]
+		if seg_dist(segs, si, q) < w * 0.5 + 3.5:
+			return true
+	return false
+
+
+## Pitched roof over a roughly rectangular footprint, ridge along its longest side, walls from
+## y0 up to H, ridge rh above that. hip: slope the ends too.
+## Returns false when the shape is too irregular, so the caller falls back to a flat roof.
+static func _gable(ring: PackedVector2Array, A: float, H: float, rh: float, hip: bool, wc: Color, rc: Color, walls: Solid, roofs: Solid) -> bool:
+	var n := ring.size()
+	var e := Vector2.RIGHT
+	var bl := 0.0
+	for i in n:
+		var d := ring[(i + 1) % n] - ring[i]
+		if d.length() > bl:
+			bl = d.length()
+			e = d
+	var ax := e.normalized()
+	var ay := Vector2(-ax.y, ax.x)
+	var u0 := INF
+	var u1 := -INF
+	var v0 := INF
+	var v1 := -INF
+	for q in ring:
+		u0 = minf(u0, q.dot(ax)); u1 = maxf(u1, q.dot(ax))
+		v0 = minf(v0, q.dot(ay)); v1 = maxf(v1, q.dot(ay))
+	var w := v1 - v0
+	if w < 3.0 or absf(A) / ((u1 - u0) * w) < 0.8:
+		return false
+	if rh <= 0.0:
+		rh = minf(w * 0.38, 4.2)
+	rh = clampf(rh, 0.8, w * 0.75)
+	var vm := (v0 + v1) * 0.5
+	var inset := minf(w * 0.5, (u1 - u0) * 0.45) if hip else 0.0
+	var P := func(u: float, v: float, h: float) -> Vector3:
+		var q := ax * u + ay * v
+		return Vector3(q.x, h, q.y)
+	var c00: Vector3 = P.call(u0, v0, H)
+	var c10: Vector3 = P.call(u1, v0, H)
+	var c11: Vector3 = P.call(u1, v1, H)
+	var c01: Vector3 = P.call(u0, v1, H)
+	var r0: Vector3 = P.call(u0 + inset, vm, H + rh)
+	var r1: Vector3 = P.call(u1 - inset, vm, H + rh)
+	for side in [[c00, c10], [c01, c11]]:
+		var a: Vector3 = side[0]
+		var b: Vector3 = side[1]
+		var nn := (b - a).cross(r0 - a).normalized()
+		if nn.y < 0.0:
+			nn = -nn
+		roofs.tri(a, b, r1, nn, rc)
+		roofs.tri(a, r1, r0, nn, rc)
+	if hip:
+		for end in [[c00, c01, r0], [c10, c11, r1]]:
+			var nn: Vector3 = (end[1] - end[0]).cross(end[2] - end[0]).normalized()
+			if nn.y < 0.0:
+				nn = -nn
+			roofs.tri(end[0], end[1], end[2], nn, rc)
+	else:
+		# gable ends are wall, with UVs parked on plain brick (no windows)
+		var plain := Vector2(0.05, 0.05)
+		var ga := Vector3(-ax.x, 0.0, -ax.y)
+		walls.tri_uv(c00, c01, r0, plain, plain, plain, ga, wc)
+		walls.tri_uv(c10, c11, r1, plain, plain, plain, -ga, wc)
+	return true
+
+
+const NAMED := {"brick": "#8d4f3a", "red": "#8a3b2c", "brown": "#6b4a36", "white": "#e4e1da", "cream": "#e3d9bd",
+	"beige": "#cdbf9f", "yellow": "#d8c17a", "grey": "#8e9093", "gray": "#8e9093", "black": "#2f3033",
+	"darkgrey": "#55585c", "darkgray": "#55585c", "lightgrey": "#bfc1c2", "lightgray": "#bfc1c2",
+	"green": "#5f7a54", "blue": "#56708a", "orange": "#c0703c", "tan": "#b89c78", "sandstone": "#c9b38a",
+	"stone": "#b2a993", "slate": "#4a4f57", "tile": "#7d4433", "tiles": "#7d4433", "red_brick": "#8a4636"}
+
+## A colour tag (named or #hex), or `fallback`.
+static func tag_colour(t: Dictionary, k: String, fallback: Color) -> Color:
+	if not t.has(k):
+		return fallback
+	var s: String = String(t[k]).strip_edges().to_lower().replace(" ", "")
+	if NAMED.has(s):
+		return lin(NAMED[s])
+	if s.begins_with("#") and (s.length() == 7 or s.length() == 4):
+		return Color(s).srgb_to_linear()
+	return fallback
+
+
+static func _building(p: PackedVector2Array, t: Dictionary, walls: Solid, roofs: Solid, bgrid: Dictionary) -> void:
+	if p.size() < 4:
+		return
+	var ring := p.slice(0, p.size() - 1)
+	var A := area(ring)
+	if absf(A) < 4.0:
+		return
+	if A < 0.0:
+		ring.reverse()
+	var id := ring[0].x * 7.0 + ring[0].y * 13.0 + ring.size()
+	# ground: the lowest point of the footprint from LIDAR; walls start a little below so slopes show no gap
+	var y0 := float(t["_g"]) * 0.1 if t.has("_g") else Terrain.height(ring[0].x, ring[0].y)
+	var base := y0 - 0.4
+	var H := float(String(t.get("height", "0")).to_float())
+	var rise := -1.0
+	var measured := t.has("_hw")
+	if not H > 0.0 and measured:
+		H = float(t["_hw"]) * 0.1
+		rise = float(t["_hr"]) * 0.1 - H
+	if not H > 0.0:
+		var lv := float(String(t.get("building:levels", "0")).to_float())
+		if lv > 0.0:
+			H = lv * 3.1 + 1.0
+	if not H > 0.0:
+		H = BUILD_H.get(t["building"], 9.0 if absf(A) > 700.0 else 6.5 + hs(id) * 2.5)
+	H = minf(H, 250.0)
+	var bt: String = t["building"]
+	var shape: String = t.get("roof:shape", "")
+	var ind := bt in ["industrial", "warehouse", "retail", "commercial", "supermarket", "manufacture", "hangar"] or absf(A) > 1500.0
+	var wc := lin(SHED[int(hs(id + 1.0) * SHED.size())] if ind else BRICK[int(hs(id + 1.0) * BRICK.size())])
+	wc = tag_colour(t, "building:colour", wc)
+	if t.has("shop") or t.has("_shop") or bt in ["retail", "kiosk", "supermarket"]:
+		wc.a = 0.5
+	if t.get("building:material", "") in ["brick"] and not t.has("building:colour"):
+		wc = lin(BRICK[int(hs(id + 1.0) * 4.0)])
+	var pitched_rc := tag_colour(t, "roof:colour", lin(ROOF[int(hs(id + 2.0) * ROOF.size())]))
+	var rc := tag_colour(t, "roof:colour", lin("#5e5e5c") if ind or H > 11.0 else pitched_rc)
+	# a flat roof sits between the measured eaves and the parapet / plant on top
+	var flat_h := H
+	if measured and rise > 0.0:
+		flat_h = H + minf(rise, 3.0) * 0.5
+	var pitched := false
+	if shape in ["gabled", "hipped", "pitched", "half-hipped", "gambrel", "mansard", "saltbox"]:
+		pitched = true
+	elif shape == "" and not ind and H <= 15.0 and ring.size() <= 14 and absf(A) < 1200.0:
+		pitched = not measured or rise > 1.2
+	var n := ring.size()
+	var u := 0.0
+	var top := H if pitched else flat_h
+	var fv := (y0 + top - base) / 3.1
+	for i in n:
+		var a := ring[i]
+		var b := ring[(i + 1) % n]
+		var d := b - a
+		var L := d.length()
+		if L < 0.01:
+			continue
+		var nn := Vector3(d.y / L, 0.0, -d.x / L)
+		var u1 := u + L / 3.6
+		var a0 := Vector3(a.x, base, a.y)
+		var b0 := Vector3(b.x, base, b.y)
+		var b1 := Vector3(b.x, y0 + top, b.y)
+		var a1 := Vector3(a.x, y0 + top, a.y)
+		walls.tri_uv(a0, b0, b1, Vector2(u, 0.0), Vector2(u1, 0.0), Vector2(u1, fv), nn, wc)
+		walls.tri_uv(a0, b1, a1, Vector2(u, 0.0), Vector2(u1, fv), Vector2(u, fv), nn, wc)
+		u = u1
+	var hip := shape == "hipped" or shape == "half-hipped" or (shape == "" and hs(id + 5.0) < 0.35)
+	if not (pitched and _gable(ring, A, y0 + H, rise, hip, wc, pitched_rc, walls, roofs)):
+		var idx := Geometry2D.triangulate_polygon(ring)
+		for i in range(0, idx.size(), 3):
+			var a := ring[idx[i]]
+			var b := ring[idx[i + 1]]
+			var d := ring[idx[i + 2]]
+			roofs.tri(Vector3(a.x, y0 + top, a.y), Vector3(b.x, y0 + top, b.y), Vector3(d.x, y0 + top, d.y), Vector3.UP, rc)
+	var bb := Rect2(ring[0], Vector2.ZERO)
+	for q in ring:
+		bb = bb.expand(q)
+	_grid_add(bgrid, bb.position.x, bb.position.y, bb.end.x, bb.end.y, ring)
+
+
+## Name boards for named shops: on the wall that faces the nearest road, above the shop window.
+## Each is [position, outward normal, text, wall length].
+static func _signs(shops: Array, grid: Dictionary, segs: PackedFloat32Array) -> Array:
+	var out := []
+	for sh in shops:
+		var ring: PackedVector2Array = sh[0]
+		var t: Dictionary = sh[1]
+		var y0 := float(t.get("_g", "0")) * 0.1
+		var best := -1
+		var bd := INF
+		for i in ring.size():
+			var a := ring[i]
+			var b := ring[(i + 1) % ring.size()]
+			var L := a.distance_to(b)
+			if L < 3.0:
+				continue
+			var m := (a + b) * 0.5
+			var d := _road_dist(grid, segs, m) - L * 0.15
+			if d < bd:
+				bd = d
+				best = i
+		if best < 0 or bd > 30.0:
+			continue
+		var a := ring[best]
+		var b := ring[(best + 1) % ring.size()]
+		var m := (a + b) * 0.5
+		var dir := (b - a).normalized()
+		var nrm := Vector2(dir.y, -dir.x)
+		if Geometry2D.is_point_in_polygon(m + nrm * 0.5, ring):
+			nrm = -nrm
+		var pos := Vector3(m.x + nrm.x * 0.12, y0 + 3.4, m.y + nrm.y * 0.12)
+		out.append([pos, Vector3(nrm.x, 0.0, nrm.y), String(t["name"]), a.distance_to(b)])
+	return out
+
+
+static func _road_dist(grid: Dictionary, segs: PackedFloat32Array, q: Vector2) -> float:
+	var best := INF
+	var c := Vector2i(floori(q.x / 40.0), floori(q.y / 40.0))
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			var cell := c + Vector2i(dx, dz)
+			if not grid.has(cell):
+				continue
+			for si in grid[cell]:
+				var o := int(si) * SEG
+				var p := Geometry2D.get_closest_point_to_segment(q, Vector2(segs[o], segs[o + 1]), Vector2(segs[o + 2], segs[o + 3]))
+				best = minf(best, p.distance_to(q))
+	return best
+
+
+## Ground for one tile: two detail levels, collision, and the land cover colour map.
+static func _ground(i: int, j: int) -> Dictionary:
+	var near := Terrain.mesh_arrays(i, j, 1)
+	if near.is_empty():
+		return {}
+	var mid := Terrain.mesh_arrays(i, j, 2)
+	var far := Terrain.mesh_arrays(i, j, 8)
+	var faces := Terrain.collision_faces(i, j)
+	var classes: Array = Terrain.info.get("classes", [])
+	var pal := PackedColorArray()
+	pal.append(Color(0, 0, 0))
+	for c in classes:
+		var s: String = c
+		var col := Color(0, 0, 0)
+		if s == "water":
+			col = Color("#6d6452")
+		elif s.begins_with("hw:"):
+			var hw := s.substr(3)
+			col = Color(ROAD[hw][1]) if ROAD.has(hw) else Color("#a8a399")
+		elif LAND.has(s):
+			col = Color(LAND[s])
+		pal.append(col)
+	var raw := Terrain.land(i, j)
+	var ln := int(Terrain.info.get("land_n", 500))
+	var img: Image = null
+	if raw.size() == ln * ln:
+		var px := PackedByteArray()
+		px.resize(ln * ln * 4)
+		for k in ln * ln:
+			var c := pal[raw[k]] if raw[k] < pal.size() else Color(0, 0, 0)
+			px[k * 4] = int(c.r * 255.0)
+			px[k * 4 + 1] = int(c.g * 255.0)
+			px[k * 4 + 2] = int(c.b * 255.0)
+			px[k * 4 + 3] = 0 if raw[k] == 0 else 255
+		img = Image.create_from_data(ln, ln, false, Image.FORMAT_RGBA8, px)
+		img.generate_mipmaps()
+	return {"near": near, "mid": mid, "far": far, "faces": faces, "land": img}
