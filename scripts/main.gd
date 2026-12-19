@@ -497,6 +497,10 @@ func _rect_dist(i: int, j: int, p: Vector3) -> float:
 # Keep outdated colliders out of the world immediately. Release heavy
 # resources over subsequent frames, not in one recursive queue_free.
 var retiring:Array[Node]=[]
+var stage_us := {}                  # main-thread time spent on each part of adding a tile
+var _lap_t := 0
+var col_queue: Array = []          # [tile key, layer, mask, faces] waiting to become collision
+var build_lock := Mutex.new()
 var retire_peak:=0
 var attach_peak:=0
 func _retire_tick() -> void:
@@ -552,80 +556,62 @@ func _update_tiles() -> void:
 		WorkerThreadPool.add_task(_job.bind(w[1]))
 
 
+func _lap(stage: String) -> void:
+	var now := Time.get_ticks_usec()
+	var e: Array = stage_us.get(stage, [0, 0])
+	e[0] += now - _lap_t
+	e[1] = maxi(e[1], now - _lap_t)
+	stage_us[stage] = e
+	_lap_t = now
+
+
+## Worker thread: read one tile, turn it into mesh arrays, then into finished meshes and nodes that are
+## not in the scene yet. The main thread only has to attach the result and add collision a piece at a time,
+## so a new tile never holds up a frame.
 func _job(key: String) -> void:
 	var path := "res://data/tiles/global.json" if key == "global" else "res://data/tiles/t_%s.json" % key
 	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
 	var t0 := Time.get_ticks_msec()
 	var res := TileBuilder.build(data if data is Array else [], key)
-	res["bridges"]=LmBridges.prepare(key)
+	res["pre"] = _prebuild(key, res)
 	res["ms"] = Time.get_ticks_msec() - t0
-	for item in [["roads_shape",res.col],["terrain_shape",res.ground.get("faces",PackedVector3Array())]]:
-		if not item[1].is_empty(): res[item[0]]=_collision_shape(item[1])
-	if not res.walls[0].is_empty():
-		var solid:PackedVector3Array=res.walls[0].duplicate()
-		solid.append_array(res.roofs[0])
-		res["building_shape"]=_collision_shape(solid)
-	_queue_tile.call_deferred(key,res)
-
-static func _collision_shape(faces:PackedVector3Array) -> ConcavePolygonShape3D:
-	var shape:=ConcavePolygonShape3D.new()
-	shape.backface_collision=true
-	shape.set_faces(faces)
-	return shape
-
-var uploads: Array=[]
-var uploading:=false
-
-func _queue_tile(key:String,res:Dictionary) -> void:
-	uploads.append([key,res])
-	if uploading: return
-	uploading=true
-	while not uploads.is_empty():
-		var p:=_focus()
-		var best:=0
-		var distance:=INF
-		for j in uploads.size():
-			var tile:Dictionary=tiles.get(uploads[j][0],{})
-			var d:=_rect_dist(tile.i,tile.j,p) if tile.has("i") and not tile.has("keep") else -1.0
-			if d<distance:
-				best=j
-				distance=d
-		var entry:Array=uploads.pop_at(best)
-		await _job_done(entry[0],entry[1])
-		if not uploads.is_empty(): await get_tree().process_frame
-	uploading=false
+	_job_done.call_deferred(key, res)
 
 
-func _job_done(key: String, res: Dictionary) -> void:
-	if not tiles.has(key):
-		jobs-=1
-		return
-	var pending:Dictionary=tiles[key]
-	if not pending.has("keep") and not aerial and _rect_dist(pending.i,pending.j,_focus())>unload_r:
-		tiles.erase(key)
-		Terrain.forget(pending.i,pending.j)
-		jobs-=1
-		return
-	var attach_start:=Time.get_ticks_usec()
+## Split collision triangles into compact pieces (by 200 m square, then by count) so that each piece's
+## search tree is quick to build.
+static func _chunks(faces: PackedVector3Array, max_tris := 5000) -> Array:
+	var out: Array = []
+	if faces.is_empty():
+		return out
+	var cells := {}
+	for i in range(0, faces.size() - 2, 3):
+		var c := (faces[i] + faces[i + 1] + faces[i + 2]) / 3.0
+		var k := Vector2i(floori(c.x / 200.0), floori(c.z / 200.0))
+		if not cells.has(k):
+			cells[k] = PackedInt32Array()
+		cells[k].append(i)
+	for k in cells:
+		var idx: PackedInt32Array = cells[k]
+		var piece := PackedVector3Array()
+		for n in idx.size():
+			var i := idx[n]
+			piece.append(faces[i]); piece.append(faces[i + 1]); piece.append(faces[i + 2])
+			if piece.size() >= max_tris * 3:
+				out.append(piece)
+				piece = PackedVector3Array()
+		if not piece.is_empty():
+			out.append(piece)
+	return out
+
+
+func _prebuild(key: String, res: Dictionary) -> Dictionary:
 	var node := Node3D.new()
-	add_child(node)
-	var colv: PackedVector3Array = res.col
-	if not colv.is_empty():
-		var sb := StaticBody3D.new()
-		sb.name = "Roads"
-		var scs := CollisionShape3D.new()
-		scs.shape = res.roads_shape
-		sb.add_child(scs)
-		node.add_child(sb)
-	attach_peak=maxi(attach_peak,Time.get_ticks_usec()-attach_start)
-	var upload_start:=Time.get_ticks_usec()
 	var tmats := []
+	var cols: Array = []   # [layer, mask, faces]: collision pieces, added by the main thread a few per frame
 	var gd: Dictionary = res.ground
 	if not gd.is_empty():
 		var mat: ShaderMaterial = terrain_mat.duplicate()
-		if gd.has("asphalt"):
-			mat.set_shader_parameter("asphalt",ImageTexture.create_from_image(gd.asphalt))
-			mat.set_shader_parameter("has_asphalt",true)
 		if gd.land != null:
 			mat.set_shader_parameter("land", ImageTexture.create_from_image(gd.land))
 			mat.set_shader_parameter("has_land", true)
@@ -647,17 +633,8 @@ func _job_done(key: String, res: Dictionary) -> void:
 			gmi.visibility_range_end = lod[2]
 			gmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.add_child(gmi)
-		var gb := StaticBody3D.new()
-		gb.collision_layer = 2
-		gb.collision_mask = 0
-		var gcs := CollisionShape3D.new()
-		gcs.shape = res.get("terrain_shape")
-		gb.add_child(gcs)
-		node.add_child(gb)
-	upload_peak=maxi(upload_peak,Time.get_ticks_usec()-upload_start)
-	if not waiting_spawn and Time.get_ticks_usec()-upload_start>=3000:
-		await get_tree().process_frame
-		upload_start=Time.get_ticks_usec()
+		for piece in _chunks(gd.faces):
+			cols.append([2, 0, piece])
 	var layers: Array = res.layers
 	for li in layers.size():
 		var v: PackedVector3Array = layers[li][0]
@@ -670,10 +647,6 @@ func _job_done(key: String, res: Dictionary) -> void:
 		mi.mesh = TileBuilder.array_mesh(v, n, layers[li][1], PackedVector2Array(), layer_mats[li])
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(mi)
-		if not waiting_spawn and Time.get_ticks_usec()-upload_start>=3000:
-			upload_peak=maxi(upload_peak,Time.get_ticks_usec()-upload_start)
-			await get_tree().process_frame
-			upload_start=Time.get_ticks_usec()
 	var w: Array = res.walls
 	if not (w[0] as PackedVector3Array).is_empty():
 		var wm := MeshInstance3D.new()
@@ -683,23 +656,10 @@ func _job_done(key: String, res: Dictionary) -> void:
 		var rm := MeshInstance3D.new()
 		rm.mesh = TileBuilder.array_mesh(r[0], r[1], r[2], PackedVector2Array(), tiles_mat)
 		node.add_child(rm)
-		var body := StaticBody3D.new()
-		body.name = "Buildings"
-		var cs := CollisionShape3D.new()
-		cs.shape = res.building_shape
-		body.add_child(cs)
-		node.add_child(body)
-	var gw: Array = res.get("gwalls", [])
-	if not gw.is_empty() and not (gw[0] as PackedVector3Array).is_empty():
-		# big buildings a service road runs into: shown, but with nothing to crash into
-		var gm := MeshInstance3D.new()
-		gm.mesh = TileBuilder.array_mesh(gw[0], gw[1], gw[2], gw[3], wall_mat)
-		node.add_child(gm)
-		var gr: Array = res.groofs
-		if not (gr[0] as PackedVector3Array).is_empty():
-			var grm := MeshInstance3D.new()
-			grm.mesh = TileBuilder.array_mesh(gr[0], gr[1], gr[2], PackedVector2Array(), tiles_mat)
-			node.add_child(grm)
+		var solid: PackedVector3Array = w[0].duplicate()
+		solid.append_array(r[0])   # roofs too, so the car can't land in a house and get stuck
+		for piece in _chunks(solid):
+			cols.append([1, 1, piece])
 	var tr: PackedFloat32Array = res.trees
 	if tr.size() >= 5:
 		# x, z, random, ground, measured height (0 = unknown); full trees near, simple crowns far off
@@ -734,19 +694,59 @@ func _job_done(key: String, res: Dictionary) -> void:
 			continue
 		var smi := MeshInstance3D.new()
 		smi.mesh = TileBuilder.array_mesh(arr[0], arr[1], arr[2], PackedVector2Array(), part[1])
-		if part[0] == "detail": smi.visibility_range_end=900
+		if part[0] == "detail":
+			# doors, chimneys, lamp columns: near the player only
+			smi.visibility_range_end = 450
+			smi.visibility_range_end_margin = 40
+			smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if part[0] == "glow":
 			smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(smi)
-		if not waiting_spawn and Time.get_ticks_usec()-upload_start>=2500:
-			upload_peak=maxi(upload_peak,Time.get_ticks_usec()-upload_start)
-			await get_tree().process_frame
-			upload_start=Time.get_ticks_usec()
-	upload_peak=maxi(upload_peak,Time.get_ticks_usec()-upload_start)
-	if not waiting_spawn and Time.get_ticks_usec()-upload_start>=3000:
-		await get_tree().process_frame
-		upload_start=Time.get_ticks_usec()
-	_add_parked(node, res.get("parked", PackedFloat32Array()), res.get("parkcol", PackedVector3Array()))
+	for piece in _chunks(res.col):
+		cols.append([1, 1, piece])
+	for piece in _chunks(res.get("parkcol", PackedVector3Array())):
+		cols.append([1, 1, piece])
+	# hand-made models share material and mesh caches, so only one worker makes them at a time
+	build_lock.lock()
+	_add_parked(node, res.get("parked", PackedFloat32Array()), PackedVector3Array())
+	for extra in LmBridges.build(key, LmBridges.prepare(key)):
+		node.add_child(extra)
+	var makers := LandmarkSets.factories(key)
+	if key=="-2_-1": makers.append(Landmarks.historic_fronts)
+	if key=="-2_0": makers.append(Landmarks.eastgate)
+	if key=="2_0": makers.append(Landmarks.priestfield)
+	for lm in res.get("landmarks", []):
+		makers.append(Landmarks.make.bind(lm[0],lm[1],lm[2],lm[3] if lm.size()>3 else 0.0,lm[4] if lm.size()>4 else 0.0))
+	for maker in makers:
+		# a factory entry is normally a Callable; a ready-made node is accepted too
+		var built = (maker as Callable).call() if maker is Callable else maker
+		if built is Array:
+			for part in built:
+				if part is Node: node.add_child(part)
+		elif built is Node: node.add_child(built)
+	build_lock.unlock()
+	return {"node": node, "mats": tmats, "cols": cols}
+
+
+## Main thread: attach the finished tile, then queue its collision pieces.
+func _job_done(key: String, res: Dictionary) -> void:
+	var pre: Dictionary = res.pre
+	var node: Node3D = pre.node
+	if not tiles.has(key):
+		jobs -= 1
+		node.free()
+		return
+	# a result for somewhere the player has already left (a teleport, a fast run) is dropped
+	var stale: Dictionary = tiles[key]
+	if not stale.has("keep") and not aerial and _rect_dist(stale.i, stale.j, _focus()) > unload_r:
+		tiles.erase(key)
+		Terrain.forget(stale.i, stale.j)
+		jobs -= 1
+		node.free()
+		return
+	_lap_t = Time.get_ticks_usec()
+	add_child(node)
+	_lap("attach tile")
 	for lp in (res.lamps as PackedVector3Array):
 		var ol := OmniLight3D.new()
 		ol.position = lp
@@ -756,44 +756,63 @@ func _job_done(key: String, res: Dictionary) -> void:
 		ol.omni_attenuation = 1.2
 		node.add_child(ol)
 	for s in res.get("signs", []):
-		if not waiting_spawn and Time.get_ticks_usec()-upload_start>=2500:
-			upload_peak=maxi(upload_peak,Time.get_ticks_usec()-upload_start)
-			await get_tree().process_frame
-			upload_start=Time.get_ticks_usec()
 		node.add_child(_shop_sign(s))
 		if s[2] == "KFC" and (s[0] as Vector3).distance_to(Vector3(1014, 4.6, 583)) < 80.0:
 			_place_robson(node, s)
-	for extra in LmBridges.build(key,res.bridges):
-		node.add_child(extra)
-	var makers:=LandmarkSets.factories(key)
-	if key=="-2_-1": makers.append(Landmarks.historic_fronts)
-	if key=="-2_0": makers.append(Landmarks.eastgate)
-	if key=="2_0": makers.append(Landmarks.priestfield)
-	for lm in res.get("landmarks", []):
-		makers.append(Landmarks.make.bind(lm[0],lm[1],lm[2],lm[3] if lm.size()>3 else 0.0,lm[4] if lm.size()>4 else 0.0))
-	for maker:Callable in makers:
-		if not waiting_spawn and Time.get_ticks_usec()-upload_start>=2200:
-			upload_peak=maxi(upload_peak,Time.get_ticks_usec()-upload_start)
-			await get_tree().process_frame
-			upload_start=Time.get_ticks_usec()
-		var built=maker.call()
-		if built is Array:
-			for part in built: node.add_child(part)
-		else: node.add_child(built)
+	_lap("lights and signs")
 	var t: Dictionary = tiles[key]
+	t.node = node
+	t.pending = (pre.cols as Array).size()
+	t.res = res
+	for c in pre.cols:
+		col_queue.append([key, c[0], c[1], c[2]])
+	if t.pending == 0:
+		_tile_ready(key)
+
+
+## A few collision pieces per frame, nearest tile first, inside a small time budget.
+func _pump_collision() -> void:
+	if col_queue.is_empty():
+		return
+	var t0 := Time.get_ticks_usec()
+	var budget := 60000 if waiting_spawn or not playing else 2500
+	while not col_queue.is_empty() and Time.get_ticks_usec() - t0 < budget:
+		var c: Array = col_queue.pop_front()
+		var key: String = c[0]
+		if not tiles.has(key) or not tiles[key].has("node"):
+			continue
+		_lap_t = Time.get_ticks_usec()
+		var body := StaticBody3D.new()
+		body.collision_layer = c[1]
+		body.collision_mask = c[2]
+		var cs := CollisionShape3D.new()
+		var sh := ConcavePolygonShape3D.new()
+		sh.backface_collision = true
+		sh.set_faces(c[3])
+		cs.shape = sh
+		body.add_child(cs)
+		(tiles[key].node as Node3D).add_child(body)
+		_lap("collision piece")
+		tiles[key].pending -= 1
+		if tiles[key].pending <= 0:
+			_tile_ready(key)
+
+
+func _tile_ready(key: String) -> void:
+	var t: Dictionary = tiles[key]
+	var res: Dictionary = t.res
+	t.erase("res")
 	t.cuts = res.cuts
-	t.mats = tmats
-	for m in tmats:
+	t.mats = res.pre.mats
+	for m in t.mats:
 		_apply_cuts(m)
 	t.below = res.below
-	t.node = node
 	t.segs = res.segs
 	t.roads = res.roads
 	t.grid = res.grid
 	t.state = "ready"
-	upload_peak=maxi(upload_peak,Time.get_ticks_usec()-upload_start)
 	t.ms = res.ms
-	jobs-=1
+	jobs -= 1
 
 
 # ---------- roads ----------
@@ -1255,6 +1274,7 @@ var bench_frames:=PackedFloat32Array()
 
 func _process(dt: float) -> void:
 	if not retiring.is_empty(): _retire_tick()
+	_pump_collision()
 	if bench_time>0:
 		var now:=Time.get_ticks_usec()
 		bench_frames.append((now-bench_time)/1000.0)
@@ -1722,27 +1742,35 @@ func _run_autotest() -> void:
 		for route in [["M2",Vector2(-3724.9,1615.8),650.0],["Rochester",Vector2(-2029.8,-273),260.0]]:
 			if not await _cross(route[0],route[1],route[2]): bench_failed=true
 		set_process(false)
-		while jobs>0: await get_tree().process_frame
+		while jobs>0:
+			_pump_collision()
+			await get_tree().process_frame
 		print("BENCH gate ","FAIL" if bench_failed else "PASS")
 		get_tree().quit(1 if bench_failed else 0)
 		return
 	if "--tour" in OS.get_cmdline_user_args():
 		await _tour()
 		set_process(false)
-		while jobs>0: await get_tree().process_frame
+		while jobs>0:
+			_pump_collision()
+			await get_tree().process_frame
 		get_tree().quit()
 		return
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--shotlist="):
 			await _shot_list(arg.substr(11))
 			set_process(false)
-			while jobs>0: await get_tree().process_frame
+			while jobs>0:
+				_pump_collision()
+				await get_tree().process_frame
 			get_tree().quit()
 			return
 	if "--landmarks" in OS.get_cmdline_user_args():
 		await _landmark_shots()
 		set_process(false)
-		while jobs>0: await get_tree().process_frame
+		while jobs>0:
+			_pump_collision()
+			await get_tree().process_frame
 		get_tree().quit()
 		return
 	if "--smoke" in OS.get_cmdline_user_args():
@@ -1752,7 +1780,9 @@ func _run_autotest() -> void:
 		await _landmark_shots()
 		print("TEST roundabouts completed ",traffic.rb_done)
 		set_process(false)
-		while jobs>0: await get_tree().process_frame
+		while jobs>0:
+			_pump_collision()
+			await get_tree().process_frame
 		get_tree().quit()
 		return
 	if "--drives" in OS.get_cmdline_user_args():
@@ -1761,7 +1791,9 @@ func _run_autotest() -> void:
 			unload_r = 1450.0
 		await _drive_suite()
 		set_process(false)
-		while jobs>0: await get_tree().process_frame
+		while jobs>0:
+			_pump_collision()
+			await get_tree().process_frame
 		get_tree().quit()
 		return
 	var times := []
@@ -1828,6 +1860,9 @@ func _run_autotest() -> void:
 func _drive_suite() -> void:
 	# drive right across each structure, steering by the sat nav route
 	var results := []
+	if "--turning" in OS.get_cmdline_user_args():
+		await _turning_test()
+		return
 	if "--accel" in OS.get_cmdline_user_args():
 		await _accel_test()
 		return
@@ -2243,6 +2278,8 @@ func _drive_test(label: String, a: Vector2, b: Vector2, max_t: float) -> bool:
 		if bench_frames.size()>0:
 			print("BENCH peak retirement %.2fms road attach %.2fms"%[retire_peak/1000.0,attach_peak/1000.0])
 			print("BENCH peak upload slice %.2fms"%(upload_peak/1000.0))
+		for k in stage_us:
+			print("BENCH stage %s: total %d ms, worst single %.2f ms" % [k, stage_us[k][0] / 1000, stage_us[k][1] / 1000.0])
 			print("BENCH %s frames=%d avg=%.2fms p95=%.2fms worst=%.2fms over100=%d"%[label,bench_frames.size(),total/bench_frames.size(),bench_frames[int(bench_frames.size()*0.95)],bench_frames[-1],stalls])
 	print("TEST drive %s: %s top speed %.0f mph in %.1f s, height %.1f..%.1f m, steepest %.0f%%, biggest drop in one step %.2f m" % [label, verdict, top_seen * 2.237, t, lo, hi, tan(asin(clampf(steepest, 0.0, 0.99))) * 100.0, worst_drop])
 	return verdict == "PASS"
@@ -2299,7 +2336,9 @@ func _tour() -> void:
 		tilt=row[3]
 		_update_tiles()
 		for j in 5: await get_tree().process_frame
-		while jobs>0: await get_tree().process_frame
+		while jobs>0:
+			_pump_collision()
+			await get_tree().process_frame
 		print("TOUR ",row[0]," centre error ",_map_ray(get_viewport().get_visible_rect().size/2).distance_to(centre3))
 		await _shot(row[0])
 	aerial_close()
@@ -2343,6 +2382,43 @@ func _sat_nav_test() -> void:
 	toggle_big_map()
 	await _shot("11_satnav_hud")
 	set_destination(null, "")
+
+
+## --turning: full-lock circles forwards and backwards on the Priestfield pitch (flat and empty).
+## Prints the diameter of the circle the car's centre traces and the speed it settles at.
+func _turning_test() -> void:
+	var c := Vector2(2136.05, 639.35)
+	await _spawn_at(c)
+	await get_tree().create_timer(1.0).timeout
+	for style in ["civic", "wedge"]:
+		car.set_style(style)
+		for mode in ["forward", "reverse"]:
+			car.freeze = false
+			car.auto_input = true
+			car.place(Vector3(c.x, Terrain.height(c.x, c.y) + 1.6, c.y - 12.0), Vector3(0.9086, 0, 0.4175))
+			car.steer_in = 0.0
+			car.throttle_in = 0.0
+			car.brake_in = 0.0
+			await get_tree().create_timer(2.0).timeout
+			var lo := Vector2(INF, INF)
+			var hi := Vector2(-INF, -INF)
+			var t := 0.0
+			var sp := 0.0
+			while t < 16.0:
+				await get_tree().physics_frame
+				t += get_physics_process_delta_time()
+				car.steer_in = 1.0
+				car.throttle_in = 0.3 if mode == "forward" else 0.0
+				car.brake_in = 0.0 if mode == "forward" else 0.45
+				if t > 6.0:
+					var q := Vector2(car.global_position.x, car.global_position.z)
+					lo = lo.min(q)
+					hi = hi.max(q)
+					sp = car.linear_velocity.length()
+			print("TEST turning %s %s: circle %.1f m across at %.1f mph" % [style, mode, maxf(hi.x - lo.x, hi.y - lo.y), sp * 2.237])
+	car.throttle_in = 0.0
+	car.brake_in = 0.0
+	car.steer_in = 0.0
 
 
 ## --shotlist=file.json: screenshots from a list of [name, x, z, dx, dy, dz] (camera offset from the target).

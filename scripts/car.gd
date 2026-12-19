@@ -203,15 +203,26 @@ func _physics_process(delta: float) -> void:
 		if not reverse_ready:
 			brk = maxf(brk, 30.0 * brake_in)
 			braking = maxf(braking, brake_in)
-		elif v > -11.0:
+		elif v > -8.0:
 			eng = -3800.0 * brake_in
 	if throttle_in <= 0.01 and brake_in <= 0.01:
 		brk = 0.8   # engine braking when coasting
-	# full lock at walking pace (about a 5 m turning circle radius), still sharp at town speeds
-	var max_steer := 0.62 / (1.0 + spd * 0.045)
+	# Full lock gives a real kerb-to-kerb turning circle (about 10.5 m across; a little more for the long,
+	# wide sports cars). Above walking pace the wheels turn only as far as the tyres can hold: the angle
+	# that would pull more sideways g than the grip allows is never asked for, so the car stays planted
+	# on a motorway and does not snap round. Backwards it is held to a gentler turn still.
+	var st: Dictionary = CarModel.STYLES[style]
+	var base: float = 2.0 * float(st.wz)
+	var lock := atan(base / (5.9 if style in ["wedge", "gt"] else 5.25))
+	var hold := (4.0 if v < -0.3 else 8.5 * grip)
+	var max_steer := minf(lock, atan(base * hold / maxf(spd * spd, 1.0)) * 1.15)
 	var goal := steer_in * max_steer
 	var rate := 4.0 if absf(goal) > absf(steer_angle) and signf(goal) == signf(steer_angle) else 6.0
+	rate /= 1.0 + spd * 0.035                      # slower hands at speed
+	if v < -0.3:
+		rate *= 0.6
 	steer_angle = move_toward(steer_angle, goal, delta * rate)
+	steer_angle = clampf(steer_angle, -max_steer - 0.02, max_steer + 0.02)
 	for w in wheels:
 		if w.use_as_steering:
 			w.steering = steer_angle * STEER_SIGN
@@ -234,6 +245,9 @@ func _physics_process(delta: float) -> void:
 	var lat := linear_velocity.dot(side)
 	if not handbrake and _on_ground():
 		apply_central_force(-side * lat * mass * 2.5)
+		# straight-line stability: the faster the car, the more it resists being spun about its upright axis
+		var up := global_transform.basis.y
+		apply_torque(-up * angular_velocity.dot(up) * inertia.y * 2.2 * clampf((spd - 12.0) / 25.0, 0.0, 1.0))
 	apply_central_force(Vector3.DOWN * spd * spd * 1.0)          # a little downforce
 	CarModel.set_brake(_parts, brk > 1.0 or handbrake, 4.0)
 

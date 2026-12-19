@@ -23,6 +23,22 @@ Every release must pass the full drive test and is published only with the owner
 | Performance floor | RTX 3050, 1080p, Medium preset, 45 fps or better while driving, no stall longer than 0.1 s | A number to test against from 1.3.0 onward |
 | Version numbers | 1.1.x fixes and landmarks; 1.2 to 1.9 one theme each; 2.0.0 when every line under "What 2.0.0 means" passes its test | Keeps each release reviewable |
 
+## How Gemini Helium is used
+
+Gemini Helium (the Gemini app on this laptop) is a second opinion and a drafting aid at every stage. Nothing it
+produces goes in untested.
+
+| Use | When | Rule |
+|---|---|---|
+| Describing real places | Every landmark, bridge and newly tested street: what it looks like from the road, materials, colours, layout, what stands next to what | A description to build from by eye, checked against open data and photos; it can be wrong. No imagery, map data or measurements are copied from it |
+| Design review | Before each stage's main piece of work (streaming, day and night, on-foot controller, pedestrians, police) | Asked for approaches and pitfalls; the choice is made here and written in the roadmap |
+| Draft code | Self-contained pieces with a clear contract: pedestrian state machine, character controller, sky and lighting curves, menu layouts, benchmark analysis | Reviewed, adapted to the existing code and run through the drive test and benchmark before it counts |
+| Fault finding | When a test fails or a frame stalls: it is given the measurements and the relevant code excerpt | Its diagnosis is a lead to verify with a measurement, not a conclusion |
+| Release review | Before each release: reads the change list and asks what was missed | Findings become checks in that release's test |
+
+What is sent to it: code and questions about the public game only. No personal details, account data or the owner's
+address. Each stage's notes record what it suggested, what was used and what was rejected.
+
 ## How every release is tested
 
 1. **Full drive test:** bridges, tunnels, viaduct, hills and sampled roads in every town.

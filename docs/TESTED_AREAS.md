@@ -8,6 +8,6 @@ roads around every town) and compares screenshots of them with the real street b
 | 1.1.3 | 1101 | Bridges, tunnels, viaduct, hills; New Road (A2) four stretches; two sampled roads per town | Not done |
 | 1.1.4 | 1101 | Same fixed set (the baseline), plus Canterbury Street and Chaucer Road, Gillingham | Landmarks only (see `docs/compare/`) |
 | 1.1.4.5 | 1105 | [Initial full run and checkpoint retests](bridges/DRIVES_1145.md). Initial 61/63. Both failures passed on targeted rerun, 8/8. | [Bridge and street views](COMPARE.md), including Priestfields and Watling Street. The other sampled streets still need references. |
-| 1.1.5 | 1105 | Repeat the full suite after the remaining fixes and add new roads. | Pending |
+| 1.1.5 | 1105 | Full suite on the merged code: 64 of 64 passed. New streets: York Avenue, Windmill Road and Marlborough Road (12 of 12 passed). Benchmark: M2 worst frame 49 ms, Rochester 46 ms, none over 100 ms. Turning circle: hatchback 11.4 m forwards, 11.3 m in reverse. | York Avenue, Windmill Road, Marlborough Road, May Road, Vicarage Road against Street View by eye ([sheet](compare/me7_york_avenue.jpg)); bridges ([sheet](compare/bridges_115.jpg)). York Avenue's own camera spots landed on roofs and need redoing. |
 
 Seeds for later releases: 1.2.0 uses 1200, 1.3.0 uses 1300, and so on, so the sets do not repeat.
