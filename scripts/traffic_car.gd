@@ -15,6 +15,11 @@ var alive := true
 var rb_exit := -1        # exits still to pass on the current roundabout
 var rb_len := 0.0
 var tail: StandardMaterial3D
+var parts := {}          # what CarModel.body() returned (lamp materials); lights stay off, there is no night yet
+var wheel_r := 0.34      # this car's wheel radius
+## The drawn road surface and the bridge decks' collision surface lie about this far above the
+## centreline heights in the route, so this is where the tyres' undersides belong.
+const ROAD_LIFT := 0.04
 var wheels: Array[Node3D] = []
 
 
@@ -24,20 +29,22 @@ func _init(owner_sys: Traffic, col: Color, lane: int) -> void:
 	sync_to_physics = false
 	collision_layer = 1
 	collision_mask = 0
-	var cs := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(1.74, 1.1, 4.3)
-	cs.shape = box
-	cs.position = Vector3(0, 0.85, 0)
-	add_child(cs)
 	var style: String = ["hatch", "civic", "fiesta", "golf", "golf", "fiesta", "civic"][lane * 2 % 7 if randf() < 0.5 else randi() % 7]
 	if randf() < 0.03:
 		style = "wedge" if randf() < 0.5 else "gt"
 	var st: Dictionary = CarModel.STYLES[style]
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(float(st.hw) * 2.0, 1.1, float(st.get("len", 4.2)) + 0.1)
+	cs.shape = box
+	cs.position = Vector3(0, 0.85, 0)
+	add_child(cs)
 	var m := CarModel.body(col, 1.0, false, style)
 	add_child(m.root)
 	tail = m.tail
-	var wx: float = st.hw - 0.08
+	parts = m
+	wheel_r = st.wr
+	var wx: float = st.hw - 0.14
 	var wz: float = st.wz
 	for spec in [[-wx, wz], [wx, wz], [-wx, -wz], [wx, -wz]]:
 		var w := CarModel.wheel()
@@ -140,7 +147,7 @@ func drive(dt: float) -> void:
 	var was := speed
 	speed = move_toward(speed, target_speed, acc * dt)
 	s += speed * dt
-	tail.emission_energy_multiplier = 3.5 if (speed < was - 0.01 or speed < 0.3) else 0.6
+	CarModel.set_brake(parts, speed < was - 0.01 or speed < 0.3, 3.5)
 	# drop segments well behind, add more ahead
 	while route.size() > 2 and s > _len(route[0]) + 12.0:
 		s -= _len(route[0])
@@ -169,8 +176,8 @@ func _place(dt: float) -> void:
 	limit = sys.SPEED.get(here[3].road[2], 11.0)
 	var off := _lane_offset(here[3].road)
 	var c: Vector2 = here[0] + Vector2(dir.y, -dir.x) * off
-	var pos := Vector3(c.x, (here[1] as float) + 0.05, c.y)
+	var pos := Vector3(c.x, (here[1] as float) + ROAD_LIFT, c.y)
 	var f3 := Vector3(dir.x, ((p1[1] as float) - (p0[1] as float)) / 8.0, dir.y).normalized()
 	global_transform = Transform3D(Basis.looking_at(-f3, Vector3.UP), pos)
 	for w in wheels:
-		w.rotation.x += speed * dt / 0.34
+		w.rotation.x += speed * dt / wheel_r

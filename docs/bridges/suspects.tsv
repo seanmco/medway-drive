@@ -1,0 +1,659 @@
+LOWCLR	91	-1_-1	footway()	over service()	clear=1.3	deck=35.2	under=32.6	at -125.8,-92.8	G=32.5
+LOWCLR	91	-1_-1	footway()	over footway()	clear=0.3	deck=37.5	under=35.9	at -95.4,-84.0	G=35.7
+LOWCLR	112	-1_-1	footway()	over residential(Brompton Hill)	clear=3.6	deck=28.9	under=24.0	at -174.6,-109.1	G=23.6
+GRADE	112	-1_-1	footway()	max grade 0.19	at -183.0,-111.9 len 47.7 e 27.3,28.8,30.0,30.9,31.7,32.6,33.4
+BRIDGE_BELOW	113	-1_-1	footway()	below/level with steps()	d=0.0	at -166.7,-55.4
+BRIDGE_BELOW	113	-1_-1	footway()	below/level with steps()	d=0.0	at -166.7,-55.4
+GRADE	113	-1_-1	footway()	max grade 0.27	at -156.9,-52.1 len 43.1 e 31.2,31.2,31.2,33.0,34.4,35.3,36.2,37.0
+LOWCLR	119	-1_-1	footway()	over service(Tinker's Alley)	clear=3.2	deck=9.7	under=5.2	at -93.8,-645.7	G=4.9
+GRADE	119	-1_-1	footway()	max grade 1.09	at -92.1,-644.5 len 4.0 e 11.9,7.5
+NODECK	406	-1_-10	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -901.0,-9189.3 len 10.9
+NODECK	408	-1_-10	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.6	at -586.7,-9467.8 len 14.4
+NODECK	622	-1_-3	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -991.2,-2138.9 len 12.5
+LOWCLR	814	-1_-7	rail:rail(Hundred of Hoo RailwayHTG)	over unclassified()	clear=3.5	deck=16.2	under=11.3	at -322.2,-6209.5	G=11.0
+NODECK	828	-1_-7	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.3	at -659.1,-6211.1 len 5.7
+NODECK	846	-1_-8	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.4	at -880.1,-7343.3 len 1.4
+NODECK	850	-1_-8	tertiary(Cooling Road)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.5	at -651.0,-7160.0 len 10.0
+NODECK	890	-1_-9	track()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -502.4,-8013.9 len 6.5
+NODECK	962	-1_0	path()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.3	at -71.6,334.8 len 8.4
+GRADE	962	-1_0	path()	max grade 0.26	at -71.6,334.8 len 8.4 e 53.7,54.5,55.1,55.4,55.6
+NODECK	967	-1_0	service(Barrier Road)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.5	at -287.8,430.8 len 14.4
+GRADE	1373	-1_0	footway()	max grade 0.12	at -73.0,449.0 len 26.6 e 57.4,57.4,57.4,57.4,57.3,57.2,57.1,57.2,57.5,57.8,58.2
+NODECK	1375	-1_0	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.5	at -134.6,402.0 len 9.8
+GRADE	1375	-1_0	footway()	max grade 0.12	at -134.6,402.0 len 9.8 e 48.3,47.7,47.2
+LOWCLR	1415	-1_0	footway(New Road Avenue)	over footway()	clear=1.5	deck=17.2	under=14.4	at -532.5,923.4	G=18.7
+LOWCLR	1415	-1_0	footway(New Road Avenue)	over primary(Railway Street)	clear=1.4	deck=16.5	under=13.8	at -536.1,920.9	G=15.8
+LOWCLR	1415	-1_0	footway(New Road Avenue)	over footway()	clear=0.8	deck=15.6	under=13.5	at -541.6,917.1	G=18.1
+NODECK	1415	-1_0	footway(New Road Avenue)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=-0.3	at -529.3,925.6 len 16.6
+GRADE	1415	-1_0	footway(New Road Avenue)	max grade 0.20	at -529.3,925.6 len 16.6 e 18.0,16.9,16.1,15.4
+NODECK	1433	-1_0	footway(Dock Road)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.4	at -340.9,446.9 len 13.8
+PIER	1488	-1_0	footway()	pier at -537.2,933.7	on footway()[STANDS] 
+NODECK	1519	-1_0	primary(Dock RoadA231)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.4	at -346.6,448.4 len 13.8
+PIER	1712	-1_1	footway()	pier at -145.4,1345.0	on rail:rail(Chatham Main Line)[STANDS] 
+GRADE	1712	-1_1	footway()	max grade 0.16	at -151.7,1357.5 len 32.1 e 32.7,32.0,31.3,30.7,29.9,29.2
+PIER	1716	-1_1	unclassified()	pier at -220.9,1313.5	on rail:rail(Chatham Main Line)[STANDS] 
+GRADE	1716	-1_1	unclassified()	max grade 0.14	at -229.6,1324.4 len 18.5 e 23.9,24.4,24.8,25.1,25.4,25.7
+LOWCLR	1783	-1_1	primary(Best StreetA231)	over unclassified(Rhode Street)	clear=3.0	deck=17.5	under=13.1	at -197.8,1104.1	G=15.3
+LOWCLR	1817	-1_1	residential(Railway Street)	over service()	clear=3.1	deck=21.6	under=17.2	at -637.5,1074.9	G=19.1
+LOWCLR	1817	-1_1	residential(Railway Street)	over rail:rail(VIR)	clear=3.5	deck=21.4	under=16.6	at -629.6,1062.4	G=16.4
+LOWCLR	1817	-1_1	residential(Railway Street)	over rail:platform(Platform 1)	clear=3.5	deck=21.5	under=16.6	at -631.6,1065.5	G=16.4
+LOWCLR	1817	-1_1	residential(Railway Street)	over rail:rail(VIR)	clear=3.3	deck=21.4	under=16.8	at -627.6,1059.1	G=16.5
+LOWCLR	1817	-1_1	residential(Railway Street)	over rail:platform(Platform 2)	clear=2.9	deck=21.3	under=17.1	at -624.2,1053.6	G=16.9
+PIER	1817	-1_1	residential(Railway Street)	pier at -632.5,1066.8	on rail:rail()[STANDS] rail:platform(Platform 1)[STANDS] 
+PIER	1912	-1_1	primary(Maidstone RoadA230)	pier at -541.0,1143.5	on footway()[STANDS] 
+PIER	1912	-1_1	primary(Maidstone RoadA230)	pier at -544.8,1109.9	on rail:rail()[STANDS] footway()[STANDS] 
+GRADE	1912	-1_1	primary(Maidstone RoadA230)	max grade 0.18	at -540.7,1157.5 len 76.8 e 29.6,29.4,29.2,28.9,28.6,28.3,28.0,27.7,27.5,27.1,26.8,26.5,26.1,25.7,25.2,24.8,24.5,24.4,24.3
+LOWCLR	2054	-1_1	footway()	over rail:platform(Platform 2)	clear=2.8	deck=21.2	under=17.1	at -626.8,1051.7	G=16.9
+LOWCLR	2054	-1_1	footway()	over rail:rail(VIR)	clear=3.2	deck=21.3	under=16.8	at -630.4,1057.4	G=16.5
+LOWCLR	2054	-1_1	footway()	over rail:rail(VIR)	clear=3.2	deck=21.3	under=16.8	at -630.4,1057.4	G=16.5
+LOWCLR	2054	-1_1	footway()	over rail:rail(VIR)	clear=3.5	deck=21.4	under=16.6	at -632.5,1060.7	G=16.4
+LOWCLR	2054	-1_1	footway()	over rail:rail(VIR)	clear=3.5	deck=21.4	under=16.6	at -632.5,1060.7	G=16.4
+LOWCLR	2054	-1_1	footway()	over rail:rail(VIR)	clear=3.2	deck=21.3	under=16.8	at -630.4,1057.4	G=16.5
+LOWCLR	2054	-1_1	footway()	over rail:rail(VIR)	clear=3.2	deck=21.3	under=16.8	at -630.4,1057.4	G=16.5
+LOWCLR	2054	-1_1	footway()	over rail:rail(VIR)	clear=3.5	deck=21.4	under=16.6	at -632.5,1060.7	G=16.4
+LOWCLR	2054	-1_1	footway()	over rail:rail(VIR)	clear=3.5	deck=21.4	under=16.6	at -632.5,1060.7	G=16.4
+LOWCLR	2054	-1_1	footway()	over rail:platform(Platform 1)	clear=3.5	deck=21.5	under=16.7	at -634.4,1063.7	G=16.5
+LOWCLR	2056	-1_1	footway()	over service()	clear=3.2	deck=21.7	under=17.2	at -640.6,1073.0	G=19.5
+LOWCLR	2064	-1_1	service()	over rail:platform(Platform 2)	clear=3.7	deck=22.0	under=17.0	at -615.7,1059.6	G=16.8
+LOWCLR	2064	-1_1	service()	over rail:rail(VIR)	clear=4.3	deck=22.3	under=16.7	at -618.8,1064.3	G=16.4
+LOWCLR	2064	-1_1	service()	over rail:rail(VIR)	clear=4.7	deck=22.6	under=16.6	at -620.8,1067.4	G=16.4
+LOWCLR	2064	-1_1	service()	over service()	clear=4.2	deck=22.7	under=17.2	at -629.3,1080.4	G=17.1
+PIER	2064	-1_1	service()	pier at -615.6,1059.5	on rail:platform(Platform 2)[STANDS] 
+GRADE	2064	-1_1	service()	max grade 0.20	at -621.1,1048.7 len 44.5 e 21.1,21.1,21.1,21.1,21.2,21.2,21.3,21.3,21.4,21.5,21.6,21.6,21.7,21.9,22.2,22.6,22.9,22.9,22.7,22.3
+GRADE	2069	-1_1	footway()	max grade 0.42	at -537.2,1123.3 len 28.4 e 16.7,19.7,21.8,23.2,24.5
+PIER	2072	-1_1	footway()	pier at -550.4,1106.5	on rail:rail()[STANDS] 
+LOWCLR	2880	-1_6	bridleway()	over tertiary(Walderslade Woods)	clear=-0.5	deck=182.2	under=181.5	at -308.9,6919.9	G=181.1
+LOWCLR	2880	-1_6	bridleway()	over cycleway()	clear=-0.9	deck=182.0	under=181.6	at -309.5,6916.2	G=181.1
+LOWCLR	2899	-1_6	bridleway()	over motorway(M2)	clear=0.4	deck=186.3	under=184.6	at -282.5,6987.5	G=184.4
+LOWCLR	3044	-1_7	bridleway()	over motorway(M2)	clear=0.3	deck=186.3	under=184.7	at -285.9,7010.4	G=184.2
+BRIDGE_BELOW	3076	-1_9	unclassified()	below/level with rail:rail(High Speed 1)	d=-4.6	at -230.9,9515.8
+BRIDGE_BELOW	3076	-1_9	unclassified()	below/level with rail:rail(High Speed 1)	d=-4.8	at -228.0,9512.9
+GRADE	3076	-1_9	unclassified()	max grade 0.44	at -240.3,9525.2 len 40.8 e 135.8,138.8,140.8,142.0,143.1,144.1,145.2
+LOWCLR	3110	-2_-1	rail:rail(Chatham Main LineVIR)	over unclassified(Gas House Road)	clear=3.9	deck=10.2	under=5.0	at -1755.3,-88.2	G=4.6
+LOWCLR	3185	-2_-1	rail:rail(Chatham Main LineVIR)	over unclassified(Gas House Road)	clear=4.1	deck=10.3	under=4.9	at -1752.8,-90.5	G=4.6
+NODECK	3332	-2_-1	rail:rail(Chatham Main LineVIR)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.5	at -1728.1,-75.5 len 65.9
+LOWCLR	3363	-2_-1	cycleway()	over footway[br]()	clear=-1.2	deck=8.3	under=8.2	at -1960.5,-168.6	G=8.0
+LOWCLR	3363	-2_-1	cycleway()	over footway[br]()	clear=-1.2	deck=8.3	under=8.2	at -1960.5,-168.6	G=8.0
+LOWCLR	3363	-2_-1	cycleway()	over footway[br]()	clear=-1.2	deck=8.3	under=8.2	at -1960.5,-168.6	G=8.0
+LOWCLR	3363	-2_-1	cycleway()	over footway[br]()	clear=-1.2	deck=8.3	under=8.2	at -1960.5,-168.6	G=8.0
+GRADE	3363	-2_-1	cycleway()	max grade 0.16	at -1960.6,-166.4 len 67.0 e 8.1,8.3,8.3,8.4,8.4,8.4,8.5,8.5,8.6,8.7,8.8,9.0,9.3,9.7,10.0,10.4,10.6,10.9,11.1
+BRIDGE_BELOW	3379	-2_-1	footway()	below/level with footway()	d=0.0	at -1963.9,-172.1
+BRIDGE_BELOW	3379	-2_-1	footway()	below/level with footway()	d=0.0	at -1963.9,-172.1
+BRIDGE_BELOW	3379	-2_-1	footway()	below/level with footway()	d=0.0	at -1962.0,-170.2
+BRIDGE_BELOW	3379	-2_-1	footway()	below/level with footway()	d=0.0	at -1962.0,-170.2
+GRADE	3379	-2_-1	footway()	max grade 0.30	at -1997.7,-207.0 len 54.5 e 12.2,12.0,11.5,11.0,10.5,9.9,9.4,8.9,8.1,8.1,8.2,8.2
+GRADE	3419	-2_-1	footway(Strood Pier)	max grade 0.26	at -1945.3,-593.7 len 31.2 e 2.1,2.7,3.3,3.8,4.1,4.3
+NODECK	3578	-2_-10	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -1230.7,-9028.3 len 9.6
+ENDSTEP	3965	-2_-3	footway()	end -1072.2,-2171.0 e=10.5	neighbour footway() e=10.8
+GRADE	3981	-2_-3	footway()	max grade 0.15	at -1000.8,-2121.7 len 44.1 e 10.8,10.9,11.0,11.1,11.2,11.3,11.4,11.5,11.5,11.5,11.4,11.4,11.4,11.5,11.6,11.7,11.7,11.8,11.9,11.9,12.0,12.0,12.0,11.9,11.9,11.9,11.8,11.6,11.5,11.5,11.6
+LOWCLR	3982	-2_-3	footway()	over primary(Wulfere Way)	clear=1.7	deck=10.6	under=7.6	at -1032.2,-2172.7	G=7.2
+LOWCLR	3982	-2_-3	footway()	over primary(Wulfere Way)	clear=0.7	deck=10.2	under=8.2	at -1018.4,-2161.8	G=7.8
+ENDSTEP	3982	-2_-3	footway()	start -1072.2,-2171.0 e=10.8	neighbour footway() e=10.5
+NODECK	4137	-2_-4	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.3	at -1520.9,-3669.5 len 1.7
+NODECK	4197	-2_-5	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.4	at -1089.0,-4001.8 len 10.7
+NODECK	4388	-2_-9	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -1559.6,-8716.6 len 7.5
+NODECK	4564	-2_0	rail:rail(Chatham Main LineVIR)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.7	at -1529.2,236.4 len 16.5
+LOWCLR	4566	-2_0	rail:rail(Chatham Main LineVIR)	over service(St Margaret's Banks)	clear=3.9	deck=12.3	under=7.1	at -1224.3,693.0	G=6.8
+LOWCLR	4595	-2_0	rail:rail(Chatham Main LineVIR)	over unclassified(High Street)	clear=3.3	deck=10.9	under=6.3	at -1224.4,684.2	G=6.0
+LOWCLR	4595	-2_0	rail:rail(Chatham Main LineVIR)	over service(St Margaret's Banks)	clear=2.7	deck=11.1	under=7.1	at -1218.9,695.0	G=6.8
+NODECK	4605	-2_0	rail:rail(Chatham Main LineVIR)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.4	at -1530.8,222.7 len 14.6
+GRADE	4723	-2_0	rail:rail(Down Passenger Loop)	max grade 0.16	at -1251.1,622.5 len 36.3 e 8.9,9.2,9.5,10.0,10.5,11.0,11.4,11.8
+GRADE	4822	-2_0	footway()	max grade 0.37	at -1979.0,59.4 len 2.2 e 35.0,35.8
+PIER	6134	-2_5	trunk(Lord Lees Roundabout)	pier at -1792.8,5865.5	on primary()[STANDS] 
+BRIDGE_BELOW	6220	-2_5	primary(A229)	below/level with proposed()	d=0.0	at -1697.3,5544.0
+PIER	6220	-2_5	primary(A229)	pier at -1709.5,5585.8	on motorway_link()[STANDS] proposed()[STANDS] 
+PIER	6220	-2_5	primary(A229)	pier at -1700.0,5553.2	on motorway()[skipped by game] proposed()[STANDS] 
+LOWCLR	6265	-2_5	primary_link()	over proposed(M2)	clear=1.5	deck=153.1	under=150.3	at -1725.0,5608.0	G=150.1
+BRIDGE_BELOW	6265	-2_5	primary_link()	below/level with proposed(M2)	d=0.0	at -1715.1,5578.5
+BRIDGE_BELOW	6265	-2_5	primary_link()	below/level with proposed(M2)	d=0.0	at -1715.1,5578.5
+PIER	6265	-2_5	primary_link()	pier at -1723.7,5604.2	on proposed()[STANDS] 
+PIER	6397	-2_5	primary(Maidstone RoadA229)	pier at -1604.1,5233.3	on secondary(Bridgewood Roundabout)[STANDS] 
+PIER	6507	-2_6	footway()	pier at -1015.1,6198.9	on cycleway()[STANDS] 
+PIER	6509	-2_6	residential(Robin Hood Lane)	pier at -1317.5,6262.8	on motorway_link()[STANDS] 
+PIER	6624	-2_7	cycleway()	pier at -1656.7,7400.0	on tertiary(Chatham Road)[skipped by game] footway()[STANDS] 
+GRADE	6624	-2_7	cycleway()	max grade 0.14	at -1646.0,7361.4 len 148.5 e 135.4,136.0,136.5,137.1,137.5,137.9,138.1,138.2,138.1,137.8,137.5,137.4,137.7,138.2,138.7,139.3,139.9,140.4,141.0,141.6,142.2,142.9,143.5,144.0,144.6
+PIER	6657	-2_7	trunk(A229)	pier at -1509.1,7902.5	on tertiary()[STANDS] 
+PIER	6659	-2_7	trunk(A229)	pier at -1496.4,7897.2	on tertiary()[STANDS] 
+BRIDGE_BELOW	6737	-2_8	track(Pilgrims Way)	below/level with rail:rail(High Speed 1)	d=-0.4	at -1124.9,8368.8
+BRIDGE_BELOW	6737	-2_8	track(Pilgrims Way)	below/level with rail:rail(High Speed 1)	d=-0.4	at -1128.4,8370.9
+LOWCLR	6737	-2_8	track(Pilgrims Way)	over track()	clear=-1.3	deck=76.6	under=76.6	at -1135.3,8375.0	G=77.3
+NODECK	6737	-2_8	track(Pilgrims Way)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.1	at -1107.7,8358.7 len 38.8
+BRIDGE_BELOW	6797	-2_9	footway()	below/level with footway()	d=-2.7	at -1257.8,9337.8
+BRIDGE_BELOW	6797	-2_9	footway()	below/level with trunk(A229)	d=-6.7	at -1247.1,9338.0
+BRIDGE_BELOW	6797	-2_9	footway()	below/level with trunk(A229)	d=-10.7	at -1229.8,9338.2
+BRIDGE_BELOW	6797	-2_9	footway()	below/level with trunk_link()	d=-10.7	at -1220.8,9338.3
+LOWCLR	6936	-3_-1	rail:rail(Chatham Main LineVIR)	over rail:rail(Medway Valley Line)	clear=4.2	deck=12.7	under=7.2	at -2212.4,-572.0	G=7.0
+LOWCLR	6936	-3_-1	rail:rail(Chatham Main LineVIR)	over rail:rail(Medway Valley Line)	clear=4.0	deck=12.7	under=7.4	at -2214.1,-575.8	G=7.2
+PIER	6936	-3_-1	rail:rail(Chatham Main LineVIR)	pier at -2214.6,-576.7	on rail:rail(Medway Valley Line)[STANDS] 
+LOWCLR	6952	-3_-1	rail:rail(Chatham Main LineVIR)	over residential(Bryant Road)	clear=1.3	deck=13.8	under=11.2	at -2638.0,-752.8	G=10.8
+ENDSTEP	6954	-3_-1	rail:rail(Chatham Main LineVIR)	start -2551.5,-775.9 e=13.6	neighbour rail:rail(Chatham Main Line) e=13.3
+LOWCLR	6986	-3_-1	rail:rail(Medway Valley LinePWS2)	over service()	clear=3.1	deck=8.4	under=4.0	at -2458.0,-333.2	G=3.6
+LOWCLR	6992	-3_-1	rail:rail(Chatham Main LineVIR)	over primary(London Road)	clear=0.9	deck=11.7	under=9.5	at -2736.0,-685.3	G=9.0
+LOWCLR	7023	-3_-1	rail:rail(Chatham Main LineVIR)	over residential(Edward Street)	clear=3.4	deck=13.9	under=9.2	at -2518.8,-778.1	G=8.8
+LOWCLR	7023	-3_-1	rail:rail(Chatham Main LineVIR)	over primary(Gun Lane)	clear=3.4	deck=13.6	under=8.9	at -2536.9,-776.9	G=8.5
+ENDSTEP	7023	-3_-1	rail:rail(Chatham Main LineVIR)	end -2551.5,-775.9 e=13.3	neighbour rail:rail(Chatham Main Line) e=13.6
+LOWCLR	7105	-3_-1	rail:rail(Chatham Main LineVIR)	over rail:rail(Medway Valley Line)	clear=2.6	deck=11.2	under=7.3	at -2211.1,-578.8	G=7.1
+LOWCLR	7105	-3_-1	rail:rail(Chatham Main LineVIR)	over rail:rail(Medway Valley Line)	clear=2.7	deck=11.2	under=7.2	at -2209.4,-575.0	G=7.0
+PIER	7105	-3_-1	rail:rail(Chatham Main LineVIR)	pier at -2209.2,-574.6	on rail:rail(Medway Valley Line)[STANDS] 
+LOWCLR	7109	-3_-1	rail:rail(Chatham Main LineVIR)	over residential(Edward Street)	clear=4.3	deck=15.0	under=9.4	at -2519.3,-781.6	G=9.1
+LOWCLR	7111	-3_-1	rail:rail(Chatham Main LineVIR)	over residential(Bryant Road)	clear=2.5	deck=15.1	under=11.3	at -2641.0,-755.9	G=11.0
+PIER	7113	-3_-1	rail:rail(Chatham Main LineVIR)	pier at -2737.7,-688.2	on primary(London Road)[skipped by game] rail:rail(Chatham Main Line)[STANDS] 
+LOWCLR	7118	-3_-1	rail:rail(Medway Valley LinePWS2)	over footway()	clear=2.1	deck=7.6	under=4.3	at -2432.6,-352.5	G=3.7
+LOWCLR	7118	-3_-1	rail:rail(Medway Valley LinePWS2)	over unclassified()	clear=2.7	deck=7.6	under=3.6	at -2434.9,-350.1	G=3.4
+LOWCLR	7118	-3_-1	rail:rail(Medway Valley LinePWS2)	over service()	clear=2.1	deck=7.5	under=4.1	at -2454.3,-329.9	G=3.7
+PIER	7118	-3_-1	rail:rail(Medway Valley LinePWS2)	pier at -2432.8,-352.2	on footway()[STANDS] unclassified()[skipped by game] 
+LOWCLR	7119	-3_-1	rail:rail(Medway Valley LinePWS2)	over footway()	clear=1.0	deck=5.9	under=3.6	at -2268.9,-515.7	G=3.1
+LOWCLR	7119	-3_-1	rail:rail(Medway Valley LinePWS2)	over primary(High Street)	clear=0.9	deck=5.6	under=3.4	at -2274.3,-510.7	G=3.0
+LOWCLR	7119	-3_-1	rail:rail(Medway Valley LinePWS2)	over primary(High Street)	clear=0.8	deck=5.6	under=3.5	at -2282.4,-503.2	G=3.1
+LOWCLR	7119	-3_-1	rail:rail(Medway Valley LinePWS2)	over footway()	clear=0.8	deck=5.6	under=3.5	at -2285.5,-500.3	G=3.7
+NODECK	7123	-3_-1	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.8	at -2080.4,-27.4 len 5.9
+PIER	7214	-3_-1	rail:rail(Chatham Main LineVIR)	pier at -2127.0,-398.7	on footway()[STANDS] 
+LOWCLR	7236	-3_-1	footway()	over rail:platform(Platforms 2-3)	clear=4.7	deck=11.9	under=5.9	at -2099.7,-691.5	G=6.7
+LOWCLR	7236	-3_-1	footway()	over rail:rail(North Kent Line)	clear=4.6	deck=11.9	under=6.0	at -2098.7,-690.4	G=6.0
+LOWCLR	7236	-3_-1	footway()	over rail:platform(Platform 1)	clear=4.4	deck=11.9	under=6.2	at -2095.0,-686.6	G=6.0
+LOWCLR	7236	-3_-1	footway()	over rail:rail(North Kent Line)	clear=4.5	deck=11.9	under=6.1	at -2095.7,-687.3	G=6.0
+GRADE	7374	-3_-1	steps()	max grade 0.28	at -2096.0,-391.1 len 8.1 e 7.5,7.2,6.7,6.2
+GRADE	7381	-3_-1	steps()	max grade 0.74	at -2078.9,-369.5 len 5.9 e 8.6,7.9,7.2
+GRADE	7384	-3_-1	footway()	max grade 0.28	at -2096.0,-391.1 len 16.6 e 7.5,7.5,7.3,7.0,6.8
+ENDSTEP	7384	-3_-1	footway()	end -2087.5,-404.1 e=6.8	neighbour steps() e=6.0
+GRADE	7385	-3_-1	steps()	max grade 0.29	at -2092.2,-399.4 len 7.6 e 6.9,6.4,6.0
+ENDSTEP	7385	-3_-1	steps()	end -2087.5,-404.1 e=6.0	neighbour footway() e=6.8
+GRADE	7531	-3_-1	footway()	max grade 0.66	at -2103.2,-36.0 len 4.4 e 7.5,4.6
+GRADE	7532	-3_-1	footway()	max grade 0.16	at -2085.9,-29.4 len 18.5 e 4.8,5.8,6.7,7.4
+NODECK	8136	-3_-6	footway(RS71)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.5	at -2973.0,-5903.1 len 5.9
+NODECK	8138	-3_-6	footway(RS71)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -2995.3,-5790.4 len 9.4
+LOWCLR	8376	-3_0	rail:rail(Medway Valley LinePWS2)	over unclassified()	clear=3.0	deck=8.8	under=4.5	at -2754.2,35.0	G=4.2
+LOWCLR	8444	-3_0	rail:rail(Medway Valley LinePWS2)	over unclassified()	clear=2.0	deck=7.7	under=4.4	at -2749.9,37.7	G=4.2
+GRADE	8951	-3_3	unclassified(Stoney Lane)	max grade 0.12	at -2401.0,3673.0 len 131.1 e 92.9,92.2,91.7,91.1,90.5,89.9,89.3,88.7,88.1,87.4,86.8,86.2,85.5,84.9,84.3,83.7,83.1,82.4,81.8
+NODECK	9227	-3_8	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.0	at -2838.1,8848.1 len 11.4
+NODECK	9253	-3_8	service()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -2968.0,8986.2 len 8.2
+PIER	9435	-4_-1	footway()	pier at -3081.7,-32.2	on rail:rail(Chatham Main Line)[STANDS] 
+GRADE	9435	-4_-1	footway()	max grade 0.34	at -3068.2,-28.5 len 25.7 e 28.6,26.5,24.9,23.8,22.8
+NODECK	9653	-4_-10	track()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -3737.7,-9611.8 len 4.0
+NODECK	9922	-4_-6	rail:rail(Hundred of Hoo RailwayHTG)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -3989.1,-5893.4 len 10.6
+NODECK	9938	-4_-7	rail:rail(Hundred of Hoo RailwayHTG)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.3	at -3157.1,-6051.4 len 27.1
+NODECK	9960	-4_-7	rail:rail(Cliffe Gravel Works Spur)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -3756.8,-6276.1 len 10.0
+NODECK	9962	-4_-7	rail:rail(Cliffe Gravel Works Spur)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -3753.4,-6274.2 len 10.0
+LOWCLR	10042	-4_0	footway(RR23)	over rail:rail(Chatham Main Line)	clear=3.2	deck=26.4	under=21.9	at -3259.1,361.8	G=23.7
+LOWCLR	10042	-4_0	footway(RR23)	over rail:rail(Chatham Main Line)	clear=3.6	deck=26.4	under=21.5	at -3255.7,364.0	G=21.4
+LOWCLR	10048	-4_0	unclassified(Roman Way)	over rail:rail(Medway Valley Line)	clear=4.8	deck=13.9	under=7.8	at -3372.9,774.6	G=7.6
+LOWCLR	10048	-4_0	unclassified(Roman Way)	over rail:rail(Medway Valley Line)	clear=3.9	deck=13.7	under=8.5	at -3369.9,778.6	G=8.1
+PIER	10349	-4_1	motorway(M2)	pier at -3974.6,1191.7	on rail:rail(Medway Valley Line)[STANDS] 
+PIER	10350	-4_1	motorway(M2)	pier at -3712.5,1723.7	on footway()[STANDS] 
+NODECK	10392	-4_1	motorway(M2)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.3	at -3463.9,1997.1 len 7.1
+PIER	10503	-4_2	motorway(M2)	pier at -3448.4,2011.3	on tertiary(Wouldham Road)[skipped by game] footway()[STANDS] 
+PIER	10509	-4_2	rail:rail(High Speed 1TRL3)	pier at -3554.7,2071.7	on tertiary(Wouldham Road)[skipped by game] footway()[STANDS] 
+PIER	10512	-4_2	motorway(M2)	pier at -3461.5,2033.3	on tertiary(Wouldham Road)[STANDS] 
+NODECK	11150	-5_-11	path()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.1	at -4291.6,-10014.7 len 8.4
+LOWCLR	11255	-5_-3	cycleway()	over primary(Hasted Road)	clear=3.9	deck=46.9	under=41.7	at -4350.1,-2126.7	G=41.4
+PIER	11512	-5_-5	tertiary(Chequers Street)	pier at -4520.0,-4175.9	on rail:rail(North Kent Line)[STANDS] rail:platform()[STANDS] 
+LOWCLR	11552	-5_-5	footway(Higham Station Footbridge)	over rail:platform(1)	clear=2.3	deck=8.0	under=4.4	at -4428.3,-4059.5	G=4.2
+LOWCLR	11552	-5_-5	footway(Higham Station Footbridge)	over rail:platform(1)	clear=1.9	deck=8.2	under=5.0	at -4430.6,-4057.6	G=4.5
+LOWCLR	11552	-5_-5	footway(Higham Station Footbridge)	over rail:rail(North Kent Line)	clear=2.4	deck=7.9	under=4.2	at -4427.1,-4060.5	G=4.2
+LOWCLR	11552	-5_-5	footway(Higham Station Footbridge)	over rail:platform(2)	clear=2.3	deck=7.6	under=4.0	at -4423.9,-4063.2	G=3.9
+LOWCLR	11552	-5_-5	footway(Higham Station Footbridge)	over rail:platform(2)	clear=2.2	deck=7.4	under=3.9	at -4421.6,-4065.0	G=3.7
+LOWCLR	11552	-5_-5	footway(Higham Station Footbridge)	over rail:rail(North Kent Line)	clear=2.4	deck=7.7	under=4.0	at -4424.5,-4062.6	G=4.0
+PIER	11552	-5_-5	footway(Higham Station Footbridge)	pier at -4420.6,-4065.9	on rail:platform()[STANDS] 
+GRADE	11553	-5_-5	steps()	max grade 0.13	at -4420.6,-4065.9 len 9.5 e 7.3,6.7,6.2
+GRADE	11574	-5_-5	steps()	max grade 0.24	at -4425.1,-4049.9 len 9.4 e 6.2,7.3,8.3
+LOWCLR	11608	-5_-6	rail:rail(Hundred of Hoo RailwayHTG)	over footway(NS140)	clear=1.6	deck=5.8	under=2.9	at -4864.9,-5588.3	G=2.7
+LOWCLR	11608	-5_-6	rail:rail(Hundred of Hoo RailwayHTG)	over footway(NS140)	clear=1.6	deck=5.8	under=2.9	at -4864.9,-5588.3	G=2.7
+LOWCLR	11608	-5_-6	rail:rail(Hundred of Hoo RailwayHTG)	over footway(NS140)	clear=1.6	deck=5.8	under=2.9	at -4864.9,-5588.3	G=2.7
+LOWCLR	11608	-5_-6	rail:rail(Hundred of Hoo RailwayHTG)	over path()	clear=1.2	deck=6.0	under=3.5	at -4246.4,-5818.7	G=3.1
+LOWCLR	11608	-5_-6	rail:rail(Hundred of Hoo RailwayHTG)	over path()	clear=1.2	deck=6.0	under=3.5	at -4246.4,-5818.7	G=3.1
+LOWCLR	11608	-5_-6	rail:rail(Hundred of Hoo RailwayHTG)	over path()	clear=1.2	deck=6.0	under=3.5	at -4246.4,-5818.7	G=3.1
+ENDSTEP	11608	-5_-6	rail:rail(Hundred of Hoo RailwayHTG)	end -4157.8,-5845.6 e=6.0	neighbour rail:rail(Hundred of Hoo Railway) e=3.4
+NODECK	11614	-5_-6	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.3	at -4934.0,-5770.4 len 1.0
+NODECK	11625	-5_-6	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -4233.4,-5864.8 len 6.5
+NODECK	11640	-5_-6	rail:rail(Hundred of Hoo RailwayHTG)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -4157.8,-5845.6 len 8.1
+ENDSTEP	11640	-5_-6	rail:rail(Hundred of Hoo RailwayHTG)	start -4157.8,-5845.6 e=3.4	neighbour rail:rail(Hundred of Hoo Railway) e=6.0
+NODECK	11644	-5_-6	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -4020.5,-5538.1 len 9.4
+PIER	11747	-5_0	primary(Sundridge HillA228)	pier at -4219.9,948.3	on rail:rail(High Speed 1)[STANDS] 
+PIER	11747	-5_0	primary(Sundridge HillA228)	pier at -4131.8,896.9	on motorway_link()[STANDS] cycleway()[STANDS] 
+PIER	11779	-5_0	cycleway()	pier at -4216.3,953.9	on rail:rail(High Speed 1)[STANDS] 
+PIER	11779	-5_0	cycleway()	pier at -4127.5,903.7	on cycleway()[STANDS] 
+LOWCLR	11780	-5_0	path()	over motorway_link(M2)	clear=4.2	deck=48.6	under=43.1	at -4389.8,618.1	G=42.7
+GRADE	11784	-5_0	path()	max grade 0.23	at -4289.0,585.6 len 31.8 e 47.6,48.4,49.1,49.8,50.3,50.7,50.8,51.0,51.1
+NODECK	11797	-5_0	motorway_link(M2)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.4	at -4083.8,999.5 len 7.9
+PIER	11804	-5_0	motorway(M2)	pier at -4329.2,665.0	on trunk()[STANDS] 
+PIER	11902	-5_1	motorway(M2)	pier at -4012.2,1128.4	on track()[STANDS] 
+PIER	11927	-5_1	path()	pier at -4750.3,1799.9	on rail:rail(Medway Valley Line)[STANDS] 
+GRADE	11927	-5_1	path()	max grade 1.92	at -4760.7,1790.5 len 26.4 e 9.5,11.0,11.9,12.3,12.7,13.1,13.6,14.1,14.3,14.4,14.5,14.7,15.0,15.3,15.5,15.7
+LOWCLR	11931	-5_1	service()	over rail:rail(Chatham Main Line)	clear=2.9	deck=40.5	under=36.3	at -4385.7,1169.9	G=36.1
+LOWCLR	11931	-5_1	service()	over rail:rail(Chatham Main Line)	clear=4.2	deck=40.9	under=35.4	at -4384.7,1165.2	G=35.3
+PIER	11931	-5_1	service()	pier at -4385.7,1170.2	on rail:rail(Chatham Main Line)[STANDS] 
+GRADE	11931	-5_1	service()	max grade 0.20	at -4389.3,1183.6 len 28.1 e 39.6,39.7,39.8,39.9,40.0,40.1,40.2,40.3,40.4,40.4,40.4,40.5,40.5,40.6,40.8,41.1,41.5
+PIER	11945	-5_1	rail:rail(High Speed 1TRL3)	pier at -4049.9,1237.0	on rail:rail(Medway Valley Line)[STANDS] 
+NODECK	12521	-5_8	track()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.0	at -4825.4,8350.1 len 7.1
+PIER	12600	-6_-1	trunk_link(A2)	pier at -5506.2,-947.6	on motorway()[STANDS] 
+LOWCLR	12982	-6_-6	rail:rail(Hundred of Hoo RailwayHTG)	over unclassified(Canal Road)	clear=3.3	deck=8.6	under=4.0	at -5380.5,-5340.9	G=3.6
+LOWCLR	13105	-6_1	footway()	over rail:rail(Chatham Main Line)	clear=3.2	deck=50.9	under=46.4	at -5735.7,1256.5	G=47.4
+LOWCLR	13105	-6_1	footway()	over rail:rail(Chatham Main Line)	clear=3.3	deck=51.0	under=46.4	at -5734.4,1252.9	G=46.2
+LOWCLR	13243	-6_2	service()	over rail:rail(Medway Valley Line)	clear=1.2	deck=13.3	under=10.8	at -5497.1,2454.9	G=9.7
+LOWCLR	13243	-6_2	service()	over rail:rail(Medway Valley Line)	clear=3.2	deck=13.2	under=8.7	at -5501.8,2453.0	G=8.5
+PIER	13243	-6_2	service()	pier at -5502.5,2452.8	on rail:rail(Medway Valley Line)[STANDS] 
+NODECK	13257	-6_2	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -5155.3,2653.0 len 8.1
+LOWCLR	13401	-6_4	residential(High Street)	over rail:rail(Medway Valley Line)	clear=3.9	deck=12.0	under=6.8	at -5899.6,4257.0	G=6.6
+LOWCLR	13401	-6_4	residential(High Street)	over rail:rail(Medway Valley Line)	clear=3.8	deck=12.2	under=7.1	at -5895.2,4261.1	G=6.9
+PIER	13401	-6_4	residential(High Street)	pier at -5900.4,4256.3	on rail:rail(Medway Valley Line)[STANDS] 
+LOWCLR	13422	-6_4	footway()	over rail:rail(Medway Valley Line)	clear=4.0	deck=14.2	under=8.9	at -5857.5,4737.7	G=8.7
+LOWCLR	13422	-6_4	footway()	over rail:rail(Medway Valley Line)	clear=3.3	deck=14.0	under=9.4	at -5854.3,4737.2	G=9.1
+PIER	13422	-6_4	footway()	pier at -5860.0,4738.2	on rail:rail(Medway Valley Line)[STANDS] 
+LOWCLR	13440	-6_4	footway()	over rail:platform()	clear=0.3	deck=8.4	under=6.8	at -5900.9,4174.7	G=6.6
+LOWCLR	13440	-6_4	footway()	over rail:rail(Medway Valley Line)	clear=0.2	deck=8.3	under=6.8	at -5898.4,4174.8	G=6.7
+LOWCLR	13440	-6_4	footway()	over rail:rail(Medway Valley Line)	clear=-0.1	deck=8.3	under=7.1	at -5894.7,4174.8	G=6.9
+LOWCLR	13440	-6_4	footway()	over rail:platform()	clear=-0.6	deck=8.2	under=7.5	at -5891.4,4174.9	G=7.2
+LOWCLR	13476	-6_4	unclassified(Cemetery Road)	over rail:rail(Medway Valley Line)	clear=4.6	deck=14.1	under=8.2	at -5885.3,4485.4	G=8.3
+LOWCLR	13537	-6_5	unclassified(High Street)	over rail:rail(Medway Valley Line)	clear=4.7	deck=16.2	under=10.2	at -5809.5,5030.6	G=9.9
+PIER	13537	-6_5	unclassified(High Street)	pier at -5815.3,5037.1	on rail:rail(Medway Valley Line)[STANDS] 
+PIER	13553	-6_5	unclassified()	pier at -5775.7,5300.0	on rail:rail(Medway Valley Line)[STANDS] 
+NODECK	13608	-6_5	trunk()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.5	at -5850.3,5307.1 len 19.0
+NODECK	13609	-6_5	trunk()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.5	at -5929.6,5276.9 len 18.2
+NODECK	13684	-6_5	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=1.0	at -5937.8,5272.9 len 16.7
+LOWCLR	13732	-6_5	footway()	over rail:rail(Medway Valley Line)	clear=4.5	deck=13.4	under=7.6	at -5773.7,5296.1	G=7.5
+LOWCLR	13732	-6_5	footway()	over rail:rail(Medway Valley Line)	clear=4.3	deck=13.6	under=8.0	at -5770.1,5297.1	G=7.6
+PIER	13732	-6_5	footway()	pier at -5775.0,5295.7	on rail:rail(Medway Valley Line)[STANDS] 
+NODECK	13787	-6_6	service()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.6	at -5699.8,6963.8 len 5.6
+LOWCLR	13829	-6_6	footway()	over rail:rail(Medway Valley Line)	clear=0.7	deck=8.8	under=6.8	at -5663.7,6641.0	G=6.6
+LOWCLR	13829	-6_6	footway()	over rail:rail(Medway Valley Line)	clear=0.8	deck=8.9	under=6.8	at -5660.6,6640.5	G=6.6
+NODECK	13890	-6_6	service()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.4	at -5486.8,6745.4 len 17.1
+NODECK	13995	-6_7	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -5906.4,7969.3 len 13.9
+NODECK	13998	-6_7	cycleway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -5894.7,7971.9 len 6.4
+BRIDGE_BELOW	14124	-6_8	unclassified()	below/level with footway()	d=0.0	at -5229.8,8495.6
+BRIDGE_BELOW	14124	-6_8	unclassified()	below/level with footway()	d=0.0	at -5229.8,8495.6
+PIER	14124	-6_8	unclassified()	pier at -5220.5,8489.8	on rail:rail(Medway Valley Line)[STANDS] 
+NODECK	14147	-6_8	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -5824.9,8032.9 len 18.4
+NODECK	14329	-6_8	service()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.4	at -5183.5,8209.8 len 9.2
+NODECK	14331	-6_8	service()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.4	at -5242.8,8214.1 len 9.0
+NODECK	14824	-7_-6	track()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -6474.5,-5198.8 len 6.0
+NODECK	14829	-7_-6	track()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -6433.0,-5508.3 len 10.6
+NODECK	14868	-7_-7	track()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -6426.1,-6072.1 len 5.0
+NODECK	14935	-7_1	rail:rail(Chatham Main LineVIR)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.6	at -6520.3,1059.6 len 14.9
+LOWCLR	15009	-7_3	footway()	over trunk(Halling Bypass)	clear=2.6	deck=9.7	under=5.8	at -6046.5,3717.1	G=5.4
+GRADE	15009	-7_3	footway()	max grade 0.17	at -6059.6,3714.7 len 31.4 e 7.6,8.9,10.0,10.9,11.7
+PIER	15100	-7_4	unclassified()	pier at -6032.4,4034.6	on trunk(Halling Bypass)[STANDS] 
+LOWCLR	15104	-7_4	footway()	over trunk(Halling Bypass)	clear=2.4	deck=9.8	under=6.0	at -6041.9,4199.2	G=5.6
+LOWCLR	15629	-7_7	footway()	over trunk(Snodland Bypass)	clear=3.8	deck=8.8	under=3.7	at -6068.8,7778.1	G=3.4
+LOWCLR	15629	-7_7	footway()	over trunk(Snodland Bypass)	clear=3.4	deck=8.7	under=4.0	at -6058.8,7784.0	G=3.6
+LOWCLR	15629	-7_7	footway()	over footway[br]()	clear=1.1	deck=8.5	under=6.1	at -6046.3,7791.3	G=3.9
+PIER	15629	-7_7	footway()	pier at -6044.1,7792.7	on footway()[STANDS] 
+ENDSTEP	15629	-7_7	footway()	end -6042.0,7793.9 e=8.4	neighbour footway() e=7.4
+GRADE	15693	-7_7	footway()	max grade 0.12	at -6042.0,7793.9 len 49.1 e 7.4,7.7,7.8,7.7,7.5,7.3,7.0,6.8,6.6,6.4,6.3,6.2,5.9,5.6
+ENDSTEP	15693	-7_7	footway()	start -6042.0,7793.9 e=7.4	neighbour footway() e=8.4
+BRIDGE_BELOW	15694	-7_7	footway()	below/level with footway()	d=0.0	at -6085.9,7769.3
+BRIDGE_BELOW	15694	-7_7	footway()	below/level with footway()	d=0.0	at -6085.9,7769.3
+GRADE	15694	-7_7	footway()	max grade 0.25	at -6078.8,7767.6 len 47.9 e 7.1,7.7,8.2,8.6,8.4,8.2,8.0,7.9,7.7,7.5,7.3,7.1,6.9,6.7,6.5,6.4,6.4,6.4,6.6,6.8,7.0
+NODECK	15948	-7_8	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -6601.4,8254.4 len 16.7
+NODECK	15949	-7_8	footway(MR78)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.8	at -6619.2,8247.9 len 9.1
+GRADE	15965	-7_8	footway()	max grade 0.19	at -6237.8,8196.4 len 14.6 e 9.0,7.6,6.3
+PIER	16150	-7_9	tertiary(New Hythe Lane)	pier at -6083.2,9481.0	on footway()[STANDS] 
+PIER	16345	-8_-2	tertiary(Brewers Road)	pier at -7801.0,-1217.5	on trunk(Watling Street)[STANDS] proposed()[STANDS] 
+BRIDGE_BELOW	16358	-8_-2	footway()	below/level with footway()	d=0.0	at -7842.1,-1734.1
+NODECK	16396	-8_-2	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -7749.7,-1553.3 len 7.9
+NODECK	16688	-8_-6	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -7691.4,-5365.3 len 5.8
+NODECK	16744	-8_1	rail:rail(Chatham Main LineVIR)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at -7100.7,1024.0 len 5.1
+NODECK	16746	-8_1	rail:rail(Chatham Main LineVIR)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.3	at -7103.7,1019.4 len 4.6
+PIER	16902	-8_8	unclassified(Bull Road)	pier at -7872.0,8720.8	on motorway()[STANDS] 
+PIER	16905	-8_8	trunk(Leybourne Interchange)	pier at -7335.2,8917.2	on motorway()[STANDS] 
+GRADE	16944	-8_8	footway()	max grade 0.12	at -7332.7,8931.9 len 53.4 e 13.6,13.8,14.0,14.3,14.8,15.3,15.7,16.2,16.7,17.2
+PIER	17422	-9_0	rail:rail(Chatham Main LineVIR)	pier at -8272.1,719.1	on rail:rail(Chatham Main Line)[STANDS] tertiary(Cobhambury Road)[skipped by game] 
+LOWCLR	17588	0_-1	footway()	over primary(Pier Road)	clear=3.1	deck=10.0	under=5.6	at 876.8,-948.0	G=5.2
+LOWCLR	17588	0_-1	footway()	over primary(Pier Road)	clear=3.6	deck=10.5	under=5.6	at 876.9,-937.9	G=5.2
+GRADE	17588	0_-1	footway()	max grade 0.22	at 876.8,-955.2 len 25.9 e 9.6,9.8,10.0,10.3,10.6,10.8
+BRIDGE_BELOW	17650	0_-1	footway()	below/level with footway()	d=0.0	at 877.7,-902.1
+BRIDGE_BELOW	17650	0_-1	footway()	below/level with footway()	d=0.0	at 877.7,-902.1
+BRIDGE_BELOW	17650	0_-1	footway()	below/level with footway()	d=0.0	at 877.3,-919.2
+BRIDGE_BELOW	17650	0_-1	footway()	below/level with footway()	d=0.0	at 877.3,-919.2
+LOWCLR	17650	0_-1	footway()	over cycleway()	clear=2.0	deck=10.9	under=7.6	at 876.9,-928.4	G=7.2
+GRADE	17983	0_-1	footway()	max grade 0.35	at 234.8,-492.0 len 5.2 e 34.9,35.2,35.4,35.5,35.5,35.6,35.8,35.9,35.9,36.0,36.1
+GRADE	18000	0_-1	footway()	max grade 0.60	at 227.9,-489.1 len 1.8 e 37.7,37.0,36.5,36.3
+ENDSTEP	18189	0_-1	footway()	start 877.5,-882.0 e=15.0	neighbour service() e=11.4
+ENDSTEP	18189	0_-1	footway()	end 877.6,-883.8 e=15.2	neighbour footway() e=11.6
+GRADE	18192	0_-1	footway()	max grade 0.53	at 489.3,-301.1 len 4.7 e 36.2,35.1,34.8
+GRADE	18196	0_-1	footway()	max grade 0.20	at 489.3,-301.1 len 0.7 e 36.2,36.3,36.3,36.4
+NODECK	18198	0_-1	steps()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.7	at 493.8,-299.9 len 2.0
+GRADE	18198	0_-1	steps()	max grade 0.15	at 493.8,-299.9 len 2.0 e 34.9,34.6
+GRADE	18201	0_-1	footway()	max grade 0.28	at 490.8,-298.8 len 2.1 e 34.9,34.6,34.4
+GRADE	18202	0_-1	steps()	max grade 0.74	at 489.7,-297.4 len 1.8 e 34.5,34.1,33.7
+NODECK	18241	0_-1	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.7	at 514.4,-478.1 len 1.8
+ENDSTEP	18241	0_-1	footway()	end 516.2,-477.8 e=32.7	neighbour steps() e=32.2
+NODECK	18242	0_-1	steps()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.3	at 518.6,-476.8 len 2.0
+GRADE	18242	0_-1	steps()	max grade 0.25	at 518.6,-476.8 len 2.0 e 32.1,31.6
+NODECK	18243	0_-1	steps()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.3	at 516.2,-477.8 len 2.2
+ENDSTEP	18243	0_-1	steps()	start 516.2,-477.8 e=32.2	neighbour footway() e=32.7
+NODECK	18364	0_-1	service()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.4	at 877.5,-882.0 len 4.4
+ENDSTEP	18364	0_-1	service()	start 877.5,-882.0 e=11.4	neighbour footway() e=15.0
+ENDSTEP	18528	0_-1	footway()	start 930.0,-659.7 e=26.8	neighbour footway() e=25.8
+GRADE	18529	0_-1	footway()	max grade 0.30	at 935.0,-654.9 len 6.9 e 27.9,25.8
+ENDSTEP	18529	0_-1	footway()	end 930.0,-659.7 e=25.8	neighbour footway() e=26.8
+NODECK	18633	0_-2	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.9	at 758.3,-1002.9 len 13.2
+NODECK	18793	0_-2	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.6	at 936.7,-1349.1 len 26.4
+GRADE	18793	0_-2	footway()	max grade 0.13	at 936.7,-1349.1 len 26.4 e 4.5,4.3,4.0,3.8,3.5,3.3
+PIER	18871	0_-2	tertiary(Chatham Maritime)	pier at 387.7,-1119.1	on primary(Pier Road)[STANDS] 
+NODECK	18895	0_-2	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.8	at 130.2,-1642.7 len 16.3
+GRADE	18895	0_-2	footway()	max grade 0.14	at 130.2,-1642.7 len 16.3 e 4.1,4.1,4.2,4.4,4.7,4.9
+ENDSTEP	18980	0_-2	steps()	end 345.8,-1257.7 e=7.2	neighbour footway() e=5.6
+NODECK	18981	0_-2	steps()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.8	at 347.0,-1257.5 len 5.4
+NODECK	18982	0_-2	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.9	at 345.8,-1257.7 len 1.2
+ENDSTEP	18982	0_-2	footway()	start 345.8,-1257.7 e=5.6	neighbour steps() e=7.2
+GRADE	18984	0_-2	footway()	max grade 0.88	at 339.1,-1257.1 len 4.1 e 9.0,7.1,7.1
+GRADE	18987	0_-2	footway()	max grade 0.18	at 339.6,-1259.2 len 1.6 e 7.1,6.8
+GRADE	18988	0_-2	steps()	max grade 0.23	at 333.6,-1260.6 len 2.6 e 6.4,5.8
+BRIDGE_BELOW	19045	0_-2	footway()	below/level with footway()	d=0.0	at 587.1,-1494.2
+BRIDGE_BELOW	19045	0_-2	footway()	below/level with footway()	d=0.0	at 587.1,-1494.2
+PIER	19487	0_-7	footway()	pier at 374.3,-6329.8	on rail:rail(Hundred of Hoo Railway)[STANDS] 
+GRADE	19744	0_0	footway()	max grade 0.22	at 48.0,375.0 len 17.1 e 57.0,57.4,57.8,58.0,58.2,58.5,58.9
+BRIDGE_BELOW	20040	0_1	footway()	below/level with steps()	d=0.0	at 246.9,1263.0
+BRIDGE_BELOW	20040	0_1	footway()	below/level with steps()	d=0.0	at 246.9,1263.0
+LOWCLR	20040	0_1	footway()	over footway[br]()	clear=-1.1	deck=18.3	under=18.0	at 252.3,1259.5	G=14.0
+LOWCLR	20040	0_1	footway()	over primary(New Road)	clear=4.2	deck=15.5	under=10.0	at 258.9,1236.1	G=9.5
+LOWCLR	20040	0_1	footway()	over footway()	clear=1.0	deck=14.6	under=12.3	at 257.0,1227.8	G=9.6
+LOWCLR	20040	0_1	footway()	over footway()	clear=1.5	deck=12.4	under=9.6	at 244.5,1230.4	G=9.4
+PIER	20040	0_1	footway()	pier at 256.8,1226.7	on footway()[STANDS] 
+PIER	20040	0_1	footway()	pier at 242.9,1230.8	on footway()[STANDS] 
+GRADE	20040	0_1	footway()	max grade 0.99	at 246.5,1260.5 len 95.9 e 16.7,19.2,18.3,17.5,17.0,16.5,16.0,15.4,14.9,14.4,13.8,13.2,12.7,12.3,12.4,12.5,12.5,12.5
+LOWCLR	20057	0_1	footway()	over primary(Chatham Hill)	clear=3.8	deck=55.9	under=50.8	at 750.7,1476.5	G=50.1
+GRADE	20057	0_1	footway()	max grade 0.30	at 756.5,1465.7 len 47.0 e 57.3,57.0,56.7,56.4,56.0,55.6,55.2,54.7,54.3,53.9,53.5,53.4,53.3,53.2,53.1,53.0,53.0,52.9
+PIER	20207	0_1	rail:rail(Chatham Main LineVIR)	pier at 297.1,1259.6	on footway()[STANDS] 
+LOWCLR	20209	0_1	rail:rail(Chatham Main LineVIR)	over residential(Otway Terrace)	clear=4.4	deck=20.9	under=15.2	at 135.3,1337.0	G=14.8
+GRADE	20304	0_1	footway()	max grade 0.23	at 246.5,1260.5 len 17.0 e 16.7,18.0,19.0,19.8
+GRADE	20305	0_1	footway()	max grade 0.19	at 263.2,1257.6 len 3.7 e 19.8,19.1
+LOWCLR	20307	0_1	footway()	over steps()	clear=-0.6	deck=12.2	under=11.5	at 233.1,1232.8	G=10.4
+GRADE	20307	0_1	footway()	max grade 0.15	at 234.9,1232.4 len 13.6 e 12.3,12.1,12.0,12.1,12.3
+BRIDGE_BELOW	20843	0_3	residential(Heron Way)	below/level with steps()	d=0.0	at 970.2,3060.4
+BRIDGE_BELOW	20843	0_3	residential(Heron Way)	below/level with steps()	d=0.0	at 970.2,3060.4
+GRADE	20843	0_3	residential(Heron Way)	max grade 0.37	at 952.3,3052.9 len 21.9 e 45.0,45.0,44.9,44.9,44.0
+LOWCLR	21130	0_4	footway()	over tertiary(Princes Avenue)	clear=0.1	deck=59.9	under=58.5	at 376.8,4005.5	G=58.2
+LOWCLR	21130	0_4	footway()	over footway()	clear=0.1	deck=60.0	under=58.5	at 373.4,4005.1	G=58.7
+LOWCLR	21130	0_4	footway()	over tertiary(Princes Avenue)	clear=-0.1	deck=59.8	under=58.6	at 384.6,4006.6	G=58.2
+LOWCLR	21130	0_4	footway()	over cycleway()	clear=-0.4	deck=59.7	under=58.8	at 387.5,4006.9	G=58.5
+NODECK	22261	10_3	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.4	at 10886.8,3307.7 len 10.2
+NODECK	22267	10_3	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.3	at 10109.6,3613.5 len 7.0
+LOWCLR	22404	10_7	motorway(M2)	over track()	clear=1.4	deck=85.1	under=82.4	at 10171.6,7233.7	G=83.2
+LOWCLR	22406	10_7	motorway(M2)	over track()	clear=1.3	deck=85.1	under=82.5	at 10180.4,7225.0	G=84.6
+NODECK	22406	10_7	motorway(M2)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.5	at 10171.5,7219.5 len 18.5
+NODECK	22712	11_-9	track()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at 11390.0,-8448.1 len 11.6
+NODECK	22714	11_-9	track()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at 11303.3,-8228.1 len 13.9
+NODECK	22791	11_3	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.3	at 11300.9,3528.6 len 9.1
+PIER	22808	11_4	primary(Key Street Roundabout)	pier at 11722.3,4870.9	on trunk(Maidstone Road)[STANDS] 
+PIER	22847	11_4	unclassified(Cold Harbour Lane)	pier at 11551.3,4057.9	on rail:rail(Chatham Main Line)[STANDS] 
+LOWCLR	22905	11_4	cycleway()	over trunk(Maidstone Road)	clear=4.0	deck=27.6	under=22.3	at 11783.3,4839.2	G=22.0
+LOWCLR	22905	11_4	cycleway()	over trunk(Maidstone Road)	clear=4.2	deck=26.9	under=21.3	at 11769.3,4833.9	G=20.8
+PIER	23023	11_7	unclassified(Wrens Road)	pier at 11523.5,7971.0	on motorway()[STANDS] 
+NODECK	23226	12_-6	service()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.4	at 12288.3,-5604.1 len 42.8
+NODECK	23246	12_-6	service()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.4	at 12827.1,-5394.9 len 20.2
+PIER	23774	12_4	trunk(Maidstone RoadA249)	pier at 12291.8,4380.8	on rail:rail(Chatham Main Line)[STANDS] 
+PIER	23776	12_4	trunk_link()	pier at 12277.8,4374.7	on rail:rail(Chatham Main Line)[STANDS] 
+PIER	23778	12_4	trunk(Maidstone RoadA249)	pier at 12302.8,4387.1	on rail:rail(Chatham Main Line)[STANDS] 
+PIER	23780	12_4	trunk_link()	pier at 12313.9,4392.0	on rail:rail(Chatham Main Line)[STANDS] 
+NODECK	24118	13_-1	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at 13641.5,-988.5 len 6.6
+NODECK	24434	13_1	residential(The Waterway)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.5	at 13805.5,1437.2 len 6.7
+NODECK	24479	13_1	residential(Peach Blossom Drive)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.4	at 13569.3,1879.7 len 17.9
+NODECK	24497	13_1	cycleway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.4	at 13565.3,1871.5 len 8.1
+LOWCLR	24571	13_3	cycleway()	over trunk(A249)	clear=4.2	deck=23.6	under=18.1	at 13753.3,3026.0	G=17.7
+NODECK	24601	13_3	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at 13638.6,3592.5 len 6.7
+NODECK	24644	13_3	service()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.3	at 13262.0,3229.0 len 5.5
+LOWCLR	24695	13_4	unclassified(Quinton Lane)	over rail:rail(Sheerness Line)	clear=3.7	deck=16.7	under=11.7	at 13586.0,4146.6	G=11.5
+LOWCLR	24695	13_4	unclassified(Quinton Lane)	over rail:rail(Sheerness Line)	clear=3.5	deck=16.8	under=12.0	at 13589.8,4149.2	G=11.7
+PIER	24695	13_4	unclassified(Quinton Lane)	pier at 13584.5,4145.5	on rail:rail(Sheerness Line)[STANDS] 
+LOWCLR	24702	13_4	residential(Staplehurst Road)	over rail:rail(Chatham Main Line)	clear=4.7	deck=26.8	under=20.8	at 13231.7,4929.1	G=20.6
+LOWCLR	24702	13_4	residential(Staplehurst Road)	over rail:rail(Chatham Main Line)	clear=4.6	deck=26.7	under=20.8	at 13233.2,4927.7	G=20.6
+LOWCLR	24752	13_4	residential(Staplehurst Road)	over rail:rail(Sheerness Line)	clear=3.6	deck=22.8	under=17.9	at 13326.3,4847.3	G=17.8
+LOWCLR	24752	13_4	residential(Staplehurst Road)	over rail:rail(Sheerness Line)	clear=3.0	deck=22.7	under=18.4	at 13328.4,4845.5	G=18.0
+PIER	24752	13_4	residential(Staplehurst Road)	pier at 13329.9,4844.3	on rail:rail(Sheerness Line)[STANDS] 
+LOWCLR	24765	13_4	secondary(Staplehurst RoadB2006)	over rail:rail(Sheerness Line)	clear=4.8	deck=22.1	under=16.0	at 13378.7,4651.4	G=16.8
+LOWCLR	24847	13_4	footway()	over rail:rail(Sheerness Line)	clear=1.4	deck=15.3	under=12.6	at 13513.0,4316.1	G=12.4
+LOWCLR	24847	13_4	footway()	over rail:rail(Sheerness Line)	clear=4.0	deck=17.9	under=12.6	at 13517.2,4317.8	G=14.2
+GRADE	24847	13_4	footway()	max grade 0.64	at 13510.9,4315.2 len 9.8 e 13.8,16.9,19.4
+GRADE	24852	13_4	steps()	max grade 0.52	at 13520.0,4318.9 len 1.9 e 19.4,20.4
+GRADE	24859	13_4	steps()	max grade 0.22	at 13509.1,4315.5 len 1.8 e 14.3,13.9
+LOWCLR	24865	13_4	cycleway()	over rail:rail(Sheerness Line)	clear=3.8	deck=16.8	under=11.7	at 13584.3,4150.5	G=11.5
+LOWCLR	24865	13_4	cycleway()	over rail:rail(Sheerness Line)	clear=3.6	deck=16.9	under=12.0	at 13588.1,4153.1	G=11.7
+PIER	24865	13_4	cycleway()	pier at 13590.7,4154.6	on rail:rail(Sheerness Line)[STANDS] 
+LOWCLR	24881	13_4	secondary(Staplehurst RoadB2006)	over cycleway()	clear=1.6	deck=19.5	under=16.6	at 13493.3,4657.4	G=19.2
+NODECK	24881	13_4	secondary(Staplehurst RoadB2006)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.3	at 13495.3,4657.4 len 8.1
+LOWCLR	25114	13_5	rail:rail(Chatham Main LineVIR)	over residential(Chalkwell Road)	clear=3.0	deck=18.1	under=13.8	at 13596.6,5097.9	G=13.5
+LOWCLR	25215	13_5	rail:rail(Chatham Main LineVIR)	over residential(Chalkwell Road)	clear=2.9	deck=18.1	under=13.9	at 13596.9,5095.6	G=13.7
+LOWCLR	25222	13_5	footway()	over rail:rail(Chatham Main Line)	clear=-0.9	deck=17.9	under=17.5	at 13718.1,5139.0	G=17.3
+LOWCLR	25222	13_5	footway()	over rail:rail(Chatham Main Line)	clear=-0.8	deck=17.9	under=17.4	at 13718.7,5136.9	G=17.3
+NODECK	25222	13_5	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.6	at 13716.7,5144.1 len 14.5
+BRIDGE_BELOW	25610	13_9	track()	below/level with motorway(M2)	d=0.0	at 13216.1,9351.1
+BRIDGE_BELOW	25610	13_9	track()	below/level with motorway(M2)	d=-0.1	at 13210.0,9360.6
+NODECK	25898	14_-4	secondary(Whiteway RoadB2007)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.9	at 14800.4,-3811.8 len 14.8
+LOWCLR	26013	14_-5	cycleway()	over rail:rail(Sheerness Line)	clear=4.3	deck=4.5	under=-1.1	at 14948.0,-4238.5	G=-1.1
+NODECK	26367	14_1	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.6	at 14023.1,1343.7 len 6.9
+NODECK	26371	14_1	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at 14097.0,1284.7 len 5.0
+BRIDGE_BELOW	26466	14_2	cycleway(Hurst Lane)	below/level with rail:rail(Sheerness Line)	d=-0.1	at 14365.0,2848.7
+BRIDGE_BELOW	26466	14_2	cycleway(Hurst Lane)	below/level with rail:rail(Sheerness Line)	d=-0.1	at 14368.6,2848.9
+NODECK	26466	14_2	cycleway(Hurst Lane)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.4	at 14347.5,2847.6 len 35.9
+LOWCLR	26469	14_2	secondary(Swale WayB2005)	over rail:rail(Sheerness Line)	clear=1.5	deck=18.6	under=15.8	at 14450.5,2576.5	G=15.7
+LOWCLR	26469	14_2	secondary(Swale WayB2005)	over rail:rail(Sheerness Line)	clear=1.5	deck=18.6	under=15.8	at 14453.8,2578.7	G=15.8
+LOWCLR	26469	14_2	secondary(Swale WayB2005)	over service()	clear=1.2	deck=18.5	under=16.0	at 14467.9,2587.5	G=15.7
+LOWCLR	26470	14_2	cycleway()	over rail:rail(Sheerness Line)	clear=1.4	deck=18.6	under=15.9	at 14448.8,2582.2	G=15.8
+LOWCLR	26470	14_2	cycleway()	over rail:rail(Sheerness Line)	clear=1.5	deck=18.6	under=15.9	at 14452.2,2584.3	G=15.7
+LOWCLR	26470	14_2	cycleway()	over service()	clear=1.5	deck=18.8	under=16.0	at 14466.5,2593.2	G=15.9
+NODECK	26655	14_3	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.1	at 14943.5,3244.4 len 9.6
+LOWCLR	26673	14_3	tertiary(Grovehurst Road)	over rail:rail(Sheerness Line)	clear=1.4	deck=16.3	under=13.6	at 14285.8,3033.3	G=13.3
+LOWCLR	26673	14_3	tertiary(Grovehurst Road)	over rail:rail(Sheerness Line)	clear=1.6	deck=16.5	under=13.5	at 14286.5,3038.4	G=13.4
+BRIDGE_BELOW	26673	14_3	tertiary(Grovehurst Road)	below/level with steps()	d=0.0	at 14287.8,3047.1
+NODECK	26700	14_3	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.8	at 14227.5,3346.2 len 9.0
+LOWCLR	26829	14_3	footway()	over rail:rail(Sheerness Line)	clear=-0.3	deck=14.5	under=13.5	at 14281.1,3042.1	G=13.5
+LOWCLR	26829	14_3	footway()	over rail:rail(Sheerness Line)	clear=-0.1	deck=14.5	under=13.3	at 14281.7,3047.6	G=13.4
+LOWCLR	26864	14_3	footway()	over rail:rail(Sheerness Line)	clear=2.0	deck=16.0	under=12.7	at 14266.2,3070.2	G=13.0
+LOWCLR	26864	14_3	footway()	over rail:rail(Sheerness Line)	clear=2.1	deck=16.0	under=12.6	at 14269.1,3071.7	G=12.9
+ENDSTEP	26864	14_3	footway()	start 14263.3,3068.8 e=16.0	neighbour steps() e=12.8
+ENDSTEP	26864	14_3	footway()	end 14274.0,3074.1 e=16.0	neighbour steps() e=14.7
+NODECK	26867	14_3	steps()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.0	at 14259.3,3075.4 len 7.7
+ENDSTEP	26867	14_3	steps()	end 14263.3,3068.8 e=12.8	neighbour footway() e=16.0
+GRADE	26870	14_3	steps()	max grade 0.32	at 14274.0,3074.1 len 7.3 e 14.7,12.4
+ENDSTEP	26870	14_3	steps()	start 14274.0,3074.1 e=14.7	neighbour footway() e=16.0
+LOWCLR	27087	14_4	rail:narrow_gauge(Sittingbourne and Kemsley Light Railway)	over service(Prentis Quay)	clear=3.4	deck=8.5	under=3.8	at 14127.8,4826.1	G=3.4
+LOWCLR	27087	14_4	rail:narrow_gauge(Sittingbourne and Kemsley Light Railway)	over service(Gas Road)	clear=3.7	deck=9.1	under=4.2	at 14245.2,4766.0	G=3.8
+LOWCLR	27087	14_4	rail:narrow_gauge(Sittingbourne and Kemsley Light Railway)	over service()	clear=1.9	deck=9.8	under=6.6	at 14350.2,4607.9	G=6.4
+LOWCLR	27149	14_4	rail:abandoned(Sittingbourne and Kemsley Light Railway)	over track()	clear=3.7	deck=8.9	under=3.9	at 14082.4,5000.3	G=3.8
+LOWCLR	27317	14_5	rail:rail(Chatham Main LineVIR)	over secondary(Milton Road)	clear=2.9	deck=16.0	under=11.8	at 14104.4,5254.4	G=11.4
+LOWCLR	27454	14_5	rail:rail(Chatham Main LineVIR)	over secondary(Crown Quay Lane)	clear=-1.2	deck=17.4	under=17.4	at 14651.6,5422.6	G=17.3
+NODECK	27454	14_5	rail:rail(Chatham Main LineVIR)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at 14658.7,5424.3 len 15.4
+BRIDGE_BELOW	27455	14_5	rail:rail(Chatham Main LineVIR)	below/level with cycleway(West Lane)	d=0.0	at 14929.0,5469.0
+NODECK	27455	14_5	rail:rail(Chatham Main LineVIR)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.0	at 14919.1,5467.7 len 13.7
+LOWCLR	27480	14_5	rail:rail(Chatham Main LineVIR)	over secondary(Milton Road)	clear=2.9	deck=15.9	under=11.7	at 14106.1,5250.4	G=11.4
+LOWCLR	27521	14_5	rail:rail(Chatham Main LineVIR)	over secondary(Milton Road)	clear=2.7	deck=15.9	under=11.9	at 14103.5,5257.7	G=11.4
+LOWCLR	27521	14_5	rail:rail(Chatham Main LineVIR)	over footway()	clear=2.0	deck=15.9	under=12.6	at 14099.1,5256.4	G=12.1
+LOWCLR	27523	14_5	rail:rail(Chatham Main LineVIR)	over secondary(Crown Quay Lane)	clear=-1.3	deck=17.3	under=17.3	at 14652.5,5419.3	G=17.3
+NODECK	27523	14_5	rail:rail(Chatham Main LineVIR)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.1	at 14645.1,5417.4 len 14.7
+LOWCLR	27539	14_5	rail:rail(Chatham Main LineVIR)	over cycleway(West Lane)	clear=-1.3	deck=17.4	under=17.4	at 14928.3,5472.4	G=17.4
+NODECK	27539	14_5	rail:rail(Chatham Main LineVIR)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.0	at 14932.5,5473.0 len 13.9
+LOWCLR	27689	14_5	footway()	over rail:platform(Platform 1)	clear=4.5	deck=21.7	under=15.9	at 14278.8,5316.3	G=15.7
+PIER	27689	14_5	footway()	pier at 14278.9,5316.2	on rail:platform(Platform 1)[STANDS] steps()[STANDS] 
+PIER	28518	15_0	trunk(Swale CrossingA249)	pier at 15023.2,110.8	on secondary(Sheppey Way)[STANDS] 
+PIER	28518	15_0	trunk(Swale CrossingA249)	pier at 15040.1,81.3	on cycleway()[STANDS] secondary(Sheppey Way)[skipped by game] 
+PIER	28519	15_0	trunk(Swale CrossingA249)	pier at 15059.7,67.4	on cycleway()[STANDS] secondary(Sheppey Way)[skipped by game] 
+PIER	28519	15_0	trunk(Swale CrossingA249)	pier at 15042.7,96.8	on secondary(Sheppey Way)[STANDS] 
+LOWCLR	28814	1_-1	rail:disused(Chatham Dockyard Railway)	over rail:abandoned()	clear=3.0	deck=11.7	under=7.4	at 1485.0,-550.9	G=7.4
+LOWCLR	28814	1_-1	rail:disused(Chatham Dockyard Railway)	over residential(Medway Road)	clear=3.4	deck=11.7	under=7.0	at 1485.1,-547.6	G=6.6
+ENDSTEP	28814	1_-1	rail:disused(Chatham Dockyard Railway)	start 1485.2,-543.2 e=11.7	neighbour rail:abandoned() e=8.4
+PIER	28817	1_-1	rail:abandoned(Chatham Dockyard Railway)	pier at 1476.7,-599.1	on primary(Pier Road)[skipped by game] cycleway(Pier Road)[STANDS] 
+PIER	28817	1_-1	rail:abandoned(Chatham Dockyard Railway)	pier at 1466.9,-631.6	on primary(Pier Road)[skipped by game] cycleway(Pier Road)[STANDS] 
+NODECK	29007	1_-1	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.4	at 1425.9,-778.2 len 23.9
+GRADE	29207	1_-1	footway()	max grade 0.47	at 1776.8,-749.2 len 17.6 e 12.0,10.8,10.1,9.9,9.8,9.7,9.4,9.0,8.4
+GRADE	29261	1_-1	service()	max grade 0.13	at 1895.8,-563.0 len 33.2 e 11.8,11.7,11.6,11.5,11.4,11.3,11.1,10.9,10.6,10.5,10.3
+LOWCLR	30049	1_-7	tertiary()	over rail:rail(Hundred of Hoo Railway)	clear=3.2	deck=32.4	under=27.9	at 1943.9,-6040.6	G=31.9
+NODECK	30049	1_-7	tertiary()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.6	at 1949.0,-6048.3 len 13.3
+NODECK	30108	1_-8	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at 1563.5,-7657.9 len 2.6
+NODECK	30120	1_-8	unclassified(Buckhole Farm Road)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.3	at 1596.1,-7066.9 len 9.3
+PIER	30162	1_0	footway(Balmoral Gardens Footbridge)	pier at 1263.4,435.7	on rail:rail(Chatham Main Line)[STANDS] 
+ENDSTEP	30232	1_0	steps()	end 1965.5,342.0 e=32.4	neighbour steps() e=37.9
+LOWCLR	30296	1_0	footway()	over rail:rail(VIR)	clear=4.4	deck=39.3	under=33.7	at 1435.5,356.4	G=33.2
+LOWCLR	30296	1_0	footway()	over rail:platform(3)	clear=3.5	deck=39.1	under=34.3	at 1435.0,354.5	G=33.9
+PIER	30296	1_0	footway()	pier at 1402.7,382.4	on rail:rail()[STANDS] 
+PIER	30296	1_0	footway()	pier at 1435.0,371.7	on rail:rail()[STANDS] rail:platform()[STANDS] 
+GRADE	30296	1_0	footway()	max grade 0.25	at 1389.4,386.8 len 75.3 e 40.4,40.4,40.4,40.4,40.3,40.3,40.3,40.5,40.7,41.1,39.6,38.6,37.9
+ENDSTEP	30320	1_0	steps()	start 1965.5,342.0 e=37.9	neighbour steps() e=32.4
+ENDSTEP	30320	1_0	steps()	end 1968.8,329.1 e=37.9	neighbour steps() e=30.9
+NODECK	30321	1_0	steps()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.3	at 1957.4,326.6 len 11.7
+ENDSTEP	30321	1_0	steps()	end 1968.8,329.1 e=30.9	neighbour steps() e=37.9
+GRADE	30376	1_0	footway()	max grade 0.56	at 1438.0,364.4 len 2.9 e 41.1,39.5
+GRADE	30415	1_0	steps()	max grade 0.79	at 1933.2,344.5 len 7.6 e 32.0,34.5,36.2
+NODECK	30436	1_0	steps()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.5	at 1360.7,377.1 len 4.2
+GRADE	30436	1_0	steps()	max grade 0.77	at 1360.7,377.1 len 4.2 e 38.2,40.0,41.4
+NODECK	30438	1_0	steps()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.7	at 1368.2,383.9 len 3.7
+GRADE	30438	1_0	steps()	max grade 0.46	at 1368.2,383.9 len 3.7 e 42.8,41.1
+LOWCLR	30445	1_0	primary(Balmoral RoadA231)	over rail:rail()	clear=4.2	deck=38.3	under=32.9	at 1360.1,393.1	G=36.0
+PIER	30445	1_0	primary(Balmoral RoadA231)	pier at 1358.2,389.8	on rail:rail()[STANDS] 
+ENDSTEP	30494	1_0	footway()	start 1608.0,305.4 e=33.8	neighbour footway() e=31.8
+LOWCLR	30495	1_0	footway()	over rail:rail()	clear=1.1	deck=33.4	under=31.0	at 1611.0,326.4	G=30.8
+LOWCLR	30495	1_0	footway()	over rail:platform(1)	clear=0.8	deck=33.1	under=31.0	at 1610.8,324.5	G=30.8
+GRADE	30495	1_0	footway()	max grade 0.18	at 1611.6,330.7 len 8.9 e 34.2,33.4,32.7
+GRADE	30496	1_0	footway()	max grade 0.16	at 1613.5,333.8 len 4.7 e 33.3,33.5,33.7,33.7,33.9,34.1
+LOWCLR	30497	1_0	footway()	over rail:rail(VIR)	clear=0.1	deck=32.4	under=31.0	at 1610.1,319.9	G=30.8
+LOWCLR	30497	1_0	footway()	over rail:rail(VIR)	clear=-0.6	deck=31.9	under=31.2	at 1609.6,316.5	G=30.9
+LOWCLR	30497	1_0	footway()	over rail:platform(2)	clear=0.4	deck=32.7	under=31.0	at 1610.4,321.6	G=30.8
+GRADE	30497	1_0	footway()	max grade 0.15	at 1610.4,321.9 len 6.5 e 32.7,31.7
+LOWCLR	30498	1_0	footway()	over rail:rail()	clear=-0.7	deck=31.8	under=31.2	at 1608.5,308.8	G=31.0
+NODECK	30498	1_0	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.8	at 1609.3,314.3 len 9.0
+ENDSTEP	30498	1_0	footway()	end 1608.0,305.4 e=31.8	neighbour footway() e=33.8
+LOWCLR	30508	1_0	footway(Balmoral Road)	over rail:rail()	clear=4.3	deck=38.4	under=32.8	at 1354.5,394.8	G=32.6
+PIER	30508	1_0	footway(Balmoral Road)	pier at 1353.7,393.5	on rail:rail()[STANDS] 
+PIER	30579	1_0	footway(Railway Street)	pier at 1740.9,224.0	on rail:abandoned()[STANDS] 
+LOWCLR	30726	1_0	footway(Balmoral Road)	over steps[br]()	clear=-1.2	deck=41.2	under=41.1	at 1364.8,385.4	G=41.4
+LOWCLR	30726	1_0	footway(Balmoral Road)	over steps[br]()	clear=-1.2	deck=41.2	under=41.1	at 1364.8,385.4	G=41.4
+GRADE	30726	1_0	footway(Balmoral Road)	max grade 0.63	at 1362.6,381.2 len 15.6 e 38.2,41.2,41.1,41.0,41.0
+ENDSTEP	30726	1_0	footway(Balmoral Road)	start 1362.6,381.2 e=38.2	neighbour footway(Balmoral Road) e=38.6
+NODECK	30801	1_0	footway(Balmoral Road)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=-0.1	at 1360.8,375.2 len 6.4
+ENDSTEP	30801	1_0	footway(Balmoral Road)	end 1362.6,381.2 e=38.6	neighbour footway(Balmoral Road) e=38.2
+NODECK	30840	1_0	tertiary(Canterbury Street)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.5	at 1014.1,633.1 len 33.4
+GRADE	30840	1_0	tertiary(Canterbury Street)	max grade 0.13	at 1014.1,633.1 len 33.4 e 47.7,47.6,47.4,47.3,47.1,46.9,46.7
+GRADE	31779	1_3	footway()	max grade 0.15	at 1775.2,3389.0 len 40.3 e 50.8,49.8,49.0,48.4,47.8,47.1,46.5
+NODECK	33195	2_-4	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.3	at 2184.7,-3234.8 len 6.1
+LOWCLR	33300	2_-6	cycleway()	over rail:rail(Hundred of Hoo Railway)	clear=3.8	deck=24.9	under=19.8	at 2949.4,-5403.2	G=19.6
+PIER	33300	2_-6	cycleway()	pier at 2947.2,-5401.4	on rail:rail(Hundred of Hoo Railway)[STANDS] 
+LOWCLR	33302	2_-6	primary(Ratcliffe HighwayA228)	over rail:rail(Hundred of Hoo Railway)	clear=4.8	deck=26.1	under=20.0	at 2911.7,-5428.8	G=19.9
+PIER	33302	2_-6	primary(Ratcliffe HighwayA228)	pier at 2910.0,-5426.8	on rail:rail(Hundred of Hoo Railway)[STANDS] 
+LOWCLR	33304	2_-6	track()	over rail:rail(Hundred of Hoo Railway)	clear=2.2	deck=28.0	under=24.5	at 2420.3,-5753.3	G=24.3
+PIER	33304	2_-6	track()	pier at 2419.8,-5752.6	on rail:rail(Hundred of Hoo Railway)[STANDS] 
+NODECK	33320	2_-6	service()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.4	at 2398.0,-5671.2 len 11.9
+NODECK	33383	2_-7	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.4	at 2575.6,-6587.7 len 3.3
+LOWCLR	34632	2_5	footway()	over tertiary(Hempstead Valley Drive)	clear=2.3	deck=111.9	under=108.2	at 2918.2,5231.6	G=107.8
+GRADE	34632	2_5	footway()	max grade 0.15	at 2923.1,5238.3 len 31.2 e 110.6,111.8,112.8,113.6,114.4
+LOWCLR	34988	3_-6	track(Roper's Green Lane)	over rail:rail(Hundred of Hoo Railway)	clear=2.7	deck=21.4	under=17.4	at 3361.6,-5125.4	G=17.2
+PIER	34988	3_-6	track(Roper's Green Lane)	pier at 3362.1,-5126.5	on rail:rail(Hundred of Hoo Railway)[STANDS] 
+GRADE	35018	3_-6	rail:rail(Hundred of Hoo RailwayHTG)	max grade 0.36	at 3243.0,-5204.9 len 20.3 e 22.8,20.4,18.5,17.2
+NODECK	35020	3_-6	track()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.3	at 3342.8,-5043.8 len 6.0
+PIER	35173	3_0	rail:rail(Chatham Main LineVIR)	pier at 3229.7,835.6	on cycleway()[STANDS] 
+LOWCLR	35195	3_0	rail:rail(Chatham Main LineVIR)	over unclassified(Eastcourt Lane)	clear=1.6	deck=28.8	under=25.9	at 3641.3,999.8	G=25.6
+LOWCLR	35331	3_1	rail:rail(Chatham Main LineVIR)	over unclassified(Eastcourt Lane)	clear=2.7	deck=29.9	under=25.9	at 3639.8,1002.6	G=25.6
+LOWCLR	35337	3_1	footway()	over rail:rail(Chatham Main Line)	clear=1.4	deck=32.5	under=29.8	at 4002.7,1207.9	G=29.6
+LOWCLR	35401	3_1	cycleway()	over primary(Ito Way)	clear=0.0	deck=38.9	under=37.5	at 3108.6,1119.9	G=37.2
+LOWCLR	35401	3_1	cycleway()	over primary(Ito Way)	clear=1.0	deck=39.7	under=37.5	at 3093.9,1111.8	G=37.2
+BRIDGE_BELOW	35401	3_1	cycleway()	below/level with cycleway()	d=-0.6	at 3087.9,1108.5
+BRIDGE_BELOW	35401	3_1	cycleway()	below/level with footway()	d=-1.9	at 3086.3,1107.6
+BRIDGE_BELOW	35577	3_1	footway()	below/level with footway()	d=0.0	at 3085.7,1108.8
+BRIDGE_BELOW	35577	3_1	footway()	below/level with footway()	d=0.0	at 3085.7,1108.8
+BRIDGE_BELOW	35577	3_1	footway()	below/level with cycleway()	d=0.0	at 3087.3,1109.7
+BRIDGE_BELOW	35577	3_1	footway()	below/level with footway()	d=0.0	at 3085.7,1108.8
+BRIDGE_BELOW	35577	3_1	footway()	below/level with footway()	d=0.0	at 3085.7,1108.8
+BRIDGE_BELOW	35577	3_1	footway()	below/level with cycleway()	d=0.0	at 3087.3,1109.7
+BRIDGE_BELOW	35577	3_1	footway()	below/level with cycleway()	d=0.0	at 3087.3,1109.7
+LOWCLR	35577	3_1	footway()	over primary(Ito Way)	clear=2.2	deck=41.1	under=37.6	at 3093.4,1113.1	G=37.3
+LOWCLR	35577	3_1	footway()	over primary(Ito Way)	clear=1.5	deck=40.4	under=37.6	at 3107.9,1121.1	G=37.2
+GRADE	35577	3_1	footway()	max grade 0.76	at 3081.6,1106.6 len 38.1 e 43.0,42.7,42.3,40.9,41.1,41.2,41.1,40.8,40.3,39.8
+PIER	36323	3_5	primary(Hoath WayA278)	pier at 3668.9,5807.5	on tertiary(Maidstone Road)[STANDS] 
+PIER	36417	3_6	tertiary(Maidstone Road)	pier at 3528.9,6035.1	on motorway()[STANDS] 
+LOWCLR	36623	4_-5	tertiary(Stoke Road)	over rail:rail(Hundred of Hoo Railway)	clear=2.8	deck=14.3	under=10.2	at 4462.0,-4831.5	G=10.0
+NODECK	36681	4_-5	tertiary(Stoke Road)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.4	at 4419.9,-4731.5 len 15.9
+NODECK	36743	4_-7	track(Parbrook Road)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at 4091.0,-6134.6 len 8.0
+LOWCLR	36877	4_1	footway()	over rail:rail(Chatham Main Line)	clear=1.0	deck=31.6	under=29.2	at 4922.5,1976.6	G=29.3
+LOWCLR	36877	4_1	footway()	over rail:rail(Chatham Main Line)	clear=1.1	deck=31.8	under=29.4	at 4924.9,1973.7	G=29.1
+LOWCLR	36888	4_1	footway()	over rail:rail(Chatham Main Line)	clear=1.5	deck=32.6	under=29.8	at 4004.6,1205.1	G=29.6
+LOWCLR	37018	4_2	footway()	over footway[br]()	clear=0.3	deck=56.6	under=55.0	at 4522.3,2624.1	G=53.4
+LOWCLR	37018	4_2	footway()	over primary(London Road)	clear=1.5	deck=56.5	under=53.7	at 4524.3,2616.9	G=53.4
+LOWCLR	37018	4_2	footway()	over primary(London Road)	clear=1.3	deck=56.2	under=53.6	at 4526.8,2607.2	G=53.2
+LOWCLR	37018	4_2	footway()	over cycleway()	clear=1.2	deck=56.0	under=53.4	at 4528.2,2601.8	G=53.2
+LOWCLR	37019	4_2	footway()	over footway[br]()	clear=-1.1	deck=56.0	under=55.9	at 4529.0,2599.2	G=53.0
+GRADE	37019	4_2	footway()	max grade 0.15	at 4513.5,2593.0 len 36.8 e 55.5,55.8,56.1,56.1,55.8,55.4,54.9
+GRADE	37217	4_2	footway()	max grade 0.35	at 4506.4,2621.7 len 33.1 e 56.9,56.3,55.7,55.0,54.3,53.6
+NODECK	37944	5_-10	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at 5867.7,-9299.0 len 3.0
+NODECK	38163	5_1	secondary(B2004)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.7	at 5939.0,1627.7 len 13.2
+LOWCLR	38296	5_2	rail:rail(Chatham Main LineVIR)	over residential(Scott Avenue)	clear=0.8	deck=28.1	under=26.0	at 5978.2,2814.0	G=25.8
+LOWCLR	38378	5_2	rail:rail(Chatham Main LineVIR)	over tertiary(Berengrave Lane)	clear=2.9	deck=28.7	under=24.5	at 5264.6,2268.5	G=24.2
+LOWCLR	38410	5_2	rail:rail(Chatham Main LineVIR)	over tertiary(Berengrave Lane)	clear=2.5	deck=28.2	under=24.4	at 5266.1,2266.4	G=24.3
+LOWCLR	38410	5_2	rail:rail(Chatham Main LineVIR)	over footway()	clear=1.9	deck=28.3	under=25.1	at 5267.2,2267.4	G=25.0
+LOWCLR	38415	5_2	footway()	over rail:rail(Chatham Main Line)	clear=1.7	deck=31.2	under=28.2	at 5634.8,2585.1	G=28.0
+LOWCLR	38415	5_2	footway()	over rail:platform(Platform 0-1)	clear=1.6	deck=31.2	under=28.3	at 5633.6,2586.4	G=28.1
+LOWCLR	38415	5_2	footway()	over rail:platform(Platform 2)	clear=1.5	deck=31.1	under=28.3	at 5637.3,2582.1	G=28.0
+LOWCLR	38415	5_2	footway()	over rail:rail(Chatham Main Line)	clear=1.6	deck=31.2	under=28.3	at 5636.1,2583.6	G=28.0
+ENDSTEP	38425	5_2	steps()	end 5740.9,2658.8 e=29.7	neighbour footway() e=30.5
+LOWCLR	38426	5_2	footway()	over rail:rail(Chatham Main Line)	clear=1.1	deck=30.5	under=28.1	at 5738.2,2662.8	G=28.0
+LOWCLR	38426	5_2	footway()	over rail:rail(Chatham Main Line)	clear=1.0	deck=30.5	under=28.2	at 5736.7,2664.9	G=28.0
+ENDSTEP	38426	5_2	footway()	start 5740.9,2658.8 e=30.5	neighbour steps() e=29.7
+GRADE	38427	5_2	steps()	max grade 0.18	at 5733.0,2670.2 len 11.2 e 30.6,31.6,32.5
+LOWCLR	38429	5_2	rail:rail(Chatham Main LineVIR)	over residential(Scott Avenue)	clear=1.1	deck=28.2	under=25.9	at 5980.1,2811.5	G=25.3
+NODECK	39035	6_-10	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at 6119.5,-9416.8 len 2.0
+NODECK	39038	6_-10	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at 6190.2,-9367.5 len 6.2
+NODECK	39043	6_-10	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at 6888.9,-9555.5 len 3.3
+NODECK	39155	6_0	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at 6549.5,985.6 len 5.3
+LOWCLR	39274	6_2	tertiary(Otterham Quay Lane)	over rail:rail(Chatham Main Line)	clear=3.8	deck=34.3	under=29.2	at 6443.7,2981.3	G=28.9
+LOWCLR	39274	6_2	tertiary(Otterham Quay Lane)	over rail:rail(Chatham Main Line)	clear=4.1	deck=34.3	under=28.9	at 6438.4,2987.9	G=29.6
+LOWCLR	39274	6_2	tertiary(Otterham Quay Lane)	over rail:rail(Chatham Main Line)	clear=4.1	deck=34.3	under=28.9	at 6440.6,2985.3	G=28.7
+PIER	39274	6_2	tertiary(Otterham Quay Lane)	pier at 6442.2,2983.2	on rail:rail(Chatham Main Line)[STANDS] 
+LOWCLR	39579	6_3	unclassified(Seymour Road)	over rail:rail(Chatham Main Line)	clear=4.4	deck=35.7	under=30.0	at 6859.1,3133.5	G=29.8
+LOWCLR	39579	6_3	unclassified(Seymour Road)	over rail:rail(Chatham Main Line)	clear=4.3	deck=35.5	under=29.9	at 6854.9,3141.6	G=29.7
+LOWCLR	39579	6_3	unclassified(Seymour Road)	over rail:rail(Chatham Main Line)	clear=4.4	deck=35.6	under=29.9	at 6856.7,3138.2	G=29.7
+LOWCLR	39579	6_3	unclassified(Seymour Road)	over rail:rail(Chatham Main Line)	clear=4.0	deck=35.4	under=30.1	at 6852.2,3146.7	G=30.8
+PIER	39579	6_3	unclassified(Seymour Road)	pier at 6858.6,3134.6	on rail:rail(Chatham Main Line)[STANDS] 
+PIER	39678	6_5	unclassified(Yaugher Lane)	pier at 6761.8,5343.7	on motorway()[STANDS] 
+NODECK	39893	7_-10	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at 7366.8,-9666.8 len 8.1
+NODECK	40095	7_0	track()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at 7819.3,835.7 len 5.6
+NODECK	40160	7_1	track()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.3	at 7230.3,1141.4 len 22.0
+LOWCLR	40227	7_3	rail:rail(Chatham Main LineVIR)	over tertiary(Oak Lane)	clear=3.7	deck=30.0	under=25.0	at 7201.2,3337.1	G=24.7
+NODECK	40231	7_3	rail:rail(Chatham Main LineVIR)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at 7668.4,3535.4 len 8.2
+LOWCLR	40236	7_3	rail:rail(Chatham Main LineVIR)	over track()	clear=2.5	deck=29.0	under=25.2	at 7925.9,3611.7	G=25.7
+LOWCLR	40239	7_3	rail:rail(Chatham Main LineVIR)	over tertiary(Oak Lane)	clear=3.3	deck=29.8	under=25.2	at 7199.0,3341.1	G=25.0
+LOWCLR	40243	7_3	rail:rail(Chatham Main LineVIR)	over track()	clear=2.3	deck=28.9	under=25.3	at 7925.1,3614.5	G=25.1
+LOWCLR	40245	7_3	rail:rail(Chatham Main LineVIR)	over tertiary(Oak Lane)	clear=3.9	deck=30.0	under=24.8	at 7203.1,3333.7	G=24.5
+LOWCLR	40247	7_3	rail:rail(Chatham Main LineVIR)	over track()	clear=2.6	deck=28.9	under=25.0	at 7926.9,3608.3	G=26.6
+LOWCLR	40250	7_3	rail:rail(Chatham Main LineVIR)	over track()	clear=2.5	deck=28.6	under=24.8	at 7928.2,3604.1	G=26.0
+NODECK	40253	7_3	rail:rail(Chatham Main LineVIR)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at 7661.5,3529.7 len 8.1
+NODECK	40254	7_3	rail:rail(Chatham Main LineVIR)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at 7662.6,3525.5 len 7.9
+LOWCLR	40256	7_3	rail:rail(Chatham Main LineVIR)	over tertiary(Oak Lane)	clear=3.9	deck=29.9	under=24.7	at 7205.2,3329.9	G=24.2
+PIER	40346	7_5	unclassified(Warren Lane)	pier at 7080.4,5429.8	on motorway()[STANDS] 
+PIER	40565	8_-7	primary(Grain RoadA228)	pier at 8289.3,-6524.8	on rail:rail(Hundred of Hoo Railway)[STANDS] 
+LOWCLR	40820	8_3	rail:rail(Chatham Main LineVIR)	over tertiary(Breach Lane)	clear=3.0	deck=29.1	under=24.8	at 8353.4,3738.2	G=24.4
+LOWCLR	40822	8_3	rail:rail(Chatham Main LineVIR)	over service()	clear=2.5	deck=29.3	under=25.5	at 8741.2,3852.4	G=25.6
+LOWCLR	40831	8_3	rail:rail(Chatham Main LineVIR)	over tertiary(Breach Lane)	clear=3.1	deck=29.2	under=24.8	at 8352.2,3741.2	G=24.4
+LOWCLR	40833	8_3	rail:rail(Chatham Main LineVIR)	over service()	clear=2.2	deck=29.0	under=25.5	at 8740.3,3855.3	G=25.4
+LOWCLR	40837	8_3	rail:rail(Chatham Main LineVIR)	over tertiary(Breach Lane)	clear=3.1	deck=29.2	under=24.8	at 8354.7,3734.8	G=24.4
+LOWCLR	40839	8_3	rail:rail(Chatham Main LineVIR)	over service()	clear=2.5	deck=29.3	under=25.5	at 8742.3,3849.0	G=25.6
+LOWCLR	40842	8_3	rail:rail(Chatham Main LineVIR)	over service()	clear=2.3	deck=29.1	under=25.5	at 8743.6,3844.6	G=26.3
+LOWCLR	40844	8_3	rail:rail(Chatham Main LineVIR)	over tertiary(Breach Lane)	clear=3.1	deck=29.2	under=24.8	at 8356.4,3730.6	G=24.5
+LOWCLR	40940	8_6	path()	over motorway_link(M2)	clear=4.2	deck=84.8	under=79.3	at 8909.7,6458.7	G=79.0
+LOWCLR	40940	8_6	path()	over motorway(M2)	clear=3.4	deck=84.1	under=79.4	at 8906.2,6463.6	G=79.0
+LOWCLR	40940	8_6	path()	over motorway(M2)	clear=2.0	deck=82.8	under=79.4	at 8899.3,6473.5	G=79.0
+GRADE	40940	8_6	path()	max grade 0.21	at 8916.9,6448.5 len 43.6 e 87.1,85.6,84.5,83.7,82.9,82.2,81.4
+LOWCLR	40950	8_6	trunk(Maidstone RoadA249)	over trunk(Stockbury Roundabout)	clear=0.2	deck=65.7	under=64.2	at 8957.3,6970.1	G=63.8
+LOWCLR	40951	8_6	trunk(Maidstone RoadA249)	over trunk(Stockbury Roundabout)	clear=-1.3	deck=64.2	under=64.2	at 8967.8,6979.3	G=63.8
+NODECK	40951	8_6	trunk(Maidstone RoadA249)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.5	at 8979.1,6965.2 len 39.3
+NODECK	41247	9_1	tertiary(The Street)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.4	at 9749.5,1741.8 len 15.1
+NODECK	41263	9_1	path()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at 9770.0,1621.6 len 15.7
+NODECK	41280	9_1	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.2	at 9680.8,1969.0 len 5.3
+NODECK	41303	9_1	footway()	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.5	at 9759.9,1609.1 len 17.8
+NODECK	41331	9_2	residential(School Lane)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.4	at 9619.2,2067.6 len 5.2
+LOWCLR	41467	9_4	rail:rail(Chatham Main LineVIR)	over residential(Church Lane)	clear=1.8	deck=31.5	under=28.4	at 9698.6,4054.1	G=28.0
+LOWCLR	41515	9_4	footway()	over rail:platform(Platform 1)	clear=1.5	deck=34.5	under=31.7	at 9591.7,4045.7	G=31.5
+LOWCLR	41515	9_4	footway()	over rail:rail(Chatham Main Line)	clear=1.5	deck=34.3	under=31.5	at 9592.0,4043.7	G=31.4
+LOWCLR	41515	9_4	footway()	over rail:rail(Chatham Main Line)	clear=1.4	deck=34.1	under=31.4	at 9592.4,4040.8	G=31.2
+LOWCLR	41515	9_4	footway()	over rail:rail(Chatham Main Line)	clear=1.1	deck=33.8	under=31.4	at 9592.9,4037.2	G=31.2
+LOWCLR	41515	9_4	footway()	over rail:platform(Platform 2)	clear=0.3	deck=33.1	under=31.5	at 9594.0,4029.3	G=31.3
+LOWCLR	41515	9_4	footway()	over rail:platform(Platform 2)	clear=0.6	deck=33.3	under=31.4	at 9593.5,4032.3	G=31.3
+LOWCLR	41515	9_4	footway()	over rail:rail(Chatham Main Line)	clear=0.8	deck=33.5	under=31.4	at 9593.3,4034.0	G=31.2
+ENDSTEP	41515	9_4	footway()	end 9594.1,4028.4 e=33.0	neighbour steps() e=33.4
+LOWCLR	41516	9_4	steps()	over rail:platform(Platform 2)	clear=0.8	deck=33.7	under=31.6	at 9589.8,4028.0	G=31.4
+ENDSTEP	41516	9_4	steps()	start 9594.1,4028.4 e=33.4	neighbour footway() e=33.0
+LOWCLR	41518	9_4	rail:rail(Chatham Main LineVIR)	over residential(Church Lane)	clear=1.9	deck=31.5	under=28.3	at 9699.4,4050.8	G=28.0
+PIER	41683	9_6	motorway(M2)	pier at 9210.2,6643.4	on trunk(Maidstone Road)[STANDS] 
+PIER	41690	9_6	motorway(M2)	pier at 9269.2,6695.9	on service(Maidstone Road)[STANDS] 
+BRIDGE_BELOW	41727	9_6	trunk(Maidstone RoadA249)	below/level with trunk(Stockbury Roundabout)	d=-0.3	at 9050.4,6868.1
+NODECK	41727	9_6	trunk(Maidstone RoadA249)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.4	at 9060.1,6854.3 len 39.1
+LOWCLR	41729	9_6	trunk(Maidstone RoadA249)	over trunk(Stockbury Roundabout)	clear=-1.2	deck=64.2	under=64.2	at 9039.5,6861.1	G=63.8
+NODECK	41729	9_6	trunk(Maidstone RoadA249)	bridge never >1 m above terrain (no deck/parapet generated); maxAboveG=0.6	at 9027.1,6878.9 len 39.1
+GRADE	41739	9_6	trunk_link(A249)	max grade 0.66	at 9241.2,6640.7 len 46.9 e 56.8,61.7,64.8,66.6,67.9,69.1,70.3,71.5

@@ -17,6 +17,10 @@ var brake_hold := false
 var reverse_ready := true
 var auto_input := false   # set by the automatic test, which drives the car itself
 var tail_mat: StandardMaterial3D
+var lights_on := false              # head and tail lamps; L toggles them
+var _parts := {}                    # what CarModel.body() returned, plus the headlight beams
+var _box: BoxShape3D
+var _box_node: CollisionShape3D
 var style := "civic"
 var paint := Color(-1, 0, 0)        # negative: the style's own colour
 var _body_root: Node3D = null
@@ -37,12 +41,11 @@ func _ready() -> void:
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0.0, 0.3, 0.0)
 	can_sleep = false
-	var cs := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(1.74, 0.75, 4.2)
-	cs.shape = box
-	cs.position = Vector3(0.0, 0.85, 0.0)
-	add_child(cs)
+	_box_node = CollisionShape3D.new()
+	_box = BoxShape3D.new()
+	_box_node.shape = _box
+	add_child(_box_node)
+	_fit_box()
 	_build_body()
 	_make_wheels()
 
@@ -56,6 +59,7 @@ func set_style(s: String, col := Color(-1, 0, 0)) -> void:
 	style = s
 	paint = col
 	_apply_stats()
+	_fit_box()
 	if _body_root:
 		remove_child(_body_root)
 		_body_root.queue_free()
@@ -77,6 +81,41 @@ func _apply_stats() -> void:
 	grip = st.grip
 
 
+## The collision box follows the car's width, length and roof. Its underside stays 0.475 m above the
+## wheel line for every car, and the turning inertia is pinned to what the original fixed box
+## (1.74 x 0.75 x 4.2 m, centred 0.85 m up) gave, so the box's size does not change the handling.
+const BOX_BOTTOM := 0.475
+
+func _fit_box() -> void:
+	if _box == null:
+		return
+	var st: Dictionary = CarModel.STYLES[style]
+	var top := maxf(CarModel.roof_top(style), BOX_BOTTOM + 0.4)
+	_box.size = Vector3(float(st.hw) * 2.0, top - BOX_BOTTOM, float(st.get("len", 4.2)))
+	_box_node.position = Vector3(0.0, (top + BOX_BOTTOM) * 0.5, 0.0)
+	# box inertia m/12 * (b2 + c2), plus m * 0.55^2 on the two level axes for the box sitting 0.55 m above the centre of mass
+	inertia = Vector3(1.8194, 1.7223, 0.6017) * mass
+
+
+## Where the driver's eyes are, in the car's own space: right-hand seat, about 0.12 m under the roof.
+func eye_local() -> Vector3:
+	var st: Dictionary = CarModel.STYLES[style]
+	var glass := CarModel._profile(style, "glass")
+	return Vector3(-0.42 * float(st.hw) * FRONT, CarModel.roof_top(style) - 0.12, (glass[1].x - 0.35) * FRONT)
+
+
+## Head lamps, their beams and the tail lamps' glow.
+func set_lights(on: bool) -> void:
+	lights_on = on
+	CarModel.set_lights(_parts, on)
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var k := event as InputEventKey
+	if k and k.pressed and not k.echo and k.physical_keycode == KEY_L and not auto_input:
+		set_lights(not lights_on)
+
+
 func _make_wheels() -> void:
 	for w in wheels:
 		remove_child(w)
@@ -84,7 +123,7 @@ func _make_wheels() -> void:
 	wheels.clear()
 	var st: Dictionary = CarModel.STYLES[style]
 	var wz: float = st.wz
-	var wx: float = st.hw - 0.08
+	var wx: float = st.hw - 0.14
 	var wr: float = st.wr
 	for spec in [[-wx, wz, true], [wx, wz, true], [-wx, -wz, false], [wx, -wz, false]]:
 		var w := VehicleWheel3D.new()
@@ -196,8 +235,7 @@ func _physics_process(delta: float) -> void:
 	if not handbrake and _on_ground():
 		apply_central_force(-side * lat * mass * 2.5)
 	apply_central_force(Vector3.DOWN * spd * spd * 1.0)          # a little downforce
-	if tail_mat:
-		tail_mat.emission_energy_multiplier = 4.0 if (brk > 1.0 or handbrake) else 0.6
+	CarModel.set_brake(_parts, brk > 1.0 or handbrake, 4.0)
 
 
 func _on_ground() -> bool:
@@ -216,6 +254,24 @@ func _build_body() -> void:
 	_body_root = m.root
 	add_child(m.root)
 	tail_mat = m.tail
+	_parts = m
+	# two headlight beams, on the body so they go when the body is swapped
+	var beams: Array = []
+	for lp in (m.lamps as PackedVector3Array):
+		var sl := SpotLight3D.new()
+		sl.light_color = Color(1.0, 0.95, 0.85)
+		sl.light_energy = 6.0
+		sl.spot_range = 45.0
+		sl.spot_angle = 32.0
+		sl.spot_attenuation = 0.8
+		sl.shadow_enabled = false
+		sl.visible = false
+		# a spot shines along its own -Z: aim it ahead and slightly down, from just in front of the lamp
+		sl.transform = Transform3D(Basis.looking_at(Vector3(0.0, -0.07, FRONT).normalized(), Vector3.UP), lp + Vector3(0.0, 0.02, 0.12 * FRONT))
+		m.root.add_child(sl)
+		beams.append(sl)
+	_parts["beams"] = beams
+	CarModel.set_lights(_parts, lights_on)
 
 
 func _wheel_mesh() -> Node3D:

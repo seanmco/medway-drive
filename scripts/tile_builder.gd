@@ -123,7 +123,8 @@ class Flat:
 
 	# Miter both sides at the same centreline vertex. A full-width
 	# pavement under the asphalt can break through on a changing grade.
-	func verge(p:PackedVector2Array,width:float,ht:PackedFloat32Array,col:Color) -> void:
+	# The pavement stands `rise` above the road, with a sloping kerbstone face.
+	func verge(p:PackedVector2Array,width:float,ht:PackedFloat32Array,col:Color,kerb:=Color(-1,0,0),rise:=0.0) -> void:
 		var last:=Vector2.ZERO
 		for j in p.size():
 			var d:=(p[mini(j+1,p.size()-1)]-p[maxi(j-1,0)]).normalized()
@@ -133,7 +134,12 @@ class Flat:
 					var x:Vector2=last*side
 					var y1:Vector2=nrm*side
 					var h:=width*0.5-0.08
-					quad(p[j-1]+x*h,p[j-1]+x*(h+2.08),p[j]+y1*(h+2.08),p[j]+y1*h,col,ht[j-1],ht[j-1],ht[j],ht[j])
+					if rise<=0.0:
+						quad(p[j-1]+x*h,p[j-1]+x*(h+2.08),p[j]+y1*(h+2.08),p[j]+y1*h,col,ht[j-1],ht[j-1],ht[j],ht[j])
+						continue
+					var k:=h+0.14
+					quad(p[j-1]+x*h,p[j-1]+x*k,p[j]+y1*k,p[j]+y1*h,kerb,ht[j-1],ht[j-1]+rise,ht[j]+rise,ht[j])
+					quad(p[j-1]+x*k,p[j-1]+x*(h+2.08),p[j]+y1*(h+2.08),p[j]+y1*k,col,ht[j-1]+rise,ht[j-1]+rise,ht[j]+rise,ht[j]+rise)
 			last=nrm
 
 	## hts: optional height of each point (bridges, ramps, tunnels)
@@ -341,6 +347,53 @@ class Works:
 						if cp[0].distance_to(cp[1]) < clear:
 							return true
 		return false
+
+	## The parts of a building footprint that are left once every car lane crossing it at ground level
+	## is cut out with a little room to spare: a road that runs into a mall or shed gets an opening,
+	## and the walls either side stay solid.
+	func lane_cut(ring: PackedVector2Array) -> Array:
+		var lo := Vector2(INF, INF)
+		var hi := Vector2(-INF, -INF)
+		for q in ring:
+			lo = lo.min(q)
+			hi = hi.max(q)
+		var g := Terrain.height((lo.x + hi.x) * 0.5, (lo.y + hi.y) * 0.5)
+		var pieces: Array = [ring]
+		var seen := {}
+		for cx in range(floori(lo.x / 20.0), floori(hi.x / 20.0) + 1):
+			for cz in range(floori(lo.y / 20.0), floori(hi.y / 20.0) + 1):
+				var k := Vector2i(cx, cz)
+				if not car_grid.has(k):
+					continue
+				for si in car_grid[k]:
+					if seen.has(si):
+						continue
+					seen[si] = true
+					var o: int = si * 8
+					var a := Vector2(car_segs[o], car_segs[o + 1])
+					var b := Vector2(car_segs[o + 2], car_segs[o + 3])
+					if absf((car_segs[o + 4] + car_segs[o + 5]) * 0.5 - g) > 3.0 or a.distance_to(b) < 0.05:
+						continue
+					var half := car_segs[o + 6] + 0.7
+					var u := (b - a).normalized()
+					var nrm := Vector2(-u.y, u.x) * half
+					var rect := PackedVector2Array([a - u * half + nrm, b + u * half + nrm, b + u * half - nrm, a - u * half - nrm])
+					var next: Array = []
+					if Geometry2D.is_polygon_clockwise(rect):
+						rect.reverse()
+					for piece in pieces:
+						var shape: PackedVector2Array = piece
+						if Geometry2D.is_polygon_clockwise(shape):
+							shape.reverse()
+						for part in Geometry2D.clip_polygons(shape, rect):
+							if not Geometry2D.is_polygon_clockwise(part):   # clockwise parts are holes
+								next.append(part)
+					pieces = next
+		var out: Array = []
+		for piece in pieces:
+			if absf(TileBuilder.area(piece)) > 14.0:
+				out.append(piece)
+		return out
 
 	func merged_height(q: Vector2, y: float, owner: int) -> float:
 		var best := y
@@ -793,6 +846,9 @@ static func build(feats: Array, key := "") -> Dictionary:
 	var lands := []
 	var detail:=Solid.new()
 	var walks: Array=[]
+	var edge := Flat.new(flats[L_MARK].y)   # kerb and edge lines: cut where another road crosses them
+	var dress: Array = []                   # [points, heights, width, road index, owner, lit] for give-way lines and lamps
+	var kerb := lin("#b4afa4")
 	var works := Works.new()
 	var seam := "res://data/terrain/lanes_%s.bin" % key
 	if FileAccess.file_exists(seam):
@@ -834,6 +890,11 @@ static func build(feats: Array, key := "") -> Dictionary:
 				continue
 			if t.get("name", "") in Landmarks.NAMES:
 				landmarks.append([t["name"], p, float(t.get("_g", "0")) * 0.1])
+				continue
+			# Priestfield is mapped as one block over pitch and stands; the hand-made stadium replaces it
+			if t["building"] == "stadium" and p[0].distance_to(Vector2(2084.0, 555.7)) < 5.0:
+				continue
+			if LandmarkSets.skipped(p[0]):
 				continue
 			var nm: String = t.get("name","")
 			var site: String = Landmarks.SITES.get(nm,"")
@@ -904,10 +965,13 @@ static func build(feats: Array, key := "") -> Dictionary:
 			var oneway: bool = t.get("oneway", "") == "yes" or t.get("junction", "") == "roundabout" or hw == "motorway"
 			var sw: String = t.get("sidewalk", "")
 			var deck_w := w
+			var has_pave := false
+			edge.owner = works.owner_id
 			if hw in ["residential", "living_street", "tertiary", "secondary", "primary", "unclassified"] and sw != "no" and sw != "none" \
 					and (hw == "residential" or hw == "living_street" or sw != ""):
-				flats[L_PAVE].verge(p,w,hts,pave)
+				flats[L_PAVE].verge(p,w,hts,pave,kerb,0.1)
 				deck_w = w + 4.0
+				has_pave = true
 			var old_town:bool=t.get("name","")=="High Street" and p[0].x < -1540 and p[0].x > -1950 and t.get("surface","")=="paving_stones"
 			var luton:bool=t.get("name","")=="Luton High Street"
 			if old_town or luton:
@@ -937,11 +1001,21 @@ static func build(feats: Array, key := "") -> Dictionary:
 				else:
 					for k in range(1, n):
 						flats[L_MARK].dashes(p, -w / 2.0 + k * w / n, 0.14, 3.0, 6.0, white, hts)
-				if st[2]:
-					flats[L_MARK].dashes(p, w / 2.0 - 0.45, 0.15, 1000.0, 0.0, white, hts)
-					flats[L_MARK].dashes(p, -w / 2.0 + 0.45, 0.15, 1000.0, 0.0, yellow if oneway else white, hts)
+				var plain: bool = not is_bridge and not is_tunnel and not luton and not old_town
+				if hw in ["primary", "secondary", "tertiary"] and plain and has_pave:
+					# town main roads: double yellow lines at each kerb
+					for side in [-1, 1]:
+						edge.dashes(p, side * (w / 2.0 - 0.22), 0.08, 1000.0, 0.0, yellow, hts)
+						edge.dashes(p, side * (w / 2.0 - 0.40), 0.08, 1000.0, 0.0, yellow, hts)
+				elif st[2]:
+					edge.dashes(p, w / 2.0 - 0.45, 0.15, 1000.0, 0.0, white, hts)
+					edge.dashes(p, -w / 2.0 + 0.45, 0.15, 1000.0, 0.0, yellow if oneway else white, hts)
+			if hw not in ["service", "track", "pedestrian", "busway"]:
+				var lit: bool = has_pave and not is_bridge and not is_tunnel and not luton and not old_town
+				dress.append([p, hts, w, roads.size(), works.owner_id, lit, lit and hw == "residential" and w >= 6.4 and not oneway])
 			for li in [L_PAVE, L_MINOR, L_MAJOR, L_MARK]:
 				flats[li].owner = -1
+			edge.owner = -1
 			var ri := roads.size()
 			# [name, ref, type, width, oneway (1 along the points, -1 against, 0 both ways), lanes, roundabout]
 			var ow := -1 if t.get("oneway", "") == "-1" else (1 if oneway else 0)
@@ -994,16 +1068,33 @@ static func build(feats: Array, key := "") -> Dictionary:
 	works.fit_flat(flats[L_FOOT], true)
 	works.fit_flat(flats[L_MINOR], false)
 	works.fit_flat(flats[L_MAJOR], false)
+	var parked := PackedFloat32Array()   # x, y, z, heading, slope, random: one car parked at the kerb
+	var parkcol := Solid.new()
+	_dress(dress, flats[L_MARK], detail, grid, segs, roads, bgrid, white, parked, parkcol)
 	works.fit_flat(flats[L_MARK], false)
+	works.fit_flat(edge, true)
+	flats[L_MARK].v.append_array(edge.v)
+	flats[L_MARK].c.append_array(edge.c)
 	var dropped := 0
+	var gwalls := Solid.new()
+	var groofs := Solid.new()
 	for pb in pending_buildings:
 		if works.blocks_lane(pb[0]):
+			# a building a road runs into is cut back from the road and keeps solid walls either side
+			var whole: PackedVector2Array = pb[0].slice(0, pb[0].size() - 1)
+			var parts: Array = works.lane_cut(whole) if absf(area(whole)) > 60.0 else []
+			if not parts.is_empty():
+				for part in parts:
+					var closed: PackedVector2Array = part
+					closed.append(closed[0])
+					_building(closed, pb[1], walls, roofs, bgrid, detail, grid, segs)
+				continue
 			dropped += 1
 			for si in range(named_shops.size() - 1, -1, -1):
 				if named_shops[si][0] == pb[0]:
 					named_shops.remove_at(si)
 			continue
-		_building(pb[0], pb[1], walls, roofs, bgrid,detail)
+		_building(pb[0], pb[1], walls, roofs, bgrid,detail, grid, segs)
 		if pb[1].has("_site"):
 			var wall := float(pb[1].get("_hw","0"))*0.1
 			var rise := maxf(0.0,float(pb[1].get("_hr","0"))*0.1-wall)
@@ -1064,7 +1155,7 @@ static func build(feats: Array, key := "") -> Dictionary:
 		"trees": trees, "segs": segs, "roads": roads, "grid": grid, "signs": signs, "landmarks": landmarks,
 		"conc": [works.conc.v, works.conc.n, works.conc.c], "earth": [works.earth.v, works.earth.n, works.earth.c],
 		"tube": [works.tube.v, works.tube.n, works.tube.c], "glow": [works.glow.v, works.glow.n, works.glow.c],
-		"col": works.colli.v, "cuts": works.cuts, "below": works.below, "lamps": works.lamps}
+		"gwalls": [gwalls.v, gwalls.n, gwalls.c, gwalls.uv], "groofs": [groofs.v, groofs.n, groofs.c], "parked": parked, "parkcol": parkcol.v, "col": works.colli.v, "cuts": works.cuts, "below": works.below, "lamps": works.lamps}
 
 
 static func _in_building(bgrid: Dictionary, q: Vector2) -> bool:
@@ -1166,7 +1257,7 @@ static func tag_colour(t: Dictionary, k: String, fallback: Color) -> Color:
 	return fallback
 
 
-static func _building(p: PackedVector2Array, t: Dictionary, walls: Solid, roofs: Solid, bgrid: Dictionary,detail:Solid) -> void:
+static func _building(p: PackedVector2Array, t: Dictionary, walls: Solid, roofs: Solid, bgrid: Dictionary,detail:Solid, grid: Dictionary, segs: PackedFloat32Array) -> void:
 	if p.size() < 4:
 		return
 	var ring := p.slice(0, p.size() - 1)
@@ -1233,6 +1324,8 @@ static func _building(p: PackedVector2Array, t: Dictionary, walls: Solid, roofs:
 	var n := ring.size()
 	var u := 0.0
 	var top := H if pitched else flat_h
+	if pitched and not ind and not roch and not luton and absf(A) > 28.0 and absf(A) < 260.0 and H < 11.0 and wc.a > 0.75 and not t.has("_site"):
+		_house_front(ring, y0, H, rise if rise > 0.0 else 2.2, id, detail, grid, segs)
 	var fv := maxf(1.0,roundf((y0 + top - base)/3.1))
 	for i in n:
 		var a := ring[i]
@@ -1286,6 +1379,189 @@ static func _building(p: PackedVector2Array, t: Dictionary, walls: Solid, roofs:
 	for q in ring:
 		bb = bb.expand(q)
 	_grid_add(bgrid, bb.position.x, bb.position.y, bb.end.x, bb.end.y, ring)
+
+
+const DOORS := ["#1d2f4f", "#5a1a1c", "#1f3a2a", "#151618", "#e6e3da", "#6b4a2e", "#3d4650"]
+
+## What every ordinary house gets: a front door with a white frame and a step on the wall that faces
+## the street, and a brick chimney stack with pots on the ridge.
+static func _house_front(ring: PackedVector2Array, y0: float, H: float, rise: float, id: float, detail: Solid, grid: Dictionary, segs: PackedFloat32Array) -> void:
+	var n := ring.size()
+	var best := -1
+	var near := 30.0
+	var longest := 0.0
+	var ridge := Vector2.RIGHT
+	var centre := Vector2.ZERO
+	for i in n:
+		var a := ring[i]
+		var d := ring[(i + 1) % n] - a
+		var L := d.length()
+		centre += a
+		if L > longest:
+			longest = L
+			ridge = d / L
+		if L < 3.2:
+			continue
+		var out := Vector2(d.y, -d.x) / L
+		var mid := a + d * 0.5
+		if Geometry2D.is_point_in_polygon(mid + out * 0.12, ring):
+			out = -out
+		var rd := _road_dist(grid, segs, mid + out * 2.0)
+		if rd < near:
+			near = rd
+			best = i
+	centre /= n
+	var brick := lin("#7a4a3a")
+	var stack := centre + ridge * (longest * 0.3 * (1.0 if hs(id + 3.0) < 0.5 else -1.0))
+	detail.block(stack, ridge, y0 + H + rise * 0.35, 0.95, rise * 0.65 + 0.85, 0.5, brick)
+	for pot in [-1, 1]:
+		detail.block(stack + ridge * pot * 0.24, ridge, y0 + H + rise + 0.85, 0.2, 0.36, 0.2, lin("#a0603f"))
+	if best < 0:
+		return
+	var a := ring[best]
+	var d := ring[(best + 1) % n] - a
+	var L := d.length()
+	var axis := d / L
+	var out := Vector2(axis.y, -axis.x)
+	if Geometry2D.is_point_in_polygon(a + d * 0.5 + out * 0.12, ring):
+		out = -out
+	var at := a + d * (0.28 if hs(id + 4.0) < 0.5 else 0.72)
+	var g := maxf(y0 - 0.4, minf(Terrain.height(at.x + out.x * 0.5, at.y + out.y * 0.5), y0 + 0.5))
+	detail.block(at + out * 0.03, axis, g, 1.16, 2.3, 0.08, lin("#e9e6dd"))
+	detail.block(at + out * 0.07, axis, g + 0.12, 0.9, 2.02, 0.08, lin(DOORS[int(hs(id + 6.0) * DOORS.size()) % DOORS.size()]))
+	detail.block(at + out * 0.3, axis, g - 0.3, 1.3, 0.42, 0.55, lin("#9c978c"))
+
+
+const RANK := {"motorway": 6, "trunk": 5, "primary": 4, "secondary": 3, "tertiary": 2, "motorway_link": 5,
+	"trunk_link": 4, "primary_link": 3, "secondary_link": 2, "tertiary_link": 1, "service": 0, "track": 0, "pedestrian": 0}
+
+## Dressing every road gets: give-way lines where it ends on a bigger road or a roundabout,
+## and lamp columns along roads that have pavements.
+static func _dress(dress: Array, marks: Flat, mesh: Solid, grid: Dictionary, segs: PackedFloat32Array, roads: Array, bgrid: Dictionary, white: Color, parked: PackedFloat32Array, parkcol: Solid) -> void:
+	var grey := lin("#787d80")
+	var lens := lin("#d8d8d0")
+	for d in dress:
+		var p: PackedVector2Array = d[0]
+		var hts: PackedFloat32Array = d[1]
+		var w: float = d[2]
+		var ri: int = d[3]
+		if p.size() < 2 or ri >= roads.size():
+			continue
+		var ow: int = roads[ri][4]
+		var rank: int = RANK.get(roads[ri][2], 1)
+		var rb: bool = roads[ri][6]
+		var span := 0.0
+		for i in p.size() - 1:
+			span += p[i].distance_to(p[i + 1])
+		marks.owner = d[4]
+		for e in 2:
+			if rb or (e == 0 and ow == 1) or (e == 1 and ow == -1):
+				continue
+			var last := p.size() - 1
+			var at: Vector2 = p[0] if e == 0 else p[last]
+			var inward: Vector2 = (p[1] - p[0]).normalized() if e == 0 else (p[last - 1] - p[last]).normalized()
+			var major := 0.0
+			var c := Vector2i(floori(at.x / 40.0), floori(at.y / 40.0))
+			for dx in range(-1, 2):
+				for dz in range(-1, 2):
+					var cell := c + Vector2i(dx, dz)
+					if not grid.has(cell):
+						continue
+					for si in grid[cell]:
+						var o: int = int(si) * SEG
+						var other: int = int(segs[o + 4])
+						if other == ri or other >= roads.size():
+							continue
+						if not (roads[other][6] or int(RANK.get(roads[other][2], 1)) > rank):
+							continue
+						var a := Vector2(segs[o], segs[o + 1])
+						var b := Vector2(segs[o + 2], segs[o + 3])
+						if Geometry2D.get_closest_point_to_segment(at, a, b).distance_to(at) > 0.6:
+							continue
+						if absf((b - a).normalized().dot(inward)) > 0.8:
+							continue
+						major = maxf(major, float(roads[other][3]))
+			if major <= 0.0:
+				continue
+			var back := major * 0.5 + 0.5
+			if span < back + 4.0:
+				continue
+			var h := prof(p, hts, 0 if e == 0 else last, back if e == 0 else -back)
+			var mid := at + inward * back
+			var left := Vector2(-inward.y, inward.x)
+			var from := mid + left * (0.15 if ow == 0 else -(w * 0.5 - 0.25))
+			var to := mid + left * (w * 0.5 - 0.25)
+			for row in 2:
+				var off := inward * (row * 0.45)
+				marks.dashes(PackedVector2Array([from + off, to + off]), 0.0, 0.2, 0.6, 0.3, white, PackedFloat32Array([h, h]))
+		marks.owner = -1
+		if not d[5]:
+			continue
+		var tall := 6.0 if rank <= 1 else 8.0
+		var dist := 0.0
+		var next := 14.0
+		var index := 0
+		for j in range(1, p.size()):
+			var a := p[j - 1]
+			var b := p[j]
+			var length := a.distance_to(b)
+			if length < 0.01:
+				continue
+			var axis := (b - a) / length
+			var normal := Vector2(-axis.y, axis.x)
+			while next < dist + length:
+				var f := (next - dist) / length
+				var side := 1.0 if index % 2 == 0 else -1.0
+				var q := a.lerp(b, f) + normal * side * (w * 0.5 + 0.55)
+				var h := lerpf(hts[j - 1], hts[j], f)
+				index += 1
+				next += 34.0
+				if _in_building(bgrid, q) or _road_dist(grid, segs, q) < w * 0.5 + 0.3:
+					continue
+				var lamp := q - normal * side * 1.3
+				mesh.block(q, axis, h, 0.16, tall, 0.16, grey)
+				mesh.block((q + lamp) * 0.5, normal, h + tall, 1.3, 0.09, 0.09, grey)
+				mesh.block(lamp, axis, h + tall - 0.1, 0.6, 0.12, 0.26, lens)
+			dist += length
+		if not d[6] or span < 44.0:
+			continue
+		# residential streets: cars parked half on the pavement, clear of junctions, drives and lamp columns
+		for side in [-1.0, 1.0]:
+			dist = 0.0
+			next = 13.0 + hs(p[0].x * 0.71 + side) * 5.0
+			for j in range(1, p.size()):
+				var a := p[j - 1]
+				var b := p[j]
+				var length := a.distance_to(b)
+				if length < 0.01:
+					continue
+				var axis := (b - a) / length
+				var normal := Vector2(-axis.y, axis.x)
+				var slope := (hts[j] - hts[j - 1]) / length
+				while next < dist + length:
+					var f := (next - dist) / length
+					var here := next
+					var q: Vector2 = a.lerp(b, f) + normal * side * (w * 0.5 + 0.35)
+					var r := hs(q.x * 1.31 + q.y * 0.77)
+					next += 5.7 + hs(q.x * 0.37 + q.y) * 1.3
+					if here > span - 13.0 or r > 0.4:
+						continue
+					var k := roundi((here - 14.0) / 34.0)
+					if absf(here - (14.0 + 34.0 * k)) < 3.2 and (k % 2 == 0) == (side > 0.0):
+						continue
+					var clear := true
+					for along in [-2.7, 0.0, 2.7]:
+						var qq: Vector2 = q + axis * along
+						if _in_building(bgrid, qq) or _road_dist(grid, segs, qq) < w * 0.5 + 0.25:
+							clear = false
+							break
+					if not clear:
+						continue
+					var h := lerpf(hts[j - 1], hts[j], f)
+					var dir: Vector2 = axis * side
+					parked.append_array(PackedFloat32Array([q.x, h + 0.04, q.y, atan2(dir.x, dir.y), slope * side, r]))
+					parkcol.block(q, axis, h + 0.1, 4.0, 1.25, 1.72, white)
+				dist += length
 
 
 static func _street(mesh:Solid,walk:Array,grid:Dictionary,segs:PackedFloat32Array,roads:Array,bgrid:Dictionary) -> void:

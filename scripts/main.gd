@@ -606,6 +606,17 @@ func _job_done(key: String, res: Dictionary) -> void:
 		cs.shape = sh
 		body.add_child(cs)
 		node.add_child(body)
+	var gw: Array = res.get("gwalls", [])
+	if not gw.is_empty() and not (gw[0] as PackedVector3Array).is_empty():
+		# big buildings a service road runs into: shown, but with nothing to crash into
+		var gm := MeshInstance3D.new()
+		gm.mesh = TileBuilder.array_mesh(gw[0], gw[1], gw[2], gw[3], wall_mat)
+		node.add_child(gm)
+		var gr: Array = res.groofs
+		if not (gr[0] as PackedVector3Array).is_empty():
+			var grm := MeshInstance3D.new()
+			grm.mesh = TileBuilder.array_mesh(gr[0], gr[1], gr[2], PackedVector2Array(), tiles_mat)
+			node.add_child(grm)
 	var tr: PackedFloat32Array = res.trees
 	if tr.size() >= 5:
 		# x, z, random, ground, measured height (0 = unknown); full trees near, simple crowns far off
@@ -655,6 +666,7 @@ func _job_done(key: String, res: Dictionary) -> void:
 		scs.shape = ssh
 		sb.add_child(scs)
 		node.add_child(sb)
+	_add_parked(node, res.get("parked", PackedFloat32Array()), res.get("parkcol", PackedVector3Array()))
 	for lp in (res.lamps as PackedVector3Array):
 		var ol := OmniLight3D.new()
 		ol.position = lp
@@ -669,6 +681,9 @@ func _job_done(key: String, res: Dictionary) -> void:
 			_place_robson(node, s)
 	if key=="-2_-1": node.add_child(Landmarks.historic_fronts())
 	if key=="-2_0": node.add_child(Landmarks.eastgate())
+	if key=="2_0": node.add_child(Landmarks.priestfield())
+	for extra in LandmarkSets.build(key):
+		node.add_child(extra)
 	for lm in res.get("landmarks", []):
 		node.add_child(Landmarks.make(lm[0],lm[1],lm[2],lm[3] if lm.size()>3 else 0.0,lm[4] if lm.size()>4 else 0.0))
 	var t: Dictionary = tiles[key]
@@ -1048,6 +1063,61 @@ var _points_done := false
 
 
 ## Landmarks mapped as points: placed once the places list has loaded.
+const PARK_STYLES := ["hatch", "fiesta", "golf", "civic"]
+const PARK_PAINT := ["#3a3d42", "#101114", "#e8e8ea", "#9aa0a6", "#1f3f7a", "#8a1318", "#c8ccd0", "#2b2f36", "#5a6068", "#24452f"]
+
+## Cars parked at the kerb: one batch per 250 m block and model, so far-off streets cost nothing.
+func _add_parked(node: Node3D, pk: PackedFloat32Array, col: PackedVector3Array) -> void:
+	if pk.size() < 6:
+		return
+	var groups := {}
+	for i in pk.size() / 6:
+		var o := i * 6
+		var r := pk[o + 5] / 0.4
+		var style: String = PARK_STYLES[int(fmod(r * 37.0, 1.0) * PARK_STYLES.size()) % PARK_STYLES.size()]
+		var cell := Vector2i(floori(pk[o] / 250.0), floori(pk[o + 2] / 250.0))
+		var gk := [cell, style]
+		if not groups.has(gk):
+			groups[gk] = []
+		groups[gk].append(o)
+	for gk in groups:
+		var list: Array = groups[gk]
+		var mid := Vector3.ZERO
+		for o in list:
+			mid += Vector3(pk[o], pk[o + 1], pk[o + 2])
+		mid /= list.size()
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = CarModel.parked_mesh(gk[1])
+		mm.instance_count = list.size()
+		for n in list.size():
+			var o: int = list[n]
+			var ang := pk[o + 3]
+			var fwd := Vector3(sin(ang), pk[o + 4], cos(ang)).normalized()
+			var right := Vector3.UP.cross(fwd).normalized()
+			var b := Basis(right, fwd.cross(right), fwd)
+			mm.set_instance_transform(n, Transform3D(b, Vector3(pk[o], pk[o + 1], pk[o + 2]) - mid))
+			var r := pk[o + 5] / 0.4
+			mm.set_instance_color(n, Color(PARK_PAINT[int(fmod(r * 91.0, 1.0) * PARK_PAINT.size()) % PARK_PAINT.size()]))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.position = mid
+		mmi.visibility_range_end = 330.0
+		mmi.visibility_range_end_margin = 30.0
+		node.add_child(mmi)
+	if not col.is_empty():
+		var body := StaticBody3D.new()
+		body.name = "Parked"
+		var cs := CollisionShape3D.new()
+		var sh := ConcavePolygonShape3D.new()
+		sh.backface_collision = true
+		sh.set_faces(col)
+		cs.shape = sh
+		body.add_child(cs)
+		node.add_child(body)
+
+
 func _point_landmarks() -> void:
 	if _points_done or nav == null or not nav.ready or not Terrain.available():
 		return
@@ -1547,6 +1617,19 @@ func _run_autotest() -> void:
 		while jobs>0: await get_tree().process_frame
 		get_tree().quit()
 		return
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--shotlist="):
+			await _shot_list(arg.substr(11))
+			set_process(false)
+			while jobs>0: await get_tree().process_frame
+			get_tree().quit()
+			return
+	if "--landmarks" in OS.get_cmdline_user_args():
+		await _landmark_shots()
+		set_process(false)
+		while jobs>0: await get_tree().process_frame
+		get_tree().quit()
+		return
 	if "--smoke" in OS.get_cmdline_user_args():
 		load_r = 1200
 		unload_r = 1750
@@ -1633,6 +1716,9 @@ func _drive_suite() -> void:
 	if "--accel" in OS.get_cmdline_user_args():
 		await _accel_test()
 		return
+	if "--carshots" in OS.get_cmdline_user_args():
+		await _car_shots()
+		return
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--road="):
 			# drive the longest stretches of one named road, e.g. --road=New_Road
@@ -1673,6 +1759,10 @@ func _drive_suite() -> void:
 			per = int(a.substr(9))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1101
+	# --seed=N picks a different set of roads: each release tests streets no earlier one drove
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--seed="):
+			rng.seed = int(a.substr(7))
 	var fails := []
 	for s in SPOTS:
 		var c := Vector2((s[3] - meta.lon0) * meta.lonm, -(s[2] - meta.lat0) * meta.latm)
@@ -1706,6 +1796,42 @@ func _drive_suite() -> void:
 
 
 ## Times each car from rest to 60 mph (and 100 where there is room) on the longest straight, flat road.
+## Screenshots of every car style from the front and rear quarters and the side: shots/car_<style>_<view>.png
+func _car_shots() -> void:
+	traffic.max_cars = 0
+	# its own camera, so the chase camera's per-frame update cannot move the view between frames
+	var shot_cam := Camera3D.new()
+	shot_cam.fov = 38.0
+	add_child(shot_cam)
+	var headless := DisplayServer.get_name() == "headless"
+	var dir := ProjectSettings.globalize_path("res://shots")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var views := {"front": Vector3(2.9, 1.25, 4.6), "rear": Vector3(-2.9, 1.35, -4.8), "side": Vector3(5.2, 2.6, 0.6)}
+	for style in CarModel.STYLES:
+		car.set_style(style)
+		# the old body is freed at the end of this frame and the car resettles on its new wheels
+		for i in 90:
+			await get_tree().physics_frame
+		for v in views:
+			var o: Vector3 = views[v]
+			o.z *= car.FRONT
+			# a few frames with the camera re-aimed at where the car is now, then two complete draws,
+			# and only then the picture: everything is awaited, so nothing changes before the grab
+			for i in 6:
+				shot_cam.look_at_from_position(car.global_transform * o, car.global_position + Vector3(0, 0.55, 0), Vector3.UP)
+				shot_cam.make_current()
+				await get_tree().process_frame
+			shot_cam.look_at_from_position(car.global_transform * o, car.global_position + Vector3(0, 0.55, 0), Vector3.UP)
+			shot_cam.make_current()
+			await RenderingServer.frame_post_draw
+			await RenderingServer.frame_post_draw
+			if not headless:
+				get_viewport().get_texture().get_image().save_png("%s/car_%s_%s.png" % [dir, style, v])
+		print("TEST carshot ", style)
+	shot_cam.queue_free()
+	cam.make_current()
+
+
 func _accel_test() -> void:
 	var best := -1
 	for e in nav.e_a.size():
@@ -2078,13 +2204,38 @@ func _sat_nav_test() -> void:
 	set_destination(null, "")
 
 
+## --shotlist=file.json: screenshots from a list of [name, x, z, dx, dy, dz] (camera offset from the target).
+func _shot_list(path: String) -> void:
+	var list = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not list is Array:
+		print("TEST shot list unreadable: ", path)
+		return
+	for s in list:
+		var q := Vector2(float(s[1]), float(s[2]))
+		await _spawn_at(q)
+		await get_tree().create_timer(1.0).timeout
+		var target := Vector3(q.x, Terrain.height(q.x, q.y) + 4.0, q.y)
+		set_process(false)
+		car.visible = false
+		cam.global_position = target + Vector3(float(s[3]), float(s[4]), float(s[5]))
+		cam.look_at(target)
+		await get_tree().create_timer(0.4).timeout
+		await _shot("lm_" + String(s[0]))
+		car.visible = true
+		set_process(true)
+		print("TEST shot ", s[0])
+	print("TEST shot list finished")
+
+
 func _landmark_shots() -> void:
 	for s in [["12_castle", Vector2(-1986, 70), Vector3(-60, 25, 55)], ["13_cathedral", Vector2(-1834.7, 121.0), Vector3(-90, 30, -20)],
 			["14_kfc_robson", Vector2(1014.3, 583.3), Vector3(-14, 5, 10)], ["15_naval_memorial", Vector2(165.5, 696.5), Vector3(-45, 12, 35)],
 			["16_pavs_phones", Vector2(-1752.4, 197.5), Vector3(-18, 6, 14)],
 			["17_dockyard",Vector2(-160,-775),Vector3(-175,110,100)],
 			["18_luton",Vector2(1148,2100.2),Vector3(0,12,42)],
-			["19_upnor",Vector2(-208,-1871),Vector3(80,36,48)]]:
+			["19_upnor",Vector2(-208,-1871),Vector3(80,36,48)],
+			["20_priestfield",Vector2(2136,639),Vector3(-95,60,120)],
+			["21_priestfield_low",Vector2(2136,639),Vector3(-30,9,20)]]:
 		await _spawn_at(s[1])
 		await get_tree().create_timer(1.0).timeout
 		var q: Vector2 = s[1]

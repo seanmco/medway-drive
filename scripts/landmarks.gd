@@ -64,6 +64,45 @@ static func mat(key: String) -> StandardMaterial3D:
 		"grass":
 			m.albedo_color = Color("#5d7d3c")
 			m.roughness = 1.0
+		"seat_blue":
+			m.albedo_color = Color("#1c4f9c")
+			m.roughness = 0.7
+		"mast_blue":
+			m.albedo_color = Color("#9fc4e8")
+			m.roughness = 0.6
+		"steel":
+			m.albedo_color = Color("#8a8d90")
+			m.metallic = 0.3
+			m.roughness = 0.55
+		"white":
+			m.albedo_color = Color("#eeeeea")
+			m.roughness = 0.8
+		"pitch":
+			m.albedo_color = Color("#3f8f3a")
+			m.roughness = 1.0
+		"roof_grey":
+			m.albedo_color = Color("#9a9fa3")
+			m.roughness = 0.6
+		"roof_pale":   # Priestfield: near-white sheet roofs of the Medway Stand and Rainham End
+			m.albedo_color = Color("#e3e6e8")
+			m.roughness = 0.55
+		"clad_blue":   # Priestfield: mid-blue wall cladding, doors and fascias
+			m.albedo_color = Color("#3d7fd1")
+			m.roughness = 0.6
+		"clad_sky":    # Priestfield: pale blue corrugated sheet on the Gordon Road side
+			m.albedo_color = Color("#8db9e8")
+			m.roughness = 0.6
+		"buff":        # Priestfield: yellow stock brick
+			m.albedo_color = Color("#c6a473")
+			m.roughness = 0.95
+		"concrete":
+			m.albedo_color = Color("#a3a39d")
+			m.roughness = 0.95
+		"lamp":
+			m.albedo_color = Color("#f6f2dc")
+			m.emission_enabled = true
+			m.emission = Color("#f6f2dc")
+			m.emission_energy_multiplier = 0.5
 	_mats[key] = m
 	return m
 
@@ -392,6 +431,195 @@ static func eastgate() -> Node3D:
 	k.box(0,3.5,1.58,1.36,0.84,0.15,"caen",false)
 	k.box(0,6.49,0.69,3.53,0.28,1.98,"brick",false)
 	return _batch(k,"Eastgate House")
+
+
+## A stepped seating rake. a0..a1 is the stand's length, f the front and b the back edge, rising from
+## h0 to h1 in n steps. along_u: the stand runs along u (rake across v), otherwise the reverse.
+## slab > 0 makes each step a thin deck (open underneath) instead of a block down to the ground.
+static func _rake(k: Kit, a0: float, a1: float, f: float, b: float, h0: float, h1: float, n: int, along_u: bool, m: String, slab := 0.0) -> void:
+	var d := absf(b - f) / n
+	for i in n:
+		var pc := lerpf(f, b, (i + 0.5) / n)
+		var top := lerpf(h0, h1, (i + 1.0) / n)
+		var bot := top - slab if slab > 0.0 else 0.0
+		if along_u:
+			k.box((a0 + a1) * 0.5, bot, pc, a1 - a0, top - bot, d, m, false)
+		else:
+			k.box(pc, bot, (a0 + a1) * 0.5, d, top - bot, a1 - a0, m, false)
+
+
+## A thin stay in the v-h plane from (h_top, v_top) down to (h_bot, v_bot), with v_bot > v_top.
+static func _stay(k: Kit, u: float, h_top: float, v_top: float, h_bot: float, v_bot: float, m: String) -> void:
+	var run := v_bot - v_top
+	var drop := h_top - h_bot
+	k.box(u, (h_top + h_bot) * 0.5 - 0.05, (v_top + v_bot) * 0.5, 0.1, 0.1, sqrt(run * run + drop * drop), m, false)
+	k.root.get_child(-1).basis = k.basis() * Basis(Vector3.RIGHT, atan2(drop, run))
+
+
+## White lattice floodlight pylon with a lamp head panel turned towards the pitch centre.
+static func _pylon(k: Kit, u: float, v: float, H: float) -> void:
+	var s := 0.8
+	var bay := 3.0
+	var L := sqrt(4.0 * s * s + bay * bay)
+	var a := atan2(bay, 2.0 * s)
+	k.box(u, 0, v, 2.2, 1.2, 2.2, "concrete")
+	for su in [-1.0, 1.0]:
+		for sv in [-1.0, 1.0]:
+			k.box(u + su * s, 0, v + sv * s, 0.16, H, 0.16, "white", false)
+	for i in int(H / bay):
+		var hb := i * bay
+		var dir := 1.0 if i % 2 == 0 else -1.0
+		for sd in [-1.0, 1.0]:
+			k.box(u, hb + bay - 0.05, v + sd * s, 2.0 * s, 0.1, 0.1, "white", false)
+			k.box(u + sd * s, hb + bay - 0.05, v, 0.1, 0.1, 2.0 * s, "white", false)
+			k.box(u, hb + bay * 0.5 - 0.05, v + sd * s, L, 0.1, 0.1, "white", false)
+			k.root.get_child(-1).basis = k.basis() * Basis(Vector3.BACK, a * dir)
+			k.box(u + sd * s, hb + bay * 0.5 - 0.05, v, 0.1, 0.1, L, "white", false)
+			k.root.get_child(-1).basis = k.basis() * Basis(Vector3.RIGHT, a * dir)
+	var yaw := atan2(-u, -v)
+	var face := Vector2(-u, -v).normalized() * 0.3
+	k.box(u, H, v, 5.0, 3.6, 0.5, "white", false)
+	k.root.get_child(-1).basis = k.basis() * Basis(Vector3.UP, yaw)
+	k.box(u + face.x, H + 0.2, v + face.y, 4.6, 3.2, 0.1, "lamp", false)
+	k.root.get_child(-1).basis = k.basis() * Basis(Vector3.UP, yaw)
+
+
+## MEMS Priestfield Stadium, Gillingham. Local u runs along the mapped pitch (east-south-east),
+## v across it (positive towards Gordon Road): Medway Stand at -v, Rainham End at +u,
+## Gordon Road Stand at +v, Brian Moore Stand at -u.
+static func priestfield() -> Node3D:
+	var k := Kit.new()
+	k.c = Vector2(2136.05, 639.35)
+	k.ax = Vector2(0.9086, 0.4175).normalized()
+	k.ay = Vector2(-k.ax.y, k.ax.x)
+	# A level playing surface: the highest ground under the pitch, so the terrain never shows through.
+	var g := Terrain.height(k.c.x, k.c.y)
+	for iu in [-1, 0, 1]:
+		for iv in [-1, 0, 1]:
+			var q: Vector2 = k.c + k.ax * (iu * 52.0) + k.ay * (iv * 34.0)
+			g = maxf(g, Terrain.height(q.x, q.y))
+	k.y0 = g + 0.1
+	# apron under the whole ground (the mapped stadium outline), carried down to meet the slope
+	k.box(-5.5, -4, -6.2, 153, 4, 97.6, "concrete")
+	# pitch 105 x 68 with a grass surround and markings
+	k.box(0, 0, 0, 112, 0.05, 74, "pitch", false)
+	for sv in [-1.0, 1.0]:
+		k.box(0, 0.05, sv * 34.0, 105.12, 0.03, 0.12, "white", false)
+		k.box(sv * 52.5, 0.05, 0, 0.12, 0.03, 68.12, "white", false)
+		k.box(sv * 36.0, 0.05, 0, 0.12, 0.03, 40.3, "white", false)
+		for sw in [-1.0, 1.0]:
+			k.box(sv * 44.25, 0.05, sw * 20.15, 16.5, 0.03, 0.12, "white", false)
+			k.box(sv * 52.5, 0.05, sw * 3.66, 0.12, 2.44, 0.12, "white", false)
+		k.box(sv * 52.5, 2.44, 0, 0.12, 0.12, 7.44, "white", false)
+	k.box(0, 0.05, 0, 0.12, 0.03, 68.0, "white", false)
+
+	# Street level outside, relative to the playing surface (Redfern Avenue lies lower, Gordon Road about level).
+	var pn: Vector2 = k.c + k.ay * -57.0
+	var hn := clampf(Terrain.height(pn.x, pn.y) - k.y0, -4.0, 0.0)
+	var ps: Vector2 = k.c + k.ay * 44.5
+	var hs := clampf(Terrain.height(ps.x, ps.y) - k.y0, -4.0, 0.5)
+	# roof level of the Medway Stand from the LIDAR top of the mapped block (ground 34.6 + 14.8 m)
+	var rh := clampf(49.4 - k.y0, 13.0, 17.0)
+
+	# Medway Stand (north): two tiers under a deep, almost white sheet roof hung from pale blue
+	# A-frame masts along the rear. Its back is what Redfern Avenue sees: yellow brick ground floor
+	# with blue shutters, cream bays with two bands of dark windows, every third bay solid blue cladding.
+	k.box(1, -4, -54.7, 118, rh + 4.0, 0.6, "white")
+	for u in [-58.0, 60.0]:
+		k.box(u, -4, -46.5, 0.5, rh + 4.0, 17, "clad_blue")
+	k.box(1, 0, -38, 118, 1.2, 0.4, "white")
+	_rake(k, -57.7, 59.7, -38.2, -45.5, 1.2, 4.6, 6, true, "seat_blue")
+	k.box(1, 4.6, -45.9, 117.4, 2.4, 0.8, "white", false)
+	_rake(k, -57.7, 59.7, -45.5, -54.4, 7.0, rh - 2.8, 7, true, "seat_blue", 1.2)
+	k.box(1, rh, -46, 120, 0.4, 19.5, "roof_pale", false)
+	k.box(1, rh - 0.9, -36.35, 120, 0.9, 0.2, "clad_blue", false)
+	var bay := 118.0 / 12.0
+	var fv := -55.08
+	var eave := rh - 1.3
+	k.box(1, eave, fv, 118.2, 1.3, 0.2, "clad_blue", false)
+	k.box(1, hn, fv, 118.2, 3.2, 0.2, "buff", false)
+	for i in 12:
+		var bu := -58.0 + (i + 0.5) * bay
+		if i % 3 == 1:
+			k.box(bu, hn + 3.2, fv, bay, eave - hn - 3.2, 0.2, "clad_blue", false)
+			k.box(bu, hn, fv - 0.05, 2.0, 2.6, 0.2, "clad_blue", false)
+		else:
+			for wy in [0.4, 0.68]:
+				k.box(bu, lerpf(hn + 3.2, eave, wy), fv, bay - 1.4, 1.5, 0.22, "glass", false)
+			k.box(bu, hn, fv - 0.05, bay - 3.2, 2.8, 0.2, "clad_blue", false)
+	var leg := sqrt(1.6 * 1.6 + 4.5 * 4.5)
+	for i in 13:
+		var mu := -58.0 + i * bay
+		k.box(mu, hn, fv - 0.05, 0.9, eave - hn, 0.3, "buff", false)
+		k.box(mu, rh + 0.4, -46, 0.25, 0.12, 19.5, "mast_blue", false)
+		k.cyl(mu, rh, -54.2, 0.08, 0.14, 6.5, "mast_blue")
+		for sd in [-1.0, 1.0]:
+			k.box(mu + sd * 0.8, rh + 2.25 - 0.07, -54.2, leg, 0.14, 0.14, "mast_blue", false)
+			k.root.get_child(-1).basis = k.basis() * Basis(Vector3.BACK, -sd * atan2(4.5, 1.6))
+		_stay(k, mu, rh + 4.5, -54.2, rh + 0.5, -41.0, "mast_blue")
+	# floodlights on this side sit on the stand roof, on short lattice stubs at the rear
+	for lu in [-43.25, -13.75, 15.75, 45.25]:
+		for sd in [-0.5, 0.5]:
+			k.box(lu + sd, rh + 0.4, -52.6, 0.12, 5.0, 0.12, "white", false)
+		k.box(lu, rh + 5.2, -52.6, 4.2, 2.4, 0.4, "white", false)
+		k.box(lu, rh + 5.3, -52.35, 3.9, 2.2, 0.1, "lamp", false)
+	# club shop / offices block closing the north-west corner (inside the mapped outline)
+	k.box(-70.15, -4, -47.35, 23.7, 12.0, 14.7, "clad_blue")
+	k.box(-70.15, 8.0, -47.35, 24.1, 0.3, 15.1, "slate", false)
+
+	# Rainham End (east): single tier under a deep pale cantilever roof that joins the Medway Stand's.
+	k.box(70.7, -4, -2.25, 0.6, 16, 70.5, "white")
+	for v in [-37.5, 33.0]:
+		k.box(64, -4, v, 14, 16, 0.5, "clad_blue")
+	k.box(57, 0, -2.25, 0.4, 1.2, 70.5, "white")
+	_rake(k, -37.2, 32.7, 57.2, 70.4, 1.2, 9.5, 9, false, "seat_blue")
+	k.box(63.0, 12.0, -2.25, 18.5, 0.4, 72, "roof_pale", false)
+	k.box(53.85, 11.1, -2.25, 0.2, 0.9, 72, "clad_blue", false)
+	k.box(66.0, 12.0, -46.5, 12.5, 0.4, 17, "roof_pale", false)
+	# conference and banqueting block behind the north-east corner (not mapped: size approximate)
+	k.box(84.5, -4, -37, 25, 13, 30, "white")
+	k.box(84.5, 7.6, -37, 25.2, 1.2, 30.2, "clad_blue", false)
+	k.box(84.5, 9.0, -37, 25.6, 0.35, 30.6, "roof_pale", false)
+
+	# Gordon Road Stand (south): low, long, single tier under a narrow grey roof. From Gordon Road:
+	# yellow brick below, pale blue corrugated sheet above.
+	k.box(-4, -4, 42.3, 120, 9.9, 0.4, "buff")
+	k.box(-4, hs + 2.9, 42.56, 120.2, 5.9 - hs - 2.9, 0.12, "clad_sky", false)
+	for u in [-64.0, 56.0]:
+		k.box(u, -4, 40, 0.4, 9.6, 5, "clad_sky")
+	k.box(-4, 0, 37.5, 120, 1.0, 0.3, "white")
+	_rake(k, -63.8, 55.8, 37.7, 42.1, 1.0, 3.4, 4, true, "seat_blue")
+	k.box(-4, 5.6, 39.6, 121, 0.3, 6.4, "roof_grey", false)
+
+	# Brian Moore Stand (west): open temporary stand, blue seating decks on a grey steel scaffold.
+	# It stops short of the Gordon Road corner; a low pale blue strip runs behind its northern half.
+	_rake(k, -30, 22, -59.5, -80.5, 1.5, 11.0, 10, false, "seat_blue", 0.4)
+	for i in 6:
+		var pu := -60.0 - i * 4.1
+		var top := lerpf(1.1, 10.6, i / 5.0)
+		for j in 8:
+			k.box(pu, 0, -30.0 + j * 7.43, 0.15, top, 0.15, "steel", false)
+		k.box(pu, top - 0.12, -4, 0.12, 0.12, 52, "steel", false)
+		if i > 1:
+			k.box(pu, top * 0.5, -4, 0.1, 0.1, 52, "steel", false)
+	var bl := sqrt(7.43 * 7.43 + 10.6 * 10.6)
+	for j in 7:
+		k.box(-80.5, 5.25, -26.285 + j * 7.43, 0.1, 0.1, bl, "steel", false)
+		k.root.get_child(-1).basis = k.basis() * Basis(Vector3.RIGHT, atan2(10.6, 7.43) * (1.0 if j % 2 == 0 else -1.0))
+	for v in [-30.0, 22.0]:
+		k.box(-70, 5.8, v, 23.05, 0.15, 0.15, "steel", false)
+		k.root.get_child(-1).basis = k.basis() * Basis(Vector3.BACK, -atan2(9.5, 21.0))
+		k.box(-70, 0, v, 22, 1.1, 0.12, "steel")
+	k.box(-81, 0, -4, 0.12, 1.1, 52.2, "steel")
+	k.box(-80.9, 11.0, -4, 0.06, 1.1, 52, "steel", false)
+	k.box(-59, 0, -4, 0.3, 1.1, 52, "white")
+	k.box(-84.8, -4, -17, 5.0, 7.0, 26, "white")
+	k.box(-84.8, 3.0, -17, 5.3, 0.25, 26.3, "clad_sky", false)
+
+	# lattice floodlight pylons stand only at the two Gordon Road corners
+	_pylon(k, 65, 38, 30.0)
+	_pylon(k, -74, 36, 30.0)
+	return _batch(k, "MEMS Priestfield Stadium")
 
 
 ## The keep: a roofless square tower of ragstone with three square corner turrets and one round one
