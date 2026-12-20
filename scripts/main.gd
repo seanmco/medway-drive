@@ -570,10 +570,14 @@ func _lap(stage: String) -> void:
 ## so a new tile never holds up a frame.
 func _job(key: String) -> void:
 	var path := "res://data/tiles/global.json" if key == "global" else "res://data/tiles/t_%s.json" % key
-	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
 	var t0 := Time.get_ticks_msec()
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var t_parse := Time.get_ticks_msec() - t0
+	var t1 := Time.get_ticks_msec()
 	var res := TileBuilder.build(data if data is Array else [], key)
+	var t2 := Time.get_ticks_msec()
 	res["pre"] = _prebuild(key, res)
+	res["stage_ms"] = {"read": t_parse, "build": t2 - t1, "meshes and models": Time.get_ticks_msec() - t2}
 	res["ms"] = Time.get_ticks_msec() - t0
 	_job_done.call_deferred(key, res)
 
@@ -709,26 +713,70 @@ func _prebuild(key: String, res: Dictionary) -> Dictionary:
 		cols.append([1, 1, piece])
 	for piece in _chunks(res.get("parkcol", PackedVector3Array())):
 		cols.append([1, 1, piece])
-	# hand-made models share material and mesh caches, so only one worker makes them at a time
+	# parked cars share a mesh cache with the other workers
 	build_lock.lock()
 	_add_parked(node, res.get("parked", PackedFloat32Array()), PackedVector3Array())
+	build_lock.unlock()
+	return {"node": node, "mats": tmats, "cols": cols}
+
+
+## Landmark models and bridge dressing for a tile, made after the tile itself so that driving can start
+## as soon as the roads and ground are in; they arrive a moment later, nearest tile first.
+var model_jobs := 0
+
+func _models_job(key: String, landmarks: Array) -> void:
+	var node := Node3D.new()
+	node.name = "Models"
+	var mt := {}
+	var t0 := Time.get_ticks_msec()
+	# hand-made models share material and mesh caches, so only one worker makes them at a time
+	build_lock.lock()
+	var waited := Time.get_ticks_msec() - t0
+	var m0 := Time.get_ticks_msec()
 	for extra in LmBridges.build(key, LmBridges.prepare(key)):
 		node.add_child(extra)
+	mt["bridges"] = Time.get_ticks_msec() - m0
 	var makers := LandmarkSets.factories(key)
 	if key=="-2_-1": makers.append(Landmarks.historic_fronts)
 	if key=="-2_0": makers.append(Landmarks.eastgate)
 	if key=="2_0": makers.append(Landmarks.priestfield)
-	for lm in res.get("landmarks", []):
+	for lm in landmarks:
 		makers.append(Landmarks.make.bind(lm[0],lm[1],lm[2],lm[3] if lm.size()>3 else 0.0,lm[4] if lm.size()>4 else 0.0))
 	for maker in makers:
+		m0 = Time.get_ticks_msec()
 		# a factory entry is normally a Callable; a ready-made node is accepted too
 		var built = (maker as Callable).call() if maker is Callable else maker
+		var bn: String = String(built.name) if built is Node else ("%d parts" % (built as Array).size() if built is Array else "?")
+		mt[bn] = mt.get(bn, 0) + Time.get_ticks_msec() - m0
 		if built is Array:
 			for part in built:
 				if part is Node: node.add_child(part)
 		elif built is Node: node.add_child(built)
 	build_lock.unlock()
-	return {"node": node, "mats": tmats, "cols": cols}
+	_models_done.call_deferred(key, node, waited, Time.get_ticks_msec() - t0 - waited, mt)
+
+
+func _models_done(key: String, node: Node3D, waited: int, took: int, mt: Dictionary) -> void:
+	model_jobs -= 1
+	if not tiles.has(key) or not tiles[key].has("node") or not is_instance_valid(tiles[key].node):
+		node.free()
+		return
+	(tiles[key].node as Node3D).add_child(node)
+	if autotest and "--verbose" in OS.get_cmdline_user_args():
+		var top: Array = mt.keys()
+		top.sort_custom(func(x, y): return mt[x] > mt[y])
+		var slow := {}
+		for k in top.slice(0, 5):
+			slow[k] = mt[k]
+		print("STARTUP models for %s in at %d ms: waited %d ms, built in %d ms, slowest %s" % [key, Time.get_ticks_msec(), waited, took, slow])
+
+
+## Wait until the landmark models of the loaded tiles are in (for screenshots and tests).
+func _await_models(limit_ms := 60000) -> void:
+	var t0 := Time.get_ticks_msec()
+	while (model_jobs > 0 or jobs > 0) and Time.get_ticks_msec() - t0 < limit_ms:
+		_pump_collision()
+		await get_tree().process_frame
 
 
 ## Main thread: attach the finished tile, then queue its collision pieces.
@@ -816,6 +864,10 @@ func _tile_ready(key: String) -> void:
 	t.state = "ready"
 	t.ms = res.ms
 	jobs -= 1
+	model_jobs += 1
+	WorkerThreadPool.add_task(_models_job.bind(key, res.get("landmarks", [])))
+	if autotest and waiting_spawn and "--verbose" in OS.get_cmdline_user_args():
+		print("STARTUP tile %s ready at %d ms: built in %d ms on a worker (%s) build %s" % [key, Time.get_ticks_msec(), res.ms, res.get("stage_ms", {}), res.get("build_ms", {})])
 
 
 # ---------- roads ----------
@@ -1752,7 +1804,7 @@ func _run_autotest() -> void:
 		for route in [["M2",Vector2(-3724.9,1615.8),650.0],["Rochester",Vector2(-2029.8,-273),260.0]]:
 			if not await _cross(route[0],route[1],route[2]): bench_failed=true
 		set_process(false)
-		while jobs>0:
+		while jobs>0 or model_jobs>0:
 			_pump_collision()
 			await get_tree().process_frame
 		print("BENCH gate ","FAIL" if bench_failed else "PASS")
@@ -1761,7 +1813,7 @@ func _run_autotest() -> void:
 	if "--tour" in OS.get_cmdline_user_args():
 		await _tour()
 		set_process(false)
-		while jobs>0:
+		while jobs>0 or model_jobs>0:
 			_pump_collision()
 			await get_tree().process_frame
 		get_tree().quit()
@@ -1770,7 +1822,7 @@ func _run_autotest() -> void:
 		if arg.begins_with("--shotlist="):
 			await _shot_list(arg.substr(11))
 			set_process(false)
-			while jobs>0:
+			while jobs>0 or model_jobs>0:
 				_pump_collision()
 				await get_tree().process_frame
 			get_tree().quit()
@@ -1778,7 +1830,7 @@ func _run_autotest() -> void:
 	if "--landmarks" in OS.get_cmdline_user_args():
 		await _landmark_shots()
 		set_process(false)
-		while jobs>0:
+		while jobs>0 or model_jobs>0:
 			_pump_collision()
 			await get_tree().process_frame
 		get_tree().quit()
@@ -1790,7 +1842,7 @@ func _run_autotest() -> void:
 		await _landmark_shots()
 		print("TEST roundabouts completed ",traffic.rb_done)
 		set_process(false)
-		while jobs>0:
+		while jobs>0 or model_jobs>0:
 			_pump_collision()
 			await get_tree().process_frame
 		get_tree().quit()
@@ -1801,7 +1853,7 @@ func _run_autotest() -> void:
 			unload_r = 1450.0
 		await _drive_suite()
 		set_process(false)
-		while jobs>0:
+		while jobs>0 or model_jobs>0:
 			_pump_collision()
 			await get_tree().process_frame
 		get_tree().quit()
@@ -2350,7 +2402,7 @@ func _tour() -> void:
 		tilt=row[3]
 		_update_tiles()
 		for j in 5: await get_tree().process_frame
-		while jobs>0:
+		while jobs>0 or model_jobs>0:
 			_pump_collision()
 			await get_tree().process_frame
 		print("TOUR ",row[0]," centre error ",_map_ray(get_viewport().get_visible_rect().size/2).distance_to(centre3))
@@ -2444,6 +2496,7 @@ func _shot_list(path: String) -> void:
 	for s in list:
 		var q := Vector2(float(s[1]), float(s[2]))
 		await _spawn_at(q)
+		await _await_models()
 		await get_tree().create_timer(1.0).timeout
 		var target := Vector3(q.x, Terrain.height(q.x, q.y) + 4.0, q.y)
 		set_process(false)
@@ -2470,6 +2523,7 @@ func _landmark_shots() -> void:
 			["20_priestfield",Vector2(2136,639),Vector3(-95,60,120)],
 			["21_priestfield_low",Vector2(2136,639),Vector3(-30,9,20)]]:
 		await _spawn_at(s[1])
+		await _await_models()
 		await get_tree().create_timer(1.0).timeout
 		var q: Vector2 = s[1]
 		var target := Vector3(q.x, Terrain.height(q.x, q.y) + 3.0, q.y)

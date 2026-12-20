@@ -1149,7 +1149,7 @@ static func _me7_wall(key: String) -> Node3D:
 		wall.basis = turn
 		# the collision faces were taken before the turn: rebuild them for the turned box
 		k.shapes.resize(before)
-		var faces := (wall.mesh as BoxMesh).get_faces()
+		var faces := Landmarks.faces_of(wall.mesh)
 		for f in faces.size():
 			k.shapes.append(wall.transform * faces[f])
 		var cope := _b(k, mid.x, hi, mid.y, L + 0.24, 0.12, 0.46, "gl_brick_dark")

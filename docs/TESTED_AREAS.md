@@ -12,4 +12,6 @@ roads around every town) and compares screenshots of them with the real street b
 
 | 1.1.6 | 1106 | Full suite with raised bridges, new landmarks and road masks: 64 of 64 passed (first run 63 of 64: Castle Road, Chatham, blocked by a building from the next tile; fixed and re-driven). Benchmark: M2 worst 50 ms, Rochester 46 ms, none over 100 ms. | Every town's landmarks against photos ([sheets](compare/)); raised bridges ([sheet](compare/low_bridges_raised.jpg)). |
 
+| 1.1.7 | 1107 | New sample: 64 of 64 passed (first run 63 of 64: a parked car on a bend in Laburnum Road, Rochester; fixed, re-run clean). Benchmark: M2 worst 50 ms, Rochester 44 ms; Rochester peak triangles down from 4.3 to 2.5 million. Start-up about 10 to 13 s (was 25). | Junctions after the lighter road surfaces; raised bridges with their decoration ([sheet](compare/r117.jpg)). |
+
 Seeds for later releases: 1.2.0 uses 1200, 1.3.0 uses 1300, and so on, so the sets do not repeat.

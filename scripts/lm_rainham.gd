@@ -227,7 +227,7 @@ static func _slope(k: Landmarks.Kit, u0: float, u1: float, va: float, ha: float,
 static func _scyl(k: Landmarks.Kit, u: float, h: float, v: float, r: float, sh: float, m: String, sides := 24) -> void:
 	k.cyl(u, h, v, r, r, sh, m, sides)
 	var mi := k.root.get_child(-1) as MeshInstance3D
-	var f := mi.mesh.get_faces()
+	var f := Landmarks.faces_of(mi.mesh)
 	for i in f.size():
 		k.shapes.append(mi.transform * f[i])
 

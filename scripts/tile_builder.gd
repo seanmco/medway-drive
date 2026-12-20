@@ -305,6 +305,9 @@ class Works:
 	var colli_car := PackedInt32Array()  # per collision triangle: road id + 1 if it is a car road's own driving surface, else 0
 	var car_segs := PackedFloat32Array()   # ax az bx bz ha hb half id: lanes that must stay clear
 	var car_grid := {}                     # 20 m cells -> segment indices
+	# every lane including neighbours' roads further out: only for cutting buildings back, never for fitting surfaces
+	var cut_segs := PackedFloat32Array()
+	var cut_grid := {}
 	var pier_q := []
 	const BLEND := 3.0   # metres over which a road surface eases down to meet a lower crossing road
 
@@ -323,21 +326,21 @@ class Works:
 		for cx in range(floori(lo.x / 20.0), floori(hi.x / 20.0) + 1):
 			for cz in range(floori(lo.y / 20.0), floori(hi.y / 20.0) + 1):
 				var k := Vector2i(cx, cz)
-				if not car_grid.has(k):
+				if not cut_grid.has(k):
 					continue
-				for si in car_grid[k]:
+				for si in cut_grid[k]:
 					if seen.has(si):
 						continue
 					seen[si] = true
 					var o: int = si * 8
-					var a := Vector2(car_segs[o], car_segs[o + 1])
-					var b := Vector2(car_segs[o + 2], car_segs[o + 3])
-					var y := (car_segs[o + 4] + car_segs[o + 5]) * 0.5
+					var a := Vector2(cut_segs[o], cut_segs[o + 1])
+					var b := Vector2(cut_segs[o + 2], cut_segs[o + 3])
+					var y := (cut_segs[o + 4] + cut_segs[o + 5]) * 0.5
 					# is the road at ground level where it is? (on a hillside the building's own ground level says nothing)
 					var gm := (a + b) * 0.5
 					if absf(y - Terrain.height(gm.x, gm.y)) > 3.0:
 						continue
-					var clear := car_segs[o + 6] - 0.4   # a wall may overhang the kerb a little
+					var clear := cut_segs[o + 6] - 0.4   # a wall may overhang the kerb a little
 					if clear <= 0.5:
 						continue
 					if Geometry2D.is_point_in_polygon(a, ring) or Geometry2D.is_point_in_polygon(b, ring) or Geometry2D.is_point_in_polygon((a + b) * 0.5, ring):
@@ -367,19 +370,19 @@ class Works:
 		for cx in range(floori(lo.x / 20.0), floori(hi.x / 20.0) + 1):
 			for cz in range(floori(lo.y / 20.0), floori(hi.y / 20.0) + 1):
 				var k := Vector2i(cx, cz)
-				if not car_grid.has(k):
+				if not cut_grid.has(k):
 					continue
-				for si in car_grid[k]:
+				for si in cut_grid[k]:
 					if seen.has(si):
 						continue
 					seen[si] = true
 					var o: int = si * 8
-					var a := Vector2(car_segs[o], car_segs[o + 1])
-					var b := Vector2(car_segs[o + 2], car_segs[o + 3])
+					var a := Vector2(cut_segs[o], cut_segs[o + 1])
+					var b := Vector2(cut_segs[o + 2], cut_segs[o + 3])
 					var gm := (a + b) * 0.5
-					if absf((car_segs[o + 4] + car_segs[o + 5]) * 0.5 - Terrain.height(gm.x, gm.y)) > 3.0 or a.distance_to(b) < 0.05:
+					if absf((cut_segs[o + 4] + cut_segs[o + 5]) * 0.5 - Terrain.height(gm.x, gm.y)) > 3.0 or a.distance_to(b) < 0.05:
 						continue
-					var half := car_segs[o + 6] + 0.7
+					var half := cut_segs[o + 6] + 0.7
 					var u := (b - a).normalized()
 					var nrm := Vector2(-u.y, u.x) * half
 					var rect := PackedVector2Array([a - u * half + nrm, b + u * half + nrm, b + u * half - nrm, a - u * half - nrm])
@@ -417,7 +420,14 @@ class Works:
 			rects = waiting
 		var out: Array = []
 		for piece in pieces:
-			if absf(TileBuilder.area(piece)) > 14.0:
+			var ar := absf(TileBuilder.area(piece))
+			var per := 0.0
+			for i in piece.size():
+				per += piece[i].distance_to(piece[(i + 1) % piece.size()])
+			# keep a piece only if it is a plausible building: not tiny, and not a thin strip left along a road
+			var wid := 2.0 * ar / maxf(per, 0.01)       # about the width of a long thin piece
+			var lng := per * 0.5 - wid
+			if ar > 14.0 and wid > 1.6 and not (wid < 3.5 and lng > 6.0 * wid):
 				out.append(piece)
 		return out
 
@@ -504,6 +514,23 @@ class Works:
 			var ab := (a + b) * 0.5
 			var bc := (b + c) * 0.5
 			var ca := (c + a) * 0.5
+			# split only where it matters: a triangle wholly inside another road's lane goes, and one wholly
+			# clear of lanes whose fitted heights are a flat plane stays whole
+			var samples: Array[Vector3] = [a, b, c, ab, bc, ca, (a + b + c) / 3.0]
+			var inside := 0
+			var fitted := PackedFloat32Array()
+			for v in samples:
+				var y0: float = v.y - ly
+				if cut and in_lane(Vector2(v.x, v.z), y0, 3.0, 3.0, 0.0, owner):
+					inside += 1
+				fitted.append(merged_height(Vector2(v.x, v.z), y0 + 0.04, owner) - 0.04 + ly)
+			if inside == 7:
+				return
+			if inside == 0 and absf(fitted[3] - (fitted[0] + fitted[1]) * 0.5) < 0.02 and absf(fitted[4] - (fitted[1] + fitted[2]) * 0.5) < 0.02 \
+					and absf(fitted[5] - (fitted[2] + fitted[0]) * 0.5) < 0.02 and absf(fitted[6] - (fitted[0] + fitted[1] + fitted[2]) / 3.0) < 0.02:
+				ov.append(Vector3(a.x, fitted[0], a.z)); ov.append(Vector3(b.x, fitted[1], b.z)); ov.append(Vector3(c.x, fitted[2], c.z))
+				oc.append(col); oc.append(col); oc.append(col)
+				return
 			_fit_fine(a, ab, ca, col, owner, cut, ly, ov, oc, depth + 1)
 			_fit_fine(ab, b, bc, col, owner, cut, ly, ov, oc, depth + 1)
 			_fit_fine(ca, bc, c, col, owner, cut, ly, ov, oc, depth + 1)
@@ -530,8 +557,11 @@ class Works:
 			colli_car.append(owner_id + 1 if owner_car else 0)
 
 	## Lanes of a road cars use: nothing else may stand in them.
-	func add_car_line(p: PackedVector2Array, hts: PackedFloat32Array, half: float) -> void:
+	func add_car_line(p: PackedVector2Array, hts: PackedFloat32Array, half: float, far := false) -> void:
 		for i in p.size() - 1:
+			_add_cut(p[i], p[i + 1], hts[i], hts[i + 1], half)
+			if far:
+				continue
 			var si := car_segs.size() / 8
 			car_segs.append_array(PackedFloat32Array([p[i].x, p[i].y, p[i + 1].x, p[i + 1].y, hts[i], hts[i + 1], half, owner_id]))
 			var reach := half + BLEND
@@ -545,6 +575,16 @@ class Works:
 					if not car_grid.has(k):
 						car_grid[k] = PackedInt32Array()
 					car_grid[k].append(si)
+
+	func _add_cut(a: Vector2, b: Vector2, ha: float, hb: float, half: float) -> void:
+		var si := cut_segs.size() / 8
+		cut_segs.append_array(PackedFloat32Array([a.x, a.y, b.x, b.y, ha, hb, half, owner_id]))
+		for gx in range(floori((minf(a.x, b.x) - half) / 20.0), floori((maxf(a.x, b.x) + half) / 20.0) + 1):
+			for gz in range(floori((minf(a.y, b.y) - half) / 20.0), floori((maxf(a.y, b.y) + half) / 20.0) + 1):
+				var k := Vector2i(gx, gz)
+				if not cut_grid.has(k):
+					cut_grid[k] = PackedInt32Array()
+				cut_grid[k].append(si)
 
 	## True when point q (height y) is inside a car lane, between `below` under and `above` over the road surface.
 	func in_lane(q: Vector2, y: float, below: float, above: float, margin: float, ignore := -1) -> bool:
@@ -1534,10 +1574,18 @@ static func build(feats: Array, key := "") -> Dictionary:
 	var works := Works.new()
 	# bridges too low over what they cross: better heights for them and for the ways that lead up to them,
 	# worked out once here so that everything below (surface, collision, lanes, navigation, dressing) agrees
+	var tm := {}
+	var tl := Time.get_ticks_msec()
 	var bx := _bx_solve(key, feats)
+	tm["bridge pass"] = Time.get_ticks_msec() - tl
+	tl = Time.get_ticks_msec()
 	var bx_fix: Dictionary = bx["fix"]
 	var bx_seam: Dictionary = bx["seam"]
 	var seam := "res://data/terrain/lanes_%s.bin" % key
+	var tile_rect := Rect2()
+	var kij := key.split("_")
+	if kij.size() == 2 and kij[0].is_valid_int():
+		tile_rect = Rect2(int(kij[0]) * 1000.0, int(kij[1]) * 1000.0, 1000.0, 1000.0)
 	if FileAccess.file_exists(seam):
 		var extra := FileAccess.get_file_as_bytes(seam).to_float32_array()
 		for j in range(0,extra.size(),7):
@@ -1547,7 +1595,10 @@ static func build(feats: Array, key := "") -> Dictionary:
 				var sk := Vector4i(roundi(extra[j]*10.0),roundi(extra[j+1]*10.0),roundi(extra[j+2]*10.0),roundi(extra[j+3]*10.0))
 				if bx_seam.has(sk):
 					eh = bx_seam[sk]
-			works.add_car_line(PackedVector2Array([Vector2(extra[j],extra[j+1]),Vector2(extra[j+2],extra[j+3])]),PackedFloat32Array([eh.x,eh.y]),extra[j+6])
+			# only a neighbour's road within 45 m of this tile takes part in fitting surfaces; further out it only cuts buildings back
+			var mid:=Vector2(extra[j]+extra[j+2],extra[j+1]+extra[j+3])*0.5
+			var far:=not tile_rect.grow(45.0).has_point(mid)
+			works.add_car_line(PackedVector2Array([Vector2(extra[j],extra[j+1]),Vector2(extra[j+2],extra[j+3])]),PackedFloat32Array([eh.x,eh.y]),extra[j+6],far)
 	var white := lin("#e6e3d8")
 	var yellow := lin("#d9ad25")
 	var pave := lin("#958e83")
@@ -1802,17 +1853,27 @@ static func build(feats: Array, key := "") -> Dictionary:
 			lands.append([p, lin(LAND[kind]), 0, kind, ""])
 
 	# pavements and footways never lie on another road's tarmac; surfaces meet crossing roads at their level
-	works.fit_flat(flats[L_PAVE], true)
-	works.fit_flat(flats[L_FOOT], true)
-	works.fit_flat(flats[L_MINOR], false)
-	works.fit_flat(flats[L_MAJOR], false)
+	tm["features"] = Time.get_ticks_msec() - tl
+	tl = Time.get_ticks_msec()
+	for fl_i in [[L_PAVE, true, "pavements"], [L_FOOT, true, "footways"], [L_MINOR, false, "minor roads"], [L_MAJOR, false, "major roads"]]:
+		var n0: int = flats[fl_i[0]].v.size() / 3
+		works.fit_flat(flats[fl_i[0]], fl_i[1])
+		tm["fit " + fl_i[2]] = "%d ms, %d to %d triangles" % [Time.get_ticks_msec() - tl, n0, flats[fl_i[0]].v.size() / 3]
+		tl = Time.get_ticks_msec()
 	var parked := PackedFloat32Array()   # x, y, z, heading, slope, random: one car parked at the kerb
 	var parkcol := Solid.new()
 	_dress(dress, flats[L_MARK], detail, grid, segs, roads, bgrid, white, parked, parkcol)
+	tm["dress"] = Time.get_ticks_msec() - tl
+	tl = Time.get_ticks_msec()
+	var nm0: int = flats[L_MARK].v.size() / 3
 	works.fit_flat(flats[L_MARK], false)
+	tm["fit markings"] = "%d ms, %d triangles" % [Time.get_ticks_msec() - tl, nm0]
+	tl = Time.get_ticks_msec()
 	works.fit_flat(edge, true)
 	flats[L_MARK].v.append_array(edge.v)
 	flats[L_MARK].c.append_array(edge.c)
+	tm["fit and dress"] = Time.get_ticks_msec() - tl
+	tl = Time.get_ticks_msec()
 	var dropped := 0
 	var gwalls := Solid.new()
 	var groofs := Solid.new()
@@ -1840,6 +1901,8 @@ static func build(feats: Array, key := "") -> Dictionary:
 	_dress(dress, flats[L_MARK], detail, grid, segs, roads, bgrid, white, parked, parkcol, true)
 	if dropped > 0 and OS.is_debug_build() and "--verbose" in OS.get_cmdline_user_args():
 		print("tile %s: %d buildings left out of driving lanes" % [key, dropped])
+	tm["buildings"] = Time.get_ticks_msec() - tl
+	tl = Time.get_ticks_msec()
 	# areas: biggest first so smaller ones (parks inside housing) draw on top
 	for l in lands:
 		var ring: PackedVector2Array = l[0]
@@ -1886,8 +1949,12 @@ static func build(feats: Array, key := "") -> Dictionary:
 			got += 1
 			budget -= 1
 
+	tm["land and trees"] = Time.get_ticks_msec() - tl
+	tl = Time.get_ticks_msec()
 	var layers := []
 	works.finish()
+	tm["finish"] = Time.get_ticks_msec() - tl
+	tl = Time.get_ticks_msec()
 	for walk in walks: _street(detail,walk,grid,segs,roads,bgrid)
 	var signs := _signs(named_shops, grid, segs)
 	for fl in flats:
@@ -1896,9 +1963,12 @@ static func build(feats: Array, key := "") -> Dictionary:
 	var ij := key.split("_")
 	if ij.size() == 2 and ij[0].is_valid_int() and Terrain.available():
 		ground = _ground(int(ij[0]), int(ij[1]))
+		tm["ground"] = Time.get_ticks_msec() - tl
+		tl = Time.get_ticks_msec()
 		if not ground.is_empty() and not road_mask.is_empty():
 			ground["asphalt"]=_asphalt_mask(road_mask,Vector2(int(ij[0]),int(ij[1]))*1000.0)
-	return {"detail":[detail.v,detail.n,detail.c],"ground": ground,"layers": layers, "walls": [walls.v, walls.n, walls.c, walls.uv], "roofs": [roofs.v, roofs.n, roofs.c],
+	tm["asphalt mask"] = Time.get_ticks_msec() - tl
+	return {"build_ms": tm, "detail":[detail.v,detail.n,detail.c],"ground": ground,"layers": layers, "walls": [walls.v, walls.n, walls.c, walls.uv], "roofs": [roofs.v, roofs.n, roofs.c],
 		"trees": trees, "segs": segs, "roads": roads, "grid": grid, "signs": signs, "landmarks": landmarks,
 		"conc": [works.conc.v, works.conc.n, works.conc.c], "earth": [works.earth.v, works.earth.n, works.earth.c],
 		"tube": [works.tube.v, works.tube.n, works.tube.c], "glow": [works.glow.v, works.glow.n, works.glow.c],
@@ -2294,6 +2364,14 @@ static func _dress(dress: Array, marks: Flat, mesh: Solid, grid: Dictionary, seg
 					var r := hs(q.x * 1.31 + q.y * 0.77)
 					next += 5.7 + hs(q.x * 0.37 + q.y) * 1.3
 					if here > span - 13.0 or r > 0.4:
+						continue
+					# not on a bend: the road must run straight for 9 m either side, or a car rounding it clips the parked one
+					var bent := false
+					if f * length < 9.0 and j > 1:
+						bent = axis.dot((p[j - 1] - p[j - 2]).normalized()) < 0.966
+					if not bent and (1.0 - f) * length < 9.0 and j < p.size() - 1:
+						bent = axis.dot((p[j + 1] - p[j]).normalized()) < 0.966
+					if bent:
 						continue
 					var k := roundi((here - 14.0) / 34.0)
 					if absf(here - (14.0 + 34.0 * k)) < 3.2 and (k % 2 == 0) == (side > 0.0):

@@ -74,6 +74,14 @@ address. Each stage's notes record what it suggested, what was used and what was
 - **Decision:** landmarks with no usable reference stay generic rather than invented, and are listed.
 - **Exit test:** every row in the comparison is "matches" or has a written reason.
 
+### 1.1.7: quicker start, lighter roads
+
+- **Start-up:** driving starts once roads, ground and ordinary buildings are in; landmark models and bridge decoration are built next on a separate worker and appear a few seconds later. Landmarks are assembled as plain geometry with one mesh per material, instead of asking the renderer for each part (which made a worker wait a frame per part).
+- **Road surfaces:** pavements and road surfaces are split into small pieces only where they meet a crossing road's edge or change height, not everywhere near it: three to seven times fewer triangles.
+- **Bridges:** decoration moved to the raised deck heights.
+- **Buildings cut back from roads:** thin leftover strips are dropped.
+- **Exit test:** full suite on new streets (seed 1107), benchmark, start-up time measured.
+
 ### 1.2.0: roads right
 
 - **Features:** roundabout islands with chevrons; traffic signals, zebra and pelican crossings with zig-zags, bus stops and shelters, guard railing, barriers. The map builder is changed to keep those OpenStreetMap points, then the map is rebuilt.
