@@ -609,6 +609,113 @@ static func _chunks(faces: PackedVector3Array, max_tris := 5000) -> Array:
 	return out
 
 
+## Distance rings for a tile's buildings: one wall mesh and one roof mesh per 250 m block, so the camera
+## culls blocks behind it or off to the side instead of drawing the whole square kilometre. Sheds,
+## garages and other small buildings are their own meshes and stop drawing beyond SMALL_FAR.
+const SMALL_FAR := 480.0
+## Distance from a tile's middle beyond which its buildings are drawn as one far mesh. A tile's corner is
+## 707 m from its middle, so the tile the car is in always gets its near blocks.
+const FAR_BEGIN := 1000.0
+
+func _add_building_blocks(node: Node3D, w: Array, r: Array, spans: PackedInt32Array) -> void:
+	var wv: PackedVector3Array = w[0]
+	var rv: PackedVector3Array = r[0]
+	if spans.is_empty():
+		spans = PackedInt32Array([0, 0, wv.size(), 0, rv.size()])
+	var buckets := {}
+	for s in range(0, spans.size(), 5):
+		var b := spans[s]
+		if not buckets.has(b):
+			buckets[b] = [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array(),
+				PackedVector3Array(), PackedVector3Array(), PackedColorArray()]
+		var k: Array = buckets[b]
+		var a0 := spans[s + 1]; var a1 := spans[s + 2]
+		if a1 > a0:
+			k[0].append_array(wv.slice(a0, a1))
+			k[1].append_array((w[1] as PackedVector3Array).slice(a0, a1))
+			k[2].append_array((w[2] as PackedColorArray).slice(a0, a1))
+			k[3].append_array((w[3] as PackedVector2Array).slice(a0, a1))
+		var c0 := spans[s + 3]; var c1 := spans[s + 4]
+		if c1 > c0:
+			k[4].append_array(rv.slice(c0, c1))
+			k[5].append_array((r[1] as PackedVector3Array).slice(c0, c1))
+			k[6].append_array((r[2] as PackedColorArray).slice(c0, c1))
+	# far ring: the whole tile's buildings (not the small ones) as one mesh of two surfaces, drawn instead
+	# of its blocks once the camera is FAR_BEGIN from the tile's middle (visibility_parent swaps them, so
+	# there is never a gap or a double). Saves dozens of draw calls per outer tile.
+	var far_node: MeshInstance3D = null
+	var fw: Array = [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array()]
+	var fr: Array = [PackedVector3Array(), PackedVector3Array(), PackedColorArray()]
+	for b in buckets:
+		if b >= 16:
+			continue
+		var k: Array = buckets[b]
+		for j in 4:
+			fw[j].append_array(k[j])
+		for j in 3:
+			fr[j].append_array(k[4 + j])
+	if not (fw[0] as PackedVector3Array).is_empty():
+		var fm := TileBuilder.array_mesh(fw[0], fw[1], fw[2], fw[3], wall_mat)
+		if not (fr[0] as PackedVector3Array).is_empty():
+			var ra := []
+			ra.resize(Mesh.ARRAY_MAX)
+			ra[Mesh.ARRAY_VERTEX] = fr[0]
+			ra[Mesh.ARRAY_NORMAL] = fr[1]
+			ra[Mesh.ARRAY_COLOR] = fr[2]
+			fm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ra)
+			fm.surface_set_material(1, tiles_mat)
+		far_node = MeshInstance3D.new()
+		far_node.name = "BuildingsFar"
+		far_node.mesh = fm
+		far_node.visibility_range_begin = FAR_BEGIN
+		far_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(far_node)
+	for b in buckets:
+		var k: Array = buckets[b]
+		var far := SMALL_FAR if b >= 16 else 0.0
+		for part in [[0, wall_mat], [4, tiles_mat]]:
+			var o: int = part[0]
+			if (k[o] as PackedVector3Array).is_empty():
+				continue
+			var mi := MeshInstance3D.new()
+			mi.mesh = TileBuilder.array_mesh(k[o], k[o + 1], k[o + 2], k[3] if o == 0 else PackedVector2Array(), part[1])
+			mi.visibility_range_end = far
+			mi.visibility_range_end_margin = 30.0 if far > 0.0 else 0.0
+			if far > 0.0 and o == 0:
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if far_node != null:
+				mi.visibility_parent = NodePath("../BuildingsFar")
+			node.add_child(mi)
+
+
+## Triangles (v, n, c, three entries each) sorted into 250 m blocks by their middle.
+static func _split_blocks(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray) -> Dictionary:
+	var idx := {}
+	for i in range(0, v.size() - 2, 3):
+		var m := (v[i] + v[i + 1] + v[i + 2]) / 3.0
+		var k := Vector2i(floori(m.x / 250.0), floori(m.z / 250.0))
+		if not idx.has(k):
+			idx[k] = PackedInt32Array()
+		idx[k].append(i)
+	var out := {}
+	for k in idx:
+		var tris: PackedInt32Array = idx[k]
+		var bv := PackedVector3Array()
+		var bn := PackedVector3Array()
+		var bc := PackedColorArray()
+		bv.resize(tris.size() * 3)
+		bn.resize(tris.size() * 3)
+		bc.resize(tris.size() * 3)
+		for t in tris.size():
+			var i := tris[t]
+			for e in 3:
+				bv[t * 3 + e] = v[i + e]
+				bn[t * 3 + e] = n[i + e]
+				bc[t * 3 + e] = c[i + e]
+		out[k] = [bv, bn, bc]
+	return out
+
+
 func _prebuild(key: String, res: Dictionary) -> Dictionary:
 	var node := Node3D.new()
 	var tmats := []
@@ -656,13 +763,8 @@ func _prebuild(key: String, res: Dictionary) -> Dictionary:
 		node.add_child(mi)
 	var w: Array = res.walls
 	if not (w[0] as PackedVector3Array).is_empty():
-		var wm := MeshInstance3D.new()
-		wm.mesh = TileBuilder.array_mesh(w[0], w[1], w[2], w[3], wall_mat)
-		node.add_child(wm)
 		var r: Array = res.roofs
-		var rm := MeshInstance3D.new()
-		rm.mesh = TileBuilder.array_mesh(r[0], r[1], r[2], PackedVector2Array(), tiles_mat)
-		node.add_child(rm)
+		_add_building_blocks(node, w, r, res.get("bspans", PackedInt32Array()))
 		var solid: PackedVector3Array = w[0].duplicate()
 		solid.append_array(r[0])   # roofs too, so the car can't land in a house and get stuck
 		for piece in _chunks(solid):
@@ -670,14 +772,29 @@ func _prebuild(key: String, res: Dictionary) -> Dictionary:
 	var tr: PackedFloat32Array = res.trees
 	if tr.size() >= 5:
 		# x, z, random, ground, measured height (0 = unknown); full trees near, simple crowns far off
-		var count := tr.size() / 5
+		# in 250 m blocks, each placed at its middle: a visibility range is measured to a mesh's middle
+		var tblocks := {}
+		for i in tr.size() / 5:
+			var k := Vector2i(floori(tr[i * 5] / 250.0), floori(tr[i * 5 + 1] / 250.0))
+			if not tblocks.has(k):
+				tblocks[k] = PackedInt32Array()
+			tblocks[k].append(i)
+		var jobs_t: Array = []
 		for lod in [[tree_mesh, 0.0, 420.0], [tree_far_mesh, 420.0, 1700.0]]:
+			for tk in tblocks:
+				jobs_t.append([lod, tk])
+		for jt in jobs_t:
+			var lod: Array = jt[0]
+			var tk: Vector2i = jt[1]
+			var ids: PackedInt32Array = tblocks[tk]
+			var mid := Vector3((tk.x + 0.5) * 250.0, 0.0, (tk.y + 0.5) * 250.0)
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.use_colors = true
 			mm.mesh = lod[0]
-			mm.instance_count = count
-			for i in count:
+			mm.instance_count = ids.size()
+			for ii in ids.size():
+				var i := ids[ii]
 				var rnd := tr[i * 5 + 2]
 				var hgt := tr[i * 5 + 4]
 				var s := 0.7 + rnd * 0.8
@@ -686,10 +803,11 @@ func _prebuild(key: String, res: Dictionary) -> Dictionary:
 					sy = clampf(hgt / 8.0, 0.4, 3.5)
 					s = clampf(sy * (0.8 + rnd * 0.4), 0.45, 2.6)
 				var b := Basis(Vector3.UP, rnd * 40.0).scaled(Vector3(s, sy, s))
-				mm.set_instance_transform(i, Transform3D(b, Vector3(tr[i * 5], tr[i * 5 + 3] - 0.2, tr[i * 5 + 1])))
-				mm.set_instance_color(i, Color(0.75 + rnd * 0.4, 0.8 + fmod(rnd * 7.0, 1.0) * 0.35, 0.7 + rnd * 0.25))
+				mm.set_instance_transform(ii, Transform3D(b, Vector3(tr[i * 5], tr[i * 5 + 3] - 0.2, tr[i * 5 + 1]) - mid))
+				mm.set_instance_color(ii, Color(0.75 + rnd * 0.4, 0.8 + fmod(rnd * 7.0, 1.0) * 0.35, 0.7 + rnd * 0.25))
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
+			mmi.position = mid
 			mmi.visibility_range_begin = lod[1]
 			mmi.visibility_range_end = lod[2]
 			if lod[1] > 0.0:
@@ -699,13 +817,21 @@ func _prebuild(key: String, res: Dictionary) -> Dictionary:
 		var arr: Array = res[part[0]]
 		if (arr[0] as PackedVector3Array).is_empty():
 			continue
+		if part[0] == "detail":
+			# doors, chimneys, lamp columns: near the player only. A visibility range is measured to the
+			# middle of a mesh, so they go in 250 m blocks: one mesh for the whole tile would vanish at its corners.
+			var blocks := _split_blocks(arr[0], arr[1], arr[2])
+			for bk in blocks:
+				var ba: Array = blocks[bk]
+				var dmi := MeshInstance3D.new()
+				dmi.mesh = TileBuilder.array_mesh(ba[0], ba[1], ba[2], PackedVector2Array(), part[1])
+				dmi.visibility_range_end = 450
+				dmi.visibility_range_end_margin = 40
+				dmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				node.add_child(dmi)
+			continue
 		var smi := MeshInstance3D.new()
 		smi.mesh = TileBuilder.array_mesh(arr[0], arr[1], arr[2], PackedVector2Array(), part[1])
-		if part[0] == "detail":
-			# doors, chimneys, lamp columns: near the player only
-			smi.visibility_range_end = 450
-			smi.visibility_range_end_margin = 40
-			smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if part[0] == "glow":
 			smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(smi)
@@ -2456,7 +2582,7 @@ func _turning_test() -> void:
 	var c := Vector2(2136.05, 639.35)
 	await _spawn_at(c)
 	await get_tree().create_timer(1.0).timeout
-	for style in ["civic", "wedge"]:
+	for style in ["civic", "wedge", "gt"]:
 		car.set_style(style)
 		for mode in ["forward", "reverse"]:
 			car.freeze = false
@@ -2474,8 +2600,16 @@ func _turning_test() -> void:
 				await get_tree().physics_frame
 				t += get_physics_process_delta_time()
 				car.steer_in = 1.0
-				car.throttle_in = 0.3 if mode == "forward" else 0.0
+				# hold about 11 mph, as when turning in a car park, whatever the engine (30% throttle keeps a supercar accelerating)
+				car.throttle_in = clampf((5.0 - car.linear_velocity.length()) * 0.3, 0.0, 0.3) if mode == "forward" else 0.0
 				car.brake_in = 0.0 if mode == "forward" else 0.45
+				if OS.get_cmdline_user_args().has("--verbose") and int(t * 20.0) % 20 == 0:
+					var sk := []
+					for w in car.wheels:
+						sk.append("%.2f" % w.get_skidinfo())
+					print("TURN %s %s t=%.1f v=%.1f steer=%.2f yaw=%.2f lat=%.2f skid=%s pos=%s" % [style, mode, t,
+						car.linear_velocity.length(), car.steer_angle, car.angular_velocity.y,
+						car.linear_velocity.dot(car.global_transform.basis.x), sk, car.global_position])
 				if t > 6.0:
 					var q := Vector2(car.global_position.x, car.global_position.z)
 					lo = lo.min(q)

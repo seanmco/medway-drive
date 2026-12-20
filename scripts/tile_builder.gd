@@ -305,6 +305,10 @@ class Works:
 	var colli_car := PackedInt32Array()  # per collision triangle: road id + 1 if it is a car road's own driving surface, else 0
 	var car_segs := PackedFloat32Array()   # ax az bx bz ha hb half id: lanes that must stay clear
 	var car_grid := {}                     # 20 m cells -> segment indices
+	# the same lanes precomputed for the hot lookups (in_lane, merged_height), SP floats each:
+	# ax az dx dz 1/len² ha hb half id hmin hmax
+	const SP := 11
+	var sp := PackedFloat32Array()
 	# every lane including neighbours' roads further out: only for cutting buildings back, never for fitting surfaces
 	var cut_segs := PackedFloat32Array()
 	var cut_grid := {}
@@ -427,48 +431,106 @@ class Works:
 			# keep a piece only if it is a plausible building: not tiny, and not a thin strip left along a road
 			var wid := 2.0 * ar / maxf(per, 0.01)       # about the width of a long thin piece
 			var lng := per * 0.5 - wid
+			# and by shape: a bent or ragged sliver (4πA/P² near 0) is a leftover however wide its widest part
+			var compact := 4.0 * PI * ar / maxf(per * per, 0.01)
+			if compact < 0.08 or (compact < 0.15 and wid < 5.0):
+				continue
 			if ar > 14.0 and wid > 1.6 and not (wid < 3.5 and lng > 6.0 * wid):
 				out.append(piece)
 		return out
 
-	func merged_height(q: Vector2, y: float, owner: int) -> float:
+	## The lanes (other than `owner`'s) that could matter anywhere over a small triangle: their reach box plus
+	## `pad` overlaps its outline and their heights come within 3.5 m of its own. The hot lookups then test
+	## only these, and a triangle with none needs no testing at all. Same answers as the per-point cell lookup.
+	func cands(a: Vector3, b: Vector3, c: Vector3, dy: float, owner: int, pad: float) -> PackedInt32Array:
+		var out := PackedInt32Array()
+		var lx := minf(a.x, minf(b.x, c.x))
+		var hx := maxf(a.x, maxf(b.x, c.x))
+		var lz := minf(a.z, minf(b.z, c.z))
+		var hz := maxf(a.z, maxf(b.z, c.z))
+		var ly := minf(a.y, minf(b.y, c.y)) + dy
+		var hy := maxf(a.y, maxf(b.y, c.y)) + dy
+		var fo := float(owner)
+		for gx in range(floori(lx / 20.0), floori(hx / 20.0) + 1):
+			for gz in range(floori(lz / 20.0), floori(hz / 20.0) + 1):
+				var cell = car_grid.get(Vector2i(gx, gz))
+				if cell == null:
+					continue
+				for si in cell:
+					var o: int = si * SP
+					if sp[o + 8] == fo or sp[o + 10] + 3.5 < ly or sp[o + 9] - 3.5 > hy:
+						continue
+					var r := sp[o + 7] + pad
+					var ax := sp[o]
+					var az := sp[o + 1]
+					var bx := ax + sp[o + 2]
+					var bz := az + sp[o + 3]
+					if minf(ax, bx) - r > hx or maxf(ax, bx) + r < lx or minf(az, bz) - r > hz or maxf(az, bz) + r < lz:
+						continue
+					if not out.has(si):
+						out.append(si)
+		return out
+
+	func merged_height(q: Vector2, y: float, owner: int, list = null) -> float:
 		var best := y
-		var k := Vector2i(floori(q.x / 20.0), floori(q.y / 20.0))
-		if not car_grid.has(k):
+		var cell = list if list != null else car_grid.get(Vector2i(floori(q.x / 20.0), floori(q.y / 20.0)))
+		if cell == null:
 			return y
-		for si in car_grid[k]:
-			var o: int = si * 8
-			if int(car_segs[o + 7]) == owner:
+		var fo := float(owner)
+		for si in cell:
+			var o: int = si * SP
+			if sp[o + 8] == fo:
 				continue
-			var half := car_segs[o + 6]
-			var a := Vector2(car_segs[o], car_segs[o + 1])
-			var b := Vector2(car_segs[o + 2], car_segs[o + 3])
-			var cp := Geometry2D.get_closest_point_to_segment(q, a, b)
-			var r := cp.distance_to(q)
-			if r > half + BLEND:
+			# quick reject on height: every point of this stretch is above y, or far below it
+			if sp[o + 9] + 0.04 >= y - 0.01 or sp[o + 10] + 0.04 < y - 2.5:
 				continue
-			var t := 0.0 if a.distance_squared_to(b) < 1e-4 else a.distance_to(cp) / a.distance_to(b)
-			var h := lerpf(car_segs[o + 4], car_segs[o + 5], t) + 0.04
+			var px := q.x - sp[o]
+			var pz := q.y - sp[o + 1]
+			var dx := sp[o + 2]
+			var dz := sp[o + 3]
+			var t := clampf((px * dx + pz * dz) * sp[o + 4], 0.0, 1.0)
+			var ex := px - dx * t
+			var ez := pz - dz * t
+			var r2 := ex * ex + ez * ez
+			var half := sp[o + 7]
+			if r2 > (half + BLEND) * (half + BLEND):
+				continue
+			var h := lerpf(sp[o + 5], sp[o + 6], t) + 0.04
 			if h >= y - 0.01 or h < y - 2.5:
 				continue
-			var f := 0.0 if r <= half else smoothstep(0.0, 1.0, (r - half) / BLEND)
+			var f := 0.0
+			if r2 > half * half:
+				f = smoothstep(0.0, 1.0, (sqrt(r2) - half) / BLEND)
 			best = minf(best, lerpf(h, y, f))
 		return best
 
 	## Re-emit a driving-surface triangle in small pieces, each corner eased to meet lower crossing roads.
-	func merge_tri(a: Vector3, b: Vector3, c: Vector3, owner: int, out: PackedVector3Array, depth := 0) -> void:
+	## Split only where the eased surface bends: a piece whose edge midpoints and centre lie within 1 cm of
+	## the flat plane through its corners is kept whole. Corner heights (ha, hb, hc) come from the parent.
+	func merge_tri(a: Vector3, b: Vector3, c: Vector3, owner: int, out: PackedVector3Array, depth := 0, cl = null,
+			ha := NAN, hb := NAN, hc := NAN) -> void:
+		if is_nan(ha):
+			ha = merged_height(Vector2(a.x, a.z), a.y, owner, cl)
+			hb = merged_height(Vector2(b.x, b.z), b.y, owner, cl)
+			hc = merged_height(Vector2(c.x, c.z), c.y, owner, cl)
 		var longest := maxf(a.distance_to(b), maxf(b.distance_to(c), c.distance_to(a)))
 		if longest > 1.6 and depth < 6:
 			var ab := (a + b) * 0.5
 			var bc := (b + c) * 0.5
 			var ca := (c + a) * 0.5
-			merge_tri(a, ab, ca, owner, out, depth + 1)
-			merge_tri(ab, b, bc, owner, out, depth + 1)
-			merge_tri(ca, bc, c, owner, out, depth + 1)
-			merge_tri(ab, bc, ca, owner, out, depth + 1)
-			return
-		for v in [a, b, c]:
-			out.append(Vector3(v.x, merged_height(Vector2(v.x, v.z), v.y, owner), v.z))
+			var m := (a + b + c) / 3.0
+			var hab := merged_height(Vector2(ab.x, ab.z), ab.y, owner, cl)
+			var hbc := merged_height(Vector2(bc.x, bc.z), bc.y, owner, cl)
+			var hca := merged_height(Vector2(ca.x, ca.z), ca.y, owner, cl)
+			var hm := merged_height(Vector2(m.x, m.z), m.y, owner, cl)
+			if absf(hab - (ha + hb) * 0.5) > 0.01 or absf(hbc - (hb + hc) * 0.5) > 0.01 or absf(hca - (hc + ha) * 0.5) > 0.01 \
+					or absf(hm - (ha + hb + hc) / 3.0) > 0.01:
+				merge_tri(a, ab, ca, owner, out, depth + 1, cl, ha, hab, hca)
+				merge_tri(ab, b, bc, owner, out, depth + 1, cl, hab, hb, hbc)
+				merge_tri(ca, bc, c, owner, out, depth + 1, cl, hca, hbc, hc)
+				merge_tri(ab, bc, ca, owner, out, depth + 1, cl, hab, hbc, hca)
+				return
+		out.append(Vector3(a.x, ha, a.z)); out.append(Vector3(b.x, hb, b.z)); out.append(Vector3(c.x, hc, c.z))
 
 	## Fit a flat layer (pavement, footway, road surface, markings) to the roads around it: where a piece
 	## lies over another road it is eased down to that road's level, and with `cut` (pavements, footways)
@@ -495,20 +557,30 @@ class Works:
 			_fit(ca, bc, c, col, owner, cut, ly, ov, oc, depth + 1)
 			_fit(ab, bc, ca, col, owner, cut, ly, ov, oc, depth + 1)
 			return
+		# only the few other roads that can reach this triangle are tested; with none it stays as it is
+		var cl := cands(a, b, c, -ly, owner, BLEND)
 		var touched := false
-		for v in [a, b, c, (a + b + c) / 3.0, (a + b) * 0.5, (b + c) * 0.5, (c + a) * 0.5]:
+		for v in ([] if cl.is_empty() else [a, b, c, (a + b + c) / 3.0, (a + b) * 0.5, (b + c) * 0.5, (c + a) * 0.5]):
 			var q := Vector2(v.x, v.z)
 			var y0: float = v.y - ly
-			if (cut and in_lane(q, y0, 3.0, 3.0, 0.0, owner)) or merged_height(q, y0 + 0.04, owner) < y0 + 0.035:
+			if (cut and in_lane(q, y0, 3.0, 3.0, 0.0, owner, cl)) or merged_height(q, y0 + 0.04, owner, cl) < y0 + 0.035:
 				touched = true
 				break
 		if not touched:
 			ov.append(a); ov.append(b); ov.append(c)
 			oc.append(col); oc.append(col); oc.append(col)
 			return
-		_fit_fine(a, b, c, col, owner, cut, ly, ov, oc, 0)
+		_fit_fine(a, b, c, _samp(a, owner, cut, ly, cl), _samp(b, owner, cut, ly, cl), _samp(c, owner, cut, ly, cl), col, owner, cut, ly, ov, oc, 0, cl)
 
-	func _fit_fine(a: Vector3, b: Vector3, c: Vector3, col: Color, owner: int, cut: bool, ly: float, ov: PackedVector3Array, oc: PackedColorArray, depth: int) -> void:
+	## One point of a layer: x is its fitted height, y is 1 when it lies inside another road's lane.
+	func _samp(v: Vector3, owner: int, cut: bool, ly: float, cl) -> Vector2:
+		var y0: float = v.y - ly
+		var q := Vector2(v.x, v.z)
+		var ins := 1.0 if cut and in_lane(q, y0, 3.0, 3.0, 0.0, owner, cl) else 0.0
+		return Vector2(merged_height(q, y0 + 0.04, owner, cl) - 0.04 + ly, ins)
+
+	## Corners arrive already sampled (ra, rb, rc), so each step samples only its edge midpoints and centre.
+	func _fit_fine(a: Vector3, b: Vector3, c: Vector3, ra: Vector2, rb: Vector2, rc: Vector2, col: Color, owner: int, cut: bool, ly: float, ov: PackedVector3Array, oc: PackedColorArray, depth: int, cl = null) -> void:
 		var longest := maxf(a.distance_to(b), maxf(b.distance_to(c), c.distance_to(a)))
 		if longest > 1.2 and depth < 5:
 			var ab := (a + b) * 0.5
@@ -516,37 +588,32 @@ class Works:
 			var ca := (c + a) * 0.5
 			# split only where it matters: a triangle wholly inside another road's lane goes, and one wholly
 			# clear of lanes whose fitted heights are a flat plane stays whole
-			var samples: Array[Vector3] = [a, b, c, ab, bc, ca, (a + b + c) / 3.0]
-			var inside := 0
-			var fitted := PackedFloat32Array()
-			for v in samples:
-				var y0: float = v.y - ly
-				if cut and in_lane(Vector2(v.x, v.z), y0, 3.0, 3.0, 0.0, owner):
-					inside += 1
-				fitted.append(merged_height(Vector2(v.x, v.z), y0 + 0.04, owner) - 0.04 + ly)
+			var rab := _samp(ab, owner, cut, ly, cl)
+			var rbc := _samp(bc, owner, cut, ly, cl)
+			var rca := _samp(ca, owner, cut, ly, cl)
+			var rm := _samp((a + b + c) / 3.0, owner, cut, ly, cl)
+			var inside := int(ra.y + rb.y + rc.y + rab.y + rbc.y + rca.y + rm.y)
 			if inside == 7:
 				return
-			if inside == 0 and absf(fitted[3] - (fitted[0] + fitted[1]) * 0.5) < 0.02 and absf(fitted[4] - (fitted[1] + fitted[2]) * 0.5) < 0.02 \
-					and absf(fitted[5] - (fitted[2] + fitted[0]) * 0.5) < 0.02 and absf(fitted[6] - (fitted[0] + fitted[1] + fitted[2]) / 3.0) < 0.02:
-				ov.append(Vector3(a.x, fitted[0], a.z)); ov.append(Vector3(b.x, fitted[1], b.z)); ov.append(Vector3(c.x, fitted[2], c.z))
+			if inside == 0 and absf(rab.x - (ra.x + rb.x) * 0.5) < 0.02 and absf(rbc.x - (rb.x + rc.x) * 0.5) < 0.02 \
+					and absf(rca.x - (rc.x + ra.x) * 0.5) < 0.02 and absf(rm.x - (ra.x + rb.x + rc.x) / 3.0) < 0.02:
+				ov.append(Vector3(a.x, ra.x, a.z)); ov.append(Vector3(b.x, rb.x, b.z)); ov.append(Vector3(c.x, rc.x, c.z))
 				oc.append(col); oc.append(col); oc.append(col)
 				return
-			_fit_fine(a, ab, ca, col, owner, cut, ly, ov, oc, depth + 1)
-			_fit_fine(ab, b, bc, col, owner, cut, ly, ov, oc, depth + 1)
-			_fit_fine(ca, bc, c, col, owner, cut, ly, ov, oc, depth + 1)
-			_fit_fine(ab, bc, ca, col, owner, cut, ly, ov, oc, depth + 1)
+			_fit_fine(a, ab, ca, ra, rab, rca, col, owner, cut, ly, ov, oc, depth + 1, cl)
+			_fit_fine(ab, b, bc, rab, rb, rbc, col, owner, cut, ly, ov, oc, depth + 1, cl)
+			_fit_fine(ca, bc, c, rca, rbc, rc, col, owner, cut, ly, ov, oc, depth + 1, cl)
+			_fit_fine(ab, bc, ca, rab, rbc, rca, col, owner, cut, ly, ov, oc, depth + 1, cl)
 			return
 		var m := (a + b + c) / 3.0
-		if cut and in_lane(Vector2(m.x, m.z), m.y - ly, 3.0, 3.0, 0.0, owner):
+		if cut and in_lane(Vector2(m.x, m.z), m.y - ly, 3.0, 3.0, 0.0, owner, cl):
 			return
-		for v in [a, b, c]:
-			var y0: float = v.y - ly
-			ov.append(Vector3(v.x, merged_height(Vector2(v.x, v.z), y0 + 0.04, owner) - 0.04 + ly, v.z))
-			oc.append(col)
+		ov.append(Vector3(a.x, ra.x, a.z)); ov.append(Vector3(b.x, rb.x, b.z)); ov.append(Vector3(c.x, rc.x, c.z))
+		oc.append(col); oc.append(col); oc.append(col)
 
-	func overlaps_lower(a: Vector3, b: Vector3, c: Vector3, owner: int) -> bool:
+	func overlaps_lower(a: Vector3, b: Vector3, c: Vector3, owner: int, cl = null) -> bool:
 		for v in [a, b, c, (a + b + c) / 3.0, (a + b) * 0.5, (b + c) * 0.5, (c + a) * 0.5]:
-			if merged_height(Vector2(v.x, v.z), v.y, owner) < v.y - 0.005:
+			if merged_height(Vector2(v.x, v.z), v.y, owner, cl) < v.y - 0.005:
 				return true
 		return false
 
@@ -564,6 +631,10 @@ class Works:
 				continue
 			var si := car_segs.size() / 8
 			car_segs.append_array(PackedFloat32Array([p[i].x, p[i].y, p[i + 1].x, p[i + 1].y, hts[i], hts[i + 1], half, owner_id]))
+			var sd := p[i + 1] - p[i]
+			var l2 := sd.length_squared()
+			sp.append_array(PackedFloat32Array([p[i].x, p[i].y, sd.x, sd.y, 0.0 if l2 < 1e-4 else 1.0 / l2, hts[i], hts[i + 1], half, owner_id,
+				minf(hts[i], hts[i + 1]), maxf(hts[i], hts[i + 1])]))
 			var reach := half + BLEND
 			var x0 := floori((minf(p[i].x, p[i + 1].x) - reach) / 20.0)
 			var x1 := floori((maxf(p[i].x, p[i + 1].x) + reach) / 20.0)
@@ -587,21 +658,31 @@ class Works:
 				cut_grid[k].append(si)
 
 	## True when point q (height y) is inside a car lane, between `below` under and `above` over the road surface.
-	func in_lane(q: Vector2, y: float, below: float, above: float, margin: float, ignore := -1) -> bool:
-		var k := Vector2i(floori(q.x / 20.0), floori(q.y / 20.0))
-		if not car_grid.has(k):
+	func in_lane(q: Vector2, y: float, below: float, above: float, margin: float, ignore := -1, list = null) -> bool:
+		var cell = list if list != null else car_grid.get(Vector2i(floori(q.x / 20.0), floori(q.y / 20.0)))
+		if cell == null:
 			return false
-		for si in car_grid[k]:
-			var o: int = si * 8
-			if int(car_segs[o + 7]) == ignore:
+		var fi := float(ignore)
+		for si in cell:
+			var o: int = si * SP
+			if sp[o + 8] == fi:
 				continue
-			var a := Vector2(car_segs[o], car_segs[o + 1])
-			var b := Vector2(car_segs[o + 2], car_segs[o + 3])
-			var cp := Geometry2D.get_closest_point_to_segment(q, a, b)
-			if cp.distance_to(q) > car_segs[o + 6] - margin:
+			# quick reject on height: y is outside the band for every point of this stretch
+			if y <= sp[o + 9] - below or y >= sp[o + 10] + above:
 				continue
-			var t := 0.0 if a.distance_squared_to(b) < 1e-4 else a.distance_to(cp) / a.distance_to(b)
-			var h := lerpf(car_segs[o + 4], car_segs[o + 5], t)
+			var reach := sp[o + 7] - margin
+			if reach < 0.0:
+				continue
+			var px := q.x - sp[o]
+			var pz := q.y - sp[o + 1]
+			var dx := sp[o + 2]
+			var dz := sp[o + 3]
+			var t := clampf((px * dx + pz * dz) * sp[o + 4], 0.0, 1.0)
+			var ex := px - dx * t
+			var ez := pz - dz * t
+			if ex * ex + ez * ez > reach * reach:
+				continue
+			var h := lerpf(sp[o + 5], sp[o + 6], t)
 			if y > h - below and y < h + above:
 				return true
 		return false
@@ -636,18 +717,23 @@ class Works:
 			var owner := colli_car[i] - 1 if i < colli_car.size() else -1
 			var car_floor := owner >= 0 and absf(nrm.y) > 0.7
 			var drop := false
+			# only the roads that can reach this face are tested; with none it is kept as it is
+			var cl := cands(a, b, c, 0.0, owner if car_floor else -1, BLEND)
+			if cl.is_empty():
+				keep.append(a); keep.append(b); keep.append(c)
+				continue
 			if car_floor:
 				# where this road's surface lies over a lower crossing road (a level street across a hill),
 				# ease it down to meet that road so it leaves no ledge
-				if overlaps_lower(a, b, c, owner):
-					merge_tri(a, b, c, owner, keep)
+				if overlaps_lower(a, b, c, owner, cl):
+					merge_tri(a, b, c, owner, keep, 0, cl)
 					continue
 			else:
 				# sample the face: corners, edge midpoints, centre and a few inner points
 				for w in [Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.5, 0.5, 0), Vector3(0, 0.5, 0.5), Vector3(0.5, 0, 0.5),
 						Vector3(0.34, 0.33, 0.33), Vector3(0.7, 0.15, 0.15), Vector3(0.15, 0.7, 0.15), Vector3(0.15, 0.15, 0.7)]:
 					var q: Vector3 = a * w.x + b * w.y + c * w.z
-					if in_lane(Vector2(q.x, q.z), q.y, -0.12, 3.2, 0.55):
+					if in_lane(Vector2(q.x, q.z), q.y, -0.12, 3.2, 0.55, -1, cl):
 						drop = true
 						break
 			if not drop:
@@ -761,6 +847,80 @@ class Works:
 			var p1: Vector2 = corners[(k + 1) % 4]
 			quad(conc, V(p0, bottom), V(p1, bottom), V(p1, top), V(p0, top), normals[k], concrete, true)
 
+	## Footprints of embankment slopes over 0.8 m high, so houses they would bury can be trimmed back.
+	var banks: Array = []
+	var bank_grid := {}
+
+	func _note_bank(q: PackedVector2Array) -> void:
+		if Geometry2D.is_polygon_clockwise(q):
+			q.reverse()
+		var lo := q[0]
+		var hi := q[0]
+		for p in q:
+			lo = lo.min(p)
+			hi = hi.max(p)
+		var bi := banks.size()
+		banks.append(q)
+		for cx in range(floori(lo.x / 20.0), floori(hi.x / 20.0) + 1):
+			for cz in range(floori(lo.y / 20.0), floori(hi.y / 20.0) + 1):
+				var k := Vector2i(cx, cz)
+				if not bank_grid.has(k):
+					bank_grid[k] = PackedInt32Array()
+				bank_grid[k].append(bi)
+
+	## A footprint with the embankment slopes cut out of it: [ring] when none reaches it, [] when nothing
+	## worth keeping is left. A slope that would only punch a hole in the middle leaves the piece whole.
+	func bank_cut(ring: PackedVector2Array) -> Array:
+		if banks.is_empty():
+			return [ring]
+		var lo := ring[0]
+		var hi := ring[0]
+		for p in ring:
+			lo = lo.min(p)
+			hi = hi.max(p)
+		var near := {}
+		for cx in range(floori(lo.x / 20.0), floori(hi.x / 20.0) + 1):
+			for cz in range(floori(lo.y / 20.0), floori(hi.y / 20.0) + 1):
+				for bi in bank_grid.get(Vector2i(cx, cz), PackedInt32Array()):
+					near[bi] = true
+		if near.is_empty():
+			return [ring]
+		var pieces: Array = [ring]
+		var cut := false
+		for bi in near:
+			var q: PackedVector2Array = banks[bi]
+			var next: Array = []
+			for piece in pieces:
+				var shape: PackedVector2Array = piece
+				if Geometry2D.is_polygon_clockwise(shape):
+					shape.reverse()
+				if Geometry2D.intersect_polygons(shape, q).is_empty():
+					next.append(shape)
+					continue
+				var res := Geometry2D.clip_polygons(shape, q)
+				var hole := false
+				for part in res:
+					if Geometry2D.is_polygon_clockwise(part):
+						hole = true
+				if hole:
+					next.append(shape)
+				else:
+					cut = true
+					next.append_array(res)
+			pieces = next
+		if not cut:
+			return [ring]
+		var out: Array = []
+		for piece in pieces:
+			var ar := absf(TileBuilder.area(piece))
+			var per := 0.0
+			for i in piece.size():
+				per += piece[i].distance_to(piece[(i + 1) % piece.size()])
+			var wid := 2.0 * ar / maxf(per, 0.01)
+			if ar > 14.0 and wid > 1.6 and 4.0 * PI * ar / maxf(per * per, 0.01) > 0.15:
+				out.append(piece)
+		return out
+
 	## embankment: grass verge, slopes down to the real ground either side, guard rails when high
 	func _bank(a: Vector2, b: Vector2, ha: float, hb: float, nr: Vector2, half: float) -> void:
 		for s in [-1.0, 1.0]:
@@ -771,6 +931,8 @@ class Works:
 			var ea: Vector2 = nr * s * (half + 0.5 + ra * 1.6)
 			var eb: Vector2 = nr * s * (half + 0.5 + rb * 1.6)
 			var slope := Vector3(nr.x * s, 1.6, nr.y * s).normalized()
+			if maxf(ra, rb) > 0.8:
+				_note_bank(PackedVector2Array([a + o, b + o, b + eb, a + ea]))
 			quad(earth, V(a + o, ha), V(b + o, hb), V(b + e, hb), V(a + e, ha), Vector3.UP, grass)
 			quad(earth, V(a + e, ha), V(b + e, hb), V(b + eb, minf(G(b + eb), hb) - 0.3), V(a + ea, minf(G(a + ea), ha) - 0.3), slope, grass)
 			if maxf(ra, rb) > 1.2:
@@ -956,6 +1118,28 @@ class BLive:
 
 	func at(seg: int, t: float) -> float:
 		return lerpf(h[seg], h[seg + 1], t)
+
+	## Height without the pass at distance d along the way (clamped to its ends).
+	func base_at(d: float) -> float:
+		if d <= 0.0:
+			return b[0]
+		for i in range(1, ch.size()):
+			if ch[i] >= d:
+				return lerpf(b[i - 1], b[i], (d - ch[i - 1]) / maxf(ch[i] - ch[i - 1], 0.001))
+		return b[b.size() - 1]
+
+	## Steepest grade of the way, without the pass, over the stretches running up to `span` metres either
+	## side of the point t along segment seg.
+	func base_slope(seg: int, t: float, span: float) -> float:
+		var d := lerpf(ch[seg], ch[seg + 1], t)
+		var hc := base_at(d)
+		var worst := 0.0
+		for s in [span * 0.5, span]:
+			for sd in [-1.0, 1.0]:
+				var e := clampf(d + sd * s, 0.0, ch[ch.size() - 1])
+				if absf(e - d) > 5.0:
+					worst = maxf(worst, absf(base_at(e) - hc) / absf(e - d))
+		return worst
 
 
 ## Bridge way `l` passing over way `ol`.
@@ -1344,6 +1528,22 @@ static func _bx_root(par: PackedInt32Array, x: int) -> int:
 ##     Nothing is raised above the height wanted at the crossing, so an embankment that is already high
 ##     enough stays as it is.
 ##   - twice over, since a track raised over a street may now be too close under the next line above it.
+## How steeply the ground climbs or falls on the approaches to a crossing, read from the terrain along the
+## bridge's direction, beyond the deck on each side (the ground right under the deck may be a cutting).
+static func _bx_side_slope(c: BCross) -> float:
+	if not Terrain.available() or c.dir.length_squared() < 0.5:
+		return 0.0
+	var worst := 0.0
+	var s1 := c.flat + 12.0
+	for sd in [-1.0, 1.0]:
+		var p1: Vector2 = c.x + c.dir * sd * s1
+		var h1 := Terrain.height(p1.x, p1.y)
+		for s2 in [s1 + 40.0, s1 + 80.0]:
+			var p2: Vector2 = c.x + c.dir * sd * s2
+			worst = maxf(worst, absf(Terrain.height(p2.x, p2.y) - h1) / (s2 - s1))
+	return worst
+
+
 static func _bx_solve(key: String, feats: Array) -> Dictionary:
 	var out := {"fix": {}, "seam": {}}
 	var parts := key.split("_")
@@ -1463,7 +1663,9 @@ static func _bx_solve(key: String, feats: Array) -> Dictionary:
 				if w.cls == 1:
 					c.ramp = clampf(1.5 * c.a / 0.022, 60.0, 300.0)
 				else:
-					c.ramp = clampf(1.5 * c.a / (0.035 if w.fast else 0.045), 30.0, 240.0)
+					# the hump's slope adds to the hill the road is already on: keep the sum near 8.5 %
+					var gr := clampf(0.085 - maxf(c.l.base_slope(c.seg, c.tt, c.flat + 120.0), _bx_side_slope(c)), 0.015, 0.035 if w.fast else 0.045)
+					c.ramp = clampf(1.5 * c.a / gr, 30.0, maxf(30.0, BX_REACH - c.flat - 20.0))
 				# a hump out of reach of this tile is left out, unless it may lift what a nearer bridge crosses
 				var m := c.flat + c.ramp + (BX_REACH + 20.0 if pass_i == 0 or not pins.is_empty() else 90.0)
 				if c.x.x < own_lo.x - m or c.x.x > own_hi.x + m or c.x.y < own_lo.y - m or c.x.y > own_hi.y + m:
@@ -1534,6 +1736,43 @@ static func _bx_solve(key: String, feats: Array) -> Dictionary:
 	for v: int in neg:
 		var o := sv.lives[v >> 12]
 		o.h[v & 4095] += float(neg[v])
+	# approaches: where a hump spread onto a road that already climbs, the two slopes add up. Ease each
+	# such stretch of a raised road so it climbs no more than 8.5 %, or 1 % more than it did: lift its low
+	# end, or else bring its high end down towards the ground (never on a bridge, never below the ground,
+	# never a way's ends, which other ways share).
+	for l in sv.lives:
+		if l.w.cls != 0 or l.w.fixed or l.w.tunnel or l.h.size() < 3:
+			continue
+		var raised := false
+		for i in l.h.size():
+			if l.h[i] - l.b[i] > 0.02:
+				raised = true
+				break
+		if not raised:
+			continue
+		var n := l.h.size()
+		for sweep in 24:
+			var moved := false
+			for k in n - 1:
+				var s := k if sweep % 2 == 0 else n - 2 - k
+				var d := l.ch[s + 1] - l.ch[s]
+				if d < 0.01:
+					continue
+				var lim := maxf(0.085, absf(l.b[s + 1] - l.b[s]) / d + 0.01)
+				var diff := l.h[s + 1] - l.h[s]
+				var over := absf(diff) - lim * d
+				if over <= 0.005:
+					continue
+				var lo := s if diff > 0.0 else s + 1
+				var hi := s + 1 if diff > 0.0 else s
+				if lo > 0 and lo < n - 1:
+					l.h[lo] += over
+					moved = true
+				elif hi > 0 and hi < n - 1 and not l.w.bridge and l.h[hi] - over >= l.b[hi] - 0.01:
+					l.h[hi] -= over
+					moved = true
+			if not moved:
+				break
 	var fix: Dictionary = out["fix"]
 	var seam: Dictionary = out["seam"]
 	for l in sv.lives:
@@ -1877,30 +2116,51 @@ static func build(feats: Array, key := "") -> Dictionary:
 	var dropped := 0
 	var gwalls := Solid.new()
 	var groofs := Solid.new()
+	# distance rings: each building's wall and roof triangles are noted by 250 m block and size, so the
+	# tile can be drawn as blocks the camera culls one by one, with small buildings dropped further off
+	var bspans := PackedInt32Array()   # bucket, wall start, wall end, roof start, roof end (vertex indices)
+	var banked := 0
 	for pb in pending_buildings:
+		var w0 := walls.v.size()
+		var r0 := roofs.v.size()
 		if works.blocks_lane(pb[0]):
 			# a building a road runs into is cut back from the road and keeps solid walls either side
 			var whole: PackedVector2Array = pb[0].slice(0, pb[0].size() - 1)
 			var parts: Array = works.lane_cut(whole) if absf(area(whole)) > 60.0 else []
 			if not parts.is_empty():
 				for part in parts:
-					var closed: PackedVector2Array = part
-					closed.append(closed[0])
-					_building(closed, pb[1], walls, roofs, bgrid, detail, grid, segs)
+					for kept in works.bank_cut(part):
+						var closed: PackedVector2Array = kept
+						closed.append(closed[0])
+						_building(closed, pb[1], walls, roofs, bgrid, detail, grid, segs)
+				_span(bspans, pb[0], walls, roofs, w0, r0)
 				continue
 			dropped += 1
 			for si in range(named_shops.size() - 1, -1, -1):
 				if named_shops[si][0] == pb[0]:
 					named_shops.remove_at(si)
 			continue
+		# a raised approach's embankment slope covers part of it: keep only what stands clear
+		var open: PackedVector2Array = pb[0].slice(0, pb[0].size() - 1)
+		var kept: Array = works.bank_cut(open) if not pb[1].has("_site") else [open]
+		if kept.size() != 1 or kept[0] != open:
+			banked += 1
+			for part in kept:
+				var closed: PackedVector2Array = part
+				closed.append(closed[0])
+				_building(closed, pb[1], walls, roofs, bgrid, detail, grid, segs)
+			_span(bspans, pb[0], walls, roofs, w0, r0)
+			continue
 		_building(pb[0], pb[1], walls, roofs, bgrid,detail, grid, segs)
+		_span(bspans, pb[0], walls, roofs, w0, r0)
 		if pb[1].has("_site"):
 			var wall := float(pb[1].get("_hw","0"))*0.1
 			var rise := maxf(0.0,float(pb[1].get("_hr","0"))*0.1-wall)
 			landmarks.append([pb[1]._site,pb[0],float(pb[1].get("_g","0"))*0.1,wall+minf(rise,3)*0.5,rise])
 	_dress(dress, flats[L_MARK], detail, grid, segs, roads, bgrid, white, parked, parkcol, true)
 	if dropped > 0 and OS.is_debug_build() and "--verbose" in OS.get_cmdline_user_args():
-		print("tile %s: %d buildings left out of driving lanes" % [key, dropped])
+		print("tile %s: %d buildings left out of driving lanes, %d trimmed back from embankments" % [key, dropped, banked])
+	tm["banked"] = banked
 	tm["buildings"] = Time.get_ticks_msec() - tl
 	tl = Time.get_ticks_msec()
 	# areas: biggest first so smaller ones (parks inside housing) draw on top
@@ -1968,7 +2228,7 @@ static func build(feats: Array, key := "") -> Dictionary:
 		if not ground.is_empty() and not road_mask.is_empty():
 			ground["asphalt"]=_asphalt_mask(road_mask,Vector2(int(ij[0]),int(ij[1]))*1000.0)
 	tm["asphalt mask"] = Time.get_ticks_msec() - tl
-	return {"build_ms": tm, "detail":[detail.v,detail.n,detail.c],"ground": ground,"layers": layers, "walls": [walls.v, walls.n, walls.c, walls.uv], "roofs": [roofs.v, roofs.n, roofs.c],
+	return {"build_ms": tm, "detail":[detail.v,detail.n,detail.c],"ground": ground,"layers": layers, "walls": [walls.v, walls.n, walls.c, walls.uv], "roofs": [roofs.v, roofs.n, roofs.c], "bspans": bspans,
 		"trees": trees, "segs": segs, "roads": roads, "grid": grid, "signs": signs, "landmarks": landmarks,
 		"conc": [works.conc.v, works.conc.n, works.conc.c], "earth": [works.earth.v, works.earth.n, works.earth.c],
 		"tube": [works.tube.v, works.tube.n, works.tube.c], "glow": [works.glow.v, works.glow.n, works.glow.c],
@@ -1993,6 +2253,29 @@ static func _near_road(grid: Dictionary, segs: PackedFloat32Array, roads: Array,
 		if seg_dist(segs, si, q) < w * 0.5 + 3.5:
 			return true
 	return false
+
+
+## Notes the triangles one building added (by vertex index) under its bucket: the 250 m block its
+## footprint centre falls in (0-15 within the tile, by x then z), plus 16 when it is small (under 45 m²
+## and under 6 m tall), so sheds and garages can be dropped sooner than houses.
+static func _span(spans: PackedInt32Array, ring: PackedVector2Array, walls: Solid, roofs: Solid, w0: int, r0: int) -> void:
+	if walls.v.size() == w0 and roofs.v.size() == r0:
+		return
+	var c := Vector2.ZERO
+	var n := maxi(ring.size() - 1, 1)
+	for i in n:
+		c += ring[i]
+	c /= float(n)
+	var bx := clampi(floori(posmod(c.x, 1000.0) / 250.0), 0, 3)
+	var bz := clampi(floori(posmod(c.y, 1000.0) / 250.0), 0, 3)
+	var top := 0.0
+	for i in range(w0, walls.v.size()):
+		top = maxf(top, walls.v[i].y)
+	var low := INF
+	for i in range(w0, walls.v.size()):
+		low = minf(low, walls.v[i].y)
+	var small := absf(area(ring.slice(0, n))) < 45.0 and (top - low) < 6.0
+	spans.append_array(PackedInt32Array([bx + bz * 4 + (16 if small else 0), w0, walls.v.size(), r0, roofs.v.size()]))
 
 
 ## Pitched roof over a roughly rectangular footprint, ridge along its longest side, walls from
