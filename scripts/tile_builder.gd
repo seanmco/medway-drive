@@ -1,4 +1,4 @@
-class_name TileBuilder
+﻿class_name TileBuilder
 extends RefCounted
 ## Turns one tile of OpenStreetMap features into mesh arrays.
 ## Runs on worker threads, so nothing here may touch the scene tree.
@@ -28,13 +28,13 @@ const LAND := {
 	"grass": "#7c9e57", "meadow": "#84a35c", "village_green": "#7c9e57", "recreation_ground": "#76a253",
 	"park": "#71a050", "garden": "#76a054", "grassland": "#86a35a", "common": "#82a058",
 	"forest": "#466f33", "wood": "#466f33", "farmland": "#9aab63", "farmyard": "#9c9478",
-	"residential": "#8f9a7a", "industrial": "#9e9b94", "commercial": "#a29e96", "retail": "#a39d94",
+	"residential": "#7f9866", "industrial": "#9e9b94", "commercial": "#a29e96", "retail": "#a39d94",
 	"cemetery": "#749560", "allotments": "#879d56", "orchard": "#82a054", "vineyard": "#889f5a",
 	"pitch": "#579a49", "golf_course": "#70a953", "playground": "#b0a181", "scrub": "#75884c",
 	"heath": "#848252", "wetland": "#6f8a6b", "mud": "#7d7462", "beach": "#d2c7a0", "sand": "#d2c7a0",
 	"nature_reserve": "#7e9c58", "construction": "#a08f74", "brownfield": "#9a917b", "landfill": "#928867",
 	"quarry": "#a89e88", "railway": "#958f85", "military": "#8b8c74", "plant_nursery": "#7c9e57",
-	"greenhouse_horticulture": "#b3bab2", "religious": "#959c80", "education": "#97a084", "parking": "#5d5f61",
+	"greenhouse_horticulture": "#b3bab2", "religious": "#7a985c", "education": "#8aa06e", "parking": "#5d5f61",
 }
 ## trees per square metre for areas that get trees
 const TREES := {"forest": 1.0 / 110.0, "wood": 1.0 / 110.0, "park": 1.0 / 450.0, "orchard": 1.0 / 90.0,
@@ -289,6 +289,7 @@ class Works:
 	const TOP := 5.6                    # tunnel ceiling height above the road
 	var concrete := TileBuilder.lin("#a09d95")
 	var dark := TileBuilder.lin("#77746d")
+	var wall_col := TileBuilder.lin("#8a5a46")   # brick retaining wall where an embankment meets a lower road
 	var grass := TileBuilder.lin("#6f8f4c")
 	var steel := TileBuilder.lin("#a9adb1")
 	var lining := TileBuilder.lin("#c9c6bb")
@@ -306,7 +307,7 @@ class Works:
 	var car_segs := PackedFloat32Array()   # ax az bx bz ha hb half id: lanes that must stay clear
 	var car_grid := {}                     # 20 m cells -> segment indices
 	# the same lanes precomputed for the hot lookups (in_lane, merged_height), SP floats each:
-	# ax az dx dz 1/len² ha hb half id hmin hmax
+	# ax az dx dz 1/lenÂ² ha hb half id hmin hmax
 	const SP := 11
 	var sp := PackedFloat32Array()
 	# every lane including neighbours' roads further out: only for cutting buildings back, never for fitting surfaces
@@ -431,7 +432,7 @@ class Works:
 			# keep a piece only if it is a plausible building: not tiny, and not a thin strip left along a road
 			var wid := 2.0 * ar / maxf(per, 0.01)       # about the width of a long thin piece
 			var lng := per * 0.5 - wid
-			# and by shape: a bent or ragged sliver (4πA/P² near 0) is a leftover however wide its widest part
+			# and by shape: a bent or ragged sliver (4Ï€A/PÂ² near 0) is a leftover however wide its widest part
 			var compact := 4.0 * PI * ar / maxf(per * per, 0.01)
 			if compact < 0.08 or (compact < 0.15 and wid < 5.0):
 				continue
@@ -805,7 +806,9 @@ class Works:
 						pier_q.append([c, top, u, nr, half])
 					next_pier += 34.0
 			elif not bridge and not tunnel and hi > 0.6 and lo > -0.3:
-				_bank(a, b, ha, hb, nr, half)
+				# built once every road is known (flush_banks), so a slope that would run down onto a lower
+				# road can stand as a retaining wall instead
+				bank_q.append([a, b, ha, hb, nr, half, owner_id])
 			elif lo < -0.6:
 				if tunnel and hi < -3.0:
 					_tube(a, b, ha, hb, nr, half)
@@ -815,7 +818,8 @@ class Works:
 						lamps.append(Vector3(q.x, lerpf(ha, hb, t) + TOP - 0.5, q.y))
 						next_lamp += 42.0
 				else:
-					_cut(a, b, ha, hb, nr, half)
+					# also after every road is known, so walls under a bridge can rise to meet its deck
+					cut_q.append([a, b, ha, hb, nr, half, owner_id])
 			dist += L
 		if tunnel and p.size() >= 2:
 			if ps and hts[0] - gr[0] < -0.3:
@@ -825,6 +829,7 @@ class Works:
 				_portal(p[n - 1], (p[n - 1] - p[n - 2]).normalized(), hts[n - 1], half)
 
 	func _deck(a: Vector2, b: Vector2, ha: float, hb: float, nr: Vector2, half: float) -> void:
+		decks.append_array(PackedFloat32Array([a.x, a.y, b.x, b.y, ha, hb, half]))
 		for s in [-1.0, 1.0]:
 			var o: Vector2 = nr * s * half
 			var oi: Vector2 = nr * s * (half - 0.35)
@@ -921,6 +926,71 @@ class Works:
 				out.append(piece)
 		return out
 
+	var bank_q: Array = []   # [a, b, ha, hb, nr, half, owner] embankment stretches waiting for flush_banks()
+
+	var cut_q: Array = []    # the same for cutting walls
+	var decks := PackedFloat32Array()   # ax az bx bz ha hb half of every deck built
+
+	func flush_banks() -> void:
+		var keep := owner_id
+		for q in bank_q:
+			owner_id = q[6]
+			_bank(q[0], q[1], q[2], q[3], q[4], q[5])
+		for q in cut_q:
+			owner_id = q[6]
+			var a: Vector2 = q[0]
+			var b: Vector2 = q[1]
+			# in pieces of a metre or so near a deck, so the abutment rises square rather than in a long slant
+			var pieces := 1
+			if decks.size() > 0 and (_deck_over(a, q[2]) > -INF or _deck_over(b, q[3]) > -INF or _deck_over((a + b) * 0.5, (q[2] + q[3]) * 0.5) > -INF \
+					or _deck_over(a.lerp(b, 0.25), lerpf(q[2], q[3], 0.25)) > -INF or _deck_over(a.lerp(b, 0.75), lerpf(q[2], q[3], 0.75)) > -INF):
+				pieces = clampi(ceili(a.distance_to(b) / 1.0), 1, 40)
+			for k in pieces:
+				var t0 := float(k) / pieces
+				var t1 := float(k + 1) / pieces
+				_cut(a.lerp(b, t0), a.lerp(b, t1), lerpf(q[2], q[3], t0), lerpf(q[2], q[3], t1), q[4], q[5])
+		owner_id = keep
+		bank_q.clear()
+		cut_q.clear()
+
+	## Underside of a deck over point q, if one passes 3 to 14 m above height y within its width and 4 m
+	## beyond; otherwise -INF. Cutting walls there are the bridge's abutments and rise to meet it.
+	func _deck_over(q: Vector2, y: float) -> float:
+		var best := -INF
+		for i in range(0, decks.size(), 7):
+			var a := Vector2(decks[i], decks[i + 1])
+			var b := Vector2(decks[i + 2], decks[i + 3])
+			var d := b - a
+			var l2 := d.length_squared()
+			var t := 0.0 if l2 < 1e-6 else clampf((q - a).dot(d) / l2, 0.0, 1.0)
+			if q.distance_to(a + d * t) > decks[i + 6] + 4.0:
+				continue
+			var under := lerpf(decks[i + 4], decks[i + 5], t) - 1.3
+			if under > y + 3.0 and under < y + 14.0:
+				best = maxf(best, under)
+		return best
+
+	## True if the ground a slope from (a, b) out to (a2, b2) would cover holds another road's lane more than
+	## 1.5 m below the top: there the embankment stands as a wall (a bridge approach beside the road under it).
+	func _onto_lower(a: Vector2, b: Vector2, a2: Vector2, b2: Vector2, top: float) -> bool:
+		for w in [Vector2(0.5, 0.5), Vector2(0.5, 1.0), Vector2(0.0, 1.0), Vector2(1.0, 1.0), Vector2(0.15, 0.6), Vector2(0.85, 0.6)]:
+			var q: Vector2 = a.lerp(b, w.x).lerp(a2.lerp(b2, w.x), w.y)
+			var cell = car_grid.get(Vector2i(floori(q.x / 20.0), floori(q.y / 20.0)))
+			if cell == null:
+				continue
+			var fo := float(owner_id)
+			for si in cell:
+				var o: int = si * SP
+				if sp[o + 8] == fo or sp[o + 9] > top - 1.5 or sp[o + 10] < top - 14.0:
+					continue
+				var t := clampf(((q.x - sp[o]) * sp[o + 2] + (q.y - sp[o + 1]) * sp[o + 3]) * sp[o + 4], 0.0, 1.0)
+				var ex := q.x - sp[o] - sp[o + 2] * t
+				var ez := q.y - sp[o + 1] - sp[o + 3] * t
+				var reach := sp[o + 7] + 1.0
+				if ex * ex + ez * ez < reach * reach and lerpf(sp[o + 5], sp[o + 6], t) < top - 1.5:
+					return true
+		return false
+
 	## embankment: grass verge, slopes down to the real ground either side, guard rails when high
 	func _bank(a: Vector2, b: Vector2, ha: float, hb: float, nr: Vector2, half: float) -> void:
 		for s in [-1.0, 1.0]:
@@ -931,9 +1001,19 @@ class Works:
 			var ea: Vector2 = nr * s * (half + 0.5 + ra * 1.6)
 			var eb: Vector2 = nr * s * (half + 0.5 + rb * 1.6)
 			var slope := Vector3(nr.x * s, 1.6, nr.y * s).normalized()
+			quad(earth, V(a + o, ha), V(b + o, hb), V(b + e, hb), V(a + e, ha), Vector3.UP, grass)
+			if maxf(ra, rb) > 1.2 and _onto_lower(a + e, b + e, a + ea, b + eb, maxf(ha, hb)):
+				# retaining wall straight down to the lower ground, with a coping along the top
+				var n_out := Vector3(nr.x * s, 0.0, nr.y * s)
+				var w2: Vector2 = nr * s * (half + 0.85)
+				var ga := minf(G(a + w2), ha) - 0.6
+				var gb := minf(G(b + w2), hb) - 0.6
+				quad(conc, V(a + w2, ga), V(b + w2, gb), V(b + w2, hb + 0.9), V(a + w2, ha + 0.9), n_out, wall_col, true)
+				quad(conc, V(a + e, ha + 0.9), V(b + e, hb + 0.9), V(b + w2, hb + 0.9), V(a + w2, ha + 0.9), Vector3.UP, concrete)
+				quad(conc, V(a + e, ha), V(b + e, hb), V(b + e, hb + 0.9), V(a + e, ha + 0.9), -n_out, wall_col, true)
+				continue
 			if maxf(ra, rb) > 0.8:
 				_note_bank(PackedVector2Array([a + o, b + o, b + eb, a + ea]))
-			quad(earth, V(a + o, ha), V(b + o, hb), V(b + e, hb), V(a + e, ha), Vector3.UP, grass)
 			quad(earth, V(a + e, ha), V(b + e, hb), V(b + eb, minf(G(b + eb), hb) - 0.3), V(a + ea, minf(G(a + ea), ha) - 0.3), slope, grass)
 			if maxf(ra, rb) > 1.2:
 				var g: Vector2 = nr * s * (half + 0.3)
@@ -949,9 +1029,15 @@ class Works:
 			var o: Vector2 = nr * s * half
 			var e: Vector2 = nr * s * (half + 0.8)
 			var e2: Vector2 = nr * s * (half + 1.1)
-			var ta := maxf(G(a + e2), ha) + 0.9
-			var tb := maxf(G(b + e2), hb) + 0.9
+			var ta := maxf(maxf(G(a + e2), ha) + 0.9, _deck_over(a + e, ha))
+			var tb := maxf(maxf(G(b + e2), hb) + 0.9, _deck_over(b + e, hb))
 			var n_in := Vector3(-nr.x * s, 0.0, -nr.y * s)
+			# a wall whose foot stands in another road's carriageway (where a side road joins) is left out
+			var foot: Vector2 = (a + b) * 0.5 + nr * s * (half + 0.95)
+			if in_lane(foot, (ha + hb) * 0.5 + 0.3, 1.0, 2.5, 0.2, owner_id) or in_lane(a + e, ha + 0.3, 1.0, 2.5, 0.2, owner_id) \
+					or in_lane(b + e, hb + 0.3, 1.0, 2.5, 0.2, owner_id):
+				quad(conc, V(a + o, ha + 0.03), V(b + o, hb + 0.03), V(b + e, hb + 0.03), V(a + e, ha + 0.03), Vector3.UP, dark, true)
+				continue
 			quad(conc, V(a + e, ha), V(b + e, hb), V(b + e, tb), V(a + e, ta), n_in, concrete, true)
 			quad(conc, V(a + e, ta), V(b + e, tb), V(b + e2, tb), V(a + e2, ta), Vector3.UP, concrete)
 			quad(conc, V(a + e2, ta - 1.4), V(b + e2, tb - 1.4), V(b + e2, tb), V(a + e2, ta), -n_in, concrete, true)
@@ -1792,6 +1878,45 @@ static func _bx_solve(key: String, feats: Array) -> Dictionary:
 	return out
 
 
+## Hand corrections to surveyed heights where the bare-earth survey followed a lower level.
+## Shared with tools/conform_terrain.gd, which fits the ground to the same heights.
+static func survey_fix(key: String, t: Dictionary, p: PackedVector2Array, hts: PackedFloat32Array, is_bridge: bool) -> void:
+	if key != "-1_0" or hts.size() != p.size():
+		return
+	# Interpolate the elevated A2 approach between its measured ends.
+	# The ground survey follows the lower level near the approach.
+	if p[0].distance_to(Vector2(-629.6,866.3))<0.25 and t.get("name","")=="New Road Avenue" and p[-1].distance_to(Vector2(-545.7,921.2))<0.25:
+		for j in p.size():
+			hts[j]=lerpf(19.6,21.6,p[j].distance_to(p[0])/p[-1].distance_to(p[0]))
+	if t.get("highway","")=="footway" and not is_bridge:
+		if p[0].distance_to(Vector2(-543,916.2))<0.25:
+			for j in p.size():
+				var d:=p[j].distance_to(p[0])
+				if d>106: break
+				hts[j]=lerpf(21.6,hts[j],smoothstep(69,106,d))
+		if p[-1].distance_to(Vector2(-529.3,925.6))<0.25:
+			for j in range(p.size()-1,-1,-1):
+				var d:=p[j].distance_to(p[-1])
+				if d>34: break
+				hts[j]=lerpf(21.6,hts[j],smoothstep(0,34,d))
+
+
+## Width of a car road's carriageway, as build() draws it.
+static func road_width(t: Dictionary, is_bridge: bool) -> float:
+	var hw: String = t.get("highway", "")
+	var st: Array = ROAD[hw]
+	var w: float = st[0]
+	var lanes := int(t.get("lanes", "0"))
+	if lanes > 0 and st[2]:
+		w = maxf(w * 0.7, lanes * 3.4 + 1.0)
+	var svc: String = t.get("service", "")
+	if hw == "service" and (svc == "parking_aisle" or svc == "driveway"):
+		w = 3.2
+	if t.get("ref","")=="A2" and t.get("name","") in ["New Road","New Road Avenue"] and not is_bridge:
+		w = 4.6 if lanes==1 else (10.5 if lanes==3 else 7.8)
+	return w
+
+
 ## feats: [{t: tags, p: [x*10, z*10, ...], e: [height*10, ...]}, ...]; key "i_j" also builds the ground.
 static func build(feats: Array, key := "") -> Dictionary:
 	var flats: Array[Flat] = []
@@ -1926,23 +2051,7 @@ static func build(feats: Array, key := "") -> Dictionary:
 		# heights incorrectly dropped this walk into Railway Street below.
 		if key=="-1_0" and t.get("name","")=="New Road Avenue" and t.get("highway","")=="footway" and is_bridge and p[0].distance_to(Vector2(-529.3,925.6))<1:
 			hts.fill(21.6)
-		if key=="-1_0" and hts.size()==p.size():
-			# Interpolate the elevated A2 approach between its measured ends.
-			# The ground survey follows the lower level near the approach.
-			if p[0].distance_to(Vector2(-629.6,866.3))<0.25 and t.get("name","")=="New Road Avenue" and p[-1].distance_to(Vector2(-545.7,921.2))<0.25:
-				for j in p.size():
-					hts[j]=lerpf(19.6,21.6,p[j].distance_to(p[0])/p[-1].distance_to(p[0]))
-			if t.get("highway","")=="footway" and not is_bridge:
-				if p[0].distance_to(Vector2(-543,916.2))<0.25:
-					for j in p.size():
-						var d:=p[j].distance_to(p[0])
-						if d>106: break
-						hts[j]=lerpf(21.6,hts[j],smoothstep(69,106,d))
-				if p[-1].distance_to(Vector2(-529.3,925.6))<0.25:
-					for j in range(p.size()-1,-1,-1):
-						var d:=p[j].distance_to(p[-1])
-						if d>34: break
-						hts[j]=lerpf(21.6,hts[j],smoothstep(0,34,d))
+		survey_fix(key, t, p, hts, is_bridge)
 		# heights from the bridge pass, where it changed this way. Railways and footways take them here;
 		# a car road takes them after ease_grade(), which the pass has already allowed for.
 		var lift = bx_fix.get(fi)
@@ -2113,6 +2222,7 @@ static func build(feats: Array, key := "") -> Dictionary:
 	flats[L_MARK].c.append_array(edge.c)
 	tm["fit and dress"] = Time.get_ticks_msec() - tl
 	tl = Time.get_ticks_msec()
+	works.flush_banks()
 	var dropped := 0
 	var gwalls := Solid.new()
 	var groofs := Solid.new()
@@ -2256,7 +2366,7 @@ static func _near_road(grid: Dictionary, segs: PackedFloat32Array, roads: Array,
 
 
 ## Notes the triangles one building added (by vertex index) under its bucket: the 250 m block its
-## footprint centre falls in (0-15 within the tile, by x then z), plus 16 when it is small (under 45 m²
+## footprint centre falls in (0-15 within the tile, by x then z), plus 16 when it is small (under 45 mÂ²
 ## and under 6 m tall), so sheds and garages can be dropped sooner than houses.
 static func _span(spans: PackedInt32Array, ring: PackedVector2Array, walls: Solid, roofs: Solid, w0: int, r0: int) -> void:
 	if walls.v.size() == w0 and roofs.v.size() == r0:
@@ -2625,6 +2735,8 @@ static func _dress(dress: Array, marks: Flat, mesh: Solid, grid: Dictionary, seg
 				mesh.block((q + lamp) * 0.5, normal, h + tall, 1.3, 0.09, 0.09, grey)
 				mesh.block(lamp, axis, h + tall - 0.1, 0.6, 0.12, 0.26, lens)
 			dist += length
+		if roads[ri][2] in ["residential", "unclassified", "living_street"]:
+			_garden_fronts(mesh, p, w, grid, segs, bgrid)
 		if not d[6] or span < 44.0:
 			continue
 		# residential streets: cars parked half on the pavement, clear of junctions, drives and lamp columns
@@ -2675,6 +2787,58 @@ static func _dress(dress: Array, marks: Flat, mesh: Solid, grid: Dictionary, seg
 					parked.append_array(PackedFloat32Array([q.x, h + 0.04, q.y, atan2(dir.x, dir.y), slope * side, r]))
 					parkcol.block(q, axis, h + 0.1, 4.0, 1.25, 1.72, white)
 				dist += length
+
+
+## Front garden boundaries along a residential street: the map has none, but almost every house front in Medway
+## has one. Along the back of each pavement, wherever a house stands 3 to 16 m behind it, each plot of about
+## 8 m gets a hedge, a low brick wall with a coping, a timber fence, or nothing (an open front), with a gap
+## for the drive. Never across a side road, a building or a path into one.
+const GARDEN_STYLES := [["#3f5a2c", 1.05, 0.75], ["#3a5228", 1.3, 0.85], ["#8a5a46", 0.7, 0.24], ["#9a6a52", 0.55, 0.24], ["#6d5440", 1.0, 0.08], ["#e6e3da", 0.8, 0.08]]
+
+static func _garden_fronts(mesh: Solid, p: PackedVector2Array, w: float, grid: Dictionary, segs: PackedFloat32Array, bgrid: Dictionary) -> void:
+	var off := w * 0.5 + 2.15
+	for side: float in [-1.0, 1.0]:
+		var dist := 0.0
+		for j in range(1, p.size()):
+			var a := p[j - 1]
+			var b := p[j]
+			var length := a.distance_to(b)
+			if length < 0.5:
+				dist += length
+				continue
+			var axis := (b - a) / length
+			var normal: Vector2 = Vector2(-axis.y, axis.x) * side
+			var s := 1.5
+			while s < length - 1.5:
+				var here := dist + s
+				var plot := floori(here / 8.0)
+				var within := here - plot * 8.0
+				var q: Vector2 = a + axis * s + normal * off
+				s += 2.0
+				# a drive: the first 3 m of the plot, in about half the plots
+				var r := hs(float(plot) * 1.7 + q.x * 0.013 + side * 5.1)
+				if within < 3.0 and r < 0.55:
+					continue
+				var style := int(hs(float(plot) * 0.61 + p[0].x * 0.07 + side) * 7.0)
+				if style >= GARDEN_STYLES.size():
+					continue   # open front
+				if _in_building(bgrid, q) or _in_building(bgrid, q + normal * 0.6) or _road_dist(grid, segs, q) < minf(4.6, off - 0.4):
+					continue
+				var house := false
+				for k in [3.0, 6.0, 9.0, 12.0, 16.0]:
+					if _in_building(bgrid, q + normal * k):
+						house = true
+						break
+				if not house:
+					continue
+				var st: Array = GARDEN_STYLES[style]
+				var g := Terrain.height(q.x, q.y)
+				var col := lin(st[0]) * (0.9 + hs(q.y * 0.3) * 0.2)
+				col.a = 1.0
+				mesh.block(q + normal * float(st[2]) * 0.5, axis, g - 0.2, 2.02, float(st[1]) + 0.2, float(st[2]), col)
+				if style == 2 or style == 3:
+					mesh.block(q + normal * float(st[2]) * 0.5, axis, g + float(st[1]), 2.06, 0.07, float(st[2]) + 0.08, lin("#b8b0a0"))
+			dist += length
 
 
 static func _street(mesh:Solid,walk:Array,grid:Dictionary,segs:PackedFloat32Array,roads:Array,bgrid:Dictionary) -> void:

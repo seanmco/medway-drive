@@ -40,10 +40,18 @@ foreach ($c in $changed) {
   $blob = & $gh api "repos/$Repo/git/blobs" --method POST --input $tmp | ConvertFrom-Json
   $entries += @{ path = $c.rel; mode = "100644"; type = "blob"; sha = $blob.sha }
 }
-[IO.File]::WriteAllText($tmp, (@{ base_tree = $commit.tree.sha; tree = $entries } | ConvertTo-Json -Depth 5 -Compress), $utf8)
-$newTree = & $gh api "repos/$Repo/git/trees" --method POST --input $tmp | ConvertFrom-Json
-[IO.File]::WriteAllText($tmp, (@{ message = $Message; tree = $newTree.sha; parents = @($head) } | ConvertTo-Json -Compress), $utf8)
+# the tree is built 150 entries at a time (GitHub times out on very large trees), each on top of the last
+$treeSha = $commit.tree.sha
+for ($i = 0; $i -lt $entries.Count; $i += 150) {
+  $chunk = @($entries[$i..([math]::Min($i + 149, $entries.Count - 1))])
+  [IO.File]::WriteAllText($tmp, (@{ base_tree = $treeSha; tree = $chunk } | ConvertTo-Json -Depth 5 -Compress), $utf8)
+  $newTree = & $gh api "repos/$Repo/git/trees" --method POST --input $tmp | ConvertFrom-Json
+  if (-not $newTree.sha) { throw "tree step at entry $i failed; nothing committed" }
+  $treeSha = $newTree.sha
+}
+[IO.File]::WriteAllText($tmp, (@{ message = $Message; tree = $treeSha; parents = @($head) } | ConvertTo-Json -Compress), $utf8)
 $newCommit = & $gh api "repos/$Repo/git/commits" --method POST --input $tmp | ConvertFrom-Json
+if (-not $newCommit.sha) { throw "commit failed; main unchanged" }
 [IO.File]::WriteAllText($tmp, (@{ sha = $newCommit.sha; force = $false } | ConvertTo-Json -Compress), $utf8)
 & $gh api "repos/$Repo/git/refs/heads/main" --method PATCH --input $tmp | Out-Null
 Remove-Item $tmp

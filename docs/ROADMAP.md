@@ -49,6 +49,22 @@ address. Each stage's notes record what it suggested, what was used and what was
    (Street View, aerials and photos, by eye): road width and markings, junction layout, pavements, parking,
    house types, landmarks in view. Differences are written into the comparison document and fixed or listed.
 4. **Performance:** from 1.3.0, the benchmark run on the fixed routes plus the newly tested streets.
+5. **Two key areas per release (owner's call, 20 Dec 2026):** besides the new streets, every release takes two key
+   areas and makes them as close to the real place as the data allows: every road level and bridge checked against
+   the survey and Street View by eye, every building's type, height, materials and roof, the street furniture, the
+   walls and verges. Gemini is asked for each area's layout and look, and for code where it helps. An area counts
+   as done when the game shots and the real street agree in `docs/COMPARE.md`.
+
+| Release | Key area 1 | Key area 2 |
+|---|---|---|
+| 1.2.0 | Chatham station: New Road (A2) over Railway Street, the junction and the retaining walls | Hoo St Werburgh, the whole village (plus the Medway Maritime Hospital entrance roundabout, reported by the owner) |
+| 1.3.0 | Rochester High Street, Eastgate House to the bridge | Strood town centre and the station approach |
+| 1.4.0 | Chatham High Street and the Pentagon | Gillingham High Street and the station |
+| 1.5.0 | ME7 5JG: York Avenue, Brompton Academy, the hospital and its wall | Rainham centre and the station |
+| 1.6.0 | Chatham Dockyard | Upnor and Lower Upnor |
+| 1.7.0 | Rochester Castle and Cathedral precinct, Rochester Bridge | Luton Arches, Chatham Hill and Luton |
+| 1.8.0 | Isle of Grain and Allhallows | Walderslade and Lordswood |
+| 1.9.0 | Twydall and Hempstead | Frindsbury, Wainscott and Cliffe Woods |
 
 ## Stages
 
@@ -113,6 +129,18 @@ Agreed with Gemini's review on 20 Dec 2026 (`docs/gemini/plan_2_0_0.md`). Each s
 
 ### 1.2.0: roads right
 
+Done so far (20 Dec 2026), from the owner's test of 1.1.8 (a car dropping off the pavement on New Road, Chatham):
+- **Ground fitted to the roads:** the 5 m ground grid smeared Chatham's retaining walls, leaving streets 1 to 6 m
+  above or below the grass, and the builder filled the gaps with overlapping banks and walls. A one-off step
+  (`tools/conform_terrain.gd`, method agreed with Gemini) now bakes the surveyed road heights into the ground:
+  389 tiles, 1.8 million samples moved, real embankments and cuttings over 4 m kept. Roundabout islands are laid
+  level with their ring (the hump at the hospital entrance is gone).
+- **Bridges over roads:** an approach embankment that would slope down onto the road under it is a brick retaining
+  wall; the cutting walls under a deck rise to meet it, as abutments; no wall stands in another road's lanes.
+- **Hoo and every residential street:** front garden hedges, low brick walls and fences in front of houses; gardens
+  and churchyards greener.
+
+Still to do in 1.2.0:
 - **Features:** roundabout islands with chevrons; traffic signals, zebra and pelican crossings with zig-zags, bus stops and shelters, guard railing, barriers. The map builder is changed to keep those OpenStreetMap points, then the map is rebuilt.
 - **Fixes:** a new automatic road check samples every road in every tile and reports any point below the terrain, under a building or covered by another asset; all reported points fixed. Junctions get one flat surface instead of overlapping road pieces, and road layers get a fixed small height order by road class, so nothing flickers. Grass, trees and props are kept off a buffer around every road. Kerbs get collision.
 - **Decision:** street furniture goes where the map says it is; where the map has none, by rule (as lamps are now), and the rule is written down.

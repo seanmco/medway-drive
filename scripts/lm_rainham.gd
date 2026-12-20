@@ -119,7 +119,7 @@ static func _mats() -> void:
 	_tex("rn_tile_brown", "clay_roof_tiles_02", 0.5, Color(0.85, 0.95, 1.25))   # weathered brown-red tiles
 	_tex("rn_tile_dark", "clay_roof_tiles_02", 0.5, Color(0.68, 0.85, 1.2))     # dark brown tiles
 	_tex("rn_tw_roof", "clay_roof_tiles_02", 0.5, Color(0.4, 0.62, 1.1))        # Holy Trinity Twydall: near-black tiles
-	_tex("rn_shingle", "roof_slates_02", 0.6, Color(0.95, 0.97, 1.02))          # grey-brown oak shingles
+	_tex("rn_shingle", "roof_slates_02", 0.6, Color(0.58, 0.52, 0.46))          # weathered oak shingles, dark brown-grey (Gemini, 20 Dec)
 	_tex("rn_slate", "roof_slates_02", 0.4, Color(0.55, 0.58, 0.66))            # Welsh slate
 	_tex("rn_board", "black_painted_planks", 0.5, Color(2.6, 2.1, 1.5))         # dark brown boarded bell turret
 	# render, concrete, cladding
