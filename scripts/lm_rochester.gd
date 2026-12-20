@@ -1,4 +1,4 @@
-class_name LmRochester
+﻿class_name LmRochester
 ## Hand-made landmarks for Rochester. `build` runs on the main thread when a map tile is added.
 ## Positions and plan sizes come from the mapped footprints, heights from the LIDAR figures in the tile
 ## data and published dimensions (Rochester Old Bridge: arches of 140, 170 and 140 ft); shapes and colours
@@ -42,6 +42,7 @@ static func factories(key: String) -> Array:
 			out.append(func(): return _guildhall_ship())
 			out.append(func(): return _royal_crown())
 			out.append(func(): return _guildhall_front())
+			out.append(func(): return _corn_exchange())
 		"-2_0":
 			out.append(func(): return _station())
 			out.append(func(): return _six_poor_travellers())
@@ -1141,6 +1142,91 @@ static func _dickens_chalet() -> Node3D:
 ## The Guildhall (1687): a new face on its recessed High Street front. An open colonnade of paired
 ## white Doric columns, dark red-brown brick above with four tall sashes and stone dressings, a white
 ## modillion cornice and a segmental pediment with a pale blue tympanum carrying the arms.
+## The Corn Exchange (1706), north side of the High Street. Wikipedia (coordinates 51.3901 N 0.5038 E, which
+## fall in the mapped block shared by OlÃ© and its narrow neighbour) and Street View by eye, Oct 2026: red brick
+## with rusticated quoins, three bays; a central arched doorway between Doric pilasters under a swan-necked
+## pediment; narrow round-headed windows either side; four tall square-headed windows above; a modillioned
+## pediment with an oculus, a cupola with a bell and a vane; and the round white clock (1771) hung on an iron
+## bracket over the street, centred above the door. Laid across the 12.5 m frontage of both mapped buildings.
+static func _corn_exchange() -> Node3D:
+	var k := _front(Vector2(-1836.9, -8.7), Vector2(-1829.6, 1.5), Vector2(-1842.0, -2.0), 6.0)
+	var L := 12.5
+	var top := 9.4
+	k.box(0, -0.4, 0.16, L, top + 0.4, 0.32, "rx_rbrick", false)
+	# rusticated quoins: alternate long and short stone blocks up each corner
+	for e: float in [-1.0, 1.0]:
+		for r in 13:
+			var wide := 0.95 if r % 2 == 0 else 0.6
+			k.box(e * (L * 0.5 - wide * 0.5), r * 0.72, 0.34, wide, 0.66, 0.06, "portland", false)
+	k.box(0, 4.45, 0.36, L, 0.28, 0.1, "portland", false)                    # band between the floors
+	# central doorway: arched opening, fanlight, Doric pilasters, frieze and swan-necked pediment
+	k.box(0, 0, 0.33, 1.9, 2.9, 0.06, "rx_door", false)
+	for i in 6:
+		var a := PI * (i + 0.5) / 6.0
+		k.box(cos(a) * 0.95, 2.9 + sin(a) * 0.95 - 0.12, 0.35, 0.55, 0.24, 0.08, "portland", false)
+		_rot(k, Basis(Vector3.BACK, a - PI * 0.5))
+	k.box(0, 2.95, 0.34, 1.5, 0.7, 0.04, "glass", false)                     # fanlight
+	for e: float in [-1.0, 1.0]:
+		k.box(e * 1.45, 0, 0.42, 0.42, 3.9, 0.22, "portland", false)          # pilasters
+		_bar(k, e * 1.75, 4.55, e * 0.35, 5.25, 0.45, 0.24, 0.3, "portland")   # the two halves of the swan neck
+		k.cyl(e * 0.38, 5.05, 0.5, 0.16, 0.16, 0.12, "portland", 8)
+	k.box(0, 3.9, 0.44, 3.6, 0.5, 0.26, "portland", false)                    # frieze
+	# ground floor: a narrow round-headed window in each outer bay
+	for e: float in [-1.0, 1.0]:
+		for u: float in [3.3, 4.6]:
+			_win(k, e * u, 1.0, 0.32, 0.8, 2.4, "rx_paint")
+			k.cyl(e * u, 3.32, 0.36, 0.4, 0.4, 0.06, "rx_paint", 10)
+			_rot(k, Basis(Vector3.RIGHT, PI * 0.5))
+	# first floor: four tall square-headed sashes with stone keystones
+	for u: float in [-4.4, -1.6, 1.6, 4.4]:
+		_win(k, u, 5.1, 0.32, 1.25, 3.0, "rx_paint")
+		k.box(u, 5.55, 0.42, 1.0, 0.05, 0.04, "rx_paint", false)
+		k.box(u, 8.1, 0.38, 0.36, 0.45, 0.1, "portland", false)
+		k.box(u, 4.98, 0.4, 1.5, 0.12, 0.18, "portland", false)
+	# cornice with modillions, and the pediment over the middle with its oculus
+	k.box(0, top, 0.3, L + 0.3, 0.42, 0.7, "rx_paint", false)
+	for i in 21:
+		k.box((i - 10) * 0.6, top - 0.18, 0.55, 0.2, 0.18, 0.3, "rx_paint", false)
+	for i in 8:
+		var w := 7.2 * (1.0 - i / 8.0)
+		k.box(0, top + 0.42 + i * 0.26, 0.2, w, 0.26, 0.3, "rx_rbrick", false)
+	_bar(k, -3.75, top + 0.38, 0.0, top + 2.6, 0.32, 0.22, 0.5, "rx_paint")
+	_bar(k, 3.75, top + 0.38, 0.0, top + 2.6, 0.32, 0.22, 0.5, "rx_paint")
+	k.cyl(0, top + 1.2, 0.36, 0.42, 0.42, 0.05, "rx_paint", 12)
+	_rot(k, Basis(Vector3.RIGHT, PI * 0.5))
+	k.cyl(0, top + 1.2, 0.39, 0.3, 0.3, 0.05, "glass", 12)
+	_rot(k, Basis(Vector3.RIGHT, PI * 0.5))
+	# cupola with a bell, a lead cap and a vane, behind the pediment
+	k.box(0, top + 0.4, -1.6, 1.6, 1.4, 1.6, "rx_paint", false)
+	k.cyl(0, top + 1.8, -1.6, 0.62, 0.62, 1.2, "rx_paint", 8)
+	k.cyl(0, top + 2.2, -1.6, 0.3, 0.3, 0.4, "rx_bronze", 8)
+	k.cyl(0, top + 3.0, -1.6, 0.05, 0.72, 0.8, "lead", 8)
+	k.cyl(0, top + 3.8, -1.6, 0.03, 0.03, 0.9, "rx_gold", 4)
+	k.box(0.2, top + 4.4, -1.6, 0.8, 0.22, 0.03, "rx_gold", false)
+	# the clock: a white dial in a gilded rim, faces up and down the street, on a scrolled iron bracket
+	var cv := 2.3
+	var ch := 7.9
+	k.cyl(0, ch, cv, 1.02, 1.02, 0.36, "rx_black", 24)
+	_rot(k, Basis(Vector3.BACK, PI * 0.5))
+	k.cyl(0, ch, cv, 0.94, 0.94, 0.4, "rx_paint", 24)
+	_rot(k, Basis(Vector3.BACK, PI * 0.5))
+	for s: float in [-1.0, 1.0]:
+		for hr in 12:
+			var a := TAU * hr / 12.0
+			k.box(s * 0.21, ch + cos(a) * 0.78 - 0.08, cv + sin(a) * 0.78, 0.02, 0.16, 0.05, "rx_black", false)
+		k.box(s * 0.215, ch - 0.02, cv, 0.02, 0.6, 0.05, "rx_black", false)            # hands
+		k.box(s * 0.215, ch, cv + 0.22, 0.02, 0.05, 0.45, "rx_black", false)
+	k.box(0, ch + 1.02, cv * 0.5, 0.12, 0.12, cv + 0.6, "rx_black", false)                # bracket arm
+	_bar(k, 0.0, ch + 1.6, 0.0, ch - 0.6, 0.2, 0.1, 0.1, "rx_black")
+	k.box(0, ch + 1.0, 0.35, 0.5, 0.9, 0.12, "rx_black", false)                         # wall plate
+	for i in 5:
+		var t := i / 4.0
+		k.box(0, ch + 1.14 + sin(t * PI) * 0.5, cv * t, 0.06, 0.06, cv / 4.0, "rx_black", false)   # scroll
+	k.cyl(0, ch + 1.02, cv, 0.05, 0.1, 0.35, "rx_gold", 8)                              # finial
+	k.cyl(0, ch - 1.4, cv, 0.12, 0.04, 0.4, "rx_gold", 8)
+	return Landmarks._batch(k, "Corn Exchange")
+
+
 static func _guildhall_front() -> Node3D:
 	var k := _front(Vector2(-1887.1, -100.7), Vector2(-1879.6, -87.8), Vector2(-1890.0, -92.0), 6.8)
 	var L := 14.9

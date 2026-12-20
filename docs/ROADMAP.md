@@ -1,4 +1,4 @@
-# Medway Drive: road to 2.0.0
+﻿# Medway Drive: road to 2.0.0
 
 Written 19 Dec 2026; stages 1.2.0 to 2.0.0 revised 20 Dec 2026 after Gemini's review. One release per stage, each small enough to test and publish on its own.
 Every release must pass the full drive test and is published only with the owner's go-ahead.
@@ -10,6 +10,7 @@ Every release must pass the full drive test and is published only with the owner
 - A new menu with a settings screen.
 - Correct landmarks, bridges and street detail in every town.
 - Every road built and visible: none below the grass or under a building.
+- **The centrepiece:** story mode, "Countless Stones": all fifteen missions, the town characters and the side jobs in `docs/STORY_MODE.md`, playable start to finish and saved between sessions.
 - Smooth play. Minimum target: RTX 3050 at 1080p. This laptop and the owner's desktop are the higher-end benchmarks.
 
 ## Standing decisions
@@ -20,6 +21,9 @@ Every release must pass the full drive test and is published only with the owner
 | Combat, blood, police | Added in the 2.0.0 release itself, after walking, entering cars and pedestrians work | Owner's call, 19 Dec: these come last |
 | Where geometry comes from | Open data only: OpenStreetMap, Environment Agency LIDAR and aerials, Wikimedia Commons. Google, YouTube and photos are looked at by eye to judge the look | Google's terms forbid copying, and the game is public |
 | Downloaded models or sounds | Only CC0 or similarly open files, each one approved by the owner first (name, source, size) | Standing rule for this project |
+| Foundations before story | A mission is only built on systems that have already passed their own exit test; each release's world and system work comes first and its story content last | The story is the most important part of 2.0.0 and can only be as good as what it stands on |
+| Story mode | Built up release by release from 1.4.0, each release adding the missions its new systems allow; finished in 2.0.0 | Owner's call, 20 Dec 2026: story mode is part of 2.0.0, not after it |
+| Story characters | Invented, including the town characters; no real living people, real firms or real businesses as targets, even under changed names. Gillingham FC appears only as the home side at Priestfield, its fans never in a fight or crime | The game is public; real people and groups have not agreed to be in it |
 | Performance floor | RTX 3050, 1080p, Medium preset, 45 fps or better while driving, no stall longer than 0.1 s | A number to test against from 1.3.0 onward |
 | Version numbers | 1.1.x fixes and landmarks; 1.2 to 1.9 one theme each; 2.0.0 when every line under "What 2.0.0 means" passes its test | Keeps each release reviewable |
 
@@ -55,16 +59,16 @@ address. Each stage's notes record what it suggested, what was used and what was
    walls and verges. Gemini is asked for each area's layout and look, and for code where it helps. An area counts
    as done when the game shots and the real street agree in `docs/COMPARE.md`.
 
-| Release | Key area 1 | Key area 2 |
-|---|---|---|
-| 1.2.0 | Chatham station: New Road (A2) over Railway Street, the junction and the retaining walls | Hoo St Werburgh, the whole village (plus the Medway Maritime Hospital entrance roundabout, reported by the owner) |
-| 1.3.0 | Rochester High Street, Eastgate House to the bridge | Strood town centre and the station approach |
-| 1.4.0 | Chatham High Street and the Pentagon | Gillingham High Street and the station |
-| 1.5.0 | ME7 5JG: York Avenue, Brompton Academy, the hospital and its wall | Rainham centre and the station |
-| 1.6.0 | Chatham Dockyard | Upnor and Lower Upnor |
-| 1.7.0 | Rochester Castle and Cathedral precinct, Rochester Bridge | Luton Arches, Chatham Hill and Luton |
-| 1.8.0 | Isle of Grain and Allhallows | Walderslade and Lordswood |
-| 1.9.0 | Twydall and Hempstead | Frindsbury, Wainscott and Cliffe Woods |
+| Release | Key area 1 | Key area 2 | Mission locations made ready (a release ahead of their missions) |
+|---|---|---|---|
+| 1.2.0 | Chatham station: New Road (A2) over Railway Street, the junction and the retaining walls | Hoo St Werburgh, the whole village (plus the Medway Maritime Hospital entrance roundabout, reported by the owner) | |
+| 1.3.0 | Rochester High Street, Eastgate House to the bridge | Strood town centre and the station approach | Strood station and the Esplanade (mission 1), done |
+| 1.4.0 | Chatham High Street and the Pentagon | Gillingham High Street and the station | Waghorn's statue (mission 2); Priestfield, Redfern Avenue and the Strand (11, Cup Run) |
+| 1.5.0 | ME7 5JG: York Avenue, Brompton Academy, the hospital and its wall | Rainham centre and the station | The Cooling marshes, Egypt Bay and the Hoo lanes, with drivable tracks to the shore (3, 5) |
+| 1.6.0 | Chatham Dockyard | Upnor and Lower Upnor | Medway City Estate and the warehouse (4); the Dockyard and Upnor also serve 10 and 13 |
+| 1.7.0 | Rochester Castle and Cathedral precinct, Rochester Bridge | Luton Arches, Chatham Hill and Luton | Fort Amherst and the Great Lines (9); Havisham's street in Rochester (7); the castle serves 8 |
+| 1.8.0 | Isle of Grain and Allhallows | Walderslade and Lordswood | Blue Bell Hill, the A229 and Kit's Coty (12, 14, 15) |
+| 1.9.0 | Twydall and Hempstead | Frindsbury, Wainscott and Cliffe Woods | The Frindsbury scrapyard (Cup Run); a last check of every mission location |
 
 ## Stages
 
@@ -108,7 +112,7 @@ Order follows Gemini's ranking of the open bugs by what a player notices first (
 4. **Bridge approaches:** done for roads. Car roads over 8.5% because of the pass: 24 to 13; more than 2 points steeper: 18 to 3. Rail approaches unchanged (moved to 1.2.0).
 5. **Chatham landmark models:** measured, nothing to do: every hand-made model together builds in about 0.3 s.
 6. **Embankments clipping houses:** done. Houses are trimmed back from slopes over 0.8 m (9 to 15 per busy tile).
-7. **Castle Road strips:** done, by shape (4πA/P²).
+7. **Castle Road strips:** done, by shape (4Ï€A/PÂ²).
 - **New checks (from Gemini's list):** parked cars sit on the flat road surface at its height and slope and are never placed on bends or banks, so all four wheels touch. Tile-edge gaps and junction flicker move to 1.2.0 (roads right), where the junction surfaces are rebuilt anyway.
 - **Exit test:** full suite on new streets (seed 1108), turning test, benchmark, start-up time.
 
@@ -125,6 +129,7 @@ Agreed with Gemini's review on 20 Dec 2026 (`docs/gemini/plan_2_0_0.md`). Each s
 | Pedestrians | 2 ms CPU | Pooled walkers within about 150 m on a pavement graph, simple figures far off |
 | Ragdolls | inside the pedestrian budget | At most 8 at once, pooled, asleep and cleared after a few seconds |
 | Police and combat | 1.5 ms CPU | Pooled police cars, at most 30 blood marks, reused ray queries |
+| Missions | 0.5 ms CPU | Steps and triggers checked a few times a second, mission characters from the pedestrian pool, at most 12 fighters at once in a brawl |
 | Menus | negligible | Hidden when not open |
 
 ### 1.2.0: roads right
@@ -153,11 +158,27 @@ Still to do in 1.2.0:
 - **Decision:** performance comes before new visuals from here on; any later feature that breaks the floor is cut back or made a setting. Any engine feature Gemini named (such as texture streaming) is used only after it is confirmed in Godot 4.8's own documentation.
 - **Exit test:** the performance floor is met on a 3050 and this laptop holds 60 fps on High.
 
+Done so far (20 Dec 2026):
+- **Graphics presets** Low, Medium, High (default) and Ultra, in the menu, on the F key and saved in
+  `user://settings.cfg`; Low and Medium render at 67% and 80% with FSR 1 upscaling. If the game is slow for long
+  it steps down one preset by itself and says so.
+- **Slow-frame trace:** any frame over 100 ms prints which stage took the time. On this laptop the stalls come from
+  waits on the graphics card (another copy of the game was open), not from the game's own code.
+- **Key areas, three rounds each, checked against Street View, the aerial view, Wikipedia and Gemini**
+  ([log](DEV_1_3_0.md)): Rochester High Street (Corn Exchange and its clock, painted shopfronts, wall-bracket
+  lanterns, bunting, red-brown block paving, bins and benches, paving up to the shop doors) and Strood town
+  centre (terraced shops with pitched roofs, paving and car parks instead of grass, street trees, signal crossings
+  with zig-zags).
+
+Still to do in 1.3.0: multimeshes for parked cars and lamps, the distance rings for landmarks, the 4 GB video
+memory check, and a benchmark with no other copy of the game running.
+
 ### 1.4.0: menu and settings
 
 - **Features:** new main menu and pause menu; settings for graphics preset, resolution, window mode, sound volumes, controls with key rebinding, and gamepad support, saved in one settings file. The settings for later features (time of day speed, pedestrian density, blood) are put in now and switched on as each feature arrives.
 - **Fixes:** the loading screen, re-checked at every resolution; switching between keyboard and gamepad mid-game; stick dead zones.
 - **Decision:** the menu is built in Godot's own UI with the game's look; nothing copied from another game's interface. Every action goes through the input map, never a hard-coded key.
+- **Story:** the main menu offers Story and Free Roam; a subtitle setting and three story save slots are put in now. Music is original or open-licence, each track approved by the owner. The save file has a version number from the first release that writes it, and each later release upgrades older saves instead of breaking them. The sound mixer (buses for music, cars, voices, world) is set up here.
 - **Exit test:** every setting changes what it says and survives a restart.
 
 ### 1.5.0: day and night
@@ -165,43 +186,100 @@ Still to do in 1.2.0:
 - **Features:** moving sun and moon, sky colours, a clock on the HUD and a time setting; street lamps, shop windows and house windows lit at night; car headlights and tail lights automatic; traffic lights visible at night.
 - **Fixes:** windows glow through their material (no light cost); real lamp light comes from a pool of at most 32 shadowless lights moved to the lamps nearest the camera.
 - **Decision:** one in-game day lasts 48 minutes by default, adjustable in settings. Weather waits until after 2.0.0.
+- **Story:** the mission system, written as data (steps, map markers, checkpoints, timers, dialogue as subtitles, payouts and money), with times of day so missions can be set at night. A scene director for story scenes (camera moves and blends, subtitles, characters walking to marks), so missions 1 to 3 have their scenes ready when they arrive. The collision layers are fixed once and written down (cars, people, ragdolls, climbable edges, water, sight lines, shots) so later systems never hit the wrong shapes. Story progress saved after every mission and checkpoint (whole-game save and continue still comes in 2.0.0); a phone for calls and texts from the cast; an automatic mission play-tester that drives each mission's steps the way the drive test drives routes. First playable jobs that need only driving: taxi and delivery side jobs across all seven towns and Mags's marsh deliveries against the tide clock.
 - **Exit test:** benchmark at midnight still meets the floor.
 
 ### 1.6.0: on foot
 
-- **Features:** a playable character with third-person camera on a spring arm (does not pass through walls): walk, run, jump, step up kerbs; get in and out of the player's car and of parked and traffic cars with one key; the car stays where it is left.
+- **Features:** a playable character with third-person camera on a spring arm (does not pass through walls): walk, run, jump, step up kerbs; get in and out of the player's car and of parked and traffic cars with one key; the car stays where it is left. Interaction prompts (walk up, press E, hold bar) and carrying things in a bag or with two hands, which slows the player; built general so story missions can use them later.
 - **Fixes:** before getting out, the game checks the driver's side for room and uses the other side or the roof line if it is blocked; collision everywhere a person can reach that a car could not (pavements, parks, piers, stadium).
 - **Decision:** the character is an original figure built for the game, animated with a state machine (idle, walk, run, jump, enter, exit); an open-licence rigged model is used only if the owner approves a specific file.
-- **Exit test:** an automatic walk test crosses each town centre on foot without getting stuck, and enters and leaves a car parked against a wall.
+- **Story:** first, the character pipeline is fixed: one skeleton for every person in the game, an animation tree, and hand and foot points for holding things, climbing and car doors, so carrying, climbing, fighting and shooting later all use the same rig. Footsteps that sound right on tarmac, paving and grass. Then the van and minibus the story needs from here on (moved forward from 1.8.0). Act 1 missions 1 to 3 (Home Again, The Cone, Mags); in The Cone the police are a scripted patrol car, not the wanted level, which arrives in 2.0.0: walking, prompts, climbing and the first carry-and-load job; the cast's first original character models (Sam, Kit, Mags).
+- **Exit test:** an automatic walk test crosses each town centre on foot without getting stuck, and enters and leaves a car parked against a wall; missions 1 to 3 finish on an automatic play-test from every checkpoint.
 
 ### 1.7.0: pedestrians
 
 - **Features:** people walking the pavements and footpaths, waiting and crossing at crossings, stepping back from cars; density by place and time of day; the density setting goes live.
 - **Fixes:** traffic gives way to people on crossings and brakes for anyone in the road, but can still hit someone who steps out too late.
 - **Decision:** pedestrians follow a walking graph built from the map's pavements, footpaths and crossings in each tile, not a navigation mesh baked at run time (too slow for streamed tiles). They are pooled around the player (about 150 m) and are simple figures at a distance.
-- **Exit test:** benchmark in Chatham High Street at midday meets the floor.
+- **Story:** characters who stand, talk and walk with the player, built on the pedestrian system: the town characters (Tay on the Way, Dex Reacts, Petal Pete, Lend-a-Quid Len), the Gate Lads and match-day crowds at Priestfield; a hard cap on characters: full figures within about 40 m, simple shapes beyond, sight cones checked only near the player, crowds counted in the pedestrian budget; engine sounds and the sound of each town; being seen by characters (sight cones, reused later for stealth), needed for mission 6 (Ghost Walk, follow without being seen); cyclists who ride the road graph, for Petal Pete; the Cup Run side jobs; Petal Pete's shortcuts and Len's tips.
+- **Exit test:** benchmark in Chatham High Street at midday meets the floor; the Cup Run and mission 6 play-tests pass.
 
 ### 1.8.0: knocks, ragdolls and traffic
 
 - **Features:** cars can hit pedestrians. Traffic never means to, but accidents happen; the player's car sends a person flying or knocks them flat. On impact the walker becomes a ragdoll pushed by the car's speed; they stay down for a few seconds, then get up or are cleared. Traffic obeys signals, give-way lines and roundabouts; more vehicle types (van, bus, SUV, estate).
 - **Fixes:** at most 8 ragdolls at once, pooled, so physics never spikes; re-time every car's acceleration and top speed; traffic and parked cars use the same models.
 - **Decision:** no blood until 2.0.0; cars stay unbranded look-alikes.
-- **Exit test:** a scripted test drives through a crowd and the worst physics frame stays under the floor; each car passes the checklist in `docs/REFERENCE_AUDIT.md` section 3.
+- **Story:** melee combat with fists only (punch, shove, block, grab, knock down, recover), using the ragdolls for knock-downs; rival crews (Lantern Boys, Brook End Lot) as groups that fight the player and each other; boats for mission 5; interiors as small separate scenes loaded behind doors, with their own lighting so the outdoor sun stays out, and their own navigation for characters indoors (the pavement graph does not go inside); the warehouse interior for mission 4 (brought forward from 1.9.0); pooled impact sounds; a garage to keep and buy cars with mission money. Rivals fight with fists until 2.0.0. Missions 4 and 5 (Sales Centre with the Lantern Boys turning up mid-job, Low Tide) and the brawl half of mission 11.
+- **Exit test:** a scripted test drives through a crowd and the worst physics frame stays under the floor; a 12-fighter brawl stays inside the floor; each car passes the checklist in `docs/REFERENCE_AUDIT.md` section 3.
 
 ### 1.9.0: the towns finished and close-up look
 
 - **Features:** house types by era and street (terraces with bays, inter-war semis, estates), shopfront variety on every high street, garden walls, hedges and fences, more trees where the LIDAR shows them, town sounds; the remaining landmarks from the comparison list. Car interiors with right-hand steering wheel, see-through glass, a driver's-seat camera, indicators and reverse lights. A close-up pass now the player can walk up to buildings: contact shadows, ambient occlusion and texture detail tuned on foot.
 - **Fixes:** a second full comparison pass, town by town; slow landmark models built ahead of time and loaded in the background.
 - **Decision:** this is the last content release before 2.0.0; after it only fixes and the 2.0.0 features go in.
-- **Exit test:** the comparison document has no open rows that can be fixed from open data, and the floor still holds.
+- **Story:** walk-in interiors for the rest of the missions (Havisham's house, the Fort Amherst tunnels, the castle walls and Upnor), stealth with guard rounds, climbing; Act 2 missions 7, 8 and 9 and Act 3 mission 13; the ghost characters (the Lady on the Walls, the soldier, the boy at Upnor, the Hitchhiker) and the ghost-hunt side jobs.
+- **Exit test:** the comparison document has no open rows that can be fixed from open data, and the floor still holds; every mission so far passes its play-test.
 
 ### 2.0.0: release
 
 - **Features:** police who respond to hitting people or cars, with a wanted level that rises and falls, pooled police cars that chase by line of sight and lose you when you hide; on-foot combat (aimed hits with cooldowns); blood as a setting that can be turned off, using a small pool of marks; save and continue (place, car, time of day); final menu polish.
 - **Fixes:** everything found in a full play-through of each town on all three benchmark machines.
 - **Decision:** police, combat and blood come last because they need everything before them (on foot, pedestrians, ragdolls, settings).
-- **Exit test:** every line under "What 2.0.0 means" passes its test, and the performance floor is met on a 3050.
+- **Story:** ranged combat arrives with the police, and the rivals in Sales Centre and the Dockyard Job are given it (Gillingham Front stays fists only). The rest of the story, now police and the wanted level exist: missions 10 (the Dockyard Job, switching between Sam and Kit), the chase half of 11, 12, 14 and 15 and the epilogue; story saves; a full play-through.
+- **Exit test:** every line under "What 2.0.0 means" passes its test, the whole story plays through on all three benchmark machines from a fresh save, and the performance floor is met on a 3050.
 
+## Story mode by 2.0.0 ("Countless Stones")
+
+The owner's request of 20 Dec 2026: a full story mode with missions played like the heist clip they sent (walk up to
+loot, prompts, carry it out, load a van, rivals arrive mid-job, get away), a cast drawn from Medway's folklore,
+town characters, and a fists-only street brawl in Gillingham. Script, cast and rules: [`STORY_MODE.md`](STORY_MODE.md).
+It is built up inside the stages above and finished in 2.0.0:
+
+| Release | Systems it adds for the story | Story content playable |
+|---|---|---|
+| 1.4.0 | Story and Free Roam on the menu, subtitles, save slots, approved music | None yet |
+| 1.5.0 | Mission system as data, markers, checkpoints, money, story progress saves, the phone, the mission play-tester, missions at night | Taxi, delivery and marsh side jobs |
+| 1.6.0 | Prompts, carrying, climbing, van and minibus, first character models | Missions 1 to 3 |
+| 1.7.0 | Talking characters, sight cones, cyclists, crowds, match days | Mission 6, the Cup Run, the town characters |
+| 1.8.0 | Fist fights, rival crews, boats, the warehouse interior, the garage | Missions 4, 5 and the brawl in 11 |
+| 1.9.0 | Other interiors, stealth, ghosts, car interiors (for the Hitchhiker), one shared cockpit per car class shown only when the camera is close | Missions 7, 8, 9, 13 and ghost hunts |
+| 2.0.0 | Police, wanted level, ranged combat, whole-game saves | Missions 10, 11 (chase), 12, 14, 15, epilogue |
+
+- **Decision:** missions copy how the clip plays, never another game's names, characters, art, music or map.
+- **Decision:** characters are original models; dialogue is written as subtitles first, and voices are a separate
+  decision for the owner.
+- **Decision:** if a stage runs long, its story content moves to the next stage rather than holding up the
+  release; 2.0.0 is not published until the whole story plays through.
+- **Decision:** public releases play the story in order, as far as it is complete; missions built ahead of their
+  place in the story (such as 13 in 1.9.0) open in a "Preview" list instead, and join the story when the missions
+  before them exist.
+
+### Plan check (20 Dec 2026)
+
+Each mission was checked against the release that brings it, for every system and place it needs. Found and fixed:
+
+| Gap | Fix |
+|---|---|
+| Missions 3 and 4 and the Cup Run need a van and minibus, but vehicle types came in 1.8.0 | Van and minibus moved to 1.6.0 |
+| Mission 2 needed the police, which come in 2.0.0 | A scripted patrol car instead |
+| Mission 4 needs the warehouse interior, but interiors came in 1.9.0 | That interior moved to 1.8.0 |
+| Mission 6 needs characters who can see the player, but stealth came in 1.9.0 | Sight cones moved to 1.7.0 |
+| Petal Pete rides a bike, and nothing rode bikes | Cyclists added to 1.7.0 |
+| Story progress could not be saved until 2.0.0, though missions arrive from 1.5.0 | Story progress saves in 1.5.0 |
+| Missions had no automatic test | A mission play-tester in 1.5.0, before the first mission |
+| Mission money had nothing to spend it on | A garage in 1.8.0 |
+| The clip's rivals are armed, but only fists existed before 2.0.0 | Fists until 2.0.0, then ranged combat for the heists; the Gillingham brawl stays fists only |
+| Mission places (marshes, Medway City Estate, Fort Amherst, Blue Bell Hill, Kit's Coty) were not in any key area | Each made ready a release before its mission (table above). All are on the map |
+| Missions built out of story order would break the story | The Preview list |
+| No animation pipeline before the on-foot and fighting systems (Gemini) | One skeleton and animation tree fixed at the start of 1.6.0 |
+| Interiors had no loading, lighting or indoor navigation plan (Gemini) | Interiors as separate scenes behind doors with their own light and navigation, 1.8.0 |
+| No scene director for story scenes before the first missions (Gemini) | Scene director in 1.5.0 |
+| Sound was not on the plan (Gemini) | Mixer 1.4.0, footsteps 1.6.0, engines and towns 1.7.0, impacts 1.8.0 |
+| Climbing, boats, ragdolls, sight lines and shots could collide wrongly (Gemini) | Collision layers fixed and written down in 1.5.0 |
+| Saves from earlier releases would break (Gemini) | Versioned save file from 1.4.0 |
+| Match-day crowds could break the floor on a 3050 (Gemini) | Hard character cap and simple figures beyond 40 m in 1.7.0 |
+| Car interiors could cost too much before the 2.0.0 chases (Gemini) | One shared cockpit per car class, shown only up close |
 ## Still to settle with the owner
 
 - The desktop's graphics card, to set the Ultra target.

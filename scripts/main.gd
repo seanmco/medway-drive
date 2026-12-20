@@ -1,4 +1,4 @@
-extends Node3D
+﻿extends Node3D
 ## Medway Drive: streams 1 km map tiles around the car, builds them on worker threads,
 ## and runs the camera, HUD, menu and the automatic test (--autotest).
 
@@ -19,7 +19,9 @@ const SPOTS := [
 var load_r := 2600.0
 var unload_r := 3400.0
 var max_jobs := 4
-var high_quality := true
+var high_quality := true          # true on High and Ultra
+var quality := 2                  # 0 Low, 1 Medium, 2 High, 3 Ultra
+const QUALITY_NAMES := ["Low", "Medium", "High", "Ultra"]
 
 var meta := {}
 var index := {}
@@ -160,6 +162,12 @@ func _setup_world(mask_tex: Texture2D) -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.shadow_blur = 1.2
 	add_child(sun)
+	var gcfg := ConfigFile.new()
+	gcfg.load("user://settings.cfg")
+	quality = int(gcfg.get_value("graphics", "preset", 2))
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--quality="):
+			quality = int(a.substr(10))   # tests and benchmarks pick a preset
 	_apply_quality()
 
 	var surface: Shader = load("res://shaders/surface.gdshader")
@@ -283,34 +291,55 @@ func _far_ground() -> ArrayMesh:
 	return m
 
 
+## Graphics presets. Medium is the RTX 3050 target (1080p, 45 fps); Low is for weaker cards; High is the old
+## "high"; Ultra adds longer shadows, indirect light and more traffic. Each row:
+## traffic, shadow distance, shadow atlas, load radius, haze start, MSAA, render scale, SSR, SSAO, SSIL.
+const QUALITY := [
+	[15, 110.0, 2048, 900.0, 160.0, Viewport.MSAA_DISABLED, 0.67, false, false, false],
+	[25, 170.0, 4096, 1050.0, 230.0, Viewport.MSAA_DISABLED, 0.8, false, true, false],
+	[45, 300.0, 8192, 1350.0, 350.0, Viewport.MSAA_4X, 1.0, true, true, false],
+	[60, 450.0, 8192, 1350.0, 420.0, Viewport.MSAA_4X, 1.0, true, true, true],
+]
+
 func _apply_quality() -> void:
-	var hq := high_quality
+	quality = clampi(quality, 0, QUALITY.size() - 1)
+	var q: Array = QUALITY[quality]
+	high_quality = quality >= 2
 	if traffic:
-		traffic.max_cars = 45 if hq else 25
-	env.ssao_enabled = true
+		traffic.max_cars = q[0]
+	env.ssao_enabled = q[8]
 	env.ssao_radius = 1.4
 	env.ssao_intensity = 1.6
-	env.ssil_enabled = false   # costly for little gain at street level
-	env.ssr_enabled = hq
+	env.ssil_enabled = q[9]
+	env.ssr_enabled = q[7]
 	env.ssr_max_steps = 64
 	env.sdfgi_enabled = false
-	sun.directional_shadow_max_distance = 300.0 if hq else 160.0
+	sun.directional_shadow_max_distance = q[1]
 	# haze: everything fades out before the edge of what is loaded, so nothing beyond it is drawn
-	load_r = 1350.0 if hq else 1050.0
+	load_r = q[3]
 	unload_r = load_r + 525.0
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_depth_begin = 350.0 if hq else 220.0
+	env.fog_depth_begin = q[4]
 	env.fog_depth_end = load_r - 250.0
 	env.fog_depth_curve = 1.6
 	env.fog_density = 1.0
 	if cam:
 		cam.far = load_r + 200.0
 	var vp := get_viewport()
-	vp.msaa_3d = Viewport.MSAA_4X if hq else Viewport.MSAA_DISABLED
+	vp.msaa_3d = q[5]
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
-	vp.scaling_3d_scale = 1.0 if hq else 0.75
-	RenderingServer.directional_shadow_atlas_set_size(8192 if hq else 4096, true)
+	vp.scaling_3d_scale = q[6]
+	# below full size, FSR 1 sharpens the upscaled picture (cheap, works on every card)
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q[6] < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.fsr_sharpness = 0.3
+	RenderingServer.directional_shadow_atlas_set_size(q[2], true)
 
+
+func _save_quality() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load("user://settings.cfg")
+	cfg.set_value("graphics", "preset", quality)
+	cfg.save("user://settings.cfg")
 
 ## Distant trees: one low crown, no trunk.
 func _make_far_tree_mesh() -> ArrayMesh:
@@ -433,7 +462,7 @@ func _aerial_camera() -> void:
 	env.fog_depth_end=altitude+load_r*0.87
 	env.fog_depth_begin=altitude+100
 	sun.directional_shadow_max_distance=minf(altitude+400,1550)
-	sky_hint.text="  3D   /   %d m    %03d°     ·     Drag to pan    Right-drag to tilt    Wheel to zoom    Click to route    N north    M map    B drive    %s  " % [altitude,wrapi(roundi(-rad_to_deg(heading)),0,360),"Loading…" if jobs>0 else ""]
+	sky_hint.text="  3D   /   %d m    %03dÂ°     Â·     Drag to pan    Right-drag to tilt    Wheel to zoom    Click to route    N north    M map    B drive    %s  " % [altitude,wrapi(roundi(-rad_to_deg(heading)),0,360),"Loadingâ€¦" if jobs>0 else ""]
 
 func _map_ray(pixel:Vector2) -> Vector2:
 	var origin := cam.project_ray_origin(pixel)
@@ -498,6 +527,7 @@ func _rect_dist(i: int, j: int, p: Vector3) -> float:
 # resources over subsequent frames, not in one recursive queue_free.
 var retiring:Array[Node]=[]
 var stage_us := {}                  # main-thread time spent on each part of adding a tile
+var _frame_stage := {}              # stage_us totals at the start of this frame (bench slow-frame trace)
 var _lap_t := 0
 var col_queue: Array = []          # [tile key, layer, mask, faces] waiting to become collision
 var build_lock := Mutex.new()
@@ -1134,9 +1164,10 @@ func _unhandled_input(e: InputEvent) -> void:
 			if playing and not waiting_spawn:
 				snap_car_to_road(Vector2(car.global_position.x, car.global_position.z), 6)
 		KEY_F:
-			high_quality = not high_quality
+			quality = (quality + 1) % QUALITY.size()
 			_apply_quality()
-			_message("Graphics: " + ("high" if high_quality else "fast"))
+			_save_quality()
+			_message("Graphics: " + QUALITY_NAMES[quality])
 
 
 ## A shop's name board: light lettering on a dark fascia, readable from the street.
@@ -1295,13 +1326,13 @@ func _update_route(dt: float) -> void:
 		return
 	var st: Array = route_steps[0]
 	var d := _along_route_to(st[0])
-	var arrow := "↑"
+	var arrow := "â†‘"
 	var a: float = st[2]
-	if a > 35.0: arrow = "↱"
-	elif a > 12.0: arrow = "↗"
-	elif a < -35.0: arrow = "↰"
-	elif a < -12.0: arrow = "↖"
-	nav_lbl.text = "%s  %s  %s\n%s · %.1f miles to go" % [arrow, _dist_text(d), st[1], dest_name, route_left / 1609.0]
+	if a > 35.0: arrow = "â†±"
+	elif a > 12.0: arrow = "â†—"
+	elif a < -35.0: arrow = "â†°"
+	elif a < -12.0: arrow = "â†–"
+	nav_lbl.text = "%s  %s  %s\n%s Â· %.1f miles to go" % [arrow, _dist_text(d), st[1], dest_name, route_left / 1609.0]
 
 
 func _dist_text(d: float) -> String:
@@ -1432,14 +1463,15 @@ var _auto_done := false
 
 
 func _auto_quality() -> void:
-	if aerial or autotest or _auto_done or not high_quality or waiting_spawn:
+	if aerial or autotest or _auto_done or quality == 0 or waiting_spawn:
 		return
 	_slow_t = _slow_t + 0.1 if Engine.get_frames_per_second() < 38 else maxf(0.0, _slow_t - 0.05)
 	if _slow_t > 6.0:
 		_auto_done = true
-		high_quality = false
+		quality -= 1
 		_apply_quality()
-		_message("Switched to fast graphics for a smoother frame rate (F to change)")
+		_save_quality()
+		_message("Switched to %s graphics for a smoother frame rate (F to change)" % QUALITY_NAMES[quality])
 
 
 func _message(t: String) -> void:
@@ -1462,13 +1494,26 @@ func _process(dt: float) -> void:
 	if bench_time>0:
 		var now:=Time.get_ticks_usec()
 		bench_frames.append((now-bench_time)/1000.0)
+		# a slow frame: say what ran in it (stages on the main thread, physics, the renderer's load, tiles in flight)
+		if now - bench_time > 100000:
+			var st := {}
+			for k in stage_us:
+				var d: int = int(stage_us[k][0]) - int(_frame_stage.get(k, 0))
+				if d > 2000: st[k] = d / 1000
+			print("SLOW %.0f ms: stages %s process %.1f physics %.1f nav %.1f objects %d draws %d jobs %d models %d coll %d" % [(now - bench_time) / 1000.0, st,
+				Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+				Performance.get_monitor(Performance.TIME_NAVIGATION_PROCESS) * 1000.0,
+				int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)), int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)), jobs, model_jobs, col_queue.size()])
+		for k in stage_us: _frame_stage[k] = stage_us[k][0]
 		bench_time=now
 		# what the renderer is being asked to draw, to see where the frame time goes
 		bench_draws = maxi(bench_draws, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
 		bench_objects = maxi(bench_objects, int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)))
 		bench_prims = maxi(bench_prims, int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
+	_lap_t = Time.get_ticks_usec()
 	if playing:
 		_update_tiles()
+	_lap("f: update tiles")
 	if waiting_spawn:
 		var all_ready := true
 		var have := false
@@ -1514,15 +1559,22 @@ func _process(dt: float) -> void:
 				car.place(spawn_point + Vector3.UP * 0.6, Vector3.FORWARD)
 			car.freeze = false
 	if playing and not waiting_spawn and not aerial:
+		_lap_t = Time.get_ticks_usec()
 		if not streaming_hold: _check_trouble(dt)
+		_lap("f: trouble")
 		_update_route(dt)
+		_lap("f: route")
 		_animate_robson()
 		_point_landmarks()
+		_lap("f: landmarks")
+	_lap_t = Time.get_ticks_usec()
 	cut_t -= dt
 	if cut_t <= 0.0:
 		cut_t = 0.5
 		_update_cuts()
+	_lap("f: cuts")
 	_update_camera(dt)
+	_lap("f: camera")
 	var p := cam.global_position
 	var fp := _focus()
 	far_mat.set_shader_parameter("hole", Vector4(fp.x, fp.z, maxf(load_r - 700.0, 300.0), 0.0))
@@ -1721,8 +1773,19 @@ func _setup_ui() -> void:
 	pick.item_selected.connect(func(_i): apply.call())
 	cpick.item_selected.connect(func(_i): apply.call())
 	apply.call()
-	vb.add_child(_label("W / Up  accelerate     S / Down  brake, tap again to reverse     A D / Left Right  steer     Space  handbrake\nC  camera     R  back onto the road     F  graphics high / fast     Esc  menu     Gamepad: triggers and left stick", 15, Color(0.8, 0.82, 0.85)))
-	vb.add_child(_label("Map data © OpenStreetMap contributors, ODbL. Contains Environment Agency information © Environment Agency and/or database right, and OS data © Crown copyright and database right 2026 (Open Government Licence).", 13, Color(0.6, 0.63, 0.66)))
+	cars.add_child(_label("Graphics:", 18, Color(0.9, 0.9, 0.9)))
+	var gpick := OptionButton.new()
+	gpick.add_theme_font_size_override("font_size", 17)
+	for n in QUALITY_NAMES:
+		gpick.add_item(n)
+	gpick.select(quality)
+	gpick.item_selected.connect(func(i: int) -> void:
+		quality = i
+		_apply_quality()
+		_save_quality())
+	cars.add_child(gpick)
+	vb.add_child(_label("W / Up  accelerate     S / Down  brake, tap again to reverse     A D / Left Right  steer     Space  handbrake\nC  camera     R  back onto the road     F  graphics preset     Esc  menu     Gamepad: triggers and left stick", 15, Color(0.8, 0.82, 0.85)))
+	vb.add_child(_label("Map data Â© OpenStreetMap contributors, ODbL. Contains Environment Agency information Â© Environment Agency and/or database right, and OS data Â© Crown copyright and database right 2026 (Open Government Licence).", 13, Color(0.6, 0.63, 0.66)))
 	var ver_lbl := _label("Version " + str(ProjectSettings.get_setting("application/config/version", "")), 13, Color(0.6, 0.63, 0.66))
 	vb.add_child(ver_lbl)
 	if not autotest:
@@ -1821,7 +1884,7 @@ func _setup_ui() -> void:
 	lrow.add_child(lcol)
 	var ltitle := _label("MEDWAY DRIVE", 62, Color(1.0, 0.84, 0.5))
 	lcol.add_child(ltitle)
-	load_lbl = _label("Building the streets…", 24, Color(0.92, 0.92, 0.9))
+	load_lbl = _label("Building the streetsâ€¦", 24, Color(0.92, 0.92, 0.9))
 	lcol.add_child(load_lbl)
 	load_bar = ProgressBar.new()
 	load_bar.show_percentage = false
@@ -1901,7 +1964,7 @@ func _update_hud() -> void:
 		if t.state == "loading":
 			loading += 1
 	_auto_quality()
-	fps_lbl.text = "%d fps%s" % [Engine.get_frames_per_second(), ("  ·  building %d tiles" % loading) if loading > 0 else ""]
+	fps_lbl.text = "%d fps%s" % [Engine.get_frames_per_second(), ("  Â·  building %d tiles" % loading) if loading > 0 else ""]
 	minimap.queue_redraw()
 
 
@@ -2787,11 +2850,13 @@ func _check_stream_edge() -> void:
 		streaming_hold=true
 		car.freeze=true
 		traffic.set_physics_process(false)
-		_message("Loading road…")
+		_message("Loading roadâ€¦")
 
 func _physics_process(_dt: float) -> void:
+	_lap_t = Time.get_ticks_usec()
 	if car!=null and playing and not waiting_spawn and not aerial and (not car.freeze or streaming_hold):
 		_check_stream_edge()
+	_lap("p: stream edge")
 	if car == null or car.freeze:
 		return
 	var p := car.global_position
@@ -2810,6 +2875,7 @@ func _physics_process(_dt: float) -> void:
 					break
 			if inside:
 				break
+	_lap("p: below")
 	if inside != car_below:
 		car_below = inside
 		car.collision_mask = 1 if inside else 3

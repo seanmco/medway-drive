@@ -2118,7 +2118,7 @@ static func build(feats: Array, key := "") -> Dictionary:
 				rc = lin(SURFACE[surf])
 				if surf in ["paving_stones","sett","bricks","cobblestone"]: rc.a=0.6
 			if old_town:
-				rc=lin("#665653")
+				rc=lin("#7b5b4f")   # warm red-brown block paving (Street View, Oct 2026)
 				rc.a=0.6
 			flats[L_MAJOR if st[2] else L_MINOR].ribbon(p, w, rc, true, hts)
 			if raised:
@@ -2268,6 +2268,8 @@ static func build(feats: Array, key := "") -> Dictionary:
 			var rise := maxf(0.0,float(pb[1].get("_hr","0"))*0.1-wall)
 			landmarks.append([pb[1]._site,pb[0],float(pb[1].get("_g","0"))*0.1,wall+minf(rise,3)*0.5,rise])
 	_dress(dress, flats[L_MARK], detail, grid, segs, roads, bgrid, white, parked, parkcol, true)
+	_forecourts(pending_buildings, detail, grid, segs, roads, bgrid, pave)
+	_strood_crossings(feats, detail, segs, roads)
 	if dropped > 0 and OS.is_debug_build() and "--verbose" in OS.get_cmdline_user_args():
 		print("tile %s: %d buildings left out of driving lanes, %d trimmed back from embankments" % [key, dropped, banked])
 	tm["banked"] = banked
@@ -2319,6 +2321,35 @@ static func build(feats: Array, key := "") -> Dictionary:
 			got += 1
 			budget -= 1
 
+	# Strood High Street: young street trees in pits along the footway, about 14 m apart (Street View, Sept 2026)
+	var street_trees := PackedVector2Array()
+	for k in range(0, trees.size(), 5):
+		if _strood_hs(Vector2(trees[k], trees[k + 1])):
+			street_trees.append(Vector2(trees[k], trees[k + 1]))
+	for o in range(0, segs.size(), SEG):
+		var ri := int(segs[o + 4])
+		if ri >= roads.size() or roads[ri][2] != "primary":
+			continue
+		var sa := Vector2(segs[o], segs[o + 1])
+		var sb := Vector2(segs[o + 2], segs[o + 3])
+		# the shops start west of the station junction; the bridge approach has no street trees
+		if not (_strood_hs(sa) and _strood_hs(sb)) or sa.x > -2230.0 or sa.distance_to(sb) < 3.0:
+			continue
+		var ax := (sb - sa).normalized()
+		var nrm := Vector2(-ax.y, ax.x)
+		var off: float = float(roads[ri][3]) * 0.5 + 1.25
+		for side: float in [-1.0, 1.0]:
+			var q: Vector2 = (sa + sb) * 0.5 + nrm * side * off
+			var near := false
+			for st in street_trees:
+				if st.distance_to(q) < 13.0:
+					near = true
+					break
+			var gq := Terrain.height(q.x, q.y)
+			if near or _in_building(bgrid, q) or _kerb_dist(grid, segs, roads, q) < 0.9 or works.in_lane(q, gq, 2.5, 2.5, -0.25):
+				continue
+			street_trees.append(q)
+			trees.append_array(PackedFloat32Array([q.x, q.y, hs(q.x * 0.7 + q.y), gq, 6.0 + hs(q.y * 0.3) * 1.5]))
 	tm["land and trees"] = Time.get_ticks_msec() - tl
 	tl = Time.get_ticks_msec()
 	var layers := []
@@ -2482,6 +2513,8 @@ static func _building(p: PackedVector2Array, t: Dictionary, walls: Solid, roofs:
 	var base := y0 - 0.4
 	var roch := ring[0].distance_to(Geometry2D.get_closest_point_to_segment(ring[0],Vector2(-1908,-148),Vector2(-1570,448)))<65
 	var luton := ring[0].distance_to(Vector2(1190,2220))<157
+	var strood := _strood_hs(ring[0])
+	var oldtown := roch or luton or strood
 	var H := float(String(t.get("height", "0")).to_float())
 	var rise := -1.0
 	var measured := t.has("_hw")
@@ -2494,7 +2527,7 @@ static func _building(p: PackedVector2Array, t: Dictionary, walls: Solid, roofs:
 			H = lv * 3.1 + 1.0
 	if not H > 0.0:
 		H = BUILD_H.get(t["building"], 9.0 if absf(A) > 700.0 else 6.5 + hs(id) * 2.5)
-	if (roch or luton) and not t.has("_site"):
+	if oldtown and not t.has("_site"):
 		var levels:=int(t.get("building:levels","0"))
 		if levels>0 and levels<=4 and H<levels*2.85:
 			rise=maxf(1.0,H+rise-levels*2.85)
@@ -2503,6 +2536,9 @@ static func _building(p: PackedVector2Array, t: Dictionary, walls: Solid, roofs:
 	var bt: String = t["building"]
 	var shape: String = t.get("roof:shape", "")
 	var ind := bt in ["industrial", "warehouse", "retail", "commercial", "supermarket", "manufacture", "hangar"] or absf(A) > 1500.0
+	# on the old high streets a mapped "retail" building is a terraced shop with rooms above, not a shed
+	if oldtown and bt in ["retail", "commercial"] and absf(A) < 900.0:
+		ind = false
 	var wc := lin(SHED[int(hs(id + 1.0) * SHED.size())] if ind else BRICK[int(hs(id + 1.0) * BRICK.size())])
 	wc = tag_colour(t, "building:colour", wc)
 	if t.has("shop") or t.has("_shop") or bt in ["retail", "kiosk", "supermarket"]:
@@ -2511,11 +2547,11 @@ static func _building(p: PackedVector2Array, t: Dictionary, walls: Solid, roofs:
 		var alpha:=wc.a
 		wc = lin(BRICK[int(hs(id + 1.0) * 4.0)])
 		wc.a=alpha
-	if (roch or luton) and not ind and not t.has("_site"):
+	if oldtown and not ind and not t.has("_site"):
 		var shop_alpha:=wc.a
 		if luton and not t.has("shop") and not t.has("amenity") and hs(id+9.0)<0.47: shop_alpha=1.0
 		if not t.has("building:colour"):
-			var shades:=["#92684f","#a06651","#ded6c3","#b6a384","#806551","#dfd9ce"] if roch else ["#cbc4b8","#9f745b","#c1b7a5","#866653","#dfd9cd"]
+			var shades:=["#92684f","#a06651","#ded6c3","#b6a384","#806551","#dfd9ce"] if roch else (["#8e5a45","#a0705a","#d9d2c2","#7d5446","#c9b89a","#e2ddd2"] if strood else ["#cbc4b8","#9f745b","#c1b7a5","#866653","#dfd9cd"])
 			wc=lin(shades[int(hs(id)*shades.size())%shades.size()])
 		if t.get("name","") in ["Eastgate House","Restoration House"]: wc=lin("#985641")
 		elif t.get("name","")=="The Six Poor Travellers' House": wc=lin("#d1c3ad")
@@ -2529,12 +2565,12 @@ static func _building(p: PackedVector2Array, t: Dictionary, walls: Solid, roofs:
 	var pitched := false
 	if shape in ["gabled", "hipped", "pitched", "half-hipped", "gambrel", "mansard", "saltbox"]:
 		pitched = true
-	elif shape == "" and not ind and H <= 15.0 and ring.size() <= 14 and absf(A) < 1200.0:
+	elif shape == "" and not ind and H <= 15.0 and ring.size() <= (24 if oldtown else 14) and absf(A) < 1200.0:
 		pitched = not measured or rise > 1.2
 	var n := ring.size()
 	var u := 0.0
 	var top := H if pitched else flat_h
-	if pitched and not ind and not roch and not luton and absf(A) > 28.0 and absf(A) < 260.0 and H < 11.0 and wc.a > 0.75 and not t.has("_site"):
+	if pitched and not ind and not oldtown and absf(A) > 28.0 and absf(A) < 260.0 and H < 11.0 and wc.a > 0.75 and not t.has("_site"):
 		_house_front(ring, y0, H, rise if rise > 0.0 else 2.2, id, detail, grid, segs)
 	var fv := maxf(1.0,roundf((y0 + top - base)/3.1))
 	for i in n:
@@ -2546,7 +2582,7 @@ static func _building(p: PackedVector2Array, t: Dictionary, walls: Solid, roofs:
 			continue
 		var nn := Vector3(d.y / L, 0.0, -d.x / L)
 		var u1 := u + L / 3.6
-		if (roch or luton) and L>2.8 and L<40 and top>3:
+		if oldtown and L>2.8 and L<40 and top>3:
 			var axis:=d/L
 			var mid:Vector2=(a+b)*0.5
 			var outward:=Vector2(nn.x,nn.z)
@@ -2554,14 +2590,39 @@ static func _building(p: PackedVector2Array, t: Dictionary, walls: Solid, roofs:
 			var trim:=lin("#d4c7b2" if roch else "#aba397")
 			detail.block(mid,axis,y0+top-0.24,L,0.22,0.36,trim)
 			if wc.a<0.75:
+				var front:=trim
+				if roch:
+					var paints:=["#1f3b2c","#1d2a44","#5a1f26","#2b2d2f","#e9e2d0","#2f4a3c","#3a2430"]
+					front=lin(paints[int(hs(id+i*1.7)*paints.size())%paints.size()])
 				for end in [-1,1]:
-					detail.block(mid+axis*(L*0.5-0.12)*end,axis,y0,0.20,2.85,0.28,trim)
-				detail.block(mid,axis,y0+2.66,L,0.12,0.46,trim)
+					detail.block(mid+axis*(L*0.5-0.12)*end,axis,y0,0.20,2.85,0.28,front)
+				# Rochester's independent shops have painted timber fronts in deep heritage colours, a deep fascia with
+				# thin gilt lines and a stall riser (Street View, Oct 2026; Gemini); elsewhere a plain stone trim
+				if roch:
+					detail.block(mid,axis,y0+2.5,L,0.62,0.4,front)
+					detail.block(mid+outward*0.205,axis,y0+2.56,L-0.5,0.03,0.02,lin("#b8944e"))
+					detail.block(mid+outward*0.205,axis,y0+3.06,L-0.5,0.03,0.02,lin("#b8944e"))
+					detail.block(mid,axis,y0,L-0.3,0.55,0.24,front)
+				else:
+					detail.block(mid,axis,y0+2.66,L,0.12,0.46,trim)
 				if roch and L<10 and i%2==0:
 					var pin:=mid+axis*L*0.32
 					detail.block(pin+outward*0.56,axis,y0+4.0,0.06,0.06,1.25,lin("#212424"))
 					detail.block(pin+outward*0.73,axis,y0+3.18,0.12,0.76,0.8,lin("#173130"))
 					detail.block(pin+outward*0.73,axis,y0+3.2,0.14,0.04,0.8,lin("#c4a364"))
+			# Rochester's street lights: black lanterns on scrolled iron brackets fixed to the shop fronts at first-floor
+			# level, about one front in two (Street View, Oct 2026)
+			if roch and L >= 4.5 and top > 5.0 and hs(id + i * 3.1) < 0.5 and _road_dist(grid, segs, mid + outward * 1.0) < 9.0:
+				var lp := mid - axis * L * 0.3
+				var lk := lin("#1b1c1e")
+				detail.block(lp + outward * 0.08, axis, y0 + 4.3, 0.16, 0.5, 0.1, lk)
+				detail.block(lp + outward * 0.38, axis, y0 + 4.62, 0.05, 0.05, 0.62, lk)
+				detail.block(lp + outward * 0.3, axis, y0 + 4.4, 0.04, 0.04, 0.45, lk)
+				detail.block(lp + outward * 0.68, axis, y0 + 4.5, 0.05, 0.14, 0.05, lk)
+				detail.block(lp + outward * 0.68, axis, y0 + 4.42, 0.3, 0.08, 0.3, lk)
+				detail.block(lp + outward * 0.68, axis, y0 + 3.92, 0.26, 0.5, 0.26, lin("#eedfc2"))
+				detail.block(lp + outward * 0.68, axis, y0 + 3.86, 0.2, 0.08, 0.2, lk)
+				detail.block(lp + outward * 0.68, axis, y0 + 4.42, 0.36, 0.05, 0.36, lk)
 			if i==0 and not ind and rise>0 and top>4:
 				var stack:=mid-outward*1.2
 				detail.block(stack,axis,y0+top-0.5,1.1,rise+1.1,0.66,lin("#724539"))
@@ -2589,6 +2650,12 @@ static func _building(p: PackedVector2Array, t: Dictionary, walls: Solid, roofs:
 	for q in ring:
 		bb = bb.expand(q)
 	_grid_add(bgrid, bb.position.x, bb.position.y, bb.end.x, bb.end.y, ring)
+
+
+## Strood High Street and the shops of North Street and Commercial Road at its west end (the one-way loop).
+static func _strood_hs(q: Vector2) -> bool:
+	return q.distance_to(Geometry2D.get_closest_point_to_segment(q, Vector2(-2140, -385), Vector2(-2420, -630))) < 40.0 \
+			or q.distance_to(Geometry2D.get_closest_point_to_segment(q, Vector2(-2420, -630), Vector2(-2590, -655))) < 40.0
 
 
 const DOORS := ["#1d2f4f", "#5a1a1c", "#1f3a2a", "#151618", "#e6e3da", "#6b4a2e", "#3d4650"]
@@ -2867,11 +2934,34 @@ static func _street(mesh:Solid,walk:Array,grid:Dictionary,segs:PackedFloat32Arra
 			var fraction:float=(next-dist)/length
 			var centre:=a.lerp(b,fraction)
 			var h:=lerpf(heights[j-1],heights[j],fraction)
+			# Rochester: strings of bunting across the street from front to front (Street View, Oct 2026)
+			if not luton and index%6==2:
+				var span:=half*2.0+5.0
+				mesh.block(centre,normal,h+6.3,span,0.03,0.03,lin("#2a2a2a"))
+				var flags:=[lin("#c8323a"),lin("#2f5fa8"),lin("#e8c23a"),lin("#f2f2ee"),lin("#3d8a4a")]
+				var nf:=int(span/0.55)
+				for fi in nf:
+					var at:Vector2=centre+normal*(-span*0.5+(fi+0.5)*span/nf)
+					mesh.block(at,normal,h+5.98,0.26,0.3,0.02,flags[(fi+index)%flags.size()])
 			for side in [-1,1]:
 				var q:Vector2=centre+normal*side*(half+0.52)
 				if _in_building(bgrid,q) or _road_dist(grid,segs,q)<half+0.1: continue
 				if index%7==(0 if side==1 else 3):
 					var pole:=blue if luton else iron
+					if not luton:
+						# street furniture instead: black cast-iron bins with gold bands, and timber benches (Street View, Oct 2026)
+						var furn := int(hs(q.x * 0.31 + q.y) * 4.0)
+						if furn == 0:
+							mesh.block(q, axis, h, 0.5, 0.95, 0.5, lin("#1c1d1f"))
+							mesh.block(q, axis, h + 0.72, 0.54, 0.06, 0.54, lin("#b8944e"))
+							mesh.block(q, axis, h + 0.95, 0.42, 0.08, 0.42, lin("#1c1d1f"))
+						elif furn == 1:
+							for leg: float in [-0.7, 0.7]:
+								mesh.block(q + axis * leg, axis, h, 0.08, 0.45, 0.5, lin("#1c1d1f"))
+							mesh.block(q, axis, h + 0.45, 1.7, 0.06, 0.45, lin("#7a5a3c"))
+							mesh.block(q - normal * side * 0.2, axis, h + 0.55, 1.7, 0.4, 0.05, lin("#7a5a3c"))
+						# Rochester's street lights are lanterns on the shop fronts (see _building), not columns
+						continue
 					mesh.block(q,axis,h-0.25,0.17,1.12,0.17,pole)
 					mesh.block(q,axis,h+0.8,0.10,4.55,0.10,pole)
 					var lamp:Vector2=q-normal*side*0.59
@@ -2933,6 +3023,139 @@ static func _signs(shops: Array, grid: Dictionary, segs: PackedFloat32Array) -> 
 	return out
 
 
+## Old high streets (Rochester, Strood, Luton): the paving runs from the kerb to the shop doors. The map's
+## pavement is a 2 m strip beside each road, so any gap between it and a shopfront is filled with the same
+## paving, wall by wall, up to 9 m deep, never across another building.
+static func _roch_hs(q: Vector2) -> bool:
+	return q.distance_to(Geometry2D.get_closest_point_to_segment(q, Vector2(-1908, -148), Vector2(-1570, 448))) < 65.0
+
+static func _forecourts(pending: Array, mesh: Solid, grid: Dictionary, segs: PackedFloat32Array, roads: Array, bgrid: Dictionary, pave: Color) -> void:
+	for pb in pending:
+		var full: PackedVector2Array = pb[0]
+		if full.size() < 4:
+			continue
+		var ring := full.slice(0, full.size() - 1)
+		if not (_roch_hs(ring[0]) or _strood_hs(ring[0]) or ring[0].distance_to(Vector2(1190, 2220)) < 157.0):
+			continue
+		for i in ring.size():
+			var a := ring[i]
+			var b := ring[(i + 1) % ring.size()]
+			var L := a.distance_to(b)
+			if L < 1.5:
+				continue
+			var axis := (b - a) / L
+			var mid := (a + b) * 0.5
+			var out := Vector2(axis.y, -axis.x)
+			if Geometry2D.is_point_in_polygon(mid + out * 0.15, ring):
+				out = -out
+			var gap := -1.0
+			var s := 0.3
+			while s < 9.0:
+				var q := mid + out * s
+				if _in_building(bgrid, q):
+					break
+				if _kerb_dist(grid, segs, roads, q) < 2.05:
+					gap = s
+					break
+				s += 0.5
+			if gap < 0.5:
+				continue
+			var edge := mid + out * gap
+			var top := Terrain.height(edge.x, edge.y) + 0.1
+			mesh.block(mid + out * (gap * 0.5 + 0.05), axis, top - 0.45, L, 0.45, gap + 0.1, pave)
+
+
+## Distance from q to the nearest road's edge (its centre line less half its width).
+## Strood's main roads: a signal crossing wherever a mapped footway crosses them (the map keeps no crossing
+## tags here). White studs across, zig-zags along both kerbs, buff tactile paving and a signal pole at each
+## end (Street View, Sept 2026; Gemini: the gyratory has signalised crossings with zig-zags and tactile paving).
+static func _strood_crossings(feats: Array, mesh: Solid, segs: PackedFloat32Array, roads: Array) -> void:
+	var white := lin("#e6e3d8")
+	var tactile := lin("#c9a96b")
+	var pole := lin("#3a3d40")
+	var done := PackedVector2Array()
+	for f in feats:
+		var t: Dictionary = f["t"]
+		if t.get("highway", "") not in ["footway", "path", "pedestrian"]:
+			continue
+		var p: Array = f["p"]
+		for k in range(0, p.size() - 3, 2):
+			var fa := Vector2(p[k], p[k + 1]) * 0.1
+			var fb := Vector2(p[k + 2], p[k + 3]) * 0.1
+			if not (_strood_hs(fa) or _strood_hs(fb)):
+				continue
+			for o in range(0, segs.size(), SEG):
+				var ri := int(segs[o + 4])
+				if ri >= roads.size() or roads[ri][2] not in ["primary", "secondary"]:
+					continue
+				var sa := Vector2(segs[o], segs[o + 1])
+				var sb := Vector2(segs[o + 2], segs[o + 3])
+				var hit = Geometry2D.segment_intersects_segment(fa, fb, sa, sb)
+				if hit == null:
+					continue
+				var q: Vector2 = hit
+				var near := false
+				for d in done:
+					if d.distance_to(q) < 12.0:
+						near = true
+						break
+				if near:
+					continue
+				done.append(q)
+				var ax := (sb - sa).normalized()
+				var nr := Vector2(-ax.y, ax.x)
+				var half: float = float(roads[ri][3]) * 0.5
+				var tt := clampf((q - sa).dot(ax) / maxf(sa.distance_to(sb), 0.01), 0.0, 1.0)
+				var h := lerpf(segs[o + 5], segs[o + 6], tt) + 0.03
+				# two lines of studs across the road, 2.6 m apart
+				for side: float in [-1.3, 1.3]:
+					var n := int(half * 2.0 / 0.6)
+					for s in n:
+						var at := q + ax * side + nr * (-half + (s + 0.5) * half * 2.0 / n)
+						mesh.block(at, ax, h, 0.12, 0.02, 0.12, white)
+					# stop lines 1.7 m back from the studs
+					mesh.block(q + ax * side * 2.6, nr, h, half * 2.0 - 0.4, 0.02, 0.3, white)
+				# zig-zags along both kerbs, 8 marks each way
+				for dir: float in [-1.0, 1.0]:
+					for kerb_side: float in [-1.0, 1.0]:
+						for z in 8:
+							var u0: float = dir * (3.2 + z * 1.0)
+							var w0: float = kerb_side * (half - 0.35 - (0.25 if z % 2 == 0 else 0.0))
+							var w1: float = kerb_side * (half - 0.35 - (0.0 if z % 2 == 0 else 0.25))
+							var a2 := q + ax * u0 + nr * w0
+							var b2 := q + ax * (u0 + dir * 1.0) + nr * w1
+							var dv := b2 - a2
+							mesh.block((a2 + b2) * 0.5, dv.normalized(), h, dv.length(), 0.02, 0.1, white)
+				# tactile paving and a signal pole at each end
+				for e: float in [-1.0, 1.0]:
+					var foot := q + nr * e * (half + 1.0)
+					var fh := Terrain.height(foot.x, foot.y) + 0.14
+					mesh.block(foot, nr, maxf(fh, h + 0.1), 2.6, 0.02, 1.2, tactile)
+					var pp := q + nr * e * (half + 0.6) + ax * 1.7
+					var ph := maxf(Terrain.height(pp.x, pp.y), h)
+					mesh.block(pp, ax, ph, 0.12, 3.0, 0.12, pole)
+					mesh.block(pp, ax, ph + 2.1, 0.32, 0.75, 0.26, lin("#1a1a1a"))
+					mesh.block(pp + nr * e * 0.14, ax, ph + 2.55, 0.2, 0.2, 0.03, lin("#c23a2a"))
+					mesh.block(pp + nr * e * 0.14, ax, ph + 2.25, 0.2, 0.2, 0.03, lin("#3aa65a"))
+					mesh.block(pp, ax, ph + 1.05, 0.16, 0.22, 0.14, lin("#d6b02a"))   # push-button box
+
+static func _kerb_dist(grid: Dictionary, segs: PackedFloat32Array, roads: Array, q: Vector2) -> float:
+	var best := INF
+	var c := Vector2i(floori(q.x / 40.0), floori(q.y / 40.0))
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			var cell := c + Vector2i(dx, dz)
+			if not grid.has(cell):
+				continue
+			for si in grid[cell]:
+				var o := int(si) * SEG
+				var ri := int(segs[o + 4])
+				var half: float = float(roads[ri][3]) * 0.5 if ri < roads.size() else 3.0
+				var p := Geometry2D.get_closest_point_to_segment(q, Vector2(segs[o], segs[o + 1]), Vector2(segs[o + 2], segs[o + 3]))
+				best = minf(best, p.distance_to(q) - half)
+	return best
+
+
 static func _road_dist(grid: Dictionary, segs: PackedFloat32Array, q: Vector2) -> float:
 	var best := INF
 	var c := Vector2i(floori(q.x / 40.0), floori(q.y / 40.0))
@@ -2982,6 +3205,40 @@ static func _asphalt_mask(lines:Array,origin:Vector2) -> Image:
 				img.blend_rect(stamp,rect,Vector2i(roundi(c.x)-ri,roundi(c.y)-ri))
 	img.convert(Image.FORMAT_R8)
 	return img
+## Town centres where the map leaves the ground blank (no land use) are paved, not grass: Rochester High Street
+## (Street View, Oct 2026) and Strood's High Street, North Street and Commercial Road (Street View and the
+## aerial view, Sept 2026: paving, car parks and street trees, almost no grass). Each is [a, b, half width].
+const PAVED_CENTRES := [[Vector2(-1908, -148), Vector2(-1570, 448), 22.0],
+	[Vector2(-2140, -385), Vector2(-2420, -630), 30.0], [Vector2(-2420, -630), Vector2(-2590, -655), 30.0],
+	[Vector2(-2395, -880), Vector2(-2411, -645), 25.0], [Vector2(-2299, -513), Vector2(-2600, -547), 25.0]]
+
+static func _paved_centres(px: PackedByteArray, i: int, j: int, ln: int) -> void:
+	var cell := 1000.0 / ln
+	var o := Vector2(i * 1000.0, j * 1000.0)
+	for zone in PAVED_CENTRES:
+		var a: Vector2 = zone[0]
+		var b: Vector2 = zone[1]
+		var w: float = zone[2]
+		var lo := Vector2(minf(a.x, b.x) - w, minf(a.y, b.y) - w) - o
+		var hi := Vector2(maxf(a.x, b.x) + w, maxf(a.y, b.y) + w) - o
+		var x0 := clampi(floori(lo.x / cell), 0, ln)
+		var x1 := clampi(ceili(hi.x / cell), 0, ln)
+		var z0 := clampi(floori(lo.y / cell), 0, ln)
+		var z1 := clampi(ceili(hi.y / cell), 0, ln)
+		for zi in range(z0, z1):
+			for xi in range(x0, x1):
+				var k := zi * ln + xi
+				if px[k * 4 + 3] != 0:
+					continue
+				var q := o + Vector2((xi + 0.5) * cell, (zi + 0.5) * cell)
+				if q.distance_to(Geometry2D.get_closest_point_to_segment(q, a, b)) > w:
+					continue
+				px[k * 4] = 151
+				px[k * 4 + 1] = 146
+				px[k * 4 + 2] = 137
+				px[k * 4 + 3] = 255
+
+
 static func _ground(i: int, j: int) -> Dictionary:
 	var near := Terrain.mesh_arrays(i, j, 1)
 	if near.is_empty():
@@ -3015,6 +3272,7 @@ static func _ground(i: int, j: int) -> Dictionary:
 			px[k * 4 + 1] = int(c.g * 255.0)
 			px[k * 4 + 2] = int(c.b * 255.0)
 			px[k * 4 + 3] = 0 if raw[k] == 0 else 255
+		_paved_centres(px, i, j, ln)
 		img = Image.create_from_data(ln, ln, false, Image.FORMAT_RGBA8, px)
 		img.generate_mipmaps()
 	return {"near": near, "mid": mid, "far": far, "faces": faces, "land": img}
