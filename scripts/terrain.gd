@@ -96,7 +96,28 @@ static func land(i: int, j: int) -> PackedByteArray:
 ## Ground mesh for one tile. step: samples per vertex (1 = 5 m, 4 = 20 m).
 ## Returns [vertices, normals, uvs, indices]. Skirts hide cracks between detail levels.
 static func mesh_arrays(i: int, j: int, step: int) -> Array:
-	var h := tile(i, j)
+	return mesh_from(tile(i, j), i, j, step)
+
+
+## Height of the drawn ground mesh of tile (i, j) built from heights h (n x n): the grid's triangles split each
+## cell along the diagonal from (a + 1, b) to (a, b + 1), as mesh_from() and collision_from() lay them.
+static func mesh_height(h: PackedFloat32Array, i: int, j: int, x: float, z: float) -> float:
+	if h.size() != n * n:
+		return height(x, z)
+	var fx := (x - i * TILE) / res
+	var fz := (z - j * TILE) / res
+	var a := clampi(floori(fx), 0, n - 2)
+	var b := clampi(floori(fz), 0, n - 2)
+	var tx := clampf(fx - a, 0.0, 1.0)
+	var tz := clampf(fz - b, 0.0, 1.0)
+	var k := b * n + a
+	if tx + tz <= 1.0:
+		return h[k] + tx * (h[k + 1] - h[k]) + tz * (h[k + n] - h[k])
+	return h[k + n + 1] + (1.0 - tx) * (h[k + n] - h[k + n + 1]) + (1.0 - tz) * (h[k + 1] - h[k + n + 1])
+
+
+## The same mesh from given heights (TileBuilder fits the ground to the road edges first).
+static func mesh_from(h: PackedFloat32Array, i: int, j: int, step: int) -> Array:
 	if h.is_empty():
 		return []
 	var m := (n - 1) / step + 1
@@ -155,7 +176,10 @@ static func mesh_arrays(i: int, j: int, step: int) -> Array:
 
 ## Collision faces for one tile at full detail.
 static func collision_faces(i: int, j: int) -> PackedVector3Array:
-	var h := tile(i, j)
+	return collision_from(tile(i, j), i, j)
+
+
+static func collision_from(h: PackedFloat32Array, i: int, j: int) -> PackedVector3Array:
 	var f := PackedVector3Array()
 	if h.is_empty():
 		return f

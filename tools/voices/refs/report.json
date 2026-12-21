@@ -1,0 +1,200 @@
+{
+  "sam": {
+    "voice": "en_GB-vctk-medium",
+    "speaker": "p274",
+    "speaker_index": 10,
+    "note": "Essex, estuary",
+    "seconds": 18.7,
+    "median_pitch_hz": 98.6,
+    "expected": "m",
+    "measured": "m",
+    "ok": true
+  },
+  "kit": {
+    "voice": "en_GB-vctk-medium",
+    "speaker": "p243",
+    "speaker_index": 81,
+    "note": "London",
+    "seconds": 17.6,
+    "median_pitch_hz": 119.3,
+    "expected": "m",
+    "measured": "m",
+    "ok": true
+  },
+  "mags": {
+    "voice": "en_GB-southern_english_female-low",
+    "speaker": 0,
+    "speaker_index": 0,
+    "note": "southern, older",
+    "seconds": 17.5,
+    "median_pitch_hz": 193.3,
+    "expected": "f",
+    "measured": "f",
+    "ok": true
+  },
+  "havisham": {
+    "voice": "en_GB-cori-high",
+    "speaker": 0,
+    "speaker_index": 0,
+    "note": "RP, the villain",
+    "seconds": 19.7,
+    "median_pitch_hz": 241.4,
+    "expected": "f",
+    "measured": "f",
+    "ok": true
+  },
+  "brice": {
+    "voice": "en_GB-vctk-medium",
+    "speaker": "p258",
+    "speaker_index": 57,
+    "note": "southern England, big man",
+    "seconds": 15.0,
+    "median_pitch_hz": 114.6,
+    "expected": "m",
+    "measured": "m",
+    "ok": true
+  },
+  "hitchhiker": {
+    "voice": "en_GB-vctk-medium",
+    "speaker": "p228",
+    "speaker_index": 90,
+    "note": "southern England, soft",
+    "seconds": 18.4,
+    "median_pitch_hz": 196.1,
+    "expected": "f",
+    "measured": "f",
+    "ok": true
+  },
+  "boz": {
+    "voice": "en_GB-vctk-medium",
+    "speaker": "p227",
+    "speaker_index": 82,
+    "note": "Cumbria, storyteller",
+    "seconds": 18.8,
+    "median_pitch_hz": 115.2,
+    "expected": "m",
+    "measured": "m",
+    "ok": true
+  },
+  "tay": {
+    "voice": "en_GB-vctk-medium",
+    "speaker": "p240",
+    "speaker_index": 86,
+    "note": "southern England, young",
+    "seconds": 16.5,
+    "median_pitch_hz": 233.2,
+    "expected": "f",
+    "measured": "f",
+    "ok": true
+  },
+  "dex": {
+    "voice": "en_GB-vctk-medium",
+    "speaker": "p226",
+    "speaker_index": 95,
+    "note": "Surrey",
+    "seconds": 18.7,
+    "median_pitch_hz": 109.4,
+    "expected": "m",
+    "measured": "m",
+    "ok": true
+  },
+  "pete": {
+    "voice": "en_GB-vctk-medium",
+    "speaker": "p259",
+    "speaker_index": 4,
+    "note": "Nottingham",
+    "seconds": 17.2,
+    "median_pitch_hz": 116.6,
+    "expected": "m",
+    "measured": "m",
+    "ok": true
+  },
+  "len": {
+    "voice": "en_GB-northern_english_male-medium",
+    "speaker": 0,
+    "speaker_index": 0,
+    "note": "northern, older",
+    "seconds": 16.3,
+    "median_pitch_hz": 106.9,
+    "expected": "m",
+    "measured": "m",
+    "ok": true
+  },
+  "col": {
+    "voice": "en_GB-vctk-medium",
+    "speaker": "p278",
+    "speaker_index": 64,
+    "note": "Cheshire, big",
+    "seconds": 15.5,
+    "median_pitch_hz": 108.8,
+    "expected": "m",
+    "measured": "m",
+    "ok": true
+  },
+  "spanner": {
+    "voice": "en_GB-vctk-medium",
+    "speaker": "p279",
+    "speaker_index": 69,
+    "note": "Leicester",
+    "seconds": 13.6,
+    "median_pitch_hz": 121.4,
+    "expected": "m",
+    "measured": "m",
+    "ok": true
+  },
+  "doreen": {
+    "voice": "en_GB-vctk-medium",
+    "speaker": "p244",
+    "speaker_index": 48,
+    "note": "Manchester, nan",
+    "seconds": 14.9,
+    "median_pitch_hz": 206.5,
+    "expected": "f",
+    "measured": "f",
+    "ok": true
+  },
+  "ravi": {
+    "voice": "en_GB-aru-medium",
+    "speaker": 3,
+    "speaker_index": 3,
+    "note": "aru speaker",
+    "seconds": 22.5,
+    "median_pitch_hz": 105.7,
+    "expected": "m",
+    "measured": "m",
+    "ok": true
+  },
+  "lantern_boys": {
+    "voice": "en_GB-vctk-medium",
+    "speaker": "p254",
+    "speaker_index": 76,
+    "note": "Surrey, crew",
+    "seconds": 14.9,
+    "median_pitch_hz": 78.3,
+    "expected": "m",
+    "measured": "m",
+    "ok": true
+  },
+  "brook_end": {
+    "voice": "en_GB-vctk-medium",
+    "speaker": "p270",
+    "speaker_index": 12,
+    "note": "Yorkshire, crew",
+    "seconds": 17.4,
+    "median_pitch_hz": 100.9,
+    "expected": "m",
+    "measured": "m",
+    "ok": true
+  },
+  "unknown": {
+    "voice": "en_GB-vctk-medium",
+    "speaker": "p237",
+    "speaker_index": 102,
+    "note": "Fife, withheld caller",
+    "seconds": 15.9,
+    "median_pitch_hz": 79.6,
+    "expected": "m",
+    "measured": "m",
+    "ok": true
+  }
+}

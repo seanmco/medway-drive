@@ -1,0 +1,30 @@
+fire_station frame check: 0.000 m
+  appliance door at local x -6.1: ground +0.09 m from the model level, door foot -0.12
+  appliance door at local x 1.9: ground -0.33 m from the model level, door foot -0.45
+  appliance door at local x 9.9: ground -0.80 m from the model level, door foot -0.92
+  north face: ground -1.54 m from the model level
+old_fire_station: 3773 tris, 13 materials, bbox x -19.4..19.6 y -18.3..17.7 z -2.0..15.9
+  node sign_tapntin: game (-533.26, 19.95, 900.46), readable face toward game dir (0.847, 0.532); local (10.74, 6.75, 4.46)
+  node sign_gurkha: game (-531.60, 15.31, 882.52), readable face toward game dir (0.523, -0.853); local (12.40, 2.11, -13.48)
+  node parking_spot: game (-530.53, 12.87, 902.17), car faces game dir (0.532, -0.847); local (13.47, -0.33, 6.17)
+chatham_station frame check: 0.000 m
+  station corner (-615.8, 1061.6): ground 16.67
+  station corner (-627.1, 1080.6): ground 17.53
+  station corner (-615.1, 1088.5): ground 17.50
+  station corner (-612.3, 1084.0): ground 17.15
+  station corner (-600.4, 1065.6): ground 17.46
+  station corner (-591.7, 1052.1): ground 18.68
+  station corner (-608.3, 1041.8): ground 19.21
+  station corner (-612.3, 1048.0): ground 17.26
+  station corner (-613.0, 1049.1): ground 17.08
+  station corner (-608.8, 1051.6): ground 16.90
+  station corner (-614.3, 1060.4): ground 16.78
+chatham_station: 3198 tris, 14 materials, bbox x -24.1..19.8 y -24.0..26.6 z -0.5..9.2
+  node sign_station: game (-623.82, 24.72, 1069.69), readable face toward game dir (-0.859, -0.511); local (-12.62, 3.72, 4.19)
+corner_pub: 2388 tris, 11 materials, bbox x -5.3..5.3 y -0.2..11.3 z -0.5..14.2
+  node sign_pub_hang: Godot local (4.89, 4.25, -0.11), readable face toward local dir (0.707, -0.707)
+  node sign_pub: Godot local (-0.75, 3.38, 0.30), readable face toward local dir (0.000, 1.000)
+shop_house: 548 tris, 12 materials, bbox x -3.1..3.1 y -0.4..10.3 z -0.5..10.4
+engine_shed: 2236 tris, 8 materials, bbox x -7.8..7.8 y -0.4..36.3 z -0.5..11.1
+brick_warehouse: 2296 tris, 11 materials, bbox x -10.2..10.2 y -1.9..14.3 z -0.5..13.6
+DONE

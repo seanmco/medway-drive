@@ -1,0 +1,213 @@
+{
+	"version": 1,
+	"note": "Act 1 director scenes for missions 4 (Sales Centre) and 5 (Low Tide), docs/STORY_MODE.md. Played by scripts/director.gd from 'scene' steps in data/missions/story_04.json and story_05.json. All dialogue is original; Kessling Trade Supplies and 'Dobbo' are invented. Same format as scenes_act1.json. Scenes out on the water keep cast figures ashore (figures stand on the ground, not in boats): Brice and Mags speak there as voices from the boats. Camera marks over the water use an absolute y (water surface is y 1.0), not above_ground, which would measure from the seabed.",
+	"scenes": {
+		"m4_estate": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"wide": {"pos": [-1055.0, 0.0, -1062.0], "above_ground": 5.0, "yaw": -142.0, "pitch": -8.0},
+				"wide_in": {"pos": [-1050.0, 0.0, -1055.0], "above_ground": 3.2, "yaw": -140.0, "pitch": -6.0},
+				"kit_close": {"pos": [-1043.0, 0.0, -1049.0], "above_ground": 1.7, "yaw": -139.0, "pitch": -3.0},
+				"mags_close": {"pos": [-1041.0, 0.0, -1045.0], "above_ground": 1.6, "yaw": -135.0, "pitch": -3.0},
+				"sam_close": {"pos": [-1037.0, 0.0, -1042.0], "above_ground": 1.7, "yaw": 39.0, "pitch": -3.0},
+				"three_shot": {"pos": [-1047.0, 0.0, -1052.0], "above_ground": 2.3, "yaw": -140.0, "pitch": -7.0},
+				"sam_mark": {"pos": [-1041.5, 0.0, -1047.5], "above_ground": 0.0, "yaw": -140.0},
+				"kit_mark": {"pos": [-1038.6, 0.0, -1044.0], "above_ground": 0.0, "yaw": 40.0},
+				"mags_start": {"pos": [-1033.0, 0.0, -1036.0], "above_ground": 0.0, "yaw": 35.0},
+				"mags_mark": {"pos": [-1036.5, 0.0, -1040.5], "above_ground": 0.0, "yaw": 35.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "fade", "to": 1.0, "dur": 0.0},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "place", "actor": "kit", "to": "kit_mark"},
+				{"at": 0.0, "do": "place", "actor": "mags", "to": "mags_start"},
+				{"at": 0.0, "do": "cam", "to": "wide"},
+				{"at": 0.1, "do": "fade", "to": 0.0, "dur": 1.2},
+				{"at": 0.2, "do": "cam", "from": "wide", "to": "wide_in", "dur": 6.0, "ease": "smooth"},
+				{"at": 0.4, "do": "say", "who": "boz", "text": "Medway City Estate. By day it sells tiles, tyres and trade discounts. By night it sells nothing, very quietly.", "dur": 5.4},
+				{"at": 1.5, "do": "walk", "actor": "mags", "to": "mags_mark", "speed": 1.1},
+				{"at": 6.0, "do": "cam", "to": "mags_close"},
+				{"at": 6.1, "do": "say", "who": "mags", "text": "There he is. Kit says ye've got soft hands.", "dur": 3.0},
+				{"at": 9.2, "do": "cam", "to": "kit_close"},
+				{"at": 9.3, "do": "say", "who": "kit", "text": "Steady hands. I said steady.", "dur": 2.2},
+				{"at": 11.7, "do": "cam", "to": "mags_close"},
+				{"at": 11.8, "do": "say", "who": "mags", "text": "Kessling Trade Supplies, by the water. Friday's takings sit in the office safe. Only the safe's broke, so they sit in a biscuit tin.", "dur": 6.0},
+				{"at": 18.0, "do": "cam", "to": "sam_close"},
+				{"at": 18.1, "do": "say", "who": "sam", "text": "How do you know that?", "dur": 1.8},
+				{"at": 20.1, "do": "cam", "to": "mags_close"},
+				{"at": 20.2, "do": "say", "who": "mags", "text": "I know the man who didn't fix it.", "dur": 2.4},
+				{"at": 22.8, "do": "cam", "to": "three_shot"},
+				{"at": 22.9, "do": "say", "who": "mags", "text": "Cash from the office, two pallets of cordless drills by the bay. Back my van up to the door. Nothing counts till it's in the van.", "dur": 5.8},
+				{"at": 28.9, "do": "say", "who": "kit", "text": "Like a fridge. Nothing's food till it's in the fridge.", "dur": 3.0},
+				{"at": 32.1, "do": "say", "who": "mags", "text": "Aye. Like a fridge. Kit, why are ye like this.", "dur": 3.0},
+				{"at": 35.3, "do": "cam", "to": "mags_close"},
+				{"at": 35.4, "do": "say", "who": "mags", "text": "The Lantern Boys have been sniffing round Kessling's. Red tracksuits, Gillingham lads. If they turn up, ye hold the door and ye don't argue.", "dur": 6.0},
+				{"at": 41.6, "do": "cam", "to": "kit_close"},
+				{"at": 41.7, "do": "say", "who": "kit", "text": "Tracksuits. To a robbery. Who wears a tracksuit to a robbery?", "dur": 3.2},
+				{"at": 45.1, "do": "cam", "to": "sam_close"},
+				{"at": 45.2, "do": "say", "who": "sam", "text": "Who wears orange?", "dur": 1.8},
+				{"at": 47.2, "do": "cam", "to": "kit_close"},
+				{"at": 47.3, "do": "say", "who": "kit", "text": "This is burnt amber.", "dur": 2.0},
+				{"at": 49.5, "do": "cam", "to": "three_shot", "fov": 55.0},
+				{"at": 49.6, "do": "say", "who": "mags", "text": "Keys are in her. I'll be on the phone. And Sam? Don't scratch my van.", "dur": 3.8},
+				{"at": 53.6, "do": "fade", "to": 1.0, "dur": 0.6},
+				{"at": 54.3, "do": "call", "name": "m4_mags_leaves", "remove_cast": ["mags"]},
+				{"at": 54.4, "do": "fade", "to": 0.0, "dur": 0.6}
+			]
+		},
+		"m4_red": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"yard": {"pos": [-836.0, 0.0, -650.0], "above_ground": 2.2, "yaw": -8.0, "pitch": -2.0},
+				"yard_push": {"pos": [-835.0, 0.0, -657.0], "above_ground": 1.9, "yaw": -8.0, "pitch": -1.0},
+				"van": {"pos": [-842.0, 0.0, -662.0], "above_ground": 1.7, "yaw": -130.0, "pitch": -3.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "cam", "to": "yard"},
+				{"at": 0.1, "do": "cam", "from": "yard", "to": "yard_push", "dur": 5.0, "ease": "smooth"},
+				{"at": 0.3, "do": "say", "who": "kit", "text": "Headlights. Red van. Red tracksuits. Oh, they've come in uniform.", "dur": 3.8},
+				{"at": 4.3, "do": "say", "who": "lantern_boys", "text": "Oi! That's our job, that is! We've been casing it since Tuesday!", "dur": 3.6},
+				{"at": 8.1, "do": "cam", "to": "van"},
+				{"at": 8.2, "do": "say", "who": "sam", "text": "We cased it ten minutes ago. Bit more efficient.", "dur": 2.8},
+				{"at": 11.2, "do": "say", "who": "kit", "text": "Hold the door. I'm right behind you. Slightly behind. Behind enough.", "dur": 3.6}
+			]
+		},
+		"m4_arches": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"wide": {"pos": [-2060.0, 0.0, -500.0], "above_ground": 5.0, "yaw": -40.0, "pitch": -7.0},
+				"two_shot": {"pos": [-2032.0, 0.0, -514.0], "above_ground": 1.9, "yaw": 45.0, "pitch": -4.0},
+				"kit_close": {"pos": [-2040.0, 0.0, -517.0], "above_ground": 1.7, "yaw": -130.0, "pitch": -3.0},
+				"river": {"pos": [-2070.0, 0.0, -470.0], "above_ground": 3.0, "yaw": 60.0, "pitch": 0.0},
+				"kit_mark": {"pos": [-2037.0, 0.0, -521.0], "above_ground": 0.0, "yaw": 40.0},
+				"sam_mark": {"pos": [-2039.5, 0.0, -518.0], "above_ground": 0.0, "yaw": -140.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "place", "actor": "kit", "to": "kit_mark"},
+				{"at": 0.0, "do": "cam", "to": "wide"},
+				{"at": 0.3, "do": "say", "who": "kit", "text": "Under the arch, lights off. Dobbo says nobody's looked under this arch since the trains were steam.", "dur": 4.8},
+				{"at": 5.3, "do": "cam", "to": "two_shot"},
+				{"at": 5.4, "do": "say", "who": "sam", "text": "Who's Dobbo?", "dur": 1.6},
+				{"at": 7.2, "do": "say", "who": "kit", "text": "Exactly.", "dur": 1.6},
+				{"at": 9.0, "do": "say", "who": "kit", "text": "She's on speaker. Say hello to Mags.", "dur": 2.6},
+				{"at": 11.8, "do": "say", "who": "mags", "text": "Kit says ye held off a van of Lantern Boys with a biscuit tin under yer arm. That's the spirit, lad.", "dur": 4.6},
+				{"at": 16.6, "do": "say", "who": "mags", "text": "My buyer takes the lot off the beach at Egypt Bay. Tomorrow, dusk, low water. Kit drives the van out tonight.", "dur": 5.4},
+				{"at": 22.2, "do": "cam", "to": "kit_close"},
+				{"at": 22.3, "do": "say", "who": "kit", "text": "Egypt Bay. There's no Egypt in it, you know. I checked. Not one pyramid.", "dur": 3.8},
+				{"at": 26.3, "do": "say", "who": "mags", "text": "Four hundred for Sam, after my cut. Don't spend it all on Kit.", "dur": 3.4},
+				{"at": 30.0, "do": "cam", "to": "river", "fov": 50.0},
+				{"at": 30.1, "do": "say", "who": "boz", "text": "Across the river, a man in a pressed blue jacket heard about a van full of drills, and smiled very politely.", "dur": 5.6},
+				{"at": 36.0, "do": "fade", "to": 1.0, "dur": 0.9},
+				{"at": 37.0, "do": "call", "name": "m4_done", "remove_cast": ["kit"]},
+				{"at": 37.1, "do": "fade", "to": 0.0, "dur": 0.6}
+			]
+		},
+		"m5_low_tide": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"bay": {"pos": [-1420.0, 9.0, -10600.0], "yaw": 164.0, "pitch": -9.0},
+				"bay_in": {"pos": [-1428.0, 7.5, -10575.0], "yaw": 160.0, "pitch": -8.0},
+				"mags_close": {"pos": [-1442.0, 0.0, -10535.0], "above_ground": 1.7, "yaw": -40.0, "pitch": -4.0},
+				"sam_close": {"pos": [-1437.0, 0.0, -10538.0], "above_ground": 1.7, "yaw": 159.0, "pitch": -3.0},
+				"kit_close": {"pos": [-1445.0, 0.0, -10522.0], "above_ground": 1.7, "yaw": 148.0, "pitch": -3.0},
+				"sam_mark": {"pos": [-1440.0, 0.0, -10530.0], "above_ground": 0.0, "yaw": -15.0},
+				"mags_mark": {"pos": [-1437.0, 0.0, -10540.0], "above_ground": 0.0, "yaw": 165.0},
+				"kit_mark": {"pos": [-1450.0, 0.0, -10514.0], "above_ground": 0.0, "yaw": -32.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "fade", "to": 1.0, "dur": 0.0},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "place", "actor": "mags", "to": "mags_mark"},
+				{"at": 0.0, "do": "place", "actor": "kit", "to": "kit_mark"},
+				{"at": 0.0, "do": "cam", "to": "bay"},
+				{"at": 0.1, "do": "fade", "to": 0.0, "dur": 1.5},
+				{"at": 0.2, "do": "cam", "from": "bay", "to": "bay_in", "dur": 7.0, "ease": "smooth"},
+				{"at": 0.5, "do": "say", "who": "boz", "text": "Egypt Bay at low water. Mud to the knees, sky to the ankles, and nobody about. That was the idea, anyway.", "dur": 5.6},
+				{"at": 6.4, "do": "cam", "to": "mags_close"},
+				{"at": 6.5, "do": "say", "who": "mags", "text": "Tide's out, lad. Out like a light. My buyer comes in at the turn, takes the lot off the beach, and we all go home rich and muddy.", "dur": 6.0},
+				{"at": 12.7, "do": "cam", "to": "kit_close"},
+				{"at": 12.8, "do": "say", "who": "kit", "text": "I got the van as far as a van goes and carried the rest up the sea wall. My arms have handed in their notice.", "dur": 4.4},
+				{"at": 17.4, "do": "cam", "to": "sam_close"},
+				{"at": 17.5, "do": "say", "who": "sam", "text": "Where's the buyer?", "dur": 1.8},
+				{"at": 19.5, "do": "cam", "to": "mags_close"},
+				{"at": 19.6, "do": "say", "who": "mags", "text": "Late. Buyers are always late. It's how ye know they're buyers.", "dur": 3.6},
+				{"at": 23.4, "do": "say", "who": "mags", "text": "Get the boxes into my launch. If he's not here by the turn, we take 'em round by water to the Yantlet. I know a man on Grain who knows a man.", "dur": 6.4},
+				{"at": 30.0, "do": "cam", "to": "kit_close"},
+				{"at": 30.1, "do": "say", "who": "kit", "text": "Everyone you know knows a man.", "dur": 2.2},
+				{"at": 32.5, "do": "cam", "to": "mags_close", "fov": 55.0},
+				{"at": 32.6, "do": "say", "who": "mags", "text": "That's what knowing is, Kit.", "dur": 2.6}
+			]
+		},
+		"m5_brice": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"water": {"pos": [-1440.0, 0.0, -10535.0], "above_ground": 3.5, "yaw": -21.0, "pitch": 0.0},
+				"water_tight": {"pos": [-1430.0, 6.5, -10560.0], "yaw": -21.0, "pitch": 1.0},
+				"mags_close": {"pos": [-1442.0, 0.0, -10535.0], "above_ground": 1.7, "yaw": -40.0, "pitch": -4.0},
+				"kit_close": {"pos": [-1445.0, 0.0, -10522.0], "above_ground": 1.7, "yaw": 148.0, "pitch": -3.0},
+				"mags_mark": {"pos": [-1437.0, 0.0, -10540.0], "above_ground": 0.0, "yaw": -20.0},
+				"kit_mark": {"pos": [-1450.0, 0.0, -10514.0], "above_ground": 0.0, "yaw": -32.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "mags", "to": "mags_mark"},
+				{"at": 0.0, "do": "place", "actor": "kit", "to": "kit_mark"},
+				{"at": 0.0, "do": "cam", "to": "water"},
+				{"at": 0.1, "do": "cam", "from": "water", "to": "water_tight", "dur": 6.0, "ease": "smooth", "fov": 40.0},
+				{"at": 0.4, "do": "say", "who": "boz", "text": "Two lights came on out on the river. Then two engines. Buyers are late. These were early.", "dur": 5.0},
+				{"at": 5.6, "do": "say", "who": "brice", "text": "Good evening, Mrs Magwood. Please don't get up.", "dur": 3.2},
+				{"at": 9.0, "do": "cam", "to": "mags_close"},
+				{"at": 9.1, "do": "say", "who": "mags", "text": "Deacon Brice. Ye're a long way from yer dockyard.", "dur": 3.0},
+				{"at": 12.3, "do": "say", "who": "brice", "text": "It's all one river, Mrs Magwood. I've come to collect what was sold on it without asking me first. Do bring the young man. He looks hard-working.", "dur": 6.6},
+				{"at": 19.1, "do": "say", "who": "mags", "text": "Engine, lad! Now! Go east and don't stop for anything with a light on it!", "dur": 4.0},
+				{"at": 23.3, "do": "cam", "to": "kit_close"},
+				{"at": 23.4, "do": "say", "who": "kit", "text": "I'll go round by road and meet you on Grain! Don't die, it'd upset my mum!", "dur": 4.0},
+				{"at": 27.5, "do": "call", "name": "m5_kit_runs", "remove_cast": ["kit", "mags"]}
+			]
+		},
+		"m5_taken": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"mouth": {"pos": [9760.0, 9.0, -9500.0], "yaw": -70.0, "pitch": -4.0},
+				"mouth_in": {"pos": [9770.0, 7.0, -9490.0], "yaw": -75.0, "pitch": -3.0},
+				"dark": {"pos": [9780.0, 4.5, -9480.0], "yaw": -100.0, "pitch": 2.0},
+				"wheel": {"pos": [9762.0, 5.0, -9488.0], "look": [9750.0, 1.4, -9480.0]},
+				"grain": {"pos": [9700.0, 14.0, -9560.0], "yaw": -120.0, "pitch": -2.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "cam", "to": "mouth"},
+				{"at": 0.1, "do": "cam", "from": "mouth", "to": "mouth_in", "dur": 6.0, "ease": "smooth"},
+				{"at": 0.3, "do": "say", "who": "boz", "text": "The Yantlet. Where the Hoo peninsula stops and the Isle of Grain begins, and the mud doesn't care which.", "dur": 5.6},
+				{"at": 6.1, "do": "say", "who": "mags", "text": "Lost 'em off Allhallows! Ha! Here's yer share, lad, while I still remember I'm generous.", "dur": 4.6},
+				{"at": 10.9, "do": "cam", "to": "dark", "fov": 45.0},
+				{"at": 11.0, "do": "say", "who": "sam", "text": "Mags. There's a boat ahead. No lights.", "dur": 2.6},
+				{"at": 13.8, "do": "say", "who": "mags", "text": "Oh, he's clever. He weren't chasing us. He were herding us.", "dur": 3.6},
+				{"at": 17.6, "do": "say", "who": "brice", "text": "Thank you for bringing it all this way, Mrs Magwood. It saves on fuel.", "dur": 3.8},
+				{"at": 21.6, "do": "say", "who": "mags", "text": "Sam. Whatever he tells ye, ye don't owe him. Ye owe nobody. Hear me?", "dur": 4.2},
+				{"at": 26.0, "do": "fade", "to": 1.0, "dur": 1.2},
+				{"at": 27.8, "do": "say", "who": "boz", "text": "When the torches had gone, the launch was lighter by every box and one old woman. The engine was still warm.", "dur": 5.6},
+				{"at": 33.6, "do": "cam", "to": "wheel"},
+				{"at": 33.7, "do": "fade", "to": 0.0, "dur": 1.0},
+				{"at": 34.0, "do": "say", "who": "boz", "text": "Pinned to the wheel was a note: 'Debts are like clocks, Mr Ash. They stop. They do not go away.'", "dur": 6.0},
+				{"at": 40.2, "do": "say", "who": "boz", "text": "Wrapped in the note, a pocket watch. Stopped, at twenty to nine.", "dur": 4.2},
+				{"at": 44.6, "do": "say", "who": "sam", "text": "Twenty to nine.", "dur": 2.0},
+				{"at": 46.8, "do": "cam", "to": "grain", "fov": 55.0},
+				{"at": 46.9, "do": "say", "who": "boz", "text": "Upriver, in Rochester, there is a house where it has been twenty to nine for a very long time.", "dur": 5.4},
+				{"at": 52.5, "do": "fade", "to": 1.0, "dur": 1.0},
+				{"at": 53.6, "do": "call", "name": "m5_kit_finds_sam", "phone_call": {"from": "kit", "lines": [
+					"I'm on the sea wall at Grain, I can see your lights. Where's Mags? Put her on.",
+					{"who": "sam", "text": "She's gone, Kit. Brice took her. Took the lot."},
+					"...Right. Right. We get her back. Come ashore, I'll drive. You're shaking.",
+					{"who": "sam", "text": "Somebody left me a watch. It's stopped at twenty to nine."},
+					"Then we find out who winds it."]}},
+				{"at": 53.8, "do": "fade", "to": 0.0, "dur": 0.8}
+			]
+		}
+	}
+}

@@ -1,0 +1,20 @@
+{
+	"note": "Voices for speakers who are not in the cast (taxi passengers and other walk-ons), as 'mission|speaker' -> a cast id in tools/voices/profiles.json. Chosen from what each passenger says (age, manner). Unlisted walk-ons get a voice from voice_lines.py WALK_ON_POOL, picked by a hash of mission and speaker. Changing an entry re-voices those lines on the next run.",
+	"voices": {
+		"taxi_chatham_1|passenger": "pete",
+		"taxi_chatham_2|passenger": "doreen",
+		"taxi_gillingham_1|passenger": "spanner",
+		"taxi_gillingham_2|passenger": "ravi",
+		"taxi_grain_1|passenger": "len",
+		"taxi_grain_2|passenger": "pete",
+		"taxi_hoo_1|passenger": "ravi",
+		"taxi_hoo_2|passenger": "doreen",
+		"taxi_rainham_1|passenger": "tay",
+		"taxi_rainham_2|passenger": "doreen",
+		"taxi_rochester_1|passenger": "len",
+		"taxi_rochester_2|passenger": "dex",
+		"taxi_rochester_night|passenger": "unknown",
+		"taxi_strood_1|passenger": "col",
+		"taxi_strood_2|passenger": "pete"
+	}
+}

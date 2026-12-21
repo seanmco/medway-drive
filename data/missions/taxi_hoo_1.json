@@ -1,0 +1,67 @@
+{
+	"id": "taxi_hoo_1",
+	"title": "Taxi: Hoo St Werburgh Church to Strood station",
+	"kind": "side",
+	"category": "taxi",
+	"town": "Hoo",
+	"giver": "Pip's Cabs dispatch",
+	"summary": "Pick up at Hoo St Werburgh Church, drop at Strood station (6.4 km by road).",
+	"start": {
+		"x": 2315.1,
+		"z": -3084.2,
+		"radius": 25.0,
+		"label": "Hoo St Werburgh Church"
+	},
+	"route_m": 6387,
+	"fail": {
+		"car_destroyed": true
+	},
+	"steps": [
+		{
+			"type": "phone_text",
+			"from": "Pip's Cabs",
+			"text": "Fare at Hoo St Werburgh Church for Strood station. Meter's running."
+		},
+		{
+			"type": "goto",
+			"x": 2315.1,
+			"z": -3084.2,
+			"radius": 18.0,
+			"label": "Stop at Hoo St Werburgh Church to pick up the passenger",
+			"vehicle": "car",
+			"stop": true
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Strood station. The bus takes forty minutes and stops at every hedge.",
+			"time": 5.0
+		},
+		{
+			"type": "checkpoint",
+			"name": "Passenger in"
+		},
+		{
+			"type": "drive_to",
+			"x": -2101.0,
+			"z": -720.0,
+			"radius": 15.0,
+			"label": "Take the passenger to Strood station",
+			"vehicle": "car",
+			"stop": true,
+			"time": 785.0,
+			"fail_text": "Too slow. The passenger got out and walked"
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Quicker than the bus and nobody ate crisps next to me. Five stars.",
+			"time": 4.5
+		},
+		{
+			"type": "payout",
+			"amount": 19,
+			"label": "fare"
+		}
+	]
+}

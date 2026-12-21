@@ -1,0 +1,22 @@
+[   0.0s] char_build ['sam'] blender 5.3.1
+[   0.0s] == sam
+[   7.6s]   cycles device: OPTIX
+[  26.3s]   tex sam_head 2048x2048: 63% covered, 21.5s
+[  34.0s]   tex sam_body 1024x1024: 35% covered, 4.4s
+[  34.1s]   Sam: head 1928 hands 520 torso 661 arms 536 legs 895 feet 256 = 4796 tris; LOD1 head 460 hands 160
+[  57.8s]   tex sam_hoodie 2048x2048: 54% covered, 14.0s
+[  57.8s]   part Sam_hoodie: 1888 tris (LOD1 544), mats ['top']
+[  77.0s]   tex sam_jeans 2048x2048: 54% covered, 17.2s
+[  77.0s]   part Sam_jeans: 908 tris (LOD1 286), mats ['legs']
+[  86.5s]   tex sam_trainers 1024x1024: 68% covered, 8.4s
+[  86.5s]   part Sam_trainers: 587 tris (LOD1 156), mats ['shoes', 'sole']
+[  96.3s]   tex sam_short 2048x1024: 28% covered, 7.3s
+[  99.9s]   part short: 80 cards (480 tris)
+[  99.9s]   part Sam_short: 844 tris (LOD1 142), mats ['hair']
+[ 100.0s]   carry_heavy grips (Blender x,y,z): L (0.211, -0.352, 1.038) R (-0.218, -0.348, 1.04)
+[ 100.0s]   push_pushchair grips (Blender x,y,z): L (0.22, -0.502, 0.963) R (-0.231, -0.497, 0.959)
+[ 100.0s]   anims: idle 4.00s loop, walk 1.00s loop, run 0.73s loop, sit 2.00s loop, car_get_in 1.50s, car_get_out 1.50s, punch 0.60s, fall 1.20s, jump 0.90s, block 1.00s loop, carry_heavy 1.00s loop, get_up 1.80s, push_pushchair 1.00s loop
+[ 101.8s]   exported char_sam.glb (1105 KB, 12 images)
+[ 101.8s]   Sam visible: LOD0 6671 tris, LOD1 1742 tris
+[ 101.8s]   wrote 0 texture .import files
+[ 101.8s] DONE

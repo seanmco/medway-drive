@@ -1,0 +1,67 @@
+{
+	"id": "taxi_gillingham_2",
+	"title": "Taxi: Medway Maritime Hospital to Rainham station",
+	"kind": "side",
+	"category": "taxi",
+	"town": "Gillingham",
+	"giver": "Pip's Cabs dispatch",
+	"summary": "Pick up at Medway Maritime Hospital, drop at Rainham station (6.0 km by road).",
+	"start": {
+		"x": 845.5,
+		"z": 971.6,
+		"radius": 25.0,
+		"label": "Medway Maritime Hospital"
+	},
+	"route_m": 5971,
+	"fail": {
+		"car_destroyed": true
+	},
+	"steps": [
+		{
+			"type": "phone_text",
+			"from": "Pip's Cabs",
+			"text": "Fare at Medway Maritime Hospital for Rainham station. Meter's running."
+		},
+		{
+			"type": "goto",
+			"x": 845.5,
+			"z": 971.6,
+			"radius": 18.0,
+			"label": "Stop at Medway Maritime Hospital to pick up the passenger",
+			"vehicle": "car",
+			"stop": true
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Twelve-hour shift. Rainham station, and please don't talk to me about blood.",
+			"time": 5.0
+		},
+		{
+			"type": "checkpoint",
+			"name": "Passenger in"
+		},
+		{
+			"type": "drive_to",
+			"x": 5665.8,
+			"z": 2590.3,
+			"radius": 15.0,
+			"label": "Take the passenger to Rainham station",
+			"vehicle": "car",
+			"stop": true,
+			"time": 735.0,
+			"fail_text": "Too slow. The passenger got out and walked"
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Thank you. I'm going to sleep on the train and wake up in Faversham.",
+			"time": 4.5
+		},
+		{
+			"type": "payout",
+			"amount": 18,
+			"label": "fare"
+		}
+	]
+}

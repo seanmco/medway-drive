@@ -80,7 +80,7 @@ func _ready() -> void:
 
 
 func open() -> void:
-	var cp: Vector3 = game.car.global_position
+	var cp: Vector3 = _veh().global_position
 	centre = Vector2(cp.x, cp.z)
 	search.text = ""
 	_on_search("")
@@ -117,7 +117,7 @@ func _on_search(t: String) -> void:
 	var nav: Nav = game.nav
 	if nav == null or not nav.ready:
 		return
-	var cp: Vector3 = game.car.global_position
+	var cp: Vector3 = _veh().global_position
 	var here := Vector2(cp.x, cp.z)
 	var q := t.strip_edges().to_lower()
 	var cands := []
@@ -240,7 +240,7 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	if nav != null and nav.ready:
 		var taken: Array[Rect2] = [Rect2(0,0,440,size.y),Rect2(size.x-200,size.y-75,200,75)]
-		var here: Vector3 = game.car.global_position
+		var here: Vector3 = _veh().global_position
 		taken.append(Rect2(_to_screen(Vector2(here.x,here.z))-Vector2(17,17),Vector2(34,34)))
 		if game.dest != null: taken.append(Rect2(_to_screen(game.dest)-Vector2(15,15),Vector2(30,30)))
 		for priority in [true,false]:
@@ -268,8 +268,8 @@ func _draw() -> void:
 		var dp := _to_screen(game.dest)
 		draw_circle(dp, 9.0, Color(0.9, 0.15, 0.15))
 		draw_circle(dp, 4.0, Color.WHITE)
-	var cp: Vector3 = game.car.global_position
-	var f: Vector3 = game.car.fwd()
+	var cp: Vector3 = _veh().global_position
+	var f: Vector3 = _veh().fwd()
 	var c := _to_screen(Vector2(cp.x, cp.z))
 	var ang := atan2(f.x, -f.z)
 	var arrow := PackedVector2Array([Vector2(0, -13), Vector2(9, 10), Vector2(0, 5), Vector2(-9, 10)])
@@ -282,3 +282,8 @@ func _draw() -> void:
 	var bl := metres * zoom
 	draw_line(Vector2(size.x - 40 - bl, size.y - 40), Vector2(size.x - 40, size.y - 40), Color.WHITE, 3.0)
 	draw_string(font, Vector2(size.x - 40 - bl, size.y - 48), ("%d m" % metres) if metres < 1000 else "1 km", HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
+
+
+## The car, or the boat the player is driving (main.map_vehicle(), 2.0.0).
+func _veh() -> Node3D:
+	return game.map_vehicle() if game.has_method("map_vehicle") else game.car

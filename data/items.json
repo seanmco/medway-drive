@@ -1,0 +1,26 @@
+{
+	"version": 1,
+	"_doc": "Items for scripts/inventory.gd. kind: kit (bought or free-roam gear, kept in the inventory), consumable (used up), loot (mission bag items: shown from interact.gd's bag, never sold; match is the bag item's name). equip: torch = held in the left hand by scripts/torch.gd with the light values below. price in pounds at the hardware shop (scripts/shop.gd); 0 = not sold. free_roam: always available in free roam. stack: most of one item a slot holds.",
+	"items": [
+		{"id": "torch", "name": "Torch", "kind": "kit", "equip": "torch", "price": 25, "free_roam": true, "stack": 1,
+			"light": {"range": 26.0, "angle": 22.0, "energy": 3.2, "colour": "#fff1d6"},
+			"desc": "A rubber-cased hand torch. Press L to switch it on and off. Worth having on a night job."},
+		{"id": "lantern_torch", "name": "Big lamp torch", "kind": "kit", "equip": "torch", "price": 60, "free_roam": true, "stack": 1,
+			"light": {"range": 40.0, "angle": 30.0, "energy": 5.0, "colour": "#f4f7ff"},
+			"desc": "A heavy lamp torch with a wide, bright beam. Lights up a whole yard."},
+		{"id": "batteries", "name": "Batteries", "kind": "consumable", "price": 4, "free_roam": true, "stack": 9,
+			"desc": "A pack of batteries. Use one to fill the torch again (only matters with torch batteries on in Settings)."},
+		{"id": "holdall", "name": "Holdall", "kind": "loot", "match": ["Holdall"], "stack": 9,
+			"desc": "A heavy holdall from the job. It goes where the job says."},
+		{"id": "holdall_notes", "name": "Holdall of notes", "kind": "loot", "match": ["Holdall of notes"], "stack": 9,
+			"desc": "Bundles of notes in a holdall."},
+		{"id": "cash", "name": "Cash", "kind": "loot", "match": ["Cash", "Cash box"], "stack": 9,
+			"desc": "Cash from the job."},
+		{"id": "ledger", "name": "Ledger", "kind": "loot", "match": ["Ledger"], "stack": 9,
+			"desc": "Someone's accounts. Someone else wants to read them."},
+		{"id": "trainers", "name": "Box of trainers", "kind": "loot", "match": ["Box of trainers"], "stack": 9,
+			"desc": "A box of trainers, still in the wrapping."},
+		{"id": "traffic_cone", "name": "Traffic cone", "kind": "loot", "match": ["Traffic cone"], "stack": 9,
+			"desc": "A traffic cone. Don't ask."}
+	]
+}

@@ -14,8 +14,8 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.2, 0.23, 0.2, 0.92))
 	if game == null or game.car == null:
 		return
-	var cp: Vector3 = game.car.global_position
-	var f: Vector3 = game.car.fwd()
+	var cp: Vector3 = _veh().global_position
+	var f: Vector3 = _veh().fwd()
 	var ang := atan2(f.x, -f.z)
 	draw_set_transform(size * 0.5, -ang, Vector2(SCALE, SCALE))
 	var m: Dictionary = game.meta
@@ -78,3 +78,8 @@ func _draw() -> void:
 	draw_circle(npos, 11.0, Color(0, 0, 0, 0.6))
 	draw_string(get_theme_default_font(), npos + Vector2(-6, 6), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
 	draw_rect(Rect2(Vector2.ZERO, size), Color.WHITE, false, 3.0)
+
+
+## The car, or the boat the player is driving (main.map_vehicle(), 2.0.0).
+func _veh() -> Node3D:
+	return game.map_vehicle() if game.has_method("map_vehicle") else game.car

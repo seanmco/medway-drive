@@ -1,0 +1,141 @@
+{
+	"id": "parcel_chatham",
+	"title": "Parcels: Chatham round",
+	"kind": "side",
+	"category": "parcel",
+	"town": "Chatham",
+	"giver": "Wemmick's Parcels",
+	"summary": "4 drops around Chatham before the round timer runs out.",
+	"start": {
+		"x": 1044.6,
+		"z": -999.4,
+		"radius": 25.0,
+		"label": "the Wemmick's Parcels yard, Chatham Docks"
+	},
+	"route_m": 8639,
+	"fail": {
+		"car_destroyed": true
+	},
+	"steps": [
+		{
+			"type": "phone_text",
+			"from": "Wemmick's Parcels",
+			"text": "4 parcels for Chatham on the van at the Wemmick's Parcels yard, Chatham Docks. Signatures not needed, just don't post them through the wrong door."
+		},
+		{
+			"type": "pickup",
+			"x": 1044.6,
+			"z": -999.4,
+			"radius": 20.0,
+			"label": "Load the parcels at the depot",
+			"vehicle": "car",
+			"stop": true,
+			"flag": "parcels",
+			"count": 4
+		},
+		{
+			"type": "wait",
+			"time": 3.0,
+			"label": "Loading the van..."
+		},
+		{
+			"type": "checkpoint",
+			"name": "Van loaded"
+		},
+		{
+			"type": "timer",
+			"name": "Round",
+			"time": 1150.0,
+			"fail_text": "Too slow. The depot gave the round to someone else"
+		},
+		{
+			"type": "deliver",
+			"x": 284.9,
+			"z": 246.9,
+			"radius": 15.0,
+			"label": "Deliver parcel 1 of 4: No. 75, Kings Bastion",
+			"vehicle": "car",
+			"stop": true,
+			"flag": "parcels"
+		},
+		{
+			"type": "payout",
+			"amount": 10,
+			"label": "drop"
+		},
+		{
+			"type": "checkpoint",
+			"name": "Drop 1",
+			"grace": 20.0
+		},
+		{
+			"type": "deliver",
+			"x": -874.0,
+			"z": 1589.7,
+			"radius": 15.0,
+			"label": "Deliver parcel 2 of 4: No. 119, Mozart Court",
+			"vehicle": "car",
+			"stop": true,
+			"flag": "parcels"
+		},
+		{
+			"type": "payout",
+			"amount": 12,
+			"label": "drop"
+		},
+		{
+			"type": "checkpoint",
+			"name": "Drop 2",
+			"grace": 20.0
+		},
+		{
+			"type": "deliver",
+			"x": -922.7,
+			"z": 773.3,
+			"radius": 15.0,
+			"label": "Deliver parcel 3 of 4: No. 13, Gundulph Road",
+			"vehicle": "car",
+			"stop": true,
+			"flag": "parcels"
+		},
+		{
+			"type": "payout",
+			"amount": 8,
+			"label": "drop"
+		},
+		{
+			"type": "checkpoint",
+			"name": "Drop 3",
+			"grace": 20.0
+		},
+		{
+			"type": "deliver",
+			"x": -743.9,
+			"z": 1080.6,
+			"radius": 15.0,
+			"label": "Deliver parcel 4 of 4: No. 92, Fort Pitt Street",
+			"vehicle": "car",
+			"stop": true,
+			"flag": "parcels"
+		},
+		{
+			"type": "payout",
+			"amount": 7,
+			"label": "drop"
+		},
+		{
+			"type": "timer_stop",
+			"name": "Round"
+		},
+		{
+			"type": "phone_text",
+			"from": "Wemmick's Parcels",
+			"text": "All delivered. Bonus on its way. Same again tomorrow?"
+		},
+		{
+			"type": "payout",
+			"amount": 10,
+			"label": "round bonus"
+		}
+	]
+}

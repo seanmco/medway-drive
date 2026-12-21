@@ -1,0 +1,107 @@
+{
+	"id": "marsh_grain_wall",
+	"title": "Mags: the sea wall at Grain",
+	"kind": "side",
+	"category": "marsh",
+	"town": "Hoo",
+	"giver": "Mags",
+	"summary": "Collect at the farm gate, Allhallows, then beat the tide to the sea wall at Grain (8.5 km).",
+	"start": {
+		"x": 7747.4,
+		"z": -8526.7,
+		"radius": 25.0,
+		"label": "All Saints Church, Allhallows"
+	},
+	"route_m": 8651,
+	"fail": {
+		"car_destroyed": true
+	},
+	"steps": [
+		{
+			"type": "phone_text",
+			"from": "Mags",
+			"text": "One more for the old girl. Sacks at the farm gate, then east to Grain afore the water tops the wall."
+		},
+		{
+			"type": "spawn_marker",
+			"id": "shore",
+			"x": 13065.4,
+			"z": -7705.4,
+			"label": "the sea wall at Grain",
+			"color": "#73d98c"
+		},
+		{
+			"type": "pickup",
+			"x": 7706.7,
+			"z": -8377.5,
+			"radius": 20.0,
+			"label": "Collect the goods at the farm gate, Allhallows",
+			"vehicle": "car",
+			"stop": true,
+			"flag": "cargo",
+			"count": 1
+		},
+		{
+			"type": "wait",
+			"time": 2.5,
+			"label": "Loading..."
+		},
+		{
+			"type": "checkpoint",
+			"name": "Loaded"
+		},
+		{
+			"type": "fail_if",
+			"left_area": {
+				"x": 10386.0,
+				"z": -8041.0,
+				"radius": 5300.0,
+				"text": "You left the marshes with Mags's goods"
+			}
+		},
+		{
+			"type": "say",
+			"speaker": "Mags", "phone": true,
+			"text": "The Grain road's long and the tide's quick. Don't sightsee.",
+			"time": 5.0
+		},
+		{
+			"type": "timer",
+			"name": "Tide",
+			"time": 940.0,
+			"fail_text": "The tide came in. The boat left without the goods"
+		},
+		{
+			"type": "deliver",
+			"x": 13065.4,
+			"z": -7705.4,
+			"radius": 22.0,
+			"label": "Get the goods to the sea wall at Grain before the tide",
+			"vehicle": "car",
+			"stop": true,
+			"flag": "cargo"
+		},
+		{
+			"type": "timer_stop",
+			"name": "Tide"
+		},
+		{
+			"type": "clear_marker",
+			"id": "shore"
+		},
+		{
+			"type": "fail_clear"
+		},
+		{
+			"type": "say",
+			"speaker": "Mags", "phone": true,
+			"text": "End of the land, end of the job. You'd have made a smuggler two hundred years back.",
+			"time": 5.5
+		},
+		{
+			"type": "payout",
+			"amount": 100,
+			"label": "from Mags"
+		}
+	]
+}

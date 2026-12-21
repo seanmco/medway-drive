@@ -1,0 +1,67 @@
+{
+	"id": "taxi_grain_1",
+	"title": "Taxi: St James Church, Grain to All Saints Church, Allhallows",
+	"kind": "side",
+	"category": "taxi",
+	"town": "Grain",
+	"giver": "Pip's Cabs dispatch",
+	"summary": "Pick up at St James Church, Grain, drop at All Saints Church, Allhallows (8.5 km by road).",
+	"start": {
+		"x": 12988.2,
+		"z": -7590.9,
+		"radius": 25.0,
+		"label": "St James Church, Grain"
+	},
+	"route_m": 8497,
+	"fail": {
+		"car_destroyed": true
+	},
+	"steps": [
+		{
+			"type": "phone_text",
+			"from": "Pip's Cabs",
+			"text": "Fare at St James Church, Grain for All Saints Church, Allhallows. Meter's running."
+		},
+		{
+			"type": "goto",
+			"x": 12988.2,
+			"z": -7590.9,
+			"radius": 18.0,
+			"label": "Stop at St James Church, Grain to pick up the passenger",
+			"vehicle": "car",
+			"stop": true
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Allhallows, please. My sister's got the kettle on and she gets cross if it boils twice.",
+			"time": 5.0
+		},
+		{
+			"type": "checkpoint",
+			"name": "Passenger in"
+		},
+		{
+			"type": "drive_to",
+			"x": 7747.4,
+			"z": -8526.7,
+			"radius": 15.0,
+			"label": "Take the passenger to All Saints Church, Allhallows",
+			"vehicle": "car",
+			"stop": true,
+			"time": 1030.0,
+			"fail_text": "Too slow. The passenger got out and walked"
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Right on time. She'll still say I'm late.",
+			"time": 4.5
+		},
+		{
+			"type": "payout",
+			"amount": 24,
+			"label": "fare"
+		}
+	]
+}

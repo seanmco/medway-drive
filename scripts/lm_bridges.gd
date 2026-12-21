@@ -17,7 +17,56 @@ class_name LmBridges
 
 const SKIP: Array[Vector2] = []
 
-const GIRDER := ["br_g_grey", "br_g_green", "br_g_black", "br_g_cream", "br_g_blue", "br_g_red", "br_g_white"]
+const GIRDER := ["br_g_grey", "br_g_green", "br_g_black", "br_g_cream", "br_g_blue", "br_g_red", "br_g_white", "br_g_pale"]
+
+## Old High Street dip between Star Hill and Chatham (tile -2_0): the true low point of the carriageway, and the
+## stretch it applies to. The map heights had the High Street pulled down into a V to 0.1 m at x -1309.5, where
+## the Leech Court car park ramp (layer -1, -0.4 m) shares a node with it; the LIDAR there reads 2.5 to 2.9 m
+## because the St Margaret's Banks retaining wall bleeds into the road cells (the near kerb reads 1.6 to 2.0 m
+## along the whole dip). Street View shows one smooth dip, so the road runs 2.0 m (x -1332.6) down to 1.7 m and
+## up to 1.8 m (x -1293.2), meeting the unchanged heights either side.
+const HS_DIP_X0 := -1332.6
+const HS_DIP_X1 := -1293.2
+const HS_DIP_LEECH := Vector2(-1309.5, 633.7)      # High Street node shared with the Leech Court ramp
+const HS_DIP_NAGS := Vector2(-1297.5, 643.2)       # High Street node where Nags Head Lane starts
+
+
+## Carriageway height of the Old High Street at x inside the dip (clamped to its ends outside it).
+static func hs_dip_road(x: float) -> float:
+	var s := clampf((x - HS_DIP_X0) / (HS_DIP_X1 - HS_DIP_X0), 0.0, 1.0)
+	return lerpf(2.0, 1.8, s) - 0.2 * sin(PI * s)
+
+
+## The High Street footway on the north-east side: 2.6 m at x -1330.1 to 2.0 m at x -1290, never below the kerb.
+static func hs_dip_foot(x: float) -> float:
+	var s := clampf((x + 1330.1) / 40.1, 0.0, 1.0)
+	return maxf(lerpf(2.6, 2.0, s) - 0.4 * sin(PI * s), hs_dip_road(x) + 0.15)
+
+
+## Height fixes for mapped ways, applied to their heights before anything is built from them
+## (TileBuilder.survey_fix calls this for every way; see docs/INTEGRATE_OWNER_REQUESTS.md).
+static func road_fix(key: String, t: Dictionary, p: PackedVector2Array, hts: PackedFloat32Array) -> void:
+	if key != "-2_0" or hts.size() != p.size():
+		return
+	var nm: String = t.get("name", "")
+	var hw: String = t.get("highway", "")
+	if hw == "" or not nm in ["High Street", "Leech Court", "Nags Head Lane"]:
+		return
+	for j in p.size():
+		var q := p[j]
+		if q.y < 600.0 or q.y > 660.0:
+			continue
+		if nm == "High Street" and hw == "footway":
+			if q.x > -1330.1 and q.x < -1290.0:
+				hts[j] = hs_dip_foot(q.x)
+		elif nm == "High Street":
+			if q.x > HS_DIP_X0 and q.x < HS_DIP_X1:
+				hts[j] = hs_dip_road(q.x)
+		elif q.distance_to(HS_DIP_LEECH) < 0.3 or q.distance_to(HS_DIP_NAGS) < 0.3:
+			# the side roads' end nodes on the High Street
+			hts[j] = hs_dip_road(q.x)
+
+
 const MAIN_SPAN := 152.4     # M2 and HS1 river span (published)
 const ANCHOR_SPAN := 95.4    # M2 side spans (313 ft, published)
 
@@ -329,14 +378,14 @@ const DATA := {
 	],
 	"-2_0": [
 		[2,0,2.3,11,[-1529.2,236.4,8.3,-1531.1,231.3,8.3,-1533.1,226.1,8.3,-1535,221,8.3],[]],
-		[2,0,2.3,11,[-1217.6,706,13.4,-1218.8,703.6,13.4,-1221.2,698.9,13.4,-1223.7,694.2,13.4,-1226.8,687.7,13.4,-1229.9,681.1,13.4,-1232.6,675.5,13.3,-1235.3,669.9,13.2,-1238.4,663.8,13.2,-1241.4,657.6,13],[9.9,37.8]],
-		[2,0,2.3,11,[-1237.7,656.2,13.2,-1235.4,661.4,13.3,-1233,666.5,13.3,-1230.2,672.1,13.4,-1227.5,677.8,13.4,-1224.8,683.4,13.4,-1222,689,13.4,-1220.2,692.6,13.4,-1218.3,696.2,13.4,-1216.4,700.2,13.4,-1214.4,704.1,13.4],[20,48.1]],
+		[2,7,2.3,11,[-1217.6,706,13.4,-1218.8,703.6,13.4,-1221.2,698.9,13.4,-1223.7,694.2,13.4,-1226.8,687.7,13.4,-1229.9,681.1,13.4,-1232.6,675.5,13.3,-1235.3,669.9,13.2,-1238.4,663.8,13.2,-1241.4,657.6,13],[9.9,37.8]],
+		[2,7,2.3,11,[-1237.7,656.2,13.2,-1235.4,661.4,13.3,-1233,666.5,13.3,-1230.2,672.1,13.4,-1227.5,677.8,13.4,-1224.8,683.4,13.4,-1222,689,13.4,-1220.2,692.6,13.4,-1218.3,696.2,13.4,-1216.4,700.2,13.4,-1214.4,704.1,13.4],[20,48.1]],
 		[2,0,2.3,15,[-1520.5,221.9,8.3,-1518.4,227.9,7.8,-1516.3,234,7.2,-1514.2,240,6.7],[]],
 		[2,0,2.3,11,[-1530.8,222.7,8.4,-1528.2,229.5,8.4,-1525.5,236.3,8.3],[]],
-		[2,0,2.3,11,[-1241.4,657.6,13,-1245.2,651.9,12.7,-1247.1,648.4,12.7,-1249.3,644.6,12.6,-1250.5,642.6,12.4,-1251.8,640.6,12.4,-1252.8,639.1,12.3,-1253.7,637.7,12.3,-1254.4,636.7,12.2,-1255.4,635.3,12.1],[4.2,14.1]],
-		[2,0,2.3,3,[-1254.8,628,12.3,-1251.4,633.6,12.6,-1248,639.3,12.7,-1244.5,644.9,12.9,-1241.1,650.6,13.1,-1237.7,656.2,13.2],[15.1,24.8]],
-		[2,0,2.3,11,[-1251.1,622.5,10,-1250.3,624.2,10.3,-1247.9,629.8,10.7,-1245.7,634.8,11.2,-1243.5,640.3,11.7,-1241.1,646.3,12.2,-1238.7,652.3,12.8,-1237.7,656.2,13.2],[15.1,26.2]],
-		[2,0,2.3,3,[-1241.4,657.6,13,-1244.6,650.7,12.7,-1247.8,643.7,12.6,-1250.1,639.5,12.4,-1252.3,635.5,12.3,-1254.5,631.5,12.1],[4.9,15.5]],
+		[2,7,2.3,11,[-1241.4,657.6,13,-1245.2,651.9,12.7,-1247.1,648.4,12.7,-1249.3,644.6,12.6,-1250.5,642.6,12.4,-1251.8,640.6,12.4,-1252.8,639.1,12.3,-1253.7,637.7,12.3,-1254.4,636.7,12.2,-1255.4,635.3,12.1],[4.2,14.1]],
+		[2,7,2.3,3,[-1254.8,628,12.3,-1251.4,633.6,12.6,-1248,639.3,12.7,-1244.5,644.9,12.9,-1241.1,650.6,13.1,-1237.7,656.2,13.2],[15.1,24.8]],
+		[2,7,2.3,11,[-1251.1,622.5,10,-1250.3,624.2,10.3,-1247.9,629.8,10.7,-1245.7,634.8,11.2,-1243.5,640.3,11.7,-1241.1,646.3,12.2,-1238.7,652.3,12.8,-1237.7,656.2,13.2],[15.1,26.2]],
+		[2,7,2.3,3,[-1241.4,657.6,13,-1244.6,650.7,12.7,-1247.8,643.7,12.6,-1250.1,639.5,12.4,-1252.3,635.5,12.3,-1254.5,631.5,12.1],[4.9,15.5]],
 		[2,0,2.3,3,[-1404,428.6,10,-1398.4,434.2,9.8,-1392.8,439.9,9.6],[]],
 		[2,0,2.3,11,[-1394.3,442.9,9,-1398.2,439.2,9.2,-1402,435.5,9.3,-1405.9,431.8,9.4],[]],
 		[2,0,2.3,11,[-1400.2,424.2,9.5,-1396.2,427.7,9.6,-1392.1,431.2,9.6,-1388.1,434.7,9.7],[]],
@@ -1038,11 +1087,16 @@ static func _load(rec: Array, ground := true) -> Br:
 	return b
 
 
-static func _m(key: String, col: String, rough := 0.85, metal := 0.0) -> void:
+static func _m(key: String, col: String, rough := 0.85, metal := 0.0, tex := "", per_m := 0.5) -> void:
 	if Landmarks._mats.has(key):
 		return
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(col)
+	var m: StandardMaterial3D
+	if tex != "":
+		# a Gemini photo texture (world-projected) tinted so it averages out to the bridge's colour
+		m = Landmarks.pbr_like(tex, per_m, Color(col)).duplicate()
+	else:
+		m = StandardMaterial3D.new()
+		m.albedo_color = Color(col)
 	m.roughness = rough
 	m.metallic = metal
 	Landmarks._mats[key] = m
@@ -1052,22 +1106,23 @@ static func _materials() -> void:
 	if _mats_done:
 		return
 	_mats_done = true
-	_m("br_conc", "#b9b6ad", 0.95)       # pale structural concrete
-	_m("br_conc_d", "#8f8c84", 0.95)
+	_m("br_conc", "#b9b6ad", 0.95, 0.0, "conc_bridge_gemini", 0.25)       # pale structural concrete
+	_m("br_conc_d", "#8f8c84", 0.95, 0.0, "conc_bridge_gemini", 0.25)
 	_m("br_alu", "#b4b8bb", 0.5, 0.35)   # aluminium / galvanised parapet rails
 	_m("br_galv", "#868b8f", 0.6, 0.3)
-	_m("br_brick", "#8a4f3c")            # red-brown brick
-	_m("br_stock", "#a38a5e")            # yellow stock brick
-	_m("br_brick_d", "#5f4a40")          # soot-dark stock brick of railway abutments
-	_m("br_cope", "#b5ae9f", 0.9)        # stone / concrete coping
-	_m("br_g_grey", "#6f7478", 0.6, 0.2)
-	_m("br_g_green", "#2f4f3c", 0.6, 0.2)
-	_m("br_g_black", "#2a2c2e", 0.6, 0.2)
-	_m("br_g_cream", "#cfc8a8", 0.6, 0.1)
-	_m("br_g_blue", "#2f62a3", 0.6, 0.2)
-	_m("br_g_red", "#a8322c", 0.6, 0.2)
-	_m("br_g_white", "#e6e4dc", 0.6, 0.1)
-	_m("br_rail_green", "#2f6b4a", 0.6, 0.2)
+	_m("br_brick", "#8a4f3c", 0.85, 0.0, "brick_bridge_gemini", 0.45)            # red-brown brick
+	_m("br_stock", "#a38a5e", 0.85, 0.0, "stock_brick_gemini", 0.8)            # yellow stock brick
+	_m("br_brick_d", "#5f4a40", 0.85, 0.0, "brick_bridge_gemini", 0.45)          # soot-dark stock brick of railway abutments
+	_m("br_cope", "#b5ae9f", 0.9, 0.0, "conc_bridge_gemini", 0.4)        # stone / concrete coping
+	_m("br_g_grey", "#6f7478", 0.6, 0.2, "steel_green_gemini", 0.6)
+	_m("br_g_green", "#2f4f3c", 0.6, 0.2, "steel_green_gemini", 0.6)
+	_m("br_g_black", "#2a2c2e", 0.6, 0.2, "steel_green_gemini", 0.6)
+	_m("br_g_cream", "#cfc8a8", 0.6, 0.1, "steel_green_gemini", 0.6)
+	_m("br_g_blue", "#2f62a3", 0.6, 0.2, "steel_green_gemini", 0.6)
+	_m("br_g_red", "#a8322c", 0.6, 0.2, "steel_green_gemini", 0.6)
+	_m("br_g_white", "#e6e4dc", 0.6, 0.1, "steel_green_gemini", 0.6)
+	_m("br_g_pale", "#a3b89c", 0.6, 0.15, "steel_green_gemini", 0.6)   # pale green (High Street, St Margaret's Banks)
+	_m("br_rail_green", "#2f6b4a", 0.6, 0.2, "steel_green_gemini", 0.8)
 	_m("br_panel", "#d9d9d2", 0.7)
 
 

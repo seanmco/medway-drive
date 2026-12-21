@@ -1,0 +1,48 @@
+[   0.0s] == sam
+[   0.3s]   Sam LOD0: 6751 tris
+[   0.3s] char_sam.glb: meshes ['Icosphere', 'Sam_arms', 'Sam_feet', 'Sam_hands', 'Sam_hands_lod1', 'Sam_head', 'Sam_head_lod1', 'Sam_hoodie', 'Sam_hoodie_lod1', 'Sam_jeans', 'Sam_jeans_lod1', 'Sam_legs', 'Sam_short', 'Sam_short_lod1', 'Sam_torso', 'Sam_trainers', 'Sam_trainers_lod1']
+[   0.3s] char_sam.glb: actions ['block', 'block.001', 'car_get_in', 'car_get_in.001', 'car_get_out', 'car_get_out.001', 'carry_heavy', 'carry_heavy.001', 'fall', 'fall.001', 'get_up', 'get_up.001', 'idle', 'idle.001', 'jump', 'jump.001', 'punch', 'punch.001', 'push_pushchair', 'push_pushchair.001', 'run', 'run.001', 'sit', 'sit.001', 'walk', 'walk.001']
+[   5.3s] == faces
+[   5.8s]   older_woman LOD0: 4896 tris
+[   6.5s]   teen LOD0: 4382 tris
+[   7.2s]   worker LOD0: 4786 tris
+[   8.0s]   young_woman LOD0: 5046 tris
+[   8.7s]   elderly_man LOD0: 4518 tris
+[   9.5s]   office_woman LOD0: 4392 tris
+[  10.4s]   stocky_man LOD0: 4604 tris
+[  11.4s]   mum LOD0: 4445 tris
+[  12.0s]   Sam LOD0: 6751 tris
+[  14.3s] == lineup
+[  16.0s]   older_woman LOD0: 4896 tris
+[  16.6s]   teen LOD0: 4382 tris
+[  17.3s]   worker LOD0: 4786 tris
+[  17.9s]   young_woman LOD0: 5046 tris
+[  18.6s]   elderly_man LOD0: 4518 tris
+[  19.2s]   office_woman LOD0: 4392 tris
+[  20.0s]   stocky_man LOD0: 4604 tris
+[  20.8s]   mum LOD0: 4445 tris
+[  22.6s] == lods
+[  24.2s]   Sam LOD0: 6751 tris
+[  24.5s]   Sam LOD1: 1742 tris
+[  25.3s]   worker LOD0: 4786 tris
+[  25.9s]   worker LOD1: 1442 tris
+[  26.6s] == coat
+[  27.4s]   young_woman LOD0: 5046 tris
+[  28.2s]   young_woman LOD0: 5046 tris
+[  28.9s]   young_woman LOD0: 5046 tris
+[  29.7s]   elderly_man LOD0: 4518 tris
+[  30.4s]   office_woman LOD0: 4392 tris
+[  31.1s]   office_woman LOD0: 4392 tris
+[  31.9s] == anims
+[  32.6s]   Sam LOD0: 6751 tris
+[  47.6s] == far
+[  47.7s] far Far_elderly_man 300 tris
+[  47.7s] far Far_mum 300 tris
+[  47.7s] far Far_office_woman 300 tris
+[  47.7s] far Far_older_woman 300 tris
+[  47.7s] far Far_sam 300 tris
+[  47.7s] far Far_stocky_man 300 tris
+[  47.7s] far Far_teen 300 tris
+[  47.7s] far Far_worker 300 tris
+[  47.7s] far Far_young_woman 297 tris
+[  48.2s] DONE

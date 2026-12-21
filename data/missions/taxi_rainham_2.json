@@ -1,0 +1,67 @@
+{
+	"id": "taxi_rainham_2",
+	"title": "Taxi: St Margaret's Church, Rainham to Gillingham station",
+	"kind": "side",
+	"category": "taxi",
+	"town": "Rainham",
+	"giver": "Pip's Cabs dispatch",
+	"summary": "Pick up at St Margaret's Church, Rainham, drop at Gillingham station (5.7 km by road).",
+	"start": {
+		"x": 5505.2,
+		"z": 2972.7,
+		"radius": 25.0,
+		"label": "St Margaret's Church, Rainham"
+	},
+	"route_m": 5701,
+	"fail": {
+		"car_destroyed": true
+	},
+	"steps": [
+		{
+			"type": "phone_text",
+			"from": "Pip's Cabs",
+			"text": "Fare at St Margaret's Church, Rainham for Gillingham station. Meter's running."
+		},
+		{
+			"type": "goto",
+			"x": 5505.2,
+			"z": 2972.7,
+			"radius": 18.0,
+			"label": "Stop at St Margaret's Church, Rainham to pick up the passenger",
+			"vehicle": "car",
+			"stop": true
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Gillingham station, love. My grandson's coming in on the 4:15 and he'll get lost without me.",
+			"time": 5.0
+		},
+		{
+			"type": "checkpoint",
+			"name": "Passenger in"
+		},
+		{
+			"type": "drive_to",
+			"x": 1382.2,
+			"z": 398.5,
+			"radius": 15.0,
+			"label": "Take the passenger to Gillingham station",
+			"vehicle": "car",
+			"stop": true,
+			"time": 705.0,
+			"fail_text": "Too slow. The passenger got out and walked"
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "There he is, look, already on his phone. Thank you, dear.",
+			"time": 4.5
+		},
+		{
+			"type": "payout",
+			"amount": 18,
+			"label": "fare"
+		}
+	]
+}

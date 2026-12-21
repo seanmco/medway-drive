@@ -1,0 +1,16 @@
+bus_shelter: 208 verts, 312 tris, 5 materials
+pillar_box: 201 verts, 374 tris, 6 materials
+belisha_beacon: 220 verts, 492 tris, 3 materials
+wheelie_bin: 112 verts, 188 tris, 2 materials
+telegraph_pole: 359 verts, 582 tris, 5 materials
+chevron_board: 88 verts, 132 tris, 3 materials
+keep_left_bollard: 63 verts, 99 tris, 4 materials
+signal_head: 244 verts, 408 tris, 7 materials
+traffic_cone: 57 verts, 126 tris, 3 materials
+crowd_barrier: 204 verts, 320 tris, 1 materials
+road_barrier: 116 verts, 194 tris, 4 materials
+litter_bin: 273 verts, 512 tris, 3 materials
+bench: 144 verts, 216 tris, 2 materials
+victorian_lamp: 345 verts, 594 tris, 2 materials
+bollard_iron: 145 verts, 286 tris, 1 materials
+DONE

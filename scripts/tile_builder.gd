@@ -1,10 +1,11 @@
-﻿class_name TileBuilder
+class_name TileBuilder
 extends RefCounted
 ## Turns one tile of OpenStreetMap features into mesh arrays.
 ## Runs on worker threads, so nothing here may touch the scene tree.
 
 enum { L_LAND, L_WATER, L_RAIL, L_PAVE, L_FOOT, L_MINOR, L_MAJOR, L_MARK }
 ## Height of each flat layer above the ground, so they stack without flicker.
+const HouseKit = preload("res://scripts/house_kit.gd")
 const LAYER_Y: Array[float] = [0.010, 0.020, 0.024, 0.028, 0.032, 0.036, 0.042, 0.048]
 
 ## highway type: [width m, colour, is major road]
@@ -221,9 +222,54 @@ class Flat:
 			tri(a.x, a.y, b.x, b.y, d.x, d.y, col, h, h, h)
 
 
+## A road or footway at ground level as the ground must meet it: its centre line and heights, the carriageway's
+## half width and surface lift, and on each side the outer edge (the back of the pavement, or the carriageway edge
+## where there is none) and the lift of the surface between the kerb and that edge.
+class VergeLine:
+	var p: PackedVector2Array
+	var h: PackedFloat32Array
+	var half := 0.0
+	var outer := Vector2.ZERO     # x: side -1, y: side +1 (side +1 is along (-d.y, d.x) of the line's direction d)
+	var y_in := 0.0
+	var y_out := 0.0
+	var masked := false           # the ground is not drawn under its carriageway (TileBuilder._asphalt_mask)
+	var foot := false
+	var name := ""
+
+	static func make(pp: PackedVector2Array, hh: PackedFloat32Array, hf: float, o_l: float, o_r: float, yi: float, yo: float, m: bool, f: bool, nm: String) -> VergeLine:
+		var l := VergeLine.new()
+		l.p = pp
+		l.h = hh.duplicate() if hh.size() == pp.size() else PackedFloat32Array()
+		if l.h.is_empty():
+			for q in pp:
+				l.h.append(Terrain.height(q.x, q.y))
+		l.half = hf
+		l.outer = Vector2(o_l, o_r)
+		l.y_in = yi
+		l.y_out = yo
+		l.masked = m
+		l.foot = f
+		l.name = nm
+		return l
+
+	## What Works.structure() builds along each stretch: 0 nothing (the ground must meet it), 1 an embankment,
+	## 2 a cutting. Same rule as structure(), on the same raw ground heights.
+	func kinds() -> PackedInt32Array:
+		var out := PackedInt32Array()
+		for i in p.size() - 1:
+			var ra := h[i] - Terrain.height(p[i].x, p[i].y)
+			var rb := h[i + 1] - Terrain.height(p[i + 1].x, p[i + 1].y)
+			var hi := maxf(ra, rb)
+			var lo := minf(ra, rb)
+			out.append(1 if hi > 0.6 and lo > -0.3 else (2 if lo < -0.6 else 0))
+		return out
+
+
 class Solid:
 	# Decorative geometry shares a single vertex-colour surface, without
 	# adding colliders at the kerb or on the sides of buildings.
+	## street lamp heads: [position under the lantern, the lantern's facing axis] for the night glow and lights
+	var heads := []
 	func block(at:Vector2,across:Vector2,base:float,w:float,h:float,depth:float,col:Color) -> void:
 		var o:=Vector3(at.x,base+h*0.5,at.y)
 		var axes: Array[Vector3]=[Vector3(across.x,0,across.y)*w*0.5,Vector3.UP*h*0.5,Vector3(-across.y,0,across.x)*depth*0.5]
@@ -307,7 +353,7 @@ class Works:
 	var car_segs := PackedFloat32Array()   # ax az bx bz ha hb half id: lanes that must stay clear
 	var car_grid := {}                     # 20 m cells -> segment indices
 	# the same lanes precomputed for the hot lookups (in_lane, merged_height), SP floats each:
-	# ax az dx dz 1/lenÂ² ha hb half id hmin hmax
+	# ax az dx dz 1/len² ha hb half id hmin hmax
 	const SP := 11
 	var sp := PackedFloat32Array()
 	# every lane including neighbours' roads further out: only for cutting buildings back, never for fitting surfaces
@@ -432,7 +478,7 @@ class Works:
 			# keep a piece only if it is a plausible building: not tiny, and not a thin strip left along a road
 			var wid := 2.0 * ar / maxf(per, 0.01)       # about the width of a long thin piece
 			var lng := per * 0.5 - wid
-			# and by shape: a bent or ragged sliver (4Ï€A/PÂ² near 0) is a leftover however wide its widest part
+			# and by shape: a bent or ragged sliver (4πA/P² near 0) is a leftover however wide its widest part
 			var compact := 4.0 * PI * ar / maxf(per * per, 0.01)
 			if compact < 0.08 or (compact < 0.15 and wid < 5.0):
 				continue
@@ -740,7 +786,116 @@ class Works:
 			if not drop:
 				keep.append(a); keep.append(b); keep.append(c)
 		colli.v = keep
+		# and the same for what is drawn: embankment grass, verges, retaining walls, abutments and footbridge
+		# parapets of one way that stand on another road's carriageway (where a raised or sunken road meets a
+		# junction, or a footway mapped along a bridge lies over the road deck) are cut away there
+		_clear_lanes(conc)
+		_clear_lanes(earth)
 
+	## Drop the parts of a structure surface that stand on or poke up through a car road's carriageway (its
+	## own road's too, on the inside of a bend): anything over the road surface (from just under it, as coplanar
+	## grass would fight it) on a face that starts less than 3 m over the road, so a wall standing in the road
+	## goes from its foot to its top while a deck or parapet passing well over the road stays. Faces touching a
+	## lane are split down to about half a metre, so a slope or wall keeps everything that stands clear of it.
+	func _clear_lanes(s: Solid) -> void:
+		if car_segs.is_empty() or s.v.is_empty():
+			return
+		var ov := PackedVector3Array()
+		var on := PackedVector3Array()
+		var oc := PackedColorArray()
+		for i in s.v.size() / 3:
+			var a := s.v[i * 3]
+			var b := s.v[i * 3 + 1]
+			var c := s.v[i * 3 + 2]
+			var cl := cands(a, b, c, 0.0, -1, 0.0)
+			var n0 := ov.size()
+			if cl.is_empty():
+				ov.append(a); ov.append(b); ov.append(c)
+			else:
+				_clear_tri(a, b, c, minf(a.y, minf(b.y, c.y)), cl, ov, 0)
+			for k in range(n0, ov.size(), 3):
+				on.append(s.n[i * 3]); on.append(s.n[i * 3]); on.append(s.n[i * 3])
+				oc.append(s.c[i * 3]); oc.append(s.c[i * 3]); oc.append(s.c[i * 3])
+		s.v = ov
+		s.n = on
+		s.c = oc
+
+	## True if p lies over a car lane (0.4 m in from its edge), no lower than 2 cm under the road surface,
+	## on a face whose foot `base` is less than 3 m over that surface.
+	func _on_lane(p: Vector3, base: float, cl) -> bool:
+		for si in cl:
+			var o: int = si * SP
+			if p.y <= sp[o + 9] - 0.02 or base >= sp[o + 10] + 3.0:
+				continue
+			var reach := sp[o + 7] - 0.4
+			if reach <= 0.0:
+				continue
+			var px := p.x - sp[o]
+			var pz := p.z - sp[o + 1]
+			var t := clampf((px * sp[o + 2] + pz * sp[o + 3]) * sp[o + 4], 0.0, 1.0)
+			var ex := px - sp[o + 2] * t
+			var ez := pz - sp[o + 3] * t
+			if ex * ex + ez * ez > reach * reach:
+				continue
+			var h := lerpf(sp[o + 5], sp[o + 6], t)
+			if p.y > h - 0.02 and base < h + 3.0:
+				return true
+		return false
+
+	## True if some lane's carriageway (0.4 m in from its edge) crosses the face's outline in plan, at a height
+	## where it would count (the face reaches above the surface and starts less than 3 m over it).
+	## `inset`: how much further in from that edge the outline must reach to count.
+	func _touches(a: Vector3, b: Vector3, c: Vector3, base: float, cl, inset := 0.0) -> bool:
+		var top := maxf(a.y, maxf(b.y, c.y))
+		var tri := PackedVector2Array([Vector2(a.x, a.z), Vector2(b.x, b.z), Vector2(c.x, c.z)])
+		for si in cl:
+			var o: int = si * SP
+			if top <= sp[o + 9] - 0.02 or base >= sp[o + 10] + 3.0:
+				continue
+			var reach := sp[o + 7] - 0.4 - inset
+			if reach <= 0.0:
+				continue
+			var p0 := Vector2(sp[o], sp[o + 1])
+			var p1 := p0 + Vector2(sp[o + 2], sp[o + 3])
+			if Geometry2D.is_point_in_polygon(p0, tri) or Geometry2D.is_point_in_polygon(p1, tri):
+				return true
+			for k in 3:
+				var cp := Geometry2D.get_closest_points_between_segments(p0, p1, tri[k], tri[(k + 1) % 3])
+				if cp[0].distance_squared_to(cp[1]) < reach * reach:
+					return true
+		return false
+
+	## Appends what is kept of the face to `out`; true when all of it was kept (then it goes in as one face,
+	## not as the pieces it was split into to look closer).
+	func _clear_tri(a: Vector3, b: Vector3, c: Vector3, base: float, cl, out: PackedVector3Array, depth: int) -> bool:
+		var m := (a + b + c) / 3.0
+		var hits := 0
+		for p in [a, b, c, m, (a + b) * 0.5, (b + c) * 0.5, (c + a) * 0.5]:
+			if _on_lane(p, base, cl):
+				hits += 1
+		var longest := maxf(a.distance_to(b), maxf(b.distance_to(c), c.distance_to(a)))
+		# a lane can pass between the sample points of a big face: look closer before keeping it whole. A smaller
+		# one (a wall whose foot corner is under the road and whose top is clear of it) is looked at only where
+		# the lane reaches well into it
+		if hits == 0 and (longest < 0.8 or depth >= 7 or not _touches(a, b, c, base, cl, 0.0 if longest >= 2.5 else 0.35)):
+			out.append(a); out.append(b); out.append(c)
+			return true
+		# a small piece touching the road at all goes (one under the surface is hidden by it anyway)
+		if hits == 7 or longest < 0.8 or depth >= 7:
+			return false
+		var n0 := out.size()
+		var ab := (a + b) * 0.5
+		var bc := (b + c) * 0.5
+		var ca := (c + a) * 0.5
+		var whole := _clear_tri(a, ab, ca, base, cl, out, depth + 1)
+		whole = _clear_tri(ab, b, bc, base, cl, out, depth + 1) and whole
+		whole = _clear_tri(ca, bc, c, base, cl, out, depth + 1) and whole
+		whole = _clear_tri(ab, bc, ca, base, cl, out, depth + 1) and whole
+		if whole:
+			# nothing of it went: keep the face as it was
+			out.resize(n0)
+			out.append(a); out.append(b); out.append(c)
+		return whole
 	func quad(s: Solid, a: Vector3, b: Vector3, c: Vector3, d: Vector3, nn: Vector3, col: Color, solid := false) -> void:
 		s.tri(a, b, c, nn, col)
 		s.tri(a, c, d, nn, col)
@@ -1932,6 +2087,7 @@ static func build(feats: Array, key := "") -> Dictionary:
 	var detail:=Solid.new()
 	var walks: Array=[]
 	var road_mask:=[]
+	var verge_lines: Array = []   # VergeLine of every road and footway at ground level: the ground is stitched to them
 	var edge := Flat.new(flats[L_MARK].y)   # kerb and edge lines: cut where another road crosses them
 	var dress: Array = []                   # [points, heights, width, road index, owner, lit] for give-way lines and lamps
 	var kerb := lin("#b4afa4")
@@ -1963,6 +2119,11 @@ static func build(feats: Array, key := "") -> Dictionary:
 			var mid:=Vector2(extra[j]+extra[j+2],extra[j+1]+extra[j+3])*0.5
 			var far:=not tile_rect.grow(45.0).has_point(mid)
 			works.add_car_line(PackedVector2Array([Vector2(extra[j],extra[j+1]),Vector2(extra[j+2],extra[j+3])]),PackedFloat32Array([eh.x,eh.y]),extra[j+6],far)
+			# a neighbour's road at ground level whose tarmac reaches over the seam: this tile's ground is not drawn
+			# under it either, or it stands up through the road as grass where the ground is above the road
+			var reach:=Rect2(Vector2(minf(extra[j],extra[j+2]),minf(extra[j+1],extra[j+3])),Vector2(absf(extra[j+2]-extra[j]),absf(extra[j+3]-extra[j+1]))).grow(extra[j+6]+1.0)
+			if not far and reach.intersects(tile_rect) and absf((eh.x+eh.y)*0.5-Terrain.height(mid.x,mid.y))<2.5:
+				road_mask.append([PackedVector2Array([Vector2(extra[j],extra[j+1]),Vector2(extra[j+2],extra[j+3])]),extra[j+6]*2.0])
 	var white := lin("#e6e3d8")
 	var yellow := lin("#d9ad25")
 	var pave := lin("#958e83")
@@ -2068,7 +2229,13 @@ static func build(feats: Array, key := "") -> Dictionary:
 			if not ROAD.has(hw):
 				if FOOT.has(hw):
 					flats[L_FOOT].ribbon(p, FOOT[hw], foot, false, hts)
+					if not is_bridge and not is_tunnel:
+						verge_lines.append(VergeLine.make(p, hts, FOOT[hw] * 0.5, FOOT[hw] * 0.5, FOOT[hw] * 0.5, LAYER_Y[L_FOOT], LAYER_Y[L_FOOT], false, true, t.get("name", hw)))
+					# a footway belongs to no car road: its decks, slopes and walls give way to every carriageway
+					var keep_id := works.owner_id
+					works.owner_id = -1
 					works.structure(p, hts, FOOT[hw], is_bridge, false, false, false)
+					works.owner_id = keep_id
 					if is_bridge:
 						works.road_collision(p, hts, FOOT[hw])
 				continue
@@ -2121,6 +2288,12 @@ static func build(feats: Array, key := "") -> Dictionary:
 				rc=lin("#7b5b4f")   # warm red-brown block paving (Street View, Oct 2026)
 				rc.a=0.6
 			flats[L_MAJOR if st[2] else L_MINOR].ribbon(p, w, rc, true, hts)
+			if not is_bridge and not is_tunnel:
+				var ly: float = LAYER_Y[L_MAJOR if st[2] else L_MINOR]
+				var o_l := w * 0.5 + (2.0 if has_pave else 0.0)
+				var o_r := w * 0.5 + (2.0 if has_pave and not (a2 and oneway) else 0.0)
+				var masked: bool = a2 or portal_road or not SURFACE.has(t.get("surface", ""))
+				verge_lines.append(VergeLine.make(p, hts, w * 0.5, o_l, o_r, ly, 0.1 + LAYER_Y[L_PAVE] if has_pave else ly, masked, false, t.get("name", hw)))
 			if raised:
 				works.owner_car = true
 				works.add_car_line(p, hts, w * 0.5)
@@ -2182,7 +2355,10 @@ static func build(feats: Array, key := "") -> Dictionary:
 				flats[L_MARK].dashes(p, 0.72, 0.1, 1000.0, 0.0, steel, hts)
 				flats[L_MARK].dashes(p, -0.72, 0.1, 1000.0, 0.0, steel, hts)
 				if raised:
+					var keep_id := works.owner_id
+					works.owner_id = -1
 					works.structure(p, hts, 4.6, is_bridge, false, false, false)
+					works.owner_id = keep_id
 			continue
 		var kind := ""
 		if t.get("natural", "") == "water" or t.get("landuse", "") in ["reservoir", "basin"]:
@@ -2230,7 +2406,43 @@ static func build(feats: Array, key := "") -> Dictionary:
 	# tile can be drawn as blocks the camera culls one by one, with small buildings dropped further off
 	var bspans := PackedInt32Array()   # bucket, wall start, wall end, roof start, roof end (vertex indices)
 	var banked := 0
-	for pb in pending_buildings:
+	# house kit (1.9.0): Blender house models on generic house / terrace / semi footprints (scripts/house_kit.gd)
+	var hk_in: Array = []               # footprints offered to the house kit
+	var hk_map := PackedInt32Array()    # hk_in index -> pending_buildings index
+	# only when the game has loaded the models (main.gd calls HouseKit.warm()); headless tools keep the boxes
+	for pbi in (pending_buildings.size() if HouseKit._warm else 0):
+		var pbx: Array = pending_buildings[pbi]
+		var pring: PackedVector2Array = pbx[0]
+		if String(pbx[1].get("building", "")) not in HouseKit.TAGS or pring.size() < 4:
+			continue
+		if works.blocks_lane(pring) or _roch_hs(pring[0]) or _strood_hs(pring[0]) or pring[0].distance_to(Vector2(1190, 2220)) < 157.0:
+			continue
+		var popen := pring.slice(0, pring.size() - 1)
+		var pkept: Array = works.bank_cut(popen)
+		if pkept.size() != 1 or pkept[0] != popen:
+			continue
+		hk_in.append(pbx)
+		hk_map.append(pbi)
+	var houses: Dictionary = HouseKit.plan({"segs": segs, "grid": grid, "roads": roads}, hk_in) if not hk_in.is_empty() else {}
+	var hk_skip := {}
+	if not houses.is_empty():
+		for hi in (houses["replaced"] as PackedInt32Array):
+			hk_skip[hk_map[hi]] = true
+		for gring: PackedVector2Array in houses["gardens"]:
+			var gbb := Rect2(gring[0], Vector2.ZERO)
+			for gq in gring:
+				gbb = gbb.expand(gq)
+			_grid_add(bgrid, gbb.position.x, gbb.position.y, gbb.end.x, gbb.end.y, gring)
+	for pbi in pending_buildings.size():
+		var pb: Array = pending_buildings[pbi]
+		if hk_skip.has(pbi):
+			# drawn by the house kit: no box, but keep trees, garden fronts and parked cars off it
+			var hring: PackedVector2Array = (pb[0] as PackedVector2Array).slice(0, (pb[0] as PackedVector2Array).size() - 1)
+			var hbb := Rect2(hring[0], Vector2.ZERO)
+			for hq in hring:
+				hbb = hbb.expand(hq)
+			_grid_add(bgrid, hbb.position.x, hbb.position.y, hbb.end.x, hbb.end.y, hring)
+			continue
 		var w0 := walls.v.size()
 		var r0 := roofs.v.size()
 		if works.blocks_lane(pb[0]):
@@ -2350,6 +2562,54 @@ static func build(feats: Array, key := "") -> Dictionary:
 				continue
 			street_trees.append(q)
 			trees.append_array(PackedFloat32Array([q.x, q.y, hs(q.x * 0.7 + q.y), gq, 6.0 + hs(q.y * 0.3) * 1.5]))
+	# Chatham and Gillingham pedestrian High Streets: trees, benches, bins and tall single-head lamp columns
+	# down the middle of the paving, staggered either side of a clear strip (Street View, 2018 and Aug 2026)
+	var kp := key.split("_")
+	var tox := float(kp[0]) * 1000.0 if kp.size() == 2 else -1e9
+	var toz := float(kp[1]) * 1000.0 if kp.size() == 2 else -1e9
+	for zi in range(5, PAVED_CENTRES.size()):
+		var za: Vector2 = PAVED_CENTRES[zi][0]
+		var zb: Vector2 = PAVED_CENTRES[zi][1]
+		var zl := za.distance_to(zb)
+		var zax := (zb - za) / zl
+		var znr := Vector2(-zax.y, zax.x)
+		var step := 6.0
+		var n := int(zl / step)
+		for s in range(1, n):
+			var c := za + zax * (s * step)
+			if c.x < tox or c.x >= tox + 1000.0 or c.y < toz or c.y >= toz + 1000.0:
+				continue
+			var slot := (s + zi * 3) % 5
+			var side := 1.0 if (s + zi) % 2 == 0 else -1.0
+			var q := c + znr * side * 3.2
+			if _in_building(bgrid, q):
+				continue
+			var gh := Terrain.height(q.x, q.y)
+			if slot == 0:
+				trees.append_array(PackedFloat32Array([q.x, q.y, hs(q.x * 0.7 + q.y), gh, 6.5 + hs(q.y * 0.3) * 1.5]))
+			elif slot == 1:
+				for leg: float in [-0.75, 0.75]:
+					detail.block(q + zax * leg, zax, gh, 0.08, 0.45, 0.55, lin("#2b2d30"))
+				detail.block(q, zax, gh + 0.45, 1.8, 0.06, 0.5, lin("#6e5338"))
+				detail.block(q + znr * side * 0.22, zax, gh + 0.55, 1.8, 0.4, 0.05, lin("#6e5338"))
+			elif slot == 2:
+				detail.block(q, zax, gh, 0.55, 1.0, 0.55, lin("#26292c"))
+				detail.block(q, zax, gh + 1.0, 0.6, 0.06, 0.6, lin("#3c4044"))
+			elif slot == 3:
+				# lamp column: tall grey pole, short outreach and a flat lantern head
+				detail.block(q, zax, gh, 0.22, 0.6, 0.22, lin("#5d6267"))
+				detail.block(q, zax, gh + 0.6, 0.14, 7.4, 0.14, lin("#6b7075"))
+				var hd := q - znr * side * 0.55
+				detail.block((hd + q) * 0.5, znr, gh + 7.9, 0.75, 0.08, 0.08, lin("#6b7075"))
+				detail.block(hd, zax, gh + 7.78, 0.7, 0.16, 0.42, lin("#4a4f54"))
+				detail.block(hd, zax, gh + 7.72, 0.6, 0.06, 0.34, lin("#f1ecdc"))
+				detail.heads.append([Vector3(hd.x, gh + 7.71, hd.y), zax, 0.56, 0.3])
+	# lanterns on landmark fronts (the old fire station, lm_chatham.gd) count as lamp heads, so the night lights
+	# of DayNight reach them as they do the street lamps
+	for lp: Vector3 in LmChatham.FIRE_STATION_LAMPS:
+		if tile_rect.has_point(Vector2(lp.x, lp.z)):
+			var fd := Vector2(-LmChatham.FIRE_STATION_FRONT.y, LmChatham.FIRE_STATION_FRONT.x)
+			detail.heads.append([lp, fd, 0.18, 0.18])
 	tm["land and trees"] = Time.get_ticks_msec() - tl
 	tl = Time.get_ticks_msec()
 	var layers := []
@@ -2363,7 +2623,7 @@ static func build(feats: Array, key := "") -> Dictionary:
 	var ground := {}
 	var ij := key.split("_")
 	if ij.size() == 2 and ij[0].is_valid_int() and Terrain.available():
-		ground = _ground(int(ij[0]), int(ij[1]))
+		ground = _ground(int(ij[0]), int(ij[1]), verge_lines)
 		tm["ground"] = Time.get_ticks_msec() - tl
 		tl = Time.get_ticks_msec()
 		if not ground.is_empty() and not road_mask.is_empty():
@@ -2373,7 +2633,8 @@ static func build(feats: Array, key := "") -> Dictionary:
 		"trees": trees, "segs": segs, "roads": roads, "grid": grid, "signs": signs, "landmarks": landmarks,
 		"conc": [works.conc.v, works.conc.n, works.conc.c], "earth": [works.earth.v, works.earth.n, works.earth.c],
 		"tube": [works.tube.v, works.tube.n, works.tube.c], "glow": [works.glow.v, works.glow.n, works.glow.c],
-		"gwalls": [gwalls.v, gwalls.n, gwalls.c, gwalls.uv], "groofs": [groofs.v, groofs.n, groofs.c], "parked": parked, "parkcol": parkcol.v, "col": works.colli.v, "cuts": works.cuts, "below": works.below, "lamps": works.lamps}
+		"gwalls": [gwalls.v, gwalls.n, gwalls.c, gwalls.uv], "groofs": [groofs.v, groofs.n, groofs.c], "parked": parked, "parkcol": parkcol.v, "col": works.colli.v, "cuts": works.cuts, "below": works.below, "lamps": works.lamps, "heads": detail.heads, "houses": houses,
+		"verge": verge_lines}
 
 
 static func _in_building(bgrid: Dictionary, q: Vector2) -> bool:
@@ -2397,7 +2658,7 @@ static func _near_road(grid: Dictionary, segs: PackedFloat32Array, roads: Array,
 
 
 ## Notes the triangles one building added (by vertex index) under its bucket: the 250 m block its
-## footprint centre falls in (0-15 within the tile, by x then z), plus 16 when it is small (under 45 mÂ²
+## footprint centre falls in (0-15 within the tile, by x then z), plus 16 when it is small (under 45 m²
 ## and under 6 m tall), so sheds and garages can be dropped sooner than houses.
 static func _span(spans: PackedInt32Array, ring: PackedVector2Array, walls: Solid, roofs: Solid, w0: int, r0: int) -> void:
 	if walls.v.size() == w0 and roofs.v.size() == r0:
@@ -2496,6 +2757,10 @@ static func tag_colour(t: Dictionary, k: String, fallback: Color) -> Color:
 	if s.begins_with("#") and (s.length() == 7 or s.length() == 4):
 		return Color(s).srgb_to_linear()
 	return fallback
+
+
+## Building kinds whose walls get no windows (the wall texture's plain corner).
+const NO_WINDOWS := ["garage", "garages", "shed", "carport", "hut"]
 
 
 static func _building(p: PackedVector2Array, t: Dictionary, walls: Solid, roofs: Solid, bgrid: Dictionary,detail:Solid, grid: Dictionary, segs: PackedFloat32Array) -> void:
@@ -2635,8 +2900,14 @@ static func _building(p: PackedVector2Array, t: Dictionary, walls: Solid, roofs:
 		var b0 := Vector3(b.x, base, b.y)
 		var b1 := Vector3(b.x, y0 + top, b.y)
 		var a1 := Vector3(a.x, y0 + top, a.y)
-		walls.tri_uv(a0, b0, b1, Vector2(u, 0.0), Vector2(u1, 0.0), Vector2(u1, fv), nn, wc)
-		walls.tri_uv(a0, b1, a1, Vector2(u, 0.0), Vector2(u1, fv), Vector2(u, fv), nn, wc)
+		if bt in NO_WINDOWS:
+			# lock-up garages, sheds and huts: plain wall, no house windows (2.0.0 shots of Coty's Lock-up)
+			var pl := Vector2(0.05, 0.05)
+			walls.tri_uv(a0, b0, b1, pl, pl, pl, nn, wc)
+			walls.tri_uv(a0, b1, a1, pl, pl, pl, nn, wc)
+		else:
+			walls.tri_uv(a0, b0, b1, Vector2(u, 0.0), Vector2(u1, 0.0), Vector2(u1, fv), nn, wc)
+			walls.tri_uv(a0, b1, a1, Vector2(u, 0.0), Vector2(u1, fv), Vector2(u, fv), nn, wc)
 		u = u1
 	var hip := shape == "hipped" or shape == "half-hipped" or (shape == "" and hs(id + 5.0) < 0.35)
 	if not (pitched and _gable(ring, A, y0 + H, rise, hip, wc, pitched_rc, walls, roofs)):
@@ -2801,6 +3072,7 @@ static func _dress(dress: Array, marks: Flat, mesh: Solid, grid: Dictionary, seg
 				mesh.block(q, axis, h, 0.16, tall, 0.16, grey)
 				mesh.block((q + lamp) * 0.5, normal, h + tall, 1.3, 0.09, 0.09, grey)
 				mesh.block(lamp, axis, h + tall - 0.1, 0.6, 0.12, 0.26, lens)
+				mesh.heads.append([Vector3(lamp.x, h + tall - 0.12, lamp.y), axis, 0.5, 0.2])
 			dist += length
 		if roads[ri][2] in ["residential", "unclassified", "living_street"]:
 			_garden_fronts(mesh, p, w, grid, segs, bgrid)
@@ -2967,6 +3239,7 @@ static func _street(mesh:Solid,walk:Array,grid:Dictionary,segs:PackedFloat32Arra
 					var lamp:Vector2=q-normal*side*0.59
 					mesh.block((lamp+q)*0.5,normal,h+5.16,0.79,0.07,0.07,pole)
 					mesh.block(lamp,axis,h+4.65,0.33,0.51,0.33,lin("#eedfc2"))
+					mesh.heads.append([Vector3(lamp.x, h + 4.9, lamp.y), axis, 0.35, 0.35])
 					mesh.block(lamp,axis,h+5.06,0.51,0.13,0.51,iron)
 					mesh.block(lamp,axis,h+4.58,0.39,0.09,0.39,iron)
 				elif index%2==0 or not luton:
@@ -3172,7 +3445,7 @@ static func _road_dist(grid: Dictionary, segs: PackedFloat32Array, q: Vector2) -
 
 
 ## Ground for one tile: two detail levels, collision, and the land cover colour map.
-# Sub-metre coverage in terrain UVs. Leave a small inset at each kerb.
+# Sub-metre coverage in terrain UVs, reaching just past each kerb.
 # Exclude bridge spans so their lower roads and riverbanks remain visible.
 ## Where the tile's ground is not drawn: under tarmac at ground level. Two pixels per metre.
 ## Each road is stamped along its line with a disc of its half width (native image blits, not per-pixel script).
@@ -3181,7 +3454,10 @@ static func _asphalt_mask(lines:Array,origin:Vector2) -> Image:
 	var stamps:={}
 	for line in lines:
 		var points:PackedVector2Array=line[0]
-		var radius:float=float(line[1])-0.35
+		# the full half width and 5 cm over (the image counts half metres): an inset at each kerb left a strip of
+		# ground between two ways that meet side by side at a junction, standing up through the tarmac as a
+		# jagged line of grass wherever the ground there is higher than the road
+		var radius:float=float(line[1])+0.1
 		if radius<1.0: continue
 		var ri:=ceili(radius)
 		var size:=ri*2+1
@@ -3210,12 +3486,25 @@ static func _asphalt_mask(lines:Array,origin:Vector2) -> Image:
 ## aerial view, Sept 2026: paving, car parks and street trees, almost no grass). Each is [a, b, half width].
 const PAVED_CENTRES := [[Vector2(-1908, -148), Vector2(-1570, 448), 22.0],
 	[Vector2(-2140, -385), Vector2(-2420, -630), 30.0], [Vector2(-2420, -630), Vector2(-2590, -655), 30.0],
-	[Vector2(-2395, -880), Vector2(-2411, -645), 25.0], [Vector2(-2299, -513), Vector2(-2600, -547), 25.0]]
+	[Vector2(-2395, -880), Vector2(-2411, -645), 25.0], [Vector2(-2299, -513), Vector2(-2600, -547), 25.0],
+	# Chatham High Street (pedestrian part, Military Road to the Brook)
+	[Vector2(-573, 698), Vector2(-500, 711), 16.0], [Vector2(-500, 711), Vector2(-455, 733), 16.0], [Vector2(-455, 733), Vector2(-336, 807), 16.0],
+	[Vector2(-336, 807), Vector2(-246, 888), 16.0], [Vector2(-246, 888), Vector2(-119, 997), 16.0],
+	# Gillingham High Street (pedestrian part, Canterbury Street to Skinner Street)
+	[Vector2(926, 153), Vector2(959, 198), 14.0], [Vector2(959, 198), Vector2(998, 248), 14.0], [Vector2(998, 248), Vector2(1039, 284), 14.0],
+	[Vector2(1039, 284), Vector2(1100, 302), 14.0], [Vector2(1100, 302), Vector2(1199, 331), 14.0], [Vector2(1199, 331), Vector2(1276, 351), 14.0]]
 
 static func _paved_centres(px: PackedByteArray, i: int, j: int, ln: int) -> void:
 	var cell := 1000.0 / ln
 	var o := Vector2(i * 1000.0, j * 1000.0)
-	for zone in PAVED_CENTRES:
+	for zn in PAVED_CENTRES.size():
+		var zone: Array = PAVED_CENTRES[zn]
+		# Rochester and Strood: pale grey; Chatham: darker grey; Gillingham: red-brown (Street View, Gemini)
+		var pc := [151, 146, 137]
+		if zn >= 10:
+			pc = [146, 108, 94]   # Gillingham: red-brown herringbone
+		elif zn >= 5:
+			pc = [118, 116, 113]  # Chatham: mid-grey blocks with darker bands
 		var a: Vector2 = zone[0]
 		var b: Vector2 = zone[1]
 		var w: float = zone[2]
@@ -3228,24 +3517,36 @@ static func _paved_centres(px: PackedByteArray, i: int, j: int, ln: int) -> void
 		for zi in range(z0, z1):
 			for xi in range(x0, x1):
 				var k := zi * ln + xi
-				if px[k * 4 + 3] != 0:
+				# the town centres are mapped as retail land, which is painted over here; elsewhere only blanks
+				if px[k * 4 + 3] != 0 and zn < 5:
 					continue
 				var q := o + Vector2((xi + 0.5) * cell, (zi + 0.5) * cell)
 				if q.distance_to(Geometry2D.get_closest_point_to_segment(q, a, b)) > w:
 					continue
-				px[k * 4] = 151
-				px[k * 4 + 1] = 146
-				px[k * 4 + 2] = 137
+				px[k * 4] = pc[0]
+				px[k * 4 + 1] = pc[1]
+				px[k * 4 + 2] = pc[2]
 				px[k * 4 + 3] = 255
 
 
-static func _ground(i: int, j: int) -> Dictionary:
-	var near := Terrain.mesh_arrays(i, j, 1)
+static func _ground(i: int, j: int, lines: Array = []) -> Dictionary:
+	# the ground fitted to the road and footway edges (owner's request 4): vertices near each edge take its height,
+	# and a stitching strip along each edge closes what a 5 m grid cannot follow
+	var h := Terrain.tile(i, j)
+	if h.is_empty():
+		return {}
+	if not fit_verges:
+		lines = []
+	if not lines.is_empty():
+		h = _fit_ground(i, j, lines, h)
+	var near := Terrain.mesh_from(h, i, j, 1)
 	if near.is_empty():
 		return {}
-	var mid := Terrain.mesh_arrays(i, j, 2)
-	var far := Terrain.mesh_arrays(i, j, 8)
-	var faces := Terrain.collision_faces(i, j)
+	if not lines.is_empty():
+		_verge_strips(h, i, j, lines, near)
+	var mid := Terrain.mesh_from(h, i, j, 2)
+	var far := Terrain.mesh_from(h, i, j, 8)
+	var faces := Terrain.collision_from(h, i, j)
 	var classes: Array = Terrain.info.get("classes", [])
 	var pal := PackedColorArray()
 	pal.append(Color(0, 0, 0))
@@ -3276,3 +3577,588 @@ static func _ground(i: int, j: int) -> Dictionary:
 		img = Image.create_from_data(ln, ln, false, Image.FORMAT_RGBA8, px)
 		img.generate_mipmaps()
 	return {"near": near, "mid": mid, "far": far, "faces": faces, "land": img}
+
+
+## Ground meeting the roads flush (owner's request 4, 20 Dec 2026; checked by tools/road_terrain_check.gd).
+## Beyond each outer edge (the back of the pavement, or the carriageway edge) the ground takes the edge's height
+## out to VG_FULL metres and eases back to the survey over VG_BLEND more; under a surface it never stands above
+## it. Stretches the builder gives an embankment or a cutting (VergeLine.kinds) keep their own works.
+const VG_FULL := 5.0
+const VG_BLEND := 6.0
+const VG_CORE_MAX := 1.5   # the verge is not raised or lowered more than this to meet the edge
+const VG_BAND := 0.5     # the stitching strip lies level with the edge this far out ...
+const VG_SLOPE := 1.5    # ... then runs to the ground over this
+const VG_STEP := 2.0     # metres between the strip's stations
+## false: the raw survey ground, as before 2.0.0 (tools/road_terrain_check.gd --baseline)
+static var fit_verges := true
+
+
+## Where the lines' surfaces, embankments and cuttings reach, for asking whether a point lies on one.
+class VergeIndex:
+	const CELL := 10.0
+	var lines: Array
+	var kinds: Array = []
+	var reach: Array = []
+	var grid := {}
+
+	func _init(ls: Array) -> void:
+		lines = ls
+		for li in lines.size():
+			var l: VergeLine = lines[li]
+			var kk := l.kinds()
+			var rr := PackedFloat32Array()
+			var wide := maxf(l.outer.x, l.outer.y)
+			for i in l.p.size() - 1:
+				var r := wide
+				if kk[i] == 1:
+					var hi := maxf(l.h[i] - Terrain.height(l.p[i].x, l.p[i].y), l.h[i + 1] - Terrain.height(l.p[i + 1].x, l.p[i + 1].y))
+					r = wide + 0.5 + hi * 1.6
+				elif kk[i] == 2:
+					r = wide + 1.1
+				rr.append(r)
+				var a := l.p[i]
+				var b := l.p[i + 1]
+				for cx in range(floori((minf(a.x, b.x) - r) / CELL), floori((maxf(a.x, b.x) + r) / CELL) + 1):
+					for cz in range(floori((minf(a.y, b.y) - r) / CELL), floori((maxf(a.y, b.y) + r) / CELL) + 1):
+						var c := Vector2i(cx, cz)
+						if not grid.has(c):
+							grid[c] = PackedInt32Array()
+						grid[c].append(li)
+						grid[c].append(i)
+			kinds.append(kk)
+			reach.append(rr)
+
+	## True if q lies on the surface of any stretch but stretch si of line li (the same line's other stretches
+	## count, round a bend, unless other_lines), or under the embankment or cutting the builder puts beside one.
+	func covered(li: int, si: int, q: Vector2, other_lines := false) -> bool:
+		var cell = grid.get(Vector2i(floori(q.x / CELL), floori(q.y / CELL)))
+		if cell == null:
+			return false
+		var c: PackedInt32Array = cell
+		for k in range(0, c.size(), 2):
+			var lj := c[k]
+			var sj := c[k + 1]
+			if lj == li and (sj == si or other_lines):
+				continue
+			var l: VergeLine = lines[lj]
+			var a := l.p[sj]
+			var b := l.p[sj + 1]
+			var d := Geometry2D.get_closest_point_to_segment(q, a, b).distance_to(q)
+			var r: float = reach[lj][sj]
+			if kinds[lj][sj] == 0:
+				r = l.outer.y if (b - a).cross(q - a) > 0.0 else l.outer.x
+				r = maxf(r, l.half)
+			if d < r + 0.02:
+				return true
+		return false
+
+	## Every other stretch (as [line, stretch] pairs, leaving out the line's own neighbouring stretches) whose
+	## surface, embankment or cutting comes within r of stretch si of line li.
+	func candidates(li: int, si: int, r: float) -> PackedInt32Array:
+		var out := PackedInt32Array()
+		var l: VergeLine = lines[li]
+		var a := l.p[si]
+		var b := l.p[si + 1]
+		var seen := {}
+		for cx in range(floori((minf(a.x, b.x) - r) / CELL), floori((maxf(a.x, b.x) + r) / CELL) + 1):
+			for cz in range(floori((minf(a.y, b.y) - r) / CELL), floori((maxf(a.y, b.y) + r) / CELL) + 1):
+				var cell = grid.get(Vector2i(cx, cz))
+				if cell == null:
+					continue
+				var c: PackedInt32Array = cell
+				for k in range(0, c.size(), 2):
+					var lj := c[k]
+					var sj := c[k + 1]
+					# the stretch itself, and its neighbours along the line: the strips of a bend overlap on the
+					# inside under the surface, at the same heights
+					if lj == li and absi(sj - si) <= 1:
+						continue
+					var key := lj * 65536 + sj
+					if seen.has(key):
+						continue
+					seen[key] = true
+					var o: VergeLine = lines[lj]
+					var cp := Geometry2D.get_closest_points_between_segments(a, b, o.p[sj], o.p[sj + 1])
+					if cp[0].distance_to(cp[1]) < r + float(reach[lj][sj]):
+						out.append(lj)
+						out.append(sj)
+		return out
+
+	## The pairs of cands whose surface, embankment or cutting comes within margin of the segment p..q.
+	func candidates_ray(cands: PackedInt32Array, p: Vector2, q: Vector2, margin := 0.0) -> PackedInt32Array:
+		var out := PackedInt32Array()
+		var mid := (p + q) * 0.5
+		var half_len := p.distance_to(q) * 0.5
+		for k in range(0, cands.size(), 2):
+			var lj := cands[k]
+			var sj := cands[k + 1]
+			var l: VergeLine = lines[lj]
+			var a := l.p[sj]
+			var ab := l.p[sj + 1] - a
+			var r: float = reach[lj][sj]
+			if kinds[lj][sj] == 0:
+				r = maxf(r, l.half)
+			# cheap reject on the ray's midpoint first
+			var l2 := ab.length_squared()
+			var t := 0.0 if l2 < 1e-6 else clampf((mid - a).dot(ab) / l2, 0.0, 1.0)
+			var dm := (a + ab * t).distance_to(mid)
+			if dm > r + half_len + margin + 0.03:
+				continue
+			var cp := Geometry2D.get_closest_points_between_segments(p, q, a, a + ab)
+			if cp[0].distance_to(cp[1]) < r + margin + 0.03:
+				out.append(lj)
+				out.append(sj)
+		return out
+
+	## The pairs of cands that come within r of the band from a..b out to r along nrm (one side of a stretch).
+	func candidates_side(cands: PackedInt32Array, a: Vector2, b: Vector2, nrm: Vector2, r: float) -> PackedInt32Array:
+		var out := PackedInt32Array()
+		var len := a.distance_to(b)
+		var ax := (b - a) / maxf(len, 1e-4)
+		for k in range(0, cands.size(), 2):
+			var lj := cands[k]
+			var sj := cands[k + 1]
+			var l: VergeLine = lines[lj]
+			var p := l.p[sj]
+			var q := l.p[sj + 1]
+			var rr: float = reach[lj][sj]
+			if kinds[lj][sj] == 0:
+				rr = maxf(rr, l.half)
+			# the stretch's own reach on the near side of the band, measured across it
+			var dp := (p - a).dot(nrm)
+			var dq := (q - a).dot(nrm)
+			if (dp < -rr and dq < -rr) or (dp > r + rr and dq > r + rr):
+				continue
+			var ap := (p - a).dot(ax)
+			var aq := (q - a).dot(ax)
+			if (ap < -rr and aq < -rr) or (ap > len + rr and aq > len + rr):
+				continue
+			out.append(lj)
+			out.append(sj)
+		return out
+
+	## Nearest edge among cands to q, leaving out any that runs through origin along dir (the same edge carried on): x its distance (negative inside that surface), y the height of that surface's
+	## edge there, z 1 when q lies in an embankment's or a cutting's reach instead.
+	func edge_in(cands: PackedInt32Array, q: Vector2, origin: Vector2, dir := Vector2.ZERO) -> Vector3:
+		var best := Vector3(INF, 0.0, 0.0)
+		for k in range(0, cands.size(), 2):
+			var lj := cands[k]
+			var sj := cands[k + 1]
+			var l: VergeLine = lines[lj]
+			var a := l.p[sj]
+			var ab := l.p[sj + 1] - a
+			var l2 := ab.length_squared()
+			var t := 0.0 if l2 < 1e-6 else clampf((q - a).dot(ab) / l2, 0.0, 1.0)
+			var d := (a + ab * t).distance_to(q)
+			if kinds[lj][sj] != 0:
+				if d < reach[lj][sj] + 0.02:
+					return Vector3(-1.0, 0.0, 1.0)
+				continue
+			var right := ab.cross(q - a) > 0.0
+			var r := maxf(l.outer.y if right else l.outer.x, l.half)
+			# an edge running through the origin (the same edge mapped twice, or a line folding back on itself) is
+			# not another edge to meet
+			var t0 := 0.0 if l2 < 1e-6 else clampf((origin - a).dot(ab) / l2, 0.0, 1.0)
+			var dd := d - r
+			if absf(ab.normalized().dot(dir)) > 0.9 and absf((a + ab * t0).distance_to(origin) - r) < 0.15:
+				# not another edge to meet, though its surface still stops the strip
+				if dd >= 0.0:
+					continue
+				dd = -1.0
+			if dd < best.x:
+				var oe: float = l.outer.y if right else l.outer.x
+				best = Vector3(dd, lerpf(l.h[sj], l.h[sj + 1], t) + (l.y_out if oe > l.half + 0.01 else l.y_in), 0.0)
+		return best
+
+	## covered() over a candidates() list, other lines only, leaving out any whose edge runs through origin along dir.
+	func covered_in(cands: PackedInt32Array, li: int, q: Vector2, origin := Vector2(INF, INF), dir := Vector2.ZERO) -> bool:
+		for k in range(0, cands.size(), 2):
+			var lj := cands[k]
+			if lj == li:
+				continue
+			var sj := cands[k + 1]
+			var l: VergeLine = lines[lj]
+			var a := l.p[sj]
+			var b := l.p[sj + 1]
+			var d := Geometry2D.get_closest_point_to_segment(q, a, b).distance_to(q)
+			var r: float = reach[lj][sj]
+			if kinds[lj][sj] == 0:
+				r = maxf(l.outer.y if (b - a).cross(q - a) > 0.0 else l.outer.x, l.half)
+				# the same edge carried on by another way (a street split into several ways): not over it
+				if absf((b - a).normalized().dot(dir)) > 0.9 and absf(Geometry2D.get_closest_point_to_segment(origin, a, b).distance_to(origin) - r) < 0.15:
+					continue
+			if d < r + 0.02:
+				return true
+		return false
+
+	## surface_at() over a candidates() list.
+	func surface_in(cands: PackedInt32Array, q: Vector2) -> float:
+		var best := NAN
+		for k in range(0, cands.size(), 2):
+			var lj := cands[k]
+			var sj := cands[k + 1]
+			var l: VergeLine = lines[lj]
+			var a := l.p[sj]
+			var ab := l.p[sj + 1] - a
+			var l2 := ab.length_squared()
+			var t := 0.0 if l2 < 1e-6 else clampf((q - a).dot(ab) / l2, 0.0, 1.0)
+			var d := (a + ab * t).distance_to(q)
+			if kinds[lj][sj] != 0:
+				if d < reach[lj][sj] + 0.02:
+					return INF
+				continue
+			var r := maxf(l.outer.y if ab.cross(q - a) > 0.0 else l.outer.x, l.half)
+			if d >= r + 0.02:
+				continue
+			var y := lerpf(l.h[sj], l.h[sj + 1], t) + (l.y_in if d <= l.half else l.y_out)
+			if is_nan(best) or y > best:
+				best = y
+		return best
+
+	## True if another line's surface (or its embankment or cutting) comes within r of q.
+	func near_other(li: int, q: Vector2, r: float) -> bool:
+		var c0 := Vector2i(floori((q.x - r) / CELL), floori((q.y - r) / CELL))
+		var c1 := Vector2i(floori((q.x + r) / CELL), floori((q.y + r) / CELL))
+		for cx in range(c0.x, c1.x + 1):
+			for cz in range(c0.y, c1.y + 1):
+				var cell = grid.get(Vector2i(cx, cz))
+				if cell == null:
+					continue
+				var c: PackedInt32Array = cell
+				for k in range(0, c.size(), 2):
+					var lj := c[k]
+					if lj == li:
+						continue
+					var sj := c[k + 1]
+					var l: VergeLine = lines[lj]
+					var a := l.p[sj]
+					var b := l.p[sj + 1]
+					var d := Geometry2D.get_closest_point_to_segment(q, a, b).distance_to(q)
+					var rr: float = reach[lj][sj]
+					if kinds[lj][sj] == 0:
+						rr = maxf(l.outer.y if (b - a).cross(q - a) > 0.0 else l.outer.x, l.half)
+					if d < rr + r:
+						return true
+		return false
+
+	## Height of the highest surface of another stretch at q (as covered() counts them), INF under an embankment
+	## or a cutting, NAN on none.
+	func surface_at(li: int, si: int, q: Vector2) -> float:
+		var best := NAN
+		var cell = grid.get(Vector2i(floori(q.x / CELL), floori(q.y / CELL)))
+		if cell == null:
+			return best
+		var c: PackedInt32Array = cell
+		for k in range(0, c.size(), 2):
+			var lj := c[k]
+			var sj := c[k + 1]
+			if lj == li and sj == si:
+				continue
+			var l: VergeLine = lines[lj]
+			var a := l.p[sj]
+			var b := l.p[sj + 1]
+			var ab := b - a
+			var l2 := ab.length_squared()
+			var t := 0.0 if l2 < 1e-6 else clampf((q - a).dot(ab) / l2, 0.0, 1.0)
+			var d := (a + ab * t).distance_to(q)
+			if kinds[lj][sj] != 0:
+				if d < reach[lj][sj] + 0.02:
+					return INF
+				continue
+			var r := maxf(l.outer.y if ab.cross(q - a) > 0.0 else l.outer.x, l.half)
+			if d >= r + 0.02:
+				continue
+			var y := lerpf(l.h[sj], l.h[sj + 1], t) + (l.y_in if d <= l.half else l.y_out)
+			if is_nan(best) or y > best:
+				best = y
+		return best
+
+
+static func _fit_ground(i: int, j: int, lines: Array, h0: PackedFloat32Array) -> PackedFloat32Array:
+	var n := Terrain.n
+	var res := Terrain.res
+	if h0.size() != n * n:
+		return h0
+	var ox := i * Terrain.TILE
+	var oz := j * Terrain.TILE
+	var num := PackedFloat32Array()
+	num.resize(n * n)
+	var den := PackedFloat32Array()
+	den.resize(n * n)
+	var mw := PackedFloat32Array()
+	mw.resize(n * n)
+	var cap := PackedFloat32Array()
+	cap.resize(n * n)
+	cap.fill(INF)
+	var core := cap.duplicate()
+	for l: VergeLine in lines:
+		var kk := l.kinds()
+		var wide := maxf(l.outer.x, l.outer.y)
+		var reach := wide + VG_FULL + VG_BLEND
+		var y_edge_l := l.y_out if l.outer.x > l.half + 0.01 else l.y_in
+		var y_edge_r := l.y_out if l.outer.y > l.half + 0.01 else l.y_in
+		for s in l.p.size() - 1:
+			if kk[s] != 0:
+				continue
+			var a := l.p[s]
+			var b := l.p[s + 1]
+			var d := b - a
+			var l2 := d.length_squared()
+			var gx0 := maxi(0, ceili((minf(a.x, b.x) - reach - ox) / res))
+			var gx1 := mini(n - 1, floori((maxf(a.x, b.x) + reach - ox) / res))
+			var gz0 := maxi(0, ceili((minf(a.y, b.y) - reach - oz) / res))
+			var gz1 := mini(n - 1, floori((maxf(a.y, b.y) + reach - oz) / res))
+			for gz in range(gz0, gz1 + 1):
+				for gx in range(gx0, gx1 + 1):
+					var q := Vector2(ox + gx * res, oz + gz * res)
+					var t := 0.0 if l2 < 1e-6 else clampf((q - a).dot(d) / l2, 0.0, 1.0)
+					var dist := q.distance_to(a + d * t)
+					if dist >= reach:
+						continue
+					var right := d.cross(q - a) > 0.0
+					var outer: float = l.outer.y if right else l.outer.x
+					var hc := lerpf(l.h[s], l.h[s + 1], t)
+					var k := gz * n + gx
+					if dist <= outer:
+						# under the surface: below it, never through it
+						var under := hc + l.y_out - 0.03
+						if dist <= l.half:
+							under = hc - 0.05 if l.masked else hc + l.y_in - 0.03
+						cap[k] = minf(cap[k], under)
+						continue
+					var edge := dist - outer
+					var target := hc + (y_edge_r if right else y_edge_l) - 0.02
+					if edge <= VG_FULL:
+						# the verge: level with the edge, and below every other edge it is also the verge of
+						# (where two roads or a road and its footway lie at different heights the stitching strips
+						# run from one to the other over it)
+						core[k] = minf(core[k], target)
+						continue
+					var w := 1.0 - smoothstep(0.0, 1.0, clampf((edge - VG_FULL) / VG_BLEND, 0.0, 1.0))
+					# ground far off the road's height there (a drop to the river, a wall) is left to fade back
+					var delta := absf(target - h0[k])
+					if delta > 4.0:
+						w *= 1.0 - smoothstep(4.0, 6.0, delta)
+					if w <= 1e-4:
+						continue
+					var w2 := w * w
+					num[k] += target * w2
+					den[k] += w2
+					mw[k] = maxf(mw[k], w)
+	var h := h0.duplicate()
+	# the river and the sea: their banks keep the survey (a quay is the water's edge, not a verge)
+	var land := Terrain.land(i, j)
+	var ln := int(Terrain.info.get("land_n", 500))
+	var lres := float(Terrain.info.get("land_res", 2.0))
+	var water := (Terrain.info.get("classes", []) as Array).find("water") + 1
+	for k in h.size():
+		# the tile's outer rows are shared with the next tile, which fits them to its own roads only: they keep the
+		# survey in both, or the two grids part at the seam (by up to 2.3 m before 21 Dec 2026)
+		var gx := k % n
+		var gz := k / n
+		if gx == 0 or gz == 0 or gx == n - 1 or gz == n - 1:
+			continue
+		if water > 0 and land.size() == ln * ln:
+			var lx := clampi(int((k % n) * res / lres), 0, ln - 1)
+			var lz := clampi(int((k / n) * res / lres), 0, ln - 1)
+			if land[lz * ln + lx] == water:
+				h[k] = minf(h0[k], cap[k])
+				continue
+		# the verge level with the edge, unless the ground there stands or falls well away from it (a bank, a
+		# drop to a lower street): the stitching strip then runs down or up to it from the band
+		if core[k] < INF and absf(core[k] - h0[k]) <= VG_CORE_MAX:
+			h[k] = core[k]
+		elif den[k] > 1e-6:
+			h[k] = lerpf(h0[k], num[k] / den[k], mw[k])
+		h[k] = minf(h[k], cap[k])
+	return h
+
+
+## Stitching strips along every outer edge: from just inside the edge at its height, level for VG_BAND metres,
+## then down or up to the fitted ground over VG_SLOPE. Where another road or footway is met within that reach the
+## strip stops at the midpoint between the two edges, at the height halfway between them, where that one's own
+## strip meets it. They go into the near ground mesh itself (same material, same UVs), so the asphalt mask and the
+## open cuttings cut them as they cut the ground.
+static func _verge_strips(h: PackedFloat32Array, i: int, j: int, lines: Array, near: Array) -> void:
+	var v: PackedVector3Array = near[0]
+	var nr: PackedVector3Array = near[1]
+	var uv: PackedVector2Array = near[2]
+	var idx: PackedInt32Array = near[3]
+	var rect := Rect2(i * Terrain.TILE, j * Terrain.TILE, Terrain.TILE, Terrain.TILE)
+	var index := VergeIndex.new(lines)
+	var reach_max := VG_BAND + VG_SLOPE
+	for li in lines.size():
+		var l: VergeLine = lines[li]
+		var kk: PackedInt32Array = index.kinds[li]
+		for s in l.p.size() - 1:
+			if kk[s] != 0:
+				continue
+			var a := l.p[s]
+			var b := l.p[s + 1]
+			var L := a.distance_to(b)
+			if L < 0.5:
+				continue
+			var u := (b - a) / L
+			# every stretch whose surface or works come near this one's verges, on either side
+			var cands := index.candidates(li, s, maxf(l.outer.x, l.outer.y) + reach_max + 0.5)
+			for side: float in [-1.0, 1.0]:
+				var outer: float = l.outer.x if side < 0.0 else l.outer.y
+				var y_edge := l.y_out if outer > l.half + 0.01 else l.y_in
+				var nrm := Vector2(-u.y, u.x) * side
+				# the candidates on this side only
+				var side_c := index.candidates_side(cands, a, b, nrm, outer + reach_max + 0.5)
+				var sta := func(t: float) -> Array:
+					return _strip_station(h, i, j, index, side_c, li, s, l, outer, y_edge, nrm, t, rect)
+				var ts := PackedFloat32Array()
+				var first: Array = sta.call(0.0)
+				var last: Array = sta.call(1.0)
+				var steps := maxi(1, ceili(L / VG_STEP))
+				if side_c.is_empty() and steps > 1 and not first.is_empty() and not last.is_empty():
+					# nothing near: the two ends do, unless the ground under the strip's outer edge bends between them
+					var mid: Array = sta.call(0.5)
+					if not mid.is_empty() and absf((mid[2] as Vector3).y - ((first[2] as Vector3).y + (last[2] as Vector3).y) * 0.5) < 0.02:
+						steps = 1
+				var seq: Array = []
+				var prev: Array = []
+				var prev_t := 0.0
+				for k in steps + 1:
+					var t := float(k) / steps
+					var cur: Array = first if k == 0 else (last if k == steps else sta.call(t))
+					if k > 0 and cur.is_empty() != prev.is_empty():
+						# close in on where the strip has to stop or start, so it is not a whole station short
+						var ok_t := prev_t if cur.is_empty() else t
+						var bad_t := t if cur.is_empty() else prev_t
+						var ok: Array = []
+						for it in 4:
+							var mt := (ok_t + bad_t) * 0.5
+							var st: Array = sta.call(mt)
+							if st.is_empty():
+								bad_t = mt
+							else:
+								ok_t = mt
+								ok = st
+						if cur.is_empty():
+							if not ok.is_empty():
+								seq.append(ok)
+							seq.append([])
+						elif not ok.is_empty():
+							seq.append([])
+							seq.append(ok)
+					elif k > 0 and not cur.is_empty():
+						# where the strip's reach changes along the stretch (it meets another surface part of the way)
+						# put stations between, so its outline follows rather than cutting across that surface
+						_strip_refine(sta, prev_t, prev, t, cur, seq, 0)
+					seq.append(cur)
+					prev = cur
+					prev_t = t
+				# side -1 runs the other way round: flip its triangles so they face up as the grid's do (the terrain
+				# shader is double-sided and turns a back face's normal down, which lit it as if from below)
+				_strip_emit(seq, v, nr, uv, idx, h, i, j, side < 0.0)
+	near[0] = v
+	near[1] = nr
+	near[2] = uv
+	near[3] = idx
+
+
+## One station of a stitching strip, t along stretch s of line li: [inner, middle, outer] points, or [] where none
+## belongs (the edge under another surface, the strip running onto one or into an embankment, or off the tile).
+static func _strip_station(h: PackedFloat32Array, i: int, j: int, index: VergeIndex, cands: PackedInt32Array, li: int, s: int, l: VergeLine, outer: float, y_edge: float, nrm: Vector2, t: float, rect: Rect2) -> Array:
+	var c := l.p[s].lerp(l.p[s + 1], t)
+	var along := Vector2(nrm.y, -nrm.x)
+	var top := lerpf(l.h[s], l.h[s + 1], t) + y_edge
+	var p_in := c + nrm * (outer - 0.05)
+	if not rect.has_point(p_in):
+		return []
+	var reach := VG_BAND + VG_SLOPE
+	var y_end := NAN
+	if not cands.is_empty():
+		# only the stretches whose edges come near this station's own line out from the edge
+		cands = index.candidates_ray(cands, p_in, c + nrm * (outer + reach), reach)
+	if not cands.is_empty():
+		if index.covered_in(cands, li, p_in, c + nrm * outer, along):
+			return []
+		# out along the line until a point lies nearer another surface's edge than this one's: the strips of the
+		# two meet there, on the line halfway between the edges, at the height halfway between them
+		var march := 0.25
+		while march <= VG_BAND + VG_SLOPE + 0.01:
+			var ed := index.edge_in(cands, c + nrm * (outer + march), c + nrm * outer, along)
+			if ed.z > 0.0:
+				return []   # an embankment or a cutting: its own works meet the road
+			if ed.x <= march:
+				var lo := march - 0.25
+				var hi := march
+				var y_o := ed.y
+				for it in 3:
+					var md := (lo + hi) * 0.5
+					var em := index.edge_in(cands, c + nrm * (outer + md), c + nrm * outer, along)
+					if em.z > 0.0 or em.x <= md:
+						hi = md
+						if em.z <= 0.0:
+							y_o = em.y
+					else:
+						lo = md
+				reach = hi
+				y_end = lerpf(top, y_o, 0.5)
+				break
+			march += 0.25
+	if reach < 0.06:
+		return []
+	# level with the edge for VG_BAND where there is room, then on to the ground or the meeting line
+	var mid_off := VG_BAND if reach >= VG_BAND + 0.25 else reach * 0.5
+	var p_mid := c + nrm * (outer + mid_off)
+	var p_out := c + nrm * (outer + reach)
+	if not rect.has_point(p_out):
+		return []
+	var y_out := Terrain.mesh_height(h, i, j, p_out.x, p_out.y) if is_nan(y_end) else y_end - 0.01
+	var y_mid := top - 0.01 if is_nan(y_end) or reach >= VG_BAND + 0.25 else lerpf(top, y_end, 0.5) - 0.01
+	return [Vector3(p_in.x, top - 0.005, p_in.y), Vector3(p_mid.x, y_mid, p_mid.y), Vector3(p_out.x, y_out, p_out.y)]
+
+static func _strip_refine(sta: Callable, t0: float, s0: Array, t1: float, s1: Array, seq: Array, depth: int) -> void:
+	var r0 := Vector2(s0[0].x, s0[0].z).distance_to(Vector2(s0[2].x, s0[2].z))
+	var r1 := Vector2(s1[0].x, s1[0].z).distance_to(Vector2(s1[2].x, s1[2].z))
+	if absf(r0 - r1) < 0.3 or depth >= 3:
+		return
+	var tm := (t0 + t1) * 0.5
+	var sm: Array = sta.call(tm)
+	if sm.is_empty():
+		seq.append([])
+		return
+	_strip_refine(sta, t0, s0, tm, sm, seq, depth + 1)
+	seq.append(sm)
+	_strip_refine(sta, tm, sm, t1, s1, seq, depth + 1)
+
+
+## Adds a strip's stations ([] breaks it) to the mesh arrays, three shared vertices a station.
+static func _strip_emit(seq: Array, v: PackedVector3Array, nr: PackedVector3Array, uv: PackedVector2Array, idx: PackedInt32Array, h: PackedFloat32Array, i: int, j: int, flip := false) -> void:
+	var prev := -1
+	for k in seq.size():
+		var st: Array = seq[k]
+		if st.is_empty():
+			prev = -1
+			continue
+		# a station with nothing either side of it draws nothing
+		var nxt: bool = k + 1 < seq.size() and not (seq[k + 1] as Array).is_empty()
+		if prev < 0 and not nxt:
+			continue
+		var base := v.size()
+		for pv: Vector3 in st:
+			v.append(pv)
+			uv.append(Vector2((pv.x - i * Terrain.TILE) / Terrain.TILE, (pv.z - j * Terrain.TILE) / Terrain.TILE))
+		var up := _ground_normal(h, i, j, (st[2] as Vector3).x, (st[2] as Vector3).z)
+		nr.append(Vector3.UP)
+		nr.append(Vector3.UP.lerp(up, 0.5).normalized())
+		nr.append(up)
+		if prev >= 0 and flip:
+			idx.append_array(PackedInt32Array([prev, prev + 1, base, prev + 1, base + 1, base,
+				prev + 1, prev + 2, base + 1, prev + 2, base + 2, base + 1]))
+		elif prev >= 0:
+			idx.append_array(PackedInt32Array([prev, base, prev + 1, prev + 1, base, base + 1,
+				prev + 1, base + 1, prev + 2, prev + 2, base + 1, base + 2]))
+		prev = base
+
+
+static func _ground_normal(h: PackedFloat32Array, i: int, j: int, x: float, z: float) -> Vector3:
+	var e := 2.5
+	var dx := Terrain.mesh_height(h, i, j, x - e, z) - Terrain.mesh_height(h, i, j, x + e, z)
+	var dz := Terrain.mesh_height(h, i, j, x, z - e) - Terrain.mesh_height(h, i, j, x, z + e)
+	return Vector3(dx, 2.0 * e, dz).normalized()

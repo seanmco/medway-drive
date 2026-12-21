@@ -1,0 +1,107 @@
+{
+	"id": "marsh_egypt_bay",
+	"title": "Mags: trainers for Egypt Bay",
+	"kind": "side",
+	"category": "marsh",
+	"town": "Hoo",
+	"giver": "Mags",
+	"summary": "Collect at the lock-up, then beat the tide to the end of Wharf Lane, above Egypt Bay (9.6 km).",
+	"start": {
+		"x": 2253.4,
+		"z": -3316.0,
+		"radius": 25.0,
+		"label": "the lock-ups off Main Road, Hoo"
+	},
+	"route_m": 9627,
+	"fail": {
+		"car_destroyed": true
+	},
+	"steps": [
+		{
+			"type": "phone_text",
+			"from": "Mags",
+			"text": "Boxes in the end lock-up, lad. Shoes. Don't ask whose. Get 'em to the bay afore the water does."
+		},
+		{
+			"type": "spawn_marker",
+			"id": "shore",
+			"x": -1869.1,
+			"z": -8114.5,
+			"label": "the end of Wharf Lane, above Egypt Bay",
+			"color": "#73d98c"
+		},
+		{
+			"type": "pickup",
+			"x": 2253.4,
+			"z": -3316.0,
+			"radius": 20.0,
+			"label": "Collect the goods at the lock-up",
+			"vehicle": "car",
+			"stop": true,
+			"flag": "cargo",
+			"count": 1
+		},
+		{
+			"type": "wait",
+			"time": 2.5,
+			"label": "Loading..."
+		},
+		{
+			"type": "checkpoint",
+			"name": "Loaded"
+		},
+		{
+			"type": "fail_if",
+			"left_area": {
+				"x": 192.0,
+				"z": -5715.0,
+				"radius": 5700.0,
+				"text": "You left the marshes with Mags's goods"
+			}
+		},
+		{
+			"type": "say",
+			"speaker": "Mags", "phone": true,
+			"text": "Tide turns soon. The marsh roads flood quicker than you'd credit.",
+			"time": 5.0
+		},
+		{
+			"type": "timer",
+			"name": "Tide",
+			"time": 1060.0,
+			"fail_text": "The tide came in. The boat left without the goods"
+		},
+		{
+			"type": "deliver",
+			"x": -1869.1,
+			"z": -8114.5,
+			"radius": 22.0,
+			"label": "Get the goods to the end of Wharf Lane, above Egypt Bay before the tide",
+			"vehicle": "car",
+			"stop": true,
+			"flag": "cargo"
+		},
+		{
+			"type": "timer_stop",
+			"name": "Tide"
+		},
+		{
+			"type": "clear_marker",
+			"id": "shore"
+		},
+		{
+			"type": "fail_clear"
+		},
+		{
+			"type": "say",
+			"speaker": "Mags", "phone": true,
+			"text": "Ha! Dry boxes and a wet boat. The marsh keeps secrets, and so will you.",
+			"time": 5.5
+		},
+		{
+			"type": "payout",
+			"amount": 90,
+			"label": "from Mags"
+		}
+	]
+}

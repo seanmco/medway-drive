@@ -1,0 +1,67 @@
+{
+	"id": "taxi_strood_1",
+	"title": "Taxi: Strood station to Wainscott Memorial Hall",
+	"kind": "side",
+	"category": "taxi",
+	"town": "Strood",
+	"giver": "Pip's Cabs dispatch",
+	"summary": "Pick up at Strood station, drop at Wainscott Memorial Hall (2.2 km by road).",
+	"start": {
+		"x": -2101.0,
+		"z": -720.0,
+		"radius": 25.0,
+		"label": "Strood station"
+	},
+	"route_m": 2184,
+	"fail": {
+		"car_destroyed": true
+	},
+	"steps": [
+		{
+			"type": "phone_text",
+			"from": "Pip's Cabs",
+			"text": "Fare at Strood station for Wainscott Memorial Hall. Meter's running."
+		},
+		{
+			"type": "goto",
+			"x": -2101.0,
+			"z": -720.0,
+			"radius": 18.0,
+			"label": "Stop at Strood station to pick up the passenger",
+			"vehicle": "car",
+			"stop": true
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Quiz night at the hall. We've lost eleven weeks running. Tonight's the night.",
+			"time": 5.0
+		},
+		{
+			"type": "checkpoint",
+			"name": "Passenger in"
+		},
+		{
+			"type": "drive_to",
+			"x": -1431.3,
+			"z": -2291.9,
+			"radius": 15.0,
+			"label": "Take the passenger to Wainscott Memorial Hall",
+			"vehicle": "car",
+			"stop": true,
+			"time": 290.0,
+			"fail_text": "Too slow. The passenger got out and walked"
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Wish us luck. Actually, what's the capital of Kent?",
+			"time": 4.5
+		},
+		{
+			"type": "payout",
+			"amount": 10,
+			"label": "fare"
+		}
+	]
+}

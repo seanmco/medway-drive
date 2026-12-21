@@ -1,0 +1,71 @@
+{
+	"id": "taxi_rochester_night",
+	"title": "Night taxi: Corn Exchange, Rochester High Street to Chatham station",
+	"kind": "side",
+	"category": "taxi",
+	"town": "Rochester",
+	"giver": "Pip's Cabs dispatch",
+	"summary": "Pick up at Corn Exchange, Rochester High Street, drop at Chatham station (2.5 km by road).",
+	"start": {
+		"x": -1849.0,
+		"z": -20.1,
+		"radius": 25.0,
+		"label": "Corn Exchange, Rochester High Street"
+	},
+	"route_m": 2472,
+	"fail": {
+		"car_destroyed": true
+	},
+	"steps": [
+		{
+			"type": "phone_text",
+			"from": "Pip's Cabs",
+			"text": "Fare at Corn Exchange, Rochester High Street for Chatham station. Meter's running."
+		},
+		{
+			"type": "goto",
+			"x": -1849.0,
+			"z": -20.1,
+			"radius": 18.0,
+			"label": "Stop at Corn Exchange, Rochester High Street to pick up the passenger",
+			"vehicle": "car",
+			"stop": true
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Last train's gone from Rochester. They say there's a later one from Chatham. They say a lot of things.",
+			"time": 5.0
+		},
+		{
+			"type": "checkpoint",
+			"name": "Passenger in"
+		},
+		{
+			"type": "drive_to",
+			"x": -624.3,
+			"z": 1053.8,
+			"radius": 15.0,
+			"label": "Take the passenger to Chatham station",
+			"vehicle": "car",
+			"stop": true,
+			"time": 325.0,
+			"fail_text": "Too slow. The passenger got out and walked"
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "If that clock back there wasn't stopped, I'd have known I was late.",
+			"time": 4.5
+		},
+		{
+			"type": "payout",
+			"amount": 10,
+			"label": "fare"
+		}
+	],
+	"time_window": {
+		"from": 21.0,
+		"to": 3.0
+	}
+}

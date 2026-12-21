@@ -112,7 +112,7 @@ Order follows Gemini's ranking of the open bugs by what a player notices first (
 4. **Bridge approaches:** done for roads. Car roads over 8.5% because of the pass: 24 to 13; more than 2 points steeper: 18 to 3. Rail approaches unchanged (moved to 1.2.0).
 5. **Chatham landmark models:** measured, nothing to do: every hand-made model together builds in about 0.3 s.
 6. **Embankments clipping houses:** done. Houses are trimmed back from slopes over 0.8 m (9 to 15 per busy tile).
-7. **Castle Road strips:** done, by shape (4Ï€A/PÂ²).
+7. **Castle Road strips:** done, by shape (4πA/P²).
 - **New checks (from Gemini's list):** parked cars sit on the flat road surface at its height and slope and are never placed on bends or banks, so all four wheels touch. Tile-edge gaps and junction flicker move to 1.2.0 (roads right), where the junction surfaces are rebuilt anyway.
 - **Exit test:** full suite on new streets (seed 1108), turning test, benchmark, start-up time.
 
@@ -170,16 +170,28 @@ Done so far (20 Dec 2026):
   centre (terraced shops with pitched roofs, paving and car parks instead of grass, street trees, signal crossings
   with zig-zags).
 
-Still to do in 1.3.0: multimeshes for parked cars and lamps, the distance rings for landmarks, the 4 GB video
-memory check, and a benchmark with no other copy of the game running.
+Published 20 Dec 2026. Moved to 1.4.0: multimeshes for parked cars and lamps, the distance rings for landmarks,
+the 4 GB video memory check, and a benchmark with no other copy of the game running.
 
 ### 1.4.0: menu and settings
 
 - **Features:** new main menu and pause menu; settings for graphics preset, resolution, window mode, sound volumes, controls with key rebinding, and gamepad support, saved in one settings file. The settings for later features (time of day speed, pedestrian density, blood) are put in now and switched on as each feature arrives.
+- **Carried from 1.3.0:** multimeshes for parked cars and lamps; the distance rings for landmarks; the 4 GB video memory check; a clean benchmark with nothing else using the graphics card.
 - **Fixes:** the loading screen, re-checked at every resolution; switching between keyboard and gamepad mid-game; stick dead zones.
 - **Decision:** the menu is built in Godot's own UI with the game's look; nothing copied from another game's interface. Every action goes through the input map, never a hard-coded key.
 - **Story:** the main menu offers Story and Free Roam; a subtitle setting and three story save slots are put in now. Music is original or open-licence, each track approved by the owner. The save file has a version number from the first release that writes it, and each later release upgrades older saves instead of breaking them. The sound mixer (buses for music, cars, voices, world) is set up here.
 - **Exit test:** every setting changes what it says and survives a restart.
+
+Done so far (20 Dec 2026): one versioned settings file (`scripts/settings.gd`; files from earlier releases are
+upgraded, not reset), three versioned story save slots, sound buses (Music, Cars, Voices, World) at saved volumes,
+and on the menu a Free Roam / Story switch, the story's slots, a volume slider and a subtitles setting. The
+garbled copyright sign in the credits is fixed. `--menushot` saves pictures of the menu for each release's checks. Then: a pause
+menu (Esc or Start) and a settings screen (display, sound, controls) reached from the menu or the pause menu; every
+control goes through the input map, keys can be rebound and the gamepad dead zone set. The carried 1.3.0 items are
+settled: parked cars, trees and lamp columns were already batched, landmarks now have distance rings, peak video
+memory is 984 MB, and with the other copy of the game closed all three presets pass the benchmark. Key areas:
+Chatham and Gillingham pedestrian High Streets paved and furnished, and the Thomas Waghorn statue built
+([log](DEV_1_4_0.md)). Moved to 1.5.0: the loading screen re-checked at every resolution.
 
 ### 1.5.0: day and night
 
@@ -228,6 +240,53 @@ memory check, and a benchmark with no other copy of the game running.
 - **Decision:** police, combat and blood come last because they need everything before them (on foot, pedestrians, ragdolls, settings).
 - **Story:** ranged combat arrives with the police, and the rivals in Sales Centre and the Dockyard Job are given it (Gillingham Front stays fists only). The rest of the story, now police and the wanted level exist: missions 10 (the Dockyard Job, switching between Sam and Kit), the chase half of 11, 12, 14 and 15 and the epilogue; story saves; a full play-through.
 - **Exit test:** every line under "What 2.0.0 means" passes its test, the whole story plays through on all three benchmark machines from a fresh save, and the performance floor is met on a 3050.
+
+#### Status, 21 Dec 2026 (story completion build, version 2.0.0, not published)
+
+1.9.0 was published as the last release before 2.0.0. The integration build of 20 Dec joined five pieces of work
+(driving and performance, controls, collision and police, story, landmarks); the story completion build of 21 Dec
+adds missions 4 to 15, the epilogue, ghost hunts, turf runs and the systems they need (interiors, boats, stealth,
+ghosts, crews, the lock-up, car damage). Logs: [DEV_1_4_0.md](DEV_1_4_0.md#200-integration-20-dec-2026-not-published)
+and [DEV_1_4_0.md, 2.0.0 story completion](DEV_1_4_0.md#200-story-completion-21-dec-2026-not-published).
+The exit test is **not** met yet (no hand play-through on the three benchmark machines, no 3050 measurement), so
+2.0.0 is not ready to publish.
+
+| "What 2.0.0 means" | Status |
+|---|---|
+| On foot, getting in and out of cars, pedestrians, traffic | Done: automatic tests pass (`car_entry_test`, `crowd_test`, `traffic_test`, `--onfoot`) |
+| Day and night cycle | Done |
+| New menu with a settings screen | Done: rebindable actions with a clash check (`controls_test`), settings survive a restart (6 of 6) |
+| Correct landmarks, bridges and street detail in every town | Partial. The Alexandra and Railway Street junction is clean in the 21 Dec shots apart from a few small grey slivers at the kerb edges. Rochester Castle's curtain wall is still a plain untextured wall. The warehouse, Dorne House and Brice's store doors are door panels on generic mapped buildings (four-storey blocks with house windows), not their own frontages. The Wickes fascia colour and the Chatham station front still need the owner's eye |
+| Every road built and visible | Done on the drive tests (seed 1502: 64 of 64) |
+| Story mode, all fifteen missions | **Built and passing headless, not yet played by hand.** Missions 1 to 15, the epilogue and 34 side jobs (15 taxi, 7 parcel, 5 marsh, 5 ghost hunts, 2 turf runs) all pass the mission play-tester; a headless whole-story play-through from a fresh save (`story_full_test`) passes. About 350 of the new lines are still being voiced (`voice_test` fails until that run ends; subtitles show either way). Nothing has been played through in the windowed game |
+| Police, wanted level, ranged combat, blood setting, save and continue | Done headless (police chase and bust, wanted level, weapons, save and continue); car damage now shows (smoke, broken lamps, condition bar). Police look-ahead steering is untested in real streets; `police_feel_test` failed once in three runs on a 5 m/s over-cap sample |
+| Smooth play on an RTX 3050 at 1080p, 45 fps | **Not measured on a 3050.** On this laptop Low and midnight pass (60 fps, worst frame 39 and 66 ms); High passed once and failed twice with one or two frames over 100 ms (worst 161 ms) while Voice Studio was rendering on the same graphics card. Re-run with the card free before publishing |
+
+## How the work runs from 20 Dec 2026
+
+The owner now tests only 2.0.0. The stages 1.4.0 to 1.9.0 stay as internal milestones: each one still gets the full
+automatic checks (drive suite with a new seed, benchmarks on all presets, turning test, grade check, settings check,
+exe smoke test) and a log in `docs/DEV_x_y_z.md`, but nothing is published until 2.0.0, and 2.0.0 is published only
+on the owner's yes.
+
+## Blender asset track (all stages)
+
+From 20 Dec 2026 buildings and street furniture are modelled in Blender, from the owner's Gemini reference renders
+(`docs/gemini/`) and Google Maps / Street View by eye. Each model is a Python script under `tools/blender/` run headless
+(`build_assets.py` for the shared set, one script per landmark such as `alexandra.py`), exported to
+`assets/models/*.glb` with a preview in `tools/blender/previews/`. Material names are the game's own material keys,
+so every model takes the world-projected textures; parts named `tint_*` (doors, garden walls, bins) are tinted per
+house so a repeated model does not look copied. Repeating models are placed as multimeshes with a flat stand-in
+beyond about 180 m.
+
+| Set | Models | Used for | Stage |
+| --- | --- | --- | --- |
+| Houses | Victorian terrace pair, end-of-terrace house, 1930s semi pair (done); Gillingham shop-house, corner pub | generic `building=house/terrace/semidetached` footprints matched by size and era (OS age data where mapped, else street pattern) | 1.5.0 to 1.9.0, town by town |
+| Gillingham urban and industrial | corner pub, shop with flat over, engine shed, brick warehouse, bus shelter, pillar box, Belisha beacon, bins, telegraph pole | Gillingham, Brompton and Chatham back streets; props along every street | 1.5.0 (props), 1.9.0 (buildings) |
+| Chatham dockyard and defence | covered slip, Ropery storehouse, dockyard guard house, Fort Amherst bastion and sally port, slipway and brick paving tiles, maritime props | the Historic Dockyard and Fort Amherst (story missions 10, 13) | 1.8.0 to 1.9.0 |
+| Rochester historic | timber-framed jettied house, Georgian clock building, gatehouse, shopfronts, Victorian lamp, benches, bollards, setts | Rochester High Street (story missions 7 to 9) | 1.9.0 |
+| Landmarks | Alexandra (done), the old fire station (Tap 'n' Tin, Gurkha Fire), Wickes, Gillingham Tesco Extra, the castle keep (done), Priestfield stand and floodlights (done), the parish church | replacing box-built landmarks one by one | every stage |
+| Roads and roundabouts | lamp column and guard railing (done), chevron boards, keep-left bollards, signal heads, crossing beacons, gantries, cones, barriers | dressing the generated roads, roundabouts and crossings | 1.5.0 (lamps light at night), 1.8.0 (traffic signals) |
 
 ## Story mode by 2.0.0 ("Countless Stones")
 

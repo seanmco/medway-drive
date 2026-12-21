@@ -1,0 +1,462 @@
+{
+	"version": 1,
+	"note": "Act 3 director scenes, 'Countless Stones' (docs/STORY_MODE.md, missions 12 to 15 and the epilogue), played by scripts/director.gd from 'scene' steps in data/missions/story_12.json to story_16.json. All dialogue is original; every character is invented (data/story/cast.json). Camera marks use yaw/pitch (degrees; yaw 0 looks north, 90 west) and above_ground. 'call' cues with 'phone_call' ring the phone after the scene; 'remove_cast' takes figures away (both also when the scene is skipped).",
+	"scenes": {
+		"m12_night": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"road_wide": {"pos": [-1650.0, 0.0, 7400.0], "above_ground": 6.0, "yaw": -13.0, "pitch": -4.0},
+				"road_in": {"pos": [-1645.0, 0.0, 7385.0], "above_ground": 4.0, "yaw": -13.0, "pitch": -3.0},
+				"car_side": {"pos": [-1624.0, 0.0, 7347.0], "above_ground": 1.4, "yaw": 117.0, "pitch": -4.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "fade", "to": 1.0, "dur": 0.0},
+				{"at": 0.0, "do": "cam", "to": "road_wide"},
+				{"at": 0.1, "do": "fade", "to": 0.0, "dur": 1.5},
+				{"at": 0.2, "do": "cam", "from": "road_wide", "to": "road_in", "dur": 9.0, "ease": "smooth"},
+				{"at": 0.5, "do": "say", "who": "boz", "text": "Blue Bell Hill, a few minutes before midnight. The old road climbs the chalk out of the Medway valley, and people who drive it late tell a story they say they don't believe.", "dur": 7.0},
+				{"at": 7.7, "do": "say", "who": "boz", "text": "A young woman in white, by the road or in the seat beside you. Since the sixties, some say. Longer, say others.", "dur": 5.5},
+				{"at": 13.4, "do": "cam", "to": "car_side"},
+				{"at": 13.5, "do": "say", "who": "sam", "text": "Records delivered. Len's cousin paid in cash and a cheese sandwich. Car's empty. Home.", "dur": 4.5},
+				{"at": 18.2, "do": "say", "who": "sam", "text": "Over the hill, down City Way, over the bridge, bed. Easy.", "dur": 3.5},
+				{"at": 21.9, "do": "say", "who": "boz", "text": "Easy. That's the word people use, the night before it isn't.", "dur": 4.0}
+			]
+		},
+		"m12_layby": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"lamp": {"pos": [-1710.0, 0.0, 6298.0], "above_ground": 2.2, "yaw": 139.0, "pitch": -6.0},
+				"close": {"pos": [-1729.0, 0.0, 6309.0], "above_ground": 1.5, "yaw": -135.0, "pitch": -4.0},
+				"sam_out": {"pos": [-1726.0, 0.0, 6314.0], "above_ground": 0.0, "yaw": -63.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_out"},
+				{"at": 0.0, "do": "cam", "to": "lamp"},
+				{"at": 0.3, "do": "say", "who": "sam", "text": "There was a woman in my car.", "dur": 2.8},
+				{"at": 3.3, "do": "say", "who": "sam", "text": "In white. Looking straight ahead. Like she'd been there the whole way.", "dur": 4.0},
+				{"at": 7.5, "do": "cam", "to": "close"},
+				{"at": 7.6, "do": "say", "who": "sam", "text": "Not the bridge. What bridge? There's loads of bridges. It's Medway. It's mostly bridges.", "dur": 5.0},
+				{"at": 12.8, "do": "say", "who": "boz", "text": "Sam Ash slept in the driver's seat that night, in a lay-by on Blue Bell Hill, with the passenger door locked. From the inside.", "dur": 6.0},
+				{"at": 19.0, "do": "fade", "to": 1.0, "dur": 1.2},
+				{"at": 20.3, "do": "call", "name": "m12_kit_late_call", "phone_call": {"from": "kit", "lines": [
+					"You all right? You sound like you've swallowed a hedge.",
+					{"who": "sam", "text": "Somebody was in the car with me on Blue Bell Hill. Then she wasn't."},
+					"Blue Bell Hill. After midnight. Everybody knows you don't give lifts on Blue Bell Hill.",
+					{"who": "sam", "text": "I didn't give her a lift. She was already in it. She said not the bridge."},
+					"Then don't take the bridge. Sleep there, come to the lock-up in the morning. And Sam? Lock the passenger door."]}},
+				{"at": 20.5, "do": "fade", "to": 0.0, "dur": 1.0}
+			]
+		},
+		"m12_pete": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"two": {"pos": [-1494.0, 0.0, 700.0], "above_ground": 2.0, "yaw": 45.0, "pitch": -5.0},
+				"pete_close": {"pos": [-1507.0, 0.0, 690.0], "above_ground": 1.6, "yaw": 37.0, "pitch": -3.0},
+				"pete_stand": {"pos": [-1513.0, 0.0, 682.0], "above_ground": 0.0, "yaw": -127.0},
+				"sam_stand": {"pos": [-1508.0, 0.0, 686.0], "above_ground": 0.0, "yaw": 53.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "pete", "to": "pete_stand"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_stand"},
+				{"at": 0.0, "do": "cam", "to": "two"},
+				{"at": 0.2, "do": "say", "who": "pete", "text": "Ding ding! Morning, petal! Lovely day for it. Whatever it is.", "dur": 3.8},
+				{"at": 4.2, "do": "say", "who": "sam", "text": "Pete. I'm in a bit of a hurry.", "dur": 2.4},
+				{"at": 6.8, "do": "cam", "to": "pete_close"},
+				{"at": 6.9, "do": "say", "who": "pete", "text": "Not the bridge, love. Two vans at the Rochester end, and five big lads in long white coats eating sausage rolls very menacingly.", "dur": 6.0},
+				{"at": 13.1, "do": "say", "who": "sam", "text": "...What did you just say?", "dur": 2.2},
+				{"at": 15.5, "do": "say", "who": "pete", "text": "Sausage rolls. Menacingly. Oh. Oh, you've gone pale. Blue Bell Hill, was it? Last night?", "dur": 5.0},
+				{"at": 20.7, "do": "say", "who": "sam", "text": "How could you possibly know that?", "dur": 2.2},
+				{"at": 23.1, "do": "say", "who": "pete", "text": "Everybody knows somebody she's sat next to. Now listen. Under the river. Down to Dock Road, through the tunnel, out by the estate, round by Wainscott. I've put it on your map.", "dur": 7.5},
+				{"at": 30.8, "do": "cam", "to": "two", "fov": 55.0},
+				{"at": 30.9, "do": "say", "who": "pete", "text": "I'd show you myself, but they don't let bicycles in the tunnel. Or summer dresses, I assume. Off you pop! Ding!", "dur": 5.2}
+			]
+		},
+		"m12_lockup": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"wide": {"pos": [-1920.0, 0.0, -1884.0], "above_ground": 2.4, "yaw": 129.0, "pitch": -6.0},
+				"kit_close": {"pos": [-1934.0, 0.0, -1872.0], "above_ground": 1.6, "yaw": 124.0, "pitch": -3.0},
+				"len_close": {"pos": [-1933.0, 0.0, -1871.0], "above_ground": 1.6, "yaw": -153.0, "pitch": -3.0},
+				"kit_door": {"pos": [-1940.0, 0.0, -1868.6], "above_ground": 0.0, "yaw": -56.0},
+				"len_wall": {"pos": [-1926.0, 0.0, -1870.0], "above_ground": 0.0, "yaw": 27.0},
+				"sam_bay": {"pos": [-1934.0, 0.0, -1874.0], "above_ground": 0.0, "yaw": 120.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "kit", "to": "kit_door"},
+				{"at": 0.0, "do": "place", "actor": "len", "to": "len_wall"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_bay"},
+				{"at": 0.0, "do": "cam", "to": "wide"},
+				{"at": 0.2, "do": "say", "who": "kit", "text": "You came the long way round. Under the river. With a van up your exhaust.", "dur": 4.2},
+				{"at": 4.6, "do": "say", "who": "sam", "text": "Somebody told me not the bridge. Twice. Different somebodies.", "dur": 3.6},
+				{"at": 8.4, "do": "cam", "to": "len_close"},
+				{"at": 8.5, "do": "say", "who": "len", "text": "Havisham's lot. On the bridge since seven. I counted the sausage rolls. That's a quid, that is, that information.", "dur": 5.5},
+				{"at": 14.2, "do": "say", "who": "len", "text": "And this one's free, because I like you. Last night they took a boat up to Upnor with an old woman in it. Shouting. Pirate words.", "dur": 6.0},
+				{"at": 20.4, "do": "cam", "to": "kit_close"},
+				{"at": 20.5, "do": "say", "who": "kit", "text": "Mags.", "dur": 1.5},
+				{"at": 22.2, "do": "say", "who": "len", "text": "Upnor Castle. They've got her tied to a post on the green round the back, and three of them on the gate. Quid till Thursday?", "dur": 4.0},
+				{"at": 26.4, "do": "say", "who": "kit", "text": "We need a van nobody would look at twice.", "dur": 2.6},
+				{"at": 29.2, "do": "say", "who": "len", "text": "Spanner's got a van nobody looks at once.", "dur": 3.0},
+				{"at": 32.4, "do": "cam", "to": "wide", "fov": 55.0},
+				{"at": 32.5, "do": "say", "who": "boz", "text": "Upnor. A castle built to guard the river, that has spent four hundred years being slightly embarrassed about it.", "dur": 5.5},
+				{"at": 38.2, "do": "fade", "to": 1.0, "dur": 1.0},
+				{"at": 39.3, "do": "call", "name": "m12_cast_off", "remove_cast": ["len"]},
+				{"at": 39.4, "do": "fade", "to": 0.0, "dur": 0.6}
+			]
+		},
+		"m13_van": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"wide": {"pos": [-155.0, 0.0, -2222.0], "above_ground": 2.6, "yaw": 62.0, "pitch": -7.0},
+				"spanner_close": {"pos": [-166.0, 0.0, -2229.0], "above_ground": 1.6, "yaw": -117.0, "pitch": -3.0},
+				"river": {"pos": [-110.0, 0.0, -2160.0], "above_ground": 4.0, "yaw": 165.0, "pitch": -4.0},
+				"spanner_mark": {"pos": [-163.0, 0.0, -2234.0], "above_ground": 0.0, "yaw": 63.0},
+				"kit_mark": {"pos": [-176.0, 0.0, -2238.0], "above_ground": 0.0, "yaw": -111.0},
+				"sam_mark": {"pos": [-160.0, 0.0, -2230.0], "above_ground": 0.0, "yaw": 100.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "spanner", "to": "spanner_mark"},
+				{"at": 0.0, "do": "place", "actor": "kit", "to": "kit_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "cam", "to": "wide"},
+				{"at": 0.2, "do": "say", "who": "spanner", "text": "There she is. Bit of rust. That's not rust, mind. That's character.", "dur": 4.0},
+				{"at": 4.4, "do": "say", "who": "kit", "text": "Is the noise character as well?", "dur": 2.2},
+				{"at": 6.8, "do": "cam", "to": "spanner_close"},
+				{"at": 6.9, "do": "say", "who": "spanner", "text": "The noise is a feature. Don't switch her off. Whatever happens. She doesn't like being switched off. Nor do I.", "dur": 5.5},
+				{"at": 12.6, "do": "say", "who": "kit", "text": "Len says three of Havisham's lot on the gate and Mags round the back of the castle, on the green.", "dur": 3.6},
+				{"at": 16.4, "do": "say", "who": "sam", "text": "Then I don't use the gate.", "dur": 2.0},
+				{"at": 18.6, "do": "say", "who": "spanner", "text": "There's the shore path, from the bottom of Ordnance Yard Road. Nobody walks it after dark. On account of the boy.", "dur": 5.5},
+				{"at": 24.3, "do": "say", "who": "sam", "text": "What boy?", "dur": 1.6},
+				{"at": 26.1, "do": "say", "who": "spanner", "text": "Exactly.", "dur": 1.8},
+				{"at": 28.1, "do": "cam", "to": "river"},
+				{"at": 28.2, "do": "say", "who": "boz", "text": "Upnor Castle was built to stop ships coming up the Medway. In 1667 the Dutch came up the Medway anyway. The castle has kept very quiet about it ever since.", "dur": 7.0},
+				{"at": 35.4, "do": "say", "who": "kit", "text": "Keep low, keep quiet, and if they see you, don't wait for us to come in. We won't. We're cowards.", "dur": 5.0}
+			]
+		},
+		"m13_breakdown": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"wide": {"pos": [-890.0, 0.0, -2370.0], "above_ground": 3.0, "yaw": 43.0, "pitch": -8.0},
+				"road_back": {"pos": [-930.0, 0.0, -2420.0], "above_ground": 2.0, "yaw": -144.0, "pitch": -2.0},
+				"spanner_mark": {"pos": [-902.0, 0.0, -2382.0], "above_ground": 0.0, "yaw": 0.0},
+				"mags_mark": {"pos": [-910.0, 0.0, -2384.0], "above_ground": 0.0, "yaw": 30.0},
+				"sam_mark": {"pos": [-907.0, 0.0, -2380.0], "above_ground": 0.0, "yaw": 0.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "spanner", "to": "spanner_mark"},
+				{"at": 0.0, "do": "place", "actor": "mags", "to": "mags_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "cam", "to": "wide"},
+				{"at": 0.2, "do": "say", "who": "sam", "text": "Spanner. The van's stopped.", "dur": 2.2},
+				{"at": 2.6, "do": "say", "who": "spanner", "text": "She does this. She's thinking.", "dur": 2.4},
+				{"at": 5.2, "do": "say", "who": "sam", "text": "She's thinking in the middle of Wulfere Way with the lights off.", "dur": 3.4},
+				{"at": 8.8, "do": "cam", "to": "road_back"},
+				{"at": 8.9, "do": "say", "who": "mags", "text": "Headlights astern, lads. Two vans. Havisham's colours.", "dur": 3.4},
+				{"at": 12.5, "do": "say", "who": "spanner", "text": "Right. I need about a minute and nobody hitting me. I don't fight. I've never fought. I once argued with a parking meter and lost.", "dur": 6.0},
+				{"at": 18.7, "do": "say", "who": "mags", "text": "A minute. I've been tied to a fence post for two days, Spanner. I can do a minute.", "dur": 4.4}
+			]
+		},
+		"m13_lockup": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"wide": {"pos": [-1922.0, 0.0, -1884.0], "above_ground": 2.4, "yaw": 132.0, "pitch": -6.0},
+				"mags_close": {"pos": [-1933.0, 0.0, -1873.0], "above_ground": 1.6, "yaw": 135.0, "pitch": -3.0},
+				"mags_mark": {"pos": [-1939.0, 0.0, -1869.0], "above_ground": 0.0, "yaw": -45.0},
+				"kit_mark": {"pos": [-1942.0, 0.0, -1870.0], "above_ground": 0.0, "yaw": -60.0},
+				"spanner_mark": {"pos": [-1927.0, 0.0, -1870.5], "above_ground": 0.0, "yaw": 30.0},
+				"sam_mark": {"pos": [-1934.0, 0.0, -1874.0], "above_ground": 0.0, "yaw": 135.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "mags", "to": "mags_mark"},
+				{"at": 0.0, "do": "place", "actor": "kit", "to": "kit_mark"},
+				{"at": 0.0, "do": "place", "actor": "spanner", "to": "spanner_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "cam", "to": "wide"},
+				{"at": 0.2, "do": "say", "who": "mags", "text": "Home. Well. Kit's home. It smells of tyres and sadness.", "dur": 3.8},
+				{"at": 4.2, "do": "say", "who": "kit", "text": "It's a lock-up, Mags. That's the smell of a lock-up.", "dur": 3.0},
+				{"at": 7.4, "do": "say", "who": "sam", "text": "We've had Havisham's ledger since the house. There's a page nobody can read. No numbers. Just marks.", "dur": 4.8},
+				{"at": 12.4, "do": "cam", "to": "mags_close"},
+				{"at": 12.5, "do": "say", "who": "mags", "text": "Give it here. ...That's not a page of sums, lad. That's a map. Big stones up top, little stones below, and a cross.", "dur": 6.0},
+				{"at": 18.7, "do": "say", "who": "mags", "text": "Kit's Coty. Or the little heap under it, by the road. The Countless Stones. No one counts them twice the same. Where better to keep what ye don't want counted?", "dur": 7.0},
+				{"at": 25.9, "do": "say", "who": "kit", "text": "Three witches put those up, you know, and needed a fourth to lift the top. Every time they counted themselves they only came to three.", "dur": 6.0},
+				{"at": 32.1, "do": "say", "who": "mags", "text": "Kit.", "dur": 1.2},
+				{"at": 33.5, "do": "say", "who": "kit", "text": "Sorry.", "dur": 1.2},
+				{"at": 34.9, "do": "say", "who": "spanner", "text": "Van's available. Reasonable rates. She'll be thinking less by tomorrow.", "dur": 3.8},
+				{"at": 38.9, "do": "say", "who": "mags", "text": "After dark, then. Bring spades. And somebody bring me a biscuit, I've asked three times.", "dur": 4.6},
+				{"at": 43.7, "do": "fade", "to": 1.0, "dur": 1.0},
+				{"at": 44.8, "do": "call", "name": "m13_cast_off", "remove_cast": ["spanner"]},
+				{"at": 44.9, "do": "fade", "to": 0.0, "dur": 0.6}
+			]
+		},
+		"m14_plan": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"wide": {"pos": [-1708.0, 0.0, 6298.0], "above_ground": 2.6, "yaw": 135.0, "pitch": -7.0},
+				"kit_close": {"pos": [-1717.0, 0.0, 6309.0], "above_ground": 1.6, "yaw": 120.0, "pitch": -3.0},
+				"mags_close": {"pos": [-1724.0, 0.0, 6306.0], "above_ground": 1.6, "yaw": -150.0, "pitch": -3.0},
+				"kit_mark": {"pos": [-1726.0, 0.0, 6316.0], "above_ground": 0.0, "yaw": -60.0},
+				"mags_mark": {"pos": [-1720.0, 0.0, 6318.0], "above_ground": 0.0, "yaw": 30.0},
+				"sam_mark": {"pos": [-1718.0, 0.0, 6311.0], "above_ground": 0.0, "yaw": 120.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "kit", "to": "kit_mark"},
+				{"at": 0.0, "do": "place", "actor": "mags", "to": "mags_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "cam", "to": "wide"},
+				{"at": 0.3, "do": "say", "who": "boz", "text": "Below Blue Bell Hill, beside the old road to Aylesford, a heap of grey stones lies at the edge of a field. Count them, they say, and count again, and you'll never get the same number twice.", "dur": 8.0},
+				{"at": 8.5, "do": "cam", "to": "kit_close"},
+				{"at": 8.6, "do": "say", "who": "kit", "text": "There's a story a baker put a loaf on every stone to count them, and the devil pinched one.", "dur": 4.6},
+				{"at": 13.4, "do": "say", "who": "sam", "text": "What's the moral?", "dur": 1.8},
+				{"at": 15.4, "do": "say", "who": "kit", "text": "Watch your bread.", "dur": 1.8},
+				{"at": 17.4, "do": "cam", "to": "mags_close"},
+				{"at": 17.5, "do": "say", "who": "mags", "text": "Her map has a cross by one stone, but which one depends on where ye start. So we count each stone twice. Where the counts don't match, we dig.", "dur": 6.5},
+				{"at": 24.2, "do": "say", "who": "sam", "text": "That's not how maps work.", "dur": 2.0},
+				{"at": 26.4, "do": "say", "who": "mags", "text": "It's how this one works. Spanner's van's yonder. Quick and quiet, lads. She'll know by now. She always knows where her things are.", "dur": 6.0}
+			]
+		},
+		"m14_headlights": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"stones": {"pos": [-2045.0, 0.0, 8170.0], "above_ground": 2.0, "yaw": 131.0, "pitch": -6.0},
+				"lane": {"pos": [-2030.0, 0.0, 8205.0], "above_ground": 2.2, "yaw": -29.0, "pitch": -2.0},
+				"havisham_mark": {"pos": [-2040.0, 0.0, 8202.0], "above_ground": 0.0, "yaw": 140.0},
+				"sam_mark": {"pos": [-2054.0, 0.0, 8189.0], "above_ground": 0.0, "yaw": -40.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "cam", "to": "lane"},
+				{"at": 0.2, "do": "say", "who": "boz", "text": "Headlights came down Rochester Road, slow, as if they had all night. They had.", "dur": 4.5},
+				{"at": 4.8, "do": "walk", "actor": "havisham", "to": "havisham_mark", "speed": 1.2},
+				{"at": 5.0, "do": "cam", "to": "stones"},
+				{"at": 5.1, "do": "say", "who": "havisham", "text": "Mr Ash. Those are my stones you're counting.", "dur": 3.6},
+				{"at": 8.9, "do": "say", "who": "sam", "text": "How many are there?", "dur": 1.8},
+				{"at": 10.9, "do": "say", "who": "havisham", "text": "As many as I say. Gentlemen? Bring me back what's in that van. Count it twice.", "dur": 4.6},
+				{"at": 15.7, "do": "call", "name": "m14_havisham_steps_back", "remove_cast": ["havisham"]}
+			]
+		},
+		"m14_count": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"wide": {"pos": [-3330.0, 0.0, 6545.0], "above_ground": 2.6, "yaw": 137.0, "pitch": -7.0},
+				"box": {"pos": [-3338.0, 0.0, 6553.0], "above_ground": 1.5, "yaw": 137.0, "pitch": -12.0},
+				"kit_mark": {"pos": [-3346.0, 0.0, 6556.0], "above_ground": 0.0, "yaw": -45.0},
+				"mags_mark": {"pos": [-3340.0, 0.0, 6562.0], "above_ground": 0.0, "yaw": -135.0},
+				"sam_mark": {"pos": [-3338.0, 0.0, 6556.0], "above_ground": 0.0, "yaw": 90.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "kit", "to": "kit_mark"},
+				{"at": 0.0, "do": "place", "actor": "mags", "to": "mags_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "cam", "to": "wide"},
+				{"at": 0.2, "do": "say", "who": "boz", "text": "Spanner's uncle's barn, in Burham. The uncle asked no questions, mostly because he was asleep.", "dur": 5.0},
+				{"at": 5.4, "do": "cam", "to": "box"},
+				{"at": 5.5, "do": "say", "who": "kit", "text": "Right. Nine thousand, four hundred and twelve.", "dur": 3.0},
+				{"at": 8.7, "do": "say", "who": "mags", "text": "Nine thousand, four hundred and thirteen.", "dur": 2.8},
+				{"at": 11.7, "do": "say", "who": "sam", "text": "Four hundred and ten.", "dur": 2.0},
+				{"at": 13.9, "do": "say", "who": "kit", "text": "We are not counting it again. I'm not getting cursed over three quid.", "dur": 3.6},
+				{"at": 17.7, "do": "say", "who": "mags", "text": "There's papers under the money. Deeds. Half of Rochester's in this box, lad. And a name on every page that owes her.", "dur": 5.6},
+				{"at": 23.5, "do": "say", "who": "mags", "text": "...Yers is in here too, Sam.", "dur": 2.6},
+				{"at": 26.3, "do": "fade", "to": 1.0, "dur": 1.0},
+				{"at": 27.4, "do": "call", "name": "m14_havisham_calls", "phone_call": {"from": "havisham", "lines": [
+					"Mr Ash. You have my box.",
+					{"who": "sam", "text": "We've got a box. Nobody can agree what's in it."},
+					"Nobody ever could. The viewpoint on Blue Bell Hill, tomorrow, at eight. Bring it.",
+					"I'll bring something of yours. Your debt. I bought it the week you left. I collect people who owe; it passes the time, when time doesn't."]}},
+				{"at": 27.5, "do": "fade", "to": 0.0, "dur": 0.8}
+			]
+		},
+		"m15_viewpoint": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"view": {"pos": [-1740.0, 0.0, 6495.0], "above_ground": 1.8, "yaw": 120.0, "pitch": -3.0},
+				"vale": {"pos": [-1765.0, 0.0, 6520.0], "above_ground": 4.0, "yaw": 143.0, "pitch": 0.0},
+				"havisham_mark": {"pos": [-1757.0, 0.0, 6505.0], "above_ground": 0.0, "yaw": -60.0},
+				"sam_mark": {"pos": [-1748.0, 0.0, 6500.0], "above_ground": 0.0, "yaw": 120.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "fade", "to": 1.0, "dur": 0.0},
+				{"at": 0.0, "do": "place", "actor": "havisham", "to": "havisham_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "cam", "to": "vale"},
+				{"at": 0.1, "do": "fade", "to": 0.0, "dur": 1.5},
+				{"at": 0.3, "do": "say", "who": "boz", "text": "Eight o'clock on Blue Bell Hill. The whole of the Medway valley laid out in lights below, and two people who each had something the other one wanted.", "dur": 7.0},
+				{"at": 7.5, "do": "cam", "to": "view"},
+				{"at": 7.6, "do": "say", "who": "havisham", "text": "Mr Ash. My box.", "dur": 2.2},
+				{"at": 10.0, "do": "say", "who": "sam", "text": "My debt.", "dur": 1.6},
+				{"at": 11.8, "do": "say", "who": "havisham", "text": "In the car. Come and fetch it, if you like.", "dur": 3.0},
+				{"at": 15.0, "do": "say", "who": "sam", "text": "Who's that in your passenger seat?", "dur": 2.4},
+				{"at": 17.6, "do": "say", "who": "havisham", "text": "There is nobody in my passenger seat. There hasn't been for fifty years.", "dur": 4.0},
+				{"at": 21.8, "do": "say", "who": "boz", "text": "There was. A young woman, all in white, looking straight ahead, as if she knew the way.", "dur": 5.0},
+				{"at": 27.0, "do": "say", "who": "havisham", "text": "Good evening, Mr Ash. Do try to keep up.", "dur": 3.2},
+				{"at": 30.4, "do": "call", "name": "m15_havisham_drives", "remove_cast": ["havisham"]}
+			]
+		},
+		"m15_steps": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"gate": {"pos": [-1850.0, 0.0, 700.0], "above_ground": 2.0, "yaw": 54.0, "pitch": -5.0},
+				"havisham_mark": {"pos": [-1876.0, 0.0, 683.0], "above_ground": 0.0, "yaw": 70.0},
+				"havisham_door": {"pos": [-1882.0, 0.0, 680.5], "above_ground": 0.0, "yaw": 70.0},
+				"sam_mark": {"pos": [-1866.0, 0.0, 688.0], "above_ground": 0.0, "yaw": 70.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "havisham", "to": "havisham_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "cam", "to": "gate"},
+				{"at": 0.2, "do": "say", "who": "sam", "text": "Where's your passenger?", "dur": 2.0},
+				{"at": 2.4, "do": "say", "who": "havisham", "text": "I don't give lifts, Mr Ash. I never have. Not since the night somebody didn't come.", "dur": 4.6},
+				{"at": 7.2, "do": "walk", "actor": "havisham", "to": "havisham_door", "speed": 1.0},
+				{"at": 7.3, "do": "say", "who": "havisham", "text": "You'd better come in. Wipe your feet. Nobody has for a very long time.", "dur": 4.2},
+				{"at": 11.8, "do": "call", "name": "m15_havisham_inside", "remove_cast": ["havisham"]}
+			]
+		},
+		"m15_end": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"gate": {"pos": [-1850.0, 0.0, 700.0], "above_ground": 2.2, "yaw": 54.0, "pitch": -5.0},
+				"door": {"pos": [-1870.0, 0.0, 690.0], "above_ground": 1.6, "yaw": 54.0, "pitch": -2.0},
+				"havisham_mark": {"pos": [-1880.0, 0.0, 682.0], "above_ground": 0.0, "yaw": -110.0},
+				"sam_mark": {"pos": [-1872.0, 0.0, 686.0], "above_ground": 0.0, "yaw": 70.0},
+				"kit_mark": {"pos": [-1866.0, 0.0, 692.0], "above_ground": 0.0, "yaw": 60.0},
+				"mags_mark": {"pos": [-1864.0, 0.0, 686.0], "above_ground": 0.0, "yaw": 70.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "havisham", "to": "havisham_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "place", "actor": "kit", "to": "kit_mark"},
+				{"at": 0.0, "do": "place", "actor": "mags", "to": "mags_mark"},
+				{"at": 0.0, "do": "cam", "to": "door"},
+				{"at": 0.2, "do": "say", "who": "havisham", "text": "Twenty to nine. I stopped every clock in this house at twenty to nine, the night he didn't come. And tonight they started on their own.", "dur": 7.0},
+				{"at": 7.4, "do": "say", "who": "havisham", "text": "It's a quarter to now. Imagine. A quarter to.", "dur": 3.4},
+				{"at": 11.0, "do": "say", "who": "sam", "text": "The paper. My debt.", "dur": 2.0},
+				{"at": 13.2, "do": "say", "who": "havisham", "text": "Tear it up, if it helps. It never helped me.", "dur": 3.2},
+				{"at": 16.6, "do": "cam", "to": "gate"},
+				{"at": 16.7, "do": "say", "who": "mags", "text": "Ye'll be wanting a cup of tea, missus. Ye look like a woman who's been waiting for a cup of tea for fifty years.", "dur": 5.6},
+				{"at": 22.5, "do": "say", "who": "havisham", "text": "...I would like that very much.", "dur": 2.6},
+				{"at": 25.3, "do": "say", "who": "kit", "text": "Did we win? I genuinely can't tell if we won.", "dur": 3.0},
+				{"at": 28.5, "do": "say", "who": "sam", "text": "We're square, Kit. For the first time in five years, I'm square.", "dur": 3.8},
+				{"at": 32.5, "do": "say", "who": "boz", "text": "Down Maidstone Road a young woman in white was walking away from the house, unhurried, towards the hill. Nobody stopped to offer her a lift. She didn't need one any more.", "dur": 8.0},
+				{"at": 40.8, "do": "fade", "to": 1.0, "dur": 1.5},
+				{"at": 42.4, "do": "call", "name": "m15_tea", "remove_cast": ["havisham", "kit", "mags"]},
+				{"at": 42.5, "do": "fade", "to": 0.0, "dur": 1.0}
+			]
+		},
+		"ep_gather": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"crowd": {"pos": [-1844.0, 0.0, 46.0], "above_ground": 2.6, "yaw": 30.0, "pitch": -7.0},
+				"boz_close": {"pos": [-1848.0, 0.0, 40.0], "above_ground": 1.7, "yaw": 43.0, "pitch": -2.0},
+				"tay_close": {"pos": [-1850.0, 0.0, 44.0], "above_ground": 1.6, "yaw": -30.0, "pitch": -3.0},
+				"boz_mark": {"pos": [-1855.0, 0.0, 31.0], "above_ground": 0.0, "yaw": -137.0},
+				"sam_mark": {"pos": [-1849.0, 0.0, 37.0], "above_ground": 0.0, "yaw": 43.0},
+				"kit_mark": {"pos": [-1847.0, 0.0, 34.0], "above_ground": 0.0, "yaw": 50.0},
+				"mags_mark": {"pos": [-1846.0, 0.0, 39.0], "above_ground": 0.0, "yaw": 40.0},
+				"tay_mark": {"pos": [-1851.0, 0.0, 40.0], "above_ground": 0.0, "yaw": 30.0},
+				"dex_mark": {"pos": [-1853.0, 0.0, 42.0], "above_ground": 0.0, "yaw": 20.0},
+				"pete_mark": {"pos": [-1844.0, 0.0, 36.0], "above_ground": 0.0, "yaw": 60.0},
+				"len_mark": {"pos": [-1845.0, 0.0, 31.0], "above_ground": 0.0, "yaw": 80.0},
+				"col_mark": {"pos": [-1843.0, 0.0, 41.0], "above_ground": 0.0, "yaw": 45.0},
+				"doreen_mark": {"pos": [-1842.0, 0.0, 38.0], "above_ground": 0.0, "yaw": 50.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "fade", "to": 1.0, "dur": 0.0},
+				{"at": 0.0, "do": "place", "actor": "boz", "to": "boz_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "place", "actor": "kit", "to": "kit_mark"},
+				{"at": 0.0, "do": "place", "actor": "mags", "to": "mags_mark"},
+				{"at": 0.0, "do": "place", "actor": "tay", "to": "tay_mark"},
+				{"at": 0.0, "do": "place", "actor": "dex", "to": "dex_mark"},
+				{"at": 0.0, "do": "place", "actor": "pete", "to": "pete_mark"},
+				{"at": 0.0, "do": "place", "actor": "len", "to": "len_mark"},
+				{"at": 0.0, "do": "place", "actor": "col", "to": "col_mark"},
+				{"at": 0.0, "do": "place", "actor": "doreen", "to": "doreen_mark"},
+				{"at": 0.0, "do": "cam", "to": "crowd"},
+				{"at": 0.1, "do": "fade", "to": 0.0, "dur": 1.5},
+				{"at": 0.4, "do": "say", "who": "boz", "text": "Good evening, and welcome. Last tour. I've walked this street a great many evenings, and tonight I thought I'd finish properly, with a crowd.", "dur": 7.0},
+				{"at": 7.6, "do": "cam", "to": "tay_close"},
+				{"at": 7.7, "do": "say", "who": "tay", "text": "We're live, babes. Chat wants to know if you're a ghost.", "dur": 3.4},
+				{"at": 11.3, "do": "cam", "to": "boz_close"},
+				{"at": 11.4, "do": "say", "who": "boz", "text": "Tell chat it's a very fair question.", "dur": 2.6},
+				{"at": 14.2, "do": "say", "who": "dex", "text": "I'm reacting to her reacting to him. Live. It's a lot of layers.", "dur": 3.6},
+				{"at": 18.0, "do": "say", "who": "doreen", "text": "Is there a sit-down on this tour? Colin, ask him if there's a sit-down.", "dur": 3.6},
+				{"at": 21.8, "do": "say", "who": "pete", "text": "Ding!", "dur": 1.2},
+				{"at": 23.2, "do": "say", "who": "boz", "text": "This way, everyone. Mind the setts. They've tripped better people than us.", "dur": 4.0}
+			]
+		},
+		"ep_clock": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"street": {"pos": [-1826.0, 0.0, 12.0], "above_ground": 1.8, "yaw": 41.0, "pitch": 4.0},
+				"clock_up": {"pos": [-1837.0, 0.0, 5.0], "above_ground": 1.6, "yaw": -37.0, "pitch": 22.0},
+				"boz_mark": {"pos": [-1838.0, 0.0, -1.0], "above_ground": 0.0, "yaw": -130.0},
+				"sam_mark": {"pos": [-1832.0, 0.0, 6.0], "above_ground": 0.0, "yaw": 45.0},
+				"kit_mark": {"pos": [-1833.0, 0.0, 3.0], "above_ground": 0.0, "yaw": 45.0},
+				"tay_mark": {"pos": [-1833.0, 0.0, 9.0], "above_ground": 0.0, "yaw": 40.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "boz", "to": "boz_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "place", "actor": "kit", "to": "kit_mark"},
+				{"at": 0.0, "do": "place", "actor": "tay", "to": "tay_mark"},
+				{"at": 0.0, "do": "cam", "to": "street"},
+				{"at": 0.2, "do": "say", "who": "boz", "text": "The Corn Exchange clock. They say Mr Dickens still comes by to check it's right. He was very particular about time. He wrote a lady who stopped all hers.", "dur": 7.0},
+				{"at": 7.4, "do": "cam", "to": "clock_up"},
+				{"at": 7.5, "do": "say", "who": "boz", "text": "Look up. It's right tonight. To the second. I've waited a long time to see that.", "dur": 4.6},
+				{"at": 12.3, "do": "say", "who": "boz", "text": "Thank you for walking with me. All of you. Goodnight.", "dur": 3.6},
+				{"at": 16.1, "do": "fade", "to": 1.0, "dur": 1.0},
+				{"at": 17.2, "do": "call", "name": "ep_boz_gone", "remove_cast": ["boz", "dex", "pete", "len", "col", "doreen", "mags"]},
+				{"at": 17.3, "do": "cam", "to": "street"},
+				{"at": 17.4, "do": "fade", "to": 0.0, "dur": 0.8},
+				{"at": 18.4, "do": "say", "who": "kit", "text": "Where's he gone? He was right there.", "dur": 2.6},
+				{"at": 21.2, "do": "say", "who": "tay", "text": "I was filming. I was literally filming him. He's not in the video. The clock's in the video. He isn't.", "dur": 5.0},
+				{"at": 26.4, "do": "say", "who": "sam", "text": "Course he isn't.", "dur": 2.0},
+				{"at": 28.6, "do": "call", "name": "ep_clock_done", "remove_cast": ["tay"]}
+			]
+		},
+		"ep_cone": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"statue_low": {"pos": [-553.0, 0.0, 945.0], "above_ground": 1.2, "yaw": -136.0, "pitch": 14.0},
+				"statue_cone": {"pos": [-546.0, 0.0, 952.0], "above_ground": 1.6, "yaw": -134.0, "pitch": 22.0},
+				"car_side": {"pos": [-566.0, 0.0, 924.0], "above_ground": 1.5, "yaw": -40.0, "pitch": 0.0},
+				"kit_mark": {"pos": [-557.0, 0.0, 934.0], "above_ground": 0.0, "yaw": -135.0},
+				"len_mark": {"pos": [-545.0, 0.0, 950.0], "above_ground": 0.0, "yaw": 45.0},
+				"sam_mark": {"pos": [-555.0, 0.0, 932.0], "above_ground": 0.0, "yaw": -135.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "kit", "to": "kit_mark"},
+				{"at": 0.0, "do": "place", "actor": "len", "to": "len_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "cam", "to": "car_side"},
+				{"at": 0.2, "do": "say", "who": "kit", "text": "Told you. Look.", "dur": 1.8},
+				{"at": 2.2, "do": "cam", "from": "statue_low", "to": "statue_cone", "dur": 5.0, "ease": "smooth", "fov": 45.0},
+				{"at": 2.3, "do": "say", "who": "sam", "text": "The cone. It's back.", "dur": 2.2},
+				{"at": 4.7, "do": "say", "who": "len", "text": "Back this morning. Same as always. Nobody saw who. Nobody ever does. Quid till Thursday?", "dur": 4.8},
+				{"at": 9.7, "do": "say", "who": "sam", "text": "Len, it's Thursday.", "dur": 1.8},
+				{"at": 11.7, "do": "say", "who": "len", "text": "Is it? Then I owe you one. Here. The police are parked up by the bus station, the garage on Railway Street leaves its office open, and Boz says thank you.", "dur": 7.2},
+				{"at": 19.1, "do": "cam", "to": "car_side"},
+				{"at": 19.2, "do": "say", "who": "kit", "text": "Boz says? When did you see Boz?", "dur": 2.4},
+				{"at": 21.8, "do": "say", "who": "len", "text": "Just now. Walking up towards Rochester. Whistling.", "dur": 3.4},
+				{"at": 25.4, "do": "say", "who": "boz", "text": "Some say the cone is put back by students. Some say by the council, out of habit. I know who puts it back. I'm not telling. A town should keep a few of its stones uncounted.", "dur": 8.5},
+				{"at": 34.1, "do": "fade", "to": 1.0, "dur": 2.0},
+				{"at": 36.2, "do": "call", "name": "ep_end", "remove_cast": ["kit", "len"]},
+				{"at": 36.3, "do": "fade", "to": 0.0, "dur": 1.0}
+			]
+		}
+	}
+}

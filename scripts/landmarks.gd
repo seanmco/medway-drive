@@ -121,7 +121,8 @@ static var _tex_mats := {}
 const TEX_MEAN := {"castle_wall_slates": "#8a7e66", "large_sandstone_blocks_01": "#928568", "yellow_brick": "#a5896b",
 	"Bricks097": "#856a54", "Bricks051": "#a8705d", "roof_slates_02": "#908675", "clay_roof_tiles_02": "#91502b",
 	"black_painted_planks": "#1a1b20", "Plaster001": "#d7d3d0", "Concrete048": "#a29887", "CorrugatedSteel005": "#999b9e",
-	"PavingStones099": "#898982", "flint_gemini": "#75716e", "slate_gemini": "#595f66", "cladding_gemini": "#a9adb3", "weatherboard_gemini": "#dcdcd8"}
+	"PavingStones099": "#898982", "flint_gemini": "#75716e", "slate_gemini": "#595f66", "cladding_gemini": "#a9adb3", "weatherboard_gemini": "#dcdcd8",
+	"conc_bridge_gemini": "#b7b3a9", "brick_bridge_gemini": "#5d4438", "steel_green_gemini": "#35483c", "stock_brick_gemini": "#ab9873", "grass_bank_gemini": "#5f6339"}
 
 static func pbr(id: String, per_m: float, tint := Color.WHITE) -> StandardMaterial3D:
 	var key := "%s|%.2f|%s" % [id, per_m, tint.to_html(false)]
@@ -472,23 +473,9 @@ static func _batch_inner(k:Kit,name:String) -> Node3D:
 # Retain the surveyed footprint and wall collision. Roof ornaments and
 # facade bands are visual only, so they cannot obstruct adjacent streets.
 static func _details(k:Kit,nm:String,l:float,w:float,h:float,rise:float) -> void:
+	# "Guildhall Museum" and "Upnor Castle" have no case: their footprints are in LmRochester.SKIP and
+	# LmStrood.SKIP (Blender models), and tile_builder skips them before the SITES lookup, so _details never sees them.
 	match nm:
-		"Guildhall Museum":
-			k.box(0,h,0,4,1,4,"white",false)
-			k.cyl(0,h+1,0,1.8,1.9,2.6,"dark")
-			for i in 8:
-				var angle := TAU*i/8.0
-				k.cyl(1.8*cos(angle),h+1,1.8*sin(angle),0.15,0.18,2.7,"white")
-			k.cyl(0,h+3.7,0,0.3,2.4,2.1,"lead")
-			k.cyl(0,h+5.8,0,0.03,0.09,2.5,"dark")
-		"Upnor Castle":
-			k.box(0,h-0.2,0,32,4.2,12,"rag",false)
-			k.roof(0,h+4,0,33,3.2,13,"slate")
-			for side in [-1,1]:
-				k.box(side*16,h-1,0,7,8,9,"rag",false)
-				k.roof(side*16,h+7,0,8,2.8,10,"slate")
-				for i in 7:
-					k.box((i-3)*3.9,h+1,side*6.04,1.1,1.8,0.15,"dark",false)
 		"The Victorian Ropery":
 			k.roof(0,h,0,l,2.2,w,"slate")
 			for i in 12:

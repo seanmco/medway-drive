@@ -1,0 +1,38 @@
+{
+	"version": 1,
+	"note": "Act 2 phone texts ('Satis', docs/STORY_MODE.md missions 6 to 11). 'from' is a cast id from data/story/cast.json. Missions send a text with a phone_text step {\"ref\": id}; 'schedule' sends a text 'delay' seconds after a mission passes, linking each mission to the next (story_05 is the end of Act 1). All original.",
+	"texts": {
+		"m6_kit_after_mags": {"from": "kit", "text": "Asked round the moorings about Brice. They say he works for somebody they only call Havisham. Who even is that? Tay says ask Boz. Who's Boz?"},
+		"m6_tay_boz": {"from": "tay", "text": "Boz does the ghost walk on Rochester High Street. He knows everything about this town, alive or otherwise. Tonight, half nine. I'll be streaming."},
+		"m6_tay_tour": {"from": "tay", "text": "Guildhall steps, half nine. Park up by the cathedral. Wear a nice coat, you'll be on camera."},
+		"m6_unknown_tour": {"from": "unknown", "text": "Enjoy the tour? We noticed you did."},
+		"m7_kit_house": {"from": "kit", "text": "Tomorrow night. One a.m. Vines Lane. Wear soft shoes. Havisham's floors probably creak on purpose."},
+		"m7_havisham": {"from": "havisham", "text": "Somebody wound my clocks. How thoughtful. Do it again and I shall have them wind you."},
+		"m8_kit_thursday": {"from": "kit", "text": "Thursday. Castle. I've been reading about the Lady on the Walls. Wish I hadn't. Esplanade, by the river, quarter to midnight."},
+		"m8_tay_video": {"from": "tay", "text": "Somebody posted a video of the castle wall last night. Blurry, glowing, a woman in white standing right behind a man in a grey hoodie. Was that YOU??"},
+		"m9_kit_friday": {"from": "kit", "text": "Friday. Fort Amherst. The doors lock at two. Khartoum Road, half one. Bring gloves, tunnels are mank."},
+		"m9_brice_note": {"from": "brice", "text": "I've had the stair on the Lines mended. You're welcome. D.B."},
+		"m10_kit_dockyard": {"from": "kit", "text": "Brice wants a chat at the dockyard. We're going to chat with his stock instead. Dock Road, by the main gate, half ten."},
+		"m10_tay_coming": {"from": "tay", "text": "I'm coming to the dockyard thing. Before you say no: I've still got the warehouse video. Before you say that's blackmail: yes."},
+		"m11_lantern_cut": {"from": "lantern_boys", "text": "Dockyard was OUR job. We want our cut. Saturday. Gillingham. We'll tell you where."},
+		"m11_tay_matchday": {"from": "tay", "text": "Gills at home today, the whole town's blue and white. Perfect cover. Also perfect content. Mostly content."},
+		"m11_doreen": {"from": "doreen", "text": "This is Nan Doreen. Colin put your number in my phone. You're to come to the next home game. That's not a question, dear."},
+		"m11_havisham": {"from": "havisham", "text": "Twenty to nine, Mr Ash. It always comes round again."}
+	},
+	"schedule": [
+		{"after": "story_05", "delay": 60.0, "text": "m6_kit_after_mags"},
+		{"after": "story_05", "delay": 150.0, "text": "m6_tay_boz"},
+		{"after": "story_06", "delay": 45.0, "text": "m7_kit_house"},
+		{"after": "story_06", "delay": 200.0, "text": "m6_unknown_tour"},
+		{"after": "story_07", "delay": 60.0, "text": "m8_kit_thursday"},
+		{"after": "story_07", "delay": 180.0, "text": "m7_havisham"},
+		{"after": "story_08", "delay": 60.0, "text": "m9_kit_friday"},
+		{"after": "story_08", "delay": 160.0, "text": "m8_tay_video"},
+		{"after": "story_09", "delay": 60.0, "text": "m10_kit_dockyard"},
+		{"after": "story_09", "delay": 120.0, "text": "m10_tay_coming"},
+		{"after": "story_09", "delay": 240.0, "text": "m9_brice_note"},
+		{"after": "story_10", "delay": 60.0, "text": "m11_lantern_cut"},
+		{"after": "story_11", "delay": 90.0, "text": "m11_doreen"},
+		{"after": "story_11", "delay": 240.0, "text": "m11_havisham"}
+	]
+}

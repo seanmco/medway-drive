@@ -1,0 +1,67 @@
+{
+	"id": "taxi_chatham_2",
+	"title": "Taxi: The Pentagon, Chatham to Gillingham station",
+	"kind": "side",
+	"category": "taxi",
+	"town": "Chatham",
+	"giver": "Pip's Cabs dispatch",
+	"summary": "Pick up at The Pentagon, Chatham, drop at Gillingham station (3.5 km by road).",
+	"start": {
+		"x": -214.6,
+		"z": 714.7,
+		"radius": 25.0,
+		"label": "The Pentagon, Chatham"
+	},
+	"route_m": 3485,
+	"fail": {
+		"car_destroyed": true
+	},
+	"steps": [
+		{
+			"type": "phone_text",
+			"from": "Pip's Cabs",
+			"text": "Fare at The Pentagon, Chatham for Gillingham station. Meter's running."
+		},
+		{
+			"type": "goto",
+			"x": -214.6,
+			"z": 714.7,
+			"radius": 18.0,
+			"label": "Stop at The Pentagon, Chatham to pick up the passenger",
+			"vehicle": "car",
+			"stop": true
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Gillingham station. My shopping bags weigh more than I do.",
+			"time": 5.0
+		},
+		{
+			"type": "checkpoint",
+			"name": "Passenger in"
+		},
+		{
+			"type": "drive_to",
+			"x": 1382.2,
+			"z": 398.5,
+			"radius": 15.0,
+			"label": "Take the passenger to Gillingham station",
+			"vehicle": "car",
+			"stop": true,
+			"time": 445.0,
+			"fail_text": "Too slow. The passenger got out and walked"
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Perfect. You didn't even hit a pothole. Well, not a big one.",
+			"time": 4.5
+		},
+		{
+			"type": "payout",
+			"amount": 13,
+			"label": "fare"
+		}
+	]
+}

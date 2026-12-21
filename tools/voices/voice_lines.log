@@ -1,0 +1,946 @@
+
+==== 2026-12-20 23:28:34 ====
+lines 109, already voiced 0, to render 109
+
+==== 2026-12-20 23:28:55 ====
+lines 109, already voiced 0, to render 109
+Voice Studio at http://127.0.0.1:57811
+  flagged marsh_allhallows_midnight_s06_c647d4e9 sentence(s) [1], re-rendering once
+  flagged marsh_allhallows_midnight_s12_6d3e43c1 sentence(s) [2], re-rendering once
+ok 1/109 marsh_cliffe_s06_278cb0d6 (mags, 4.4s audio, 55s elapsed)
+ok 2/109 marsh_cliffe_s12_2b204747 (mags, 5.4s audio, 71s elapsed)
+  flagged marsh_egypt_bay_s06_ff381a4c sentence(s) [1], re-rendering once
+ok 3/109 marsh_egypt_bay_s12_b0182f3a (mags, 6.1s audio, 101s elapsed)
+  flagged marsh_grain_wall_s06_a48d2cae sentence(s) [2], re-rendering once
+ok 4/109 marsh_grain_wall_s12_97152cd0 (mags, 5.2s audio, 126s elapsed)
+  flagged marsh_st_marys_s06_016375fc sentence(s) [1], re-rendering once
+  flagged marsh_st_marys_s12_afb9fedf sentence(s) [1], re-rendering once
+  convert failed marsh_allhallows_midnight_s06_c647d4e9 Error opening 'C:\\Users\\P16VGEN3\\AppData\\Local\\Claude-Data\\claude_pzs8sxrjxfjjc\\scratch-workspaces\\3391b996-45da-4dba-98ee-866bfb10a172\\80d097ae-cc9d-4a07-b7ef-36bf2a8e288a\\scratch-2026-12-18-3734a8\\assets\\voice\\marsh_allhallows_midnight\\marsh_allhallows_midnight_s06_c647d4e9.tmp.ogg': System error.
+  convert failed marsh_allhallows_midnight_s12_6d3e43c1 Error opening 'C:\\Users\\P16VGEN3\\AppData\\Local\\Claude-Data\\claude_pzs8sxrjxfjjc\\scratch-workspaces\\3391b996-45da-4dba-98ee-866bfb10a172\\80d097ae-cc9d-4a07-b7ef-36bf2a8e288a\\scratch-2026-12-18-3734a8\\assets\\voice\\marsh_allhallows_midnight\\marsh_allhallows_midnight_s12_6d3e43c1.tmp.ogg': System error.
+  flagged story_01_s05_5d23b52b sentence(s) [1], re-rendering once
+
+==== 2026-12-20 23:32:05 ====
+lines 109, already voiced 4, to render 105
+ok 5/109 story_01_s07_7e930070 (kit, 3.5s audio, 196s elapsed)
+
+==== 2026-12-20 23:32:58 ====
+lines 109, already voiced 5, to render 104
+Voice Studio at http://127.0.0.1:57811
+  adopting take 60e67ae674004168ac78205b200ef231 for marsh_allhallows_midnight_s06_c647d4e9 (retry)
+  adopting take feaa1b23087b40c9a17a5fb0ebd5ae84 for marsh_allhallows_midnight_s12_6d3e43c1 (retry)
+  adopting take 9dc72d56a6e848eda65e6dfb4fb7ef5b for marsh_egypt_bay_s06_ff381a4c (retry)
+  adopting take 3a903fbe8de84c16964f1d3f8b8557c0 for marsh_grain_wall_s06_a48d2cae (retry)
+  adopting take dcf036c3665446ae8ba64d80450083ac for marsh_st_marys_s06_016375fc (retry)
+  adopting take cbeed7437fbb4f46a6b7162a65d6ca25 for marsh_st_marys_s12_afb9fedf (retry)
+  adopting take 0e6e42144bb64b11af47849218925b35 for story_01_s05_5d23b52b (retry)
+  adopting take 65c8d566b5ee4f80b98446685c714d8e for story_01_s11_bd1d0d6c 
+  adopting take 3cc51c974c2641a6bf8295635e58ce1f for story_01_s13_a21d30f5 
+  adopting take 8e071b22e4de473d849267c8c600a4f9 for story_01_s14_42c64313 
+  adopting take c50dcd877478456eb715807a8bc86643 for story_01_s15_8c904dd4 
+  adopting take d6e748311d8b429aa60f60d2135e1a19 for story_01_s17_508a1e51 
+ok 1/104 marsh_allhallows_midnight_s06_c647d4e9 (mags, 4.2s audio, 0s elapsed)
+ok 2/104 marsh_allhallows_midnight_s12_6d3e43c1 (mags, 7.2s audio, 0s elapsed)
+ok 3/104 marsh_egypt_bay_s06_ff381a4c (mags, 4.4s audio, 0s elapsed)
+ok 4/104 marsh_grain_wall_s06_a48d2cae (mags, 3.8s audio, 0s elapsed)
+ok 5/104 story_01_s11_bd1d0d6c (kit, 5.9s audio, 0s elapsed)
+ok 6/104 story_01_s13_a21d30f5 (kit, 3.0s audio, 0s elapsed)
+ok 7/104 marsh_st_marys_s06_016375fc (mags, 5.6s audio, 3s elapsed)
+ok 8/104 marsh_st_marys_s12_afb9fedf (mags, 4.3s audio, 13s elapsed)
+ok 9/104 story_01_s14_42c64313 (sam, 1.0s audio, 21s elapsed)
+ok 10/104 story_01_s15_8c904dd4 (kit, 0.8s audio, 29s elapsed)
+ok 11/104 story_01_s05_5d23b52b (kit, 3.1s audio, 37s elapsed)
+ok 12/104 story_01_s17_508a1e51 (kit, 7.6s audio, 61s elapsed)
+ok 13/104 story_01_s18_b46e89b7 (kit, 3.0s audio, 71s elapsed)
+  flagged story_01_s21_e7ba21fd sentence(s) [1], re-rendering once
+ok 14/104 story_02_s08_de89484f (kit, 4.6s audio, 104s elapsed)
+  flagged story_02_s10_39d34f5e sentence(s) [3], re-rendering once
+ok 15/104 story_02_s13_7a7dbdb3 (kit, 6.9s audio, 141s elapsed)
+ok 16/104 story_02_s17_2c4f4a16 (kit, 4.7s audio, 160s elapsed)
+ok 17/104 story_03_s12l0_40aa8624 (mags, 2.2s audio, 173s elapsed)
+ok 18/104 story_03_s12l1_3750d0b3 (sam, 2.0s audio, 187s elapsed)
+  flagged story_03_s12l2_49bce2dc sentence(s) [3], re-rendering once
+  flagged story_03_s19_73cdee9f sentence(s) [2], re-rendering once
+ok 19/104 story_03_s24_c86b9fdd (mags, 4.5s audio, 241s elapsed)
+ok 20/104 story_01_s21_e7ba21fd (kit, 4.9s audio, 251s elapsed)
+  flagged taxi_chatham_1_s02_95df1c4e sentence(s) [1], re-rendering once
+ok 21/104 story_02_s10_39d34f5e (kit, 4.4s audio, 285s elapsed)
+ok 22/104 taxi_chatham_1_s05_960da5a5 (pete, 3.1s audio, 294s elapsed)
+ok 23/104 taxi_chatham_2_s02_5226f6dd (doreen, 3.8s audio, 309s elapsed)
+  flagged taxi_chatham_2_s05_966bbc0d sentence(s) [2], re-rendering once
+  flagged taxi_gillingham_1_s02_891ec796 sentence(s) [1], re-rendering once
+ok 24/104 story_03_s12l2_49bce2dc (mags, 5.7s audio, 354s elapsed)
+ok 25/104 story_03_s19_73cdee9f (sam, 2.0s audio, 362s elapsed)
+ok 26/104 taxi_gillingham_1_s05_e30a8082 (spanner, 4.1s audio, 382s elapsed)
+  flagged taxi_gillingham_2_s02_d61f5bce sentence(s) [1], re-rendering once
+ok 27/104 taxi_chatham_1_s02_95df1c4e (pete, 7.4s audio, 416s elapsed)
+ok 28/104 taxi_gillingham_2_s05_75bf9df0 (ravi, 3.9s audio, 432s elapsed)
+  flagged taxi_grain_1_s02_17b917bf sentence(s) [1], re-rendering once
+ok 29/104 taxi_grain_1_s05_3b4df876 (len, 2.9s audio, 460s elapsed)
+ok 30/104 taxi_chatham_2_s05_966bbc0d (doreen, 4.8s audio, 471s elapsed)
+ok 31/104 taxi_gillingham_1_s02_891ec796 (spanner, 3.8s audio, 481s elapsed)
+ok 32/104 taxi_grain_2_s02_dc4b9e0f (pete, 6.0s audio, 497s elapsed)
+ok 33/104 taxi_grain_2_s05_96aa0425 (pete, 3.6s audio, 508s elapsed)
+  flagged taxi_hoo_1_s02_c33b2b22 sentence(s) [1], re-rendering once
+ok 34/104 taxi_gillingham_2_s02_d61f5bce (ravi, 5.7s audio, 534s elapsed)
+ok 35/104 taxi_hoo_1_s05_836b29c1 (ravi, 5.0s audio, 552s elapsed)
+  flagged taxi_hoo_2_s02_16ea3d71 sentence(s) [1], re-rendering once
+ok 36/104 taxi_grain_1_s02_17b917bf (len, 5.7s audio, 579s elapsed)
+ok 37/104 taxi_hoo_2_s05_fd5c720a (doreen, 4.7s audio, 595s elapsed)
+ok 38/104 taxi_rainham_1_s02_295354f9 (tay, 4.9s audio, 611s elapsed)
+ok 39/104 taxi_rainham_1_s05_067374f2 (tay, 5.3s audio, 633s elapsed)
+ok 40/104 taxi_rainham_2_s02_baf81e2e (doreen, 6.3s audio, 649s elapsed)
+ok 41/104 taxi_rainham_2_s05_4d288a67 (doreen, 4.8s audio, 667s elapsed)
+ok 42/104 taxi_hoo_1_s02_c33b2b22 (ravi, 4.6s audio, 678s elapsed)
+ok 43/104 taxi_rochester_1_s02_82e6f06b (len, 5.4s audio, 693s elapsed)
+  flagged taxi_rochester_1_s05_69a8c12c sentence(s) [1], re-rendering once
+ok 44/104 taxi_hoo_2_s02_16ea3d71 (doreen, 4.3s audio, 719s elapsed)
+ok 45/104 taxi_rochester_2_s02_e8bd3c02 (dex, 4.8s audio, 732s elapsed)
+ok 46/104 taxi_rochester_2_s05_23d352c4 (dex, 4.0s audio, 747s elapsed)
+  flagged taxi_rochester_night_s02_6c296e98 sentence(s) [1], re-rendering once
+ok 47/104 taxi_rochester_night_s05_653f6fe2 (unknown, 4.2s audio, 778s elapsed)
+ok 48/104 taxi_strood_1_s02_dbd2c68d (col, 4.7s audio, 796s elapsed)
+ok 49/104 taxi_strood_1_s05_8ba6787f (col, 3.6s audio, 808s elapsed)
+  flagged taxi_strood_2_s02_3ea47a75 sentence(s) [1], re-rendering once
+ok 50/104 taxi_strood_2_s05_fe46ca04 (pete, 3.7s audio, 839s elapsed)
+ok 51/104 taxi_rochester_1_s05_69a8c12c (len, 6.7s audio, 852s elapsed)
+  flagged story_01_m1_arrival_c06_8011ed93 sentence(s) [1], re-rendering once
+ok 52/104 story_01_m1_arrival_c09_b675ba92 (kit, 5.5s audio, 898s elapsed)
+ok 53/104 story_01_m1_arrival_c12_8d32eeb4 (sam, 2.6s audio, 911s elapsed)
+ok 54/104 taxi_rochester_night_s02_6c296e98 (unknown, 6.5s audio, 924s elapsed)
+ok 55/104 story_01_m1_arrival_c14_e7d2280a (kit, 6.5s audio, 946s elapsed)
+  flagged story_01_m1_arrival_c15_52cad061 sentence(s) [1], re-rendering once
+  flagged story_01_m1_arrival_c16_478222d5 sentence(s) [1], re-rendering once
+ok 56/104 taxi_strood_2_s02_3ea47a75 (pete, 4.2s audio, 982s elapsed)
+ok 57/104 story_01_m1_arrival_c18_fd247864 (kit, 6.0s audio, 1003s elapsed)
+  flagged story_01_m1_esplanade_c04_5d0a124a sentence(s) [2], re-rendering once
+ok 58/104 story_01_m1_arrival_c06_8011ed93 (boz, 8.8s audio, 1033s elapsed)
+ok 59/104 story_01_m1_esplanade_c06_0682a08e (kit, 2.0s audio, 1045s elapsed)
+  flagged story_01_m1_esplanade_c07_e6eeac07 sentence(s) [1], re-rendering once
+  flagged story_01_m1_esplanade_c08_b4073e18 sentence(s) [2], re-rendering once
+  flagged story_01_m1_esplanade_c09_896c82b7 sentence(s) [2], re-rendering once
+ok 60/104 story_01_m1_arrival_c15_52cad061 (sam, 1.3s audio, 1101s elapsed)
+ok 61/104 story_01_m1_arrival_c16_478222d5 (kit, 6.8s audio, 1114s elapsed)
+ok 62/104 story_01_m1_esplanade_c11_6c3f69d2 (kit, 6.3s audio, 1138s elapsed)
+ok 63/104 story_01_m1_esplanade_c12_c7d2f804 (kit, 7.3s audio, 1162s elapsed)
+ok 64/104 story_01_m1_esplanade_c04_5d0a124a (boz, 7.3s audio, 1172s elapsed)
+ok 65/104 story_01_m1_esplanade_c13_7345f342 (kit, 1.7s audio, 1181s elapsed)
+ok 66/104 story_01_m1_esplanade_c14_a46437b2 (sam, 1.1s audio, 1189s elapsed)
+ok 67/104 story_01_m1_esplanade_c07_e6eeac07 (sam, 2.7s audio, 1197s elapsed)
+ok 68/104 story_01_m1_esplanade_c08_b4073e18 (kit, 3.1s audio, 1207s elapsed)
+ok 69/104 story_01_m1_esplanade_c09_896c82b7 (sam, 6.7s audio, 1219s elapsed)
+ok 70/104 story_01_m1_esplanade_c15_e732afe7 (kit, 3.3s audio, 1231s elapsed)
+  flagged story_01_m1_esplanade_c17_ce389312 sentence(s) [1, 2], re-rendering once
+ok 71/104 story_02_m2_bet_c04_b26b3d30 (boz, 9.7s audio, 1275s elapsed)
+ok 72/104 story_02_m2_bet_c06_43d2e660 (kit, 6.8s audio, 1305s elapsed)
+ok 73/104 story_02_m2_bet_c07_e28b4c50 (sam, 1.2s audio, 1316s elapsed)
+ok 74/104 story_02_m2_bet_c08_5f3084ce (kit, 7.0s audio, 1337s elapsed)
+ok 75/104 story_02_m2_bet_c09_57a46e43 (sam, 1.2s audio, 1346s elapsed)
+ok 76/104 story_02_m2_bet_c11_21a0de0a (kit, 6.6s audio, 1368s elapsed)
+ok 77/104 story_02_m2_bet_c12_7f340158 (kit, 3.4s audio, 1381s elapsed)
+  flagged story_02_m2_payoff_c02_bf330ca7 sentence(s) [1, 2, 5], re-rendering once
+ok 78/104 story_02_m2_payoff_c03_e4929e57 (sam, 1.4s audio, 1425s elapsed)
+ok 79/104 story_01_m1_esplanade_c17_ce389312 (kit, 7.2s audio, 1444s elapsed)
+ok 80/104 story_02_m2_payoff_c04_522cc87c (kit, 5.7s audio, 1467s elapsed)
+ok 81/104 story_02_m2_payoff_c06_bc9510b9 (kit, 7.9s audio, 1494s elapsed)
+ok 82/104 story_02_m2_payoff_c11_2ea51ede (boz, 7.7s audio, 1523s elapsed)
+
+==== 2026-12-21 00:05:53 ====
+lines 109, already voiced 87, to render 22
+Voice Studio at http://127.0.0.1:57811
+  adopting take dfbb8433d6bf45468553a8d1d34cbf32 for story_02_m2_payoff_c02_bf330ca7 (retry)
+  adopting take 87f0dbeb831a48d68a5f065e2498db5b for story_03_m3_boat_c04_91944f53 
+  adopting take fcc764fa81374423bc2da326f8378677 for story_03_m3_boat_c05_62dc7e6d 
+  adopting take d5412e5da87b4a4eb4ed8446cd1765fd for story_03_m3_boat_c07_57df7785 
+  adopting take ffa5d6a2940a4180969617215f5ac6e8 for story_03_m3_boat_c09_48647c63 
+  adopting take e7d1cf433a2f4b5a9cdf3b49ed9f7718 for story_03_m3_boat_c10_33d2bafe 
+  adopting take d0b787da58264eb9b1bd2c03d9b29447 for story_03_m3_boat_c11_22b1c912 
+  adopting take 3622e7aab01d4eada3aeab89d3ad467f for story_03_m3_boat_c12_7f7341dc 
+  adopting take 40ba97eafe1f41d8b6ff811f9cdaa896 for story_03_m3_boat_c13_a1e27fc8 
+  adopting take 1e676980bace4465a7c0ed323324a40e for story_03_m3_boat_c14_702d0990 
+ok 1/22 story_02_m2_payoff_c02_bf330ca7 (kit, 5.8s audio, 3s elapsed)
+
+==== 2026-12-21 00:06:57 ====
+lines 109, already voiced 88, to render 21
+Voice Studio at http://127.0.0.1:57811
+  adopting take 87f0dbeb831a48d68a5f065e2498db5b for story_03_m3_boat_c04_91944f53 
+  adopting take fcc764fa81374423bc2da326f8378677 for story_03_m3_boat_c05_62dc7e6d 
+  adopting take d5412e5da87b4a4eb4ed8446cd1765fd for story_03_m3_boat_c07_57df7785 
+  adopting take ffa5d6a2940a4180969617215f5ac6e8 for story_03_m3_boat_c09_48647c63 
+  adopting take e7d1cf433a2f4b5a9cdf3b49ed9f7718 for story_03_m3_boat_c10_33d2bafe 
+  adopting take d0b787da58264eb9b1bd2c03d9b29447 for story_03_m3_boat_c11_22b1c912 
+  adopting take 3622e7aab01d4eada3aeab89d3ad467f for story_03_m3_boat_c12_7f7341dc 
+  adopting take 40ba97eafe1f41d8b6ff811f9cdaa896 for story_03_m3_boat_c13_a1e27fc8 
+  adopting take 1e676980bace4465a7c0ed323324a40e for story_03_m3_boat_c14_702d0990 
+ok 1/21 story_03_m3_boat_c04_91944f53 (boz, 10.9s audio, 1s elapsed)
+  flagged story_03_m3_boat_c05_62dc7e6d sentence(s) [1, 3], re-rendering once
+  flagged story_03_m3_boat_c07_57df7785 sentence(s) [2], re-rendering once
+  flagged story_03_m3_boat_c09_48647c63 sentence(s) [1, 2, 3], re-rendering once
+ok 2/21 story_03_m3_boat_c10_33d2bafe (sam, 1.1s audio, 5s elapsed)
+ok 3/21 story_03_m3_boat_c11_22b1c912 (mags, 5.6s audio, 5s elapsed)
+  flagged story_03_m3_boat_c12_7f7341dc sentence(s) [1], re-rendering once
+ok 4/21 story_03_m3_boat_c13_a1e27fc8 (mags, 9.0s audio, 6s elapsed)
+  flagged story_03_m3_boat_c14_702d0990 sentence(s) [2], re-rendering once
+ok 5/21 story_03_m3_boat_c05_62dc7e6d (mags, 6.5s audio, 325s elapsed)
+ok 6/21 story_03_m3_boat_c07_57df7785 (sam, 2.0s audio, 457s elapsed)
+ok 7/21 story_03_m3_boat_c09_48647c63 (mags, 6.3s audio, 650s elapsed)
+ok 8/21 story_03_m3_boat_c12_7f7341dc (sam, 1.4s audio, 658s elapsed)
+ok 9/21 story_03_m3_boat_c14_702d0990 (mags, 7.5s audio, 668s elapsed)
+  flagged story_03_m3_boat_c15_222cfda1 sentence(s) [2], re-rendering once
+  flagged story_03_m3_boat_c17_6d14e88e sentence(s) [1], re-rendering once
+ok 10/21 story_03_m3_bay_c03_907bbd8a (boz, 6.8s audio, 717s elapsed)
+  flagged story_03_m3_bay_c06_6ed5da75 sentence(s) [3], re-rendering once
+ok 11/21 story_03_m3_bay_c07_fb0bf080 (sam, 0.9s audio, 756s elapsed)
+ok 12/21 story_03_m3_bay_c08_19252957 (mags, 5.3s audio, 772s elapsed)
+  flagged story_03_m3_bay_c09_1c966433 sentence(s) [1], re-rendering once
+ok 13/21 story_03_m3_bay_c10_f14f082b (mags, 7.9s audio, 813s elapsed)
+ok 14/21 story_03_m3_bay_c13_1e8b7c94 (boz, 6.5s audio, 830s elapsed)
+  flagged story_03_m3_bay_c15l0_d64df2b8 sentence(s) [1], re-rendering once
+ok 15/21 story_03_m3_boat_c15_222cfda1 (mags, 6.0s audio, 854s elapsed)
+ok 16/21 story_03_m3_boat_c17_6d14e88e (mags, 3.1s audio, 864s elapsed)
+ok 17/21 story_03_m3_bay_c15l1_373ee5ff (sam, 2.6s audio, 876s elapsed)
+ok 18/21 story_03_m3_bay_c06_6ed5da75 (mags, 8.3s audio, 891s elapsed)
+ok 19/21 story_03_m3_bay_c15l2_c22aab96 (kit, 6.5s audio, 914s elapsed)
+ok 20/21 story_03_m3_bay_c09_1c966433 (mags, 6.8s audio, 924s elapsed)
+ok 21/21 story_03_m3_bay_c15l0_d64df2b8 (kit, 2.1s audio, 932s elapsed)
+rendered 21, failed 0, 934s
+
+==== 2026-12-21 03:51:24 ====
+lines 460, already voiced 106, to render 354
+
+==== 2026-12-21 03:51:34 ====
+lines 460, already voiced 106, to render 354
+
+==== 2026-12-21 03:51:39 ====
+lines 460, already voiced 106, to render 354
+pruned story_02/s10_39d34f5e.ogg
+pruned story_02/s13_7a7dbdb3.ogg
+pruned story_02/s17_2c4f4a16.ogg
+Voice Studio at http://127.0.0.1:57811
+  flagged story_02_s10_fae05699 sentence(s) [4], re-rendering once
+ok 1/354 story_02_s14_7a7dbdb3 (kit, 6.9s audio, 329s elapsed)
+ok 2/354 story_02_s18_2c4f4a16 (kit, 4.7s audio, 512s elapsed)
+ok 3/354 story_04_s07_e4ac0134 (kit, 7.2s audio, 531s elapsed)
+ok 4/354 story_04_s09_6046be4e (kit, 3.6s audio, 546s elapsed)
+ok 5/354 story_04_s14_78b787aa (sam, 5.5s audio, 561s elapsed)
+ok 6/354 story_04_s15_0748e786 (kit, 3.8s audio, 573s elapsed)
+ok 7/354 story_04_s27_1dd245b0 (kit, 6.2s audio, 592s elapsed)
+  flagged story_04_s32_5e66ee34 sentence(s) [3], re-rendering once
+  flagged story_04_s35_0274adbb sentence(s) [3], re-rendering once
+ok 8/354 story_02_s10_fae05699 (kit, 6.9s audio, 640s elapsed)
+  flagged story_05_s04_26fc93cd sentence(s) [1], re-rendering once
+ok 9/354 story_05_s11_ee9de033 (mags, 8.6s audio, 686s elapsed)
+ok 10/354 story_05_s15_9369f597 (mags, 8.3s audio, 706s elapsed)
+  flagged story_05_s18_42b154b4 sentence(s) [1], re-rendering once
+ok 11/354 story_06_s14_c615c756 (tay, 6.3s audio, 744s elapsed)
+ok 12/354 story_06_s21_d4524414 (sam, 5.4s audio, 757s elapsed)
+ok 13/354 story_07_s08_ae804fb8 (kit, 9.0s audio, 779s elapsed)
+ok 14/354 story_04_s32_5e66ee34 (kit, 4.6s audio, 789s elapsed)
+ok 15/354 story_04_s35_0274adbb (kit, 6.7s audio, 799s elapsed)
+  flagged story_07_s13_0b488a7e sentence(s) [3], re-rendering once
+ok 16/354 story_05_s04_26fc93cd (mags, 4.6s audio, 833s elapsed)
+  flagged story_07_s15_87060a42 sentence(s) [1], re-rendering once
+ok 17/354 story_07_s24_3515bf6f (kit, 8.8s audio, 1214s elapsed)
+ok 18/354 story_05_s18_42b154b4 (mags, 6.9s audio, 1321s elapsed)
+ok 19/354 story_08_s06_8e7476cd (kit, 7.6s audio, 1340s elapsed)
+ok 20/354 story_08_s09_eaec4a57 (sam, 6.4s audio, 1362s elapsed)
+ok 21/354 story_08_s13_b7d0d8d6 (col, 5.9s audio, 1381s elapsed)
+ok 22/354 story_08_s21_b9d09377 (kit, 5.4s audio, 1394s elapsed)
+  flagged story_09_s08_fe2c3a3a sentence(s) [3, 4], re-rendering once
+ok 23/354 story_07_s13_0b488a7e (kit, 8.6s audio, 1431s elapsed)
+  flagged story_09_s12_a3982b2c sentence(s) [3], re-rendering once
+ok 24/354 story_07_s15_87060a42 (sam, 4.3s audio, 1462s elapsed)
+  flagged story_09_s21_db2de721 sentence(s) [2], re-rendering once
+  flagged story_09_s25_638145a4 sentence(s) [3, 4], re-rendering once
+  flagged story_10_s08_9c13b135 sentence(s) [4], re-rendering once
+ok 25/354 story_10_s11_e50c5c42 (kit, 6.6s audio, 1541s elapsed)
+ok 26/354 story_10_s14_3520b1a1 (tay, 6.8s audio, 1558s elapsed)
+ok 27/354 story_10_s19_03cbb677 (kit, 6.3s audio, 1575s elapsed)
+ok 28/354 story_09_s08_fe2c3a3a (kit, 9.4s audio, 1592s elapsed)
+  flagged story_10_s25_65a6cf13 sentence(s) [1], re-rendering once
+ok 29/354 story_09_s12_a3982b2c (brice, 7.7s audio, 1620s elapsed)
+ok 30/354 story_11_s02l0_426e4f85 (lantern_boys, 5.8s audio, 1637s elapsed)
+ok 31/354 story_09_s21_db2de721 (sam, 6.2s audio, 1649s elapsed)
+ok 32/354 story_09_s25_638145a4 (kit, 6.8s audio, 1663s elapsed)
+ok 33/354 story_10_s08_9c13b135 (tay, 9.3s audio, 1675s elapsed)
+ok 34/354 story_11_s02l1_da90ee03 (sam, 2.0s audio, 1684s elapsed)
+  flagged story_11_s02l2_f7d2b6f7 sentence(s) [4], re-rendering once
+ok 35/354 story_11_s10_ee2fec0f (doreen, 6.9s audio, 1725s elapsed)
+  flagged story_11_s11_4c124404 sentence(s) [1], re-rendering once
+ok 36/354 story_10_s25_65a6cf13 (tay, 5.4s audio, 1753s elapsed)
+ok 37/354 story_11_s20_196dd1d7 (tay, 9.0s audio, 1779s elapsed)
+  flagged story_11_s24l0_d86c1cb6 sentence(s) [2], re-rendering once
+ok 38/354 story_11_s24l1_97a71942 (col, 7.4s audio, 1814s elapsed)
+  flagged story_11_s24l2_0f9248c2 sentence(s) [1], re-rendering once
+ok 39/354 story_11_s24l3_4171f1eb (col, 4.1s audio, 1835s elapsed)
+  flagged story_11_s27_c36b1bed sentence(s) [2], re-rendering once
+ok 40/354 story_11_s02l2_f7d2b6f7 (lantern_boys, 7.3s audio, 1865s elapsed)
+ok 41/354 story_11_s28_1ec36940 (spanner, 4.5s audio, 1881s elapsed)
+ok 42/354 story_11_s11_4c124404 (col, 6.2s audio, 1891s elapsed)
+  flagged story_12_s04_401c58cf sentence(s) [3], re-rendering once
+ok 43/354 story_12_s06_0dc1d822 (sam, 4.3s audio, 1928s elapsed)
+ok 44/354 story_11_s24l0_d86c1cb6 (col, 5.4s audio, 1938s elapsed)
+  flagged story_12_s14_c48e8a54 sentence(s) [3], re-rendering once
+ok 45/354 story_11_s24l2_0f9248c2 (sam, 1.1s audio, 1962s elapsed)
+  flagged story_13_s09_477bf305 sentence(s) [1, 5], re-rendering once
+ok 46/354 story_11_s27_c36b1bed (col, 6.3s audio, 2000s elapsed)
+  flagged story_13_s14_a6765d62 sentence(s) [1, 3], re-rendering once
+ok 47/354 story_13_s19_7bf728f3 (mags, 6.6s audio, 2039s elapsed)
+ok 48/354 story_13_s20_1ab26549 (sam, 3.9s audio, 2051s elapsed)
+ok 49/354 story_12_s04_401c58cf (sam, 3.9s audio, 2060s elapsed)
+ok 50/354 story_13_s23_87e66188 (spanner, 6.7s audio, 2080s elapsed)
+ok 51/354 story_13_s32_021f7ce9 (spanner, 4.8s audio, 2098s elapsed)
+ok 52/354 story_12_s14_c48e8a54 (pete, 3.7s audio, 2105s elapsed)
+ok 53/354 story_13_s34_56b028de (spanner, 3.5s audio, 2119s elapsed)
+ok 54/354 story_13_s09_477bf305 (sam, 8.1s audio, 2138s elapsed)
+ok 55/354 story_14_s07_abf3f351 (mags, 5.8s audio, 2152s elapsed)
+ok 56/354 story_13_s14_a6765d62 (mags, 7.1s audio, 2162s elapsed)
+  flagged story_14_s12_c17f18d0 sentence(s) [3, 4], re-rendering once
+ok 57/354 story_04_m4_estate_c07_a365bd91 (boz, 8.8s audio, 2199s elapsed)
+ok 58/354 story_04_m4_estate_c10_0fd14635 (mags, 3.1s audio, 2210s elapsed)
+ok 59/354 story_04_m4_estate_c12_b294e052 (kit, 2.2s audio, 2218s elapsed)
+ok 60/354 story_04_m4_estate_c14_72e4d8b5 (mags, 9.1s audio, 2235s elapsed)
+ok 61/354 story_04_m4_estate_c16_438ba3c1 (sam, 0.9s audio, 2241s elapsed)
+ok 62/354 story_04_m4_estate_c18_d1b4178a (mags, 1.9s audio, 2248s elapsed)
+ok 63/354 story_04_m4_estate_c20_e404c339 (mags, 8.5s audio, 2263s elapsed)
+ok 64/354 story_04_m4_estate_c21_45c415aa (kit, 3.4s audio, 2272s elapsed)
+  flagged story_04_m4_estate_c22_38185b91 sentence(s) [1], re-rendering once
+ok 65/354 story_14_s12_c17f18d0 (sam, 6.0s audio, 2297s elapsed)
+  flagged story_04_m4_estate_c24_67374d5f sentence(s) [2], re-rendering once
+  flagged story_04_m4_estate_c26_e123527a sentence(s) [1, 2], re-rendering once
+  flagged story_04_m4_estate_c28_4f8aeb1d sentence(s) [1], re-rendering once
+ok 66/354 story_04_m4_estate_c30_0c0eb6c1 (kit, 1.6s audio, 2340s elapsed)
+ok 67/354 story_04_m4_estate_c32_f9a129f9 (mags, 5.7s audio, 2359s elapsed)
+  flagged story_04_m4_red_c02_1de3e35f sentence(s) [2, 3], re-rendering once
+ok 68/354 story_04_m4_red_c03_e313c649 (lantern_boys, 4.8s audio, 2391s elapsed)
+  flagged story_04_m4_red_c05_214663ef sentence(s) [1], re-rendering once
+ok 69/354 story_04_m4_estate_c22_38185b91 (mags, 5.4s audio, 2425s elapsed)
+ok 70/354 story_04_m4_red_c06_a4c1dfec (kit, 6.0s audio, 2448s elapsed)
+ok 71/354 story_04_m4_estate_c24_67374d5f (mags, 9.0s audio, 2459s elapsed)
+ok 72/354 story_04_m4_estate_c26_e123527a (kit, 4.8s audio, 2469s elapsed)
+ok 73/354 story_04_m4_estate_c28_4f8aeb1d (sam, 1.2s audio, 2478s elapsed)
+ok 74/354 story_04_m4_arches_c03_35c27355 (kit, 5.7s audio, 2496s elapsed)
+  flagged story_04_m4_arches_c05_39a19c4d sentence(s) [1], re-rendering once
+ok 75/354 story_04_m4_red_c02_1de3e35f (kit, 5.7s audio, 2519s elapsed)
+ok 76/354 story_04_m4_arches_c06_8c904dd4 (kit, 0.8s audio, 2526s elapsed)
+ok 77/354 story_04_m4_red_c05_214663ef (sam, 3.4s audio, 2535s elapsed)
+ok 78/354 story_04_m4_arches_c07_196d59f8 (kit, 3.2s audio, 2548s elapsed)
+ok 79/354 story_04_m4_arches_c08_6630957d (mags, 4.8s audio, 2562s elapsed)
+ok 80/354 story_04_m4_arches_c09_a39a60f8 (mags, 8.0s audio, 2578s elapsed)
+  flagged story_04_m4_arches_c11_a1078235 sentence(s) [2], re-rendering once
+  flagged story_04_m4_arches_c12_fbb1708d sentence(s) [1], re-rendering once
+ok 81/354 story_04_m4_arches_c14_167be1d0 (boz, 7.2s audio, 2617s elapsed)
+ok 82/354 story_04_m4_arches_c05_39a19c4d (sam, 0.9s audio, 2626s elapsed)
+ok 83/354 story_05_m5_low_tide_c07_fbfdb294 (boz, 8.9s audio, 2647s elapsed)
+  flagged story_05_m5_low_tide_c09_dff45ffd sentence(s) [1], re-rendering once
+ok 84/354 story_05_m5_low_tide_c11_26ffaa1c (kit, 6.1s audio, 2682s elapsed)
+ok 85/354 story_05_m5_low_tide_c13_c610b49b (sam, 1.0s audio, 2690s elapsed)
+  flagged story_05_m5_low_tide_c15_a04a340d sentence(s) [1, 3], re-rendering once
+ok 86/354 story_05_m5_low_tide_c16_09637540 (mags, 9.2s audio, 2734s elapsed)
+ok 87/354 story_04_m4_arches_c11_a1078235 (kit, 6.0s audio, 2751s elapsed)
+ok 88/354 story_04_m4_arches_c12_fbb1708d (mags, 4.8s audio, 2764s elapsed)
+ok 89/354 story_05_m5_low_tide_c18_c0c6bc2e (kit, 1.9s audio, 2777s elapsed)
+ok 90/354 story_05_m5_low_tide_c20_a10fdd78 (mags, 1.5s audio, 2786s elapsed)
+ok 91/354 story_05_m5_brice_c04_67481d48 (boz, 8.2s audio, 2816s elapsed)
+ok 92/354 story_05_m5_low_tide_c09_dff45ffd (mags, 8.3s audio, 2829s elapsed)
+ok 93/354 story_05_m5_brice_c05_b02d8bb1 (brice, 3.2s audio, 2844s elapsed)
+  flagged story_05_m5_brice_c07_9a7ff8be sentence(s) [1, 2], re-rendering once
+ok 94/354 story_05_m5_low_tide_c15_a04a340d (mags, 4.6s audio, 2876s elapsed)
+ok 95/354 story_05_m5_brice_c08_96348315 (brice, 9.7s audio, 2909s elapsed)
+ok 96/354 story_05_m5_brice_c09_c1d01138 (mags, 5.9s audio, 2936s elapsed)
+ok 97/354 story_05_m5_brice_c11_013d3a5d (kit, 5.0s audio, 2956s elapsed)
+  flagged story_05_m5_taken_c02_6744ba0b sentence(s) [1], re-rendering once
+  flagged story_05_m5_taken_c03_e7a56928 sentence(s) [1, 2], re-rendering once
+ok 98/354 story_05_m5_taken_c05_b54a734b (sam, 4.0s audio, 3032s elapsed)
+  flagged story_05_m5_taken_c06_2f2b63d1 sentence(s) [3], re-rendering once
+ok 99/354 story_05_m5_taken_c07_adcfced0 (brice, 4.4s audio, 3083s elapsed)
+ok 100/354 story_05_m5_brice_c07_9a7ff8be (mags, 3.4s audio, 3103s elapsed)
+  flagged story_05_m5_taken_c08_1950f85f sentence(s) [1, 2, 3], re-rendering once
+ok 101/354 story_05_m5_taken_c10_17523c07 (boz, 7.2s audio, 3163s elapsed)
+ok 102/354 story_05_m5_taken_c13_66a4a60a (boz, 7.5s audio, 3187s elapsed)
+  flagged story_05_m5_taken_c14_616498d9 sentence(s) [2], re-rendering once
+ok 103/354 story_05_m5_taken_c02_6744ba0b (boz, 7.0s audio, 3226s elapsed)
+ok 104/354 story_05_m5_taken_c03_e7a56928 (mags, 6.5s audio, 3249s elapsed)
+  flagged story_05_m5_taken_c15_e2271a22 sentence(s) [1], re-rendering once
+ok 105/354 story_05_m5_taken_c06_2f2b63d1 (mags, 4.3s audio, 3275s elapsed)
+ok 106/354 story_05_m5_taken_c17_33b34030 (boz, 5.9s audio, 3296s elapsed)
+  flagged story_05_m5_taken_c19l0_4eb8bf40 sentence(s) [2], re-rendering once
+ok 107/354 story_05_m5_taken_c08_1950f85f (mags, 6.4s audio, 3339s elapsed)
+  flagged story_05_m5_taken_c19l1_8d38f260 sentence(s) [1, 2, 3], re-rendering once
+  flagged story_05_m5_taken_c19l2_e4e4239e sentence(s) [1], re-rendering once
+ok 108/354 story_05_m5_taken_c14_616498d9 (boz, 5.0s audio, 3384s elapsed)
+  flagged story_05_m5_taken_c19l3_3b762165 sentence(s) [2], re-rendering once
+ok 109/354 story_05_m5_taken_c19l4_78b1d4c6 (kit, 1.6s audio, 3404s elapsed)
+ok 110/354 story_05_m5_taken_c15_e2271a22 (sam, 1.0s audio, 3413s elapsed)
+  flagged story_06_m6_tour_start_c06_8b8c119a sentence(s) [1], re-rendering once
+  flagged story_06_m6_tour_start_c08_cde61754 sentence(s) [2, 4, 5], re-rendering once
+ok 111/354 story_05_m5_taken_c19l0_4eb8bf40 (kit, 5.3s audio, 3475s elapsed)
+ok 112/354 story_06_m6_tour_start_c10_5906c56e (boz, 3.5s audio, 3487s elapsed)
+ok 113/354 story_05_m5_taken_c19l1_8d38f260 (sam, 4.1s audio, 3503s elapsed)
+ok 114/354 story_05_m5_taken_c19l2_e4e4239e (kit, 6.5s audio, 3514s elapsed)
+ok 115/354 story_06_m6_tour_start_c12_f7280a31 (sam, 2.2s audio, 3519s elapsed)
+ok 116/354 story_05_m5_taken_c19l3_3b762165 (sam, 3.7s audio, 3528s elapsed)
+ok 117/354 story_06_m6_tour_start_c13_301afc13 (tay, 7.2s audio, 3545s elapsed)
+ok 118/354 story_06_m6_tour_start_c15_335d44e1 (boz, 11.0s audio, 3564s elapsed)
+ok 119/354 story_06_m6_tour_start_c06_8b8c119a (boz, 7.5s audio, 3575s elapsed)
+ok 120/354 story_06_m6_tour_start_c08_cde61754 (tay, 9.1s audio, 3597s elapsed)
+ok 121/354 story_06_m6_tour_start_c17_5f852500 (boz, 6.2s audio, 3620s elapsed)
+ok 122/354 story_06_m6_corn_exchange_c05_f48b76fa (boz, 7.5s audio, 3644s elapsed)
+ok 123/354 story_06_m6_corn_exchange_c07_3a05079e (boz, 3.2s audio, 3655s elapsed)
+ok 124/354 story_06_m6_corn_exchange_c09_307f7f6f (tay, 3.5s audio, 3670s elapsed)
+ok 125/354 story_06_m6_corn_exchange_c11_3ae1c4d7 (boz, 5.7s audio, 3691s elapsed)
+  flagged story_06_m6_corn_exchange_c13_b04cca07 sentence(s) [2], re-rendering once
+ok 126/354 story_06_m6_corn_exchange_c14_d89f6f17 (sam, 3.3s audio, 3743s elapsed)
+  flagged story_06_m6_corn_exchange_c15_690def8f sentence(s) [4], re-rendering once
+  flagged story_06_m6_eastgate_c04_147b0514 sentence(s) [1], re-rendering once
+ok 127/354 story_06_m6_eastgate_c05_a67581f1 (boz, 7.8s audio, 3807s elapsed)
+  flagged story_06_m6_eastgate_c07_35f54ae8 sentence(s) [3], re-rendering once
+ok 128/354 story_06_m6_eastgate_c09_edd70b59 (sam, 1.3s audio, 3828s elapsed)
+  flagged story_06_m6_eastgate_c10_0eb5c68e sentence(s) [2], re-rendering once
+ok 129/354 story_06_m6_eastgate_c12_6f267f4e (boz, 4.9s audio, 3873s elapsed)
+ok 130/354 story_06_m6_eastgate_c14_bca9acf6 (sam, 1.6s audio, 3881s elapsed)
+ok 131/354 story_06_m6_corn_exchange_c13_b04cca07 (tay, 10.8s audio, 3891s elapsed)
+  flagged story_06_m6_dorne_c04_24c16f0a sentence(s) [1], re-rendering once
+ok 132/354 story_06_m6_corn_exchange_c15_690def8f (tay, 8.7s audio, 3909s elapsed)
+ok 133/354 story_06_m6_eastgate_c04_147b0514 (boz, 9.1s audio, 3920s elapsed)
+ok 134/354 story_06_m6_dorne_c06_16d59aea (sam, 1.2s audio, 3928s elapsed)
+ok 135/354 story_06_m6_eastgate_c07_35f54ae8 (tay, 4.3s audio, 3938s elapsed)
+ok 136/354 story_06_m6_dorne_c07_b85045eb (boz, 5.3s audio, 3958s elapsed)
+ok 137/354 story_06_m6_eastgate_c10_0eb5c68e (tay, 8.5s audio, 3971s elapsed)
+  flagged story_06_m6_dorne_c09_cc18fe2a sentence(s) [1], re-rendering once
+ok 138/354 story_06_m6_dorne_c10_e0845d6a (boz, 7.3s audio, 4010s elapsed)
+ok 139/354 story_06_m6_dorne_c12_6c18b4a6 (sam, 1.4s audio, 4017s elapsed)
+ok 140/354 story_06_m6_dorne_c04_24c16f0a (boz, 1.1s audio, 4027s elapsed)
+ok 141/354 story_06_m6_dorne_c13_f8fded55 (boz, 7.7s audio, 4050s elapsed)
+  flagged story_06_m6_dorne_c15l0_c3bec57d sentence(s) [1, 4], re-rendering once
+  flagged story_06_m6_dorne_c15l1_e9b6fb2d sentence(s) [2, 3], re-rendering once
+  flagged story_06_m6_dorne_c15l2_95028f21 sentence(s) [1, 2], re-rendering once
+ok 142/354 story_06_m6_dorne_c18_92d3f9e1 (boz, 7.1s audio, 4133s elapsed)
+  flagged story_07_m7_plan_c03_c2a7afc9 sentence(s) [1], re-rendering once
+ok 143/354 story_06_m6_dorne_c09_cc18fe2a (boz, 10.9s audio, 4165s elapsed)
+ok 144/354 story_07_m7_plan_c05_b8fb5f20 (kit, 6.4s audio, 4188s elapsed)
+  flagged story_07_m7_plan_c06_ac2a1784 sentence(s) [1], re-rendering once
+ok 145/354 story_07_m7_plan_c07_294e19bd (kit, 5.8s audio, 4233s elapsed)
+ok 146/354 story_07_m7_plan_c09_0108551b (sam, 1.1s audio, 4243s elapsed)
+ok 147/354 story_06_m6_dorne_c15l0_c3bec57d (kit, 6.5s audio, 4257s elapsed)
+ok 148/354 story_06_m6_dorne_c15l1_e9b6fb2d (sam, 5.7s audio, 4271s elapsed)
+ok 149/354 story_06_m6_dorne_c15l2_95028f21 (kit, 6.2s audio, 4284s elapsed)
+ok 150/354 story_07_m7_plan_c11_36459020 (kit, 7.5s audio, 4302s elapsed)
+ok 151/354 story_07_m7_plan_c03_c2a7afc9 (boz, 8.4s audio, 4311s elapsed)
+ok 152/354 story_07_m7_plan_c12_78faff3b (kit, 6.0s audio, 4327s elapsed)
+ok 153/354 story_07_m7_plan_c14_4cd11edf (kit, 4.4s audio, 4342s elapsed)
+ok 154/354 story_07_m7_plan_c06_ac2a1784 (kit, 9.0s audio, 4353s elapsed)
+  flagged story_07_m7_ledger_c03_c0ee3988 sentence(s) [3], re-rendering once
+ok 155/354 story_07_m7_ledger_c05_d47491ff (sam, 3.6s audio, 4413s elapsed)
+  flagged story_07_m7_ledger_c06_c729ff59 sentence(s) [3], re-rendering once
+ok 156/354 story_07_m7_ledger_c07_bb4e4507 (kit, 6.1s audio, 4459s elapsed)
+  flagged story_07_m7_ledger_c09_07e0bc2d sentence(s) [1, 2], re-rendering once
+ok 157/354 story_07_m7_ledger_c10_3eb5bc0a (kit, 6.4s audio, 4499s elapsed)
+ok 158/354 story_07_m7_ledger_c11_e1e1de1e (sam, 1.1s audio, 4507s elapsed)
+ok 159/354 story_07_m7_ledger_c12_d43e93fc (kit, 5.1s audio, 4526s elapsed)
+ok 160/354 story_08_m8_walls_c04_27cca893 (boz, 14.5s audio, 4562s elapsed)
+  flagged story_08_m8_walls_c06_b57d7bb6 sentence(s) [1, 2, 3, 4], re-rendering once
+ok 161/354 story_07_m7_ledger_c03_c0ee3988 (kit, 10.5s audio, 4604s elapsed)
+ok 162/354 story_08_m8_walls_c07_c11c865e (sam, 3.1s audio, 4615s elapsed)
+ok 163/354 story_07_m7_ledger_c06_c729ff59 (kit, 10.4s audio, 4626s elapsed)
+ok 164/354 story_08_m8_walls_c08_11e90308 (kit, 8.6s audio, 4644s elapsed)
+ok 165/354 story_07_m7_ledger_c09_07e0bc2d (sam, 2.7s audio, 4655s elapsed)
+ok 166/354 story_08_m8_walls_c09_68b9f470 (sam, 1.2s audio, 4663s elapsed)
+  flagged story_08_m8_walls_c11_75550266 sentence(s) [1], re-rendering once
+  flagged story_08_m8_packet_c03_fdeb341f sentence(s) [1], re-rendering once
+  flagged story_08_m8_packet_c05_a0bc34ec sentence(s) [4], re-rendering once
+ok 167/354 story_08_m8_walls_c06_b57d7bb6 (kit, 9.4s audio, 4739s elapsed)
+  flagged story_08_m8_packet_c06_855fc584 sentence(s) [1], re-rendering once
+  flagged story_08_m8_packet_c07_48e1235f sentence(s) [1], re-rendering once
+  flagged story_08_m8_packet_c09_e5230afb sentence(s) [4], re-rendering once
+ok 168/354 story_08_m8_packet_c10_9f366f2d (sam, 2.8s audio, 4791s elapsed)
+  flagged story_08_m8_packet_c11_d7c4a044 sentence(s) [1], re-rendering once
+ok 169/354 story_08_m8_packet_c14_8e6adbf8 (boz, 6.6s audio, 4823s elapsed)
+ok 170/354 story_08_m8_walls_c11_75550266 (kit, 5.9s audio, 4831s elapsed)
+ok 171/354 story_08_m8_packet_c03_fdeb341f (kit, 8.8s audio, 4838s elapsed)
+ok 172/354 story_08_m8_packet_c05_a0bc34ec (kit, 7.4s audio, 4847s elapsed)
+ok 173/354 story_09_m9_ditch_c04_8397339e (boz, 11.0s audio, 4868s elapsed)
+ok 174/354 story_08_m8_packet_c06_855fc584 (sam, 3.6s audio, 4878s elapsed)
+ok 175/354 story_08_m8_packet_c07_48e1235f (kit, 4.2s audio, 4885s elapsed)
+ok 176/354 story_08_m8_packet_c09_e5230afb (kit, 5.6s audio, 4892s elapsed)
+  flagged story_09_m9_ditch_c06_84dc3cd1 sentence(s) [2], re-rendering once
+ok 177/354 story_08_m8_packet_c11_d7c4a044 (kit, 6.3s audio, 4922s elapsed)
+ok 178/354 story_09_m9_ditch_c07_a9710600 (kit, 6.0s audio, 4936s elapsed)
+ok 179/354 story_09_m9_ditch_c08_d5e64cbf (kit, 0.8s audio, 4941s elapsed)
+  flagged story_09_m9_ditch_c10_5655b461 sentence(s) [1], re-rendering once
+  flagged story_09_m9_ditch_c12_30d4c790 sentence(s) [3], re-rendering once
+ok 180/354 story_09_m9_ditch_c13_2fd7e641 (kit, 5.0s audio, 4988s elapsed)
+ok 181/354 story_09_m9_ditch_c15_abc325e8 (sam, 1.5s audio, 4997s elapsed)
+ok 182/354 story_09_m9_ditch_c17_301595bc (kit, 4.8s audio, 5013s elapsed)
+  flagged story_09_m9_count_c03_0c068f6a sentence(s) [1, 2], re-rendering once
+ok 183/354 story_09_m9_ditch_c06_84dc3cd1 (kit, 9.1s audio, 5049s elapsed)
+ok 184/354 story_09_m9_count_c05_ed52726f (sam, 7.2s audio, 5072s elapsed)
+ok 185/354 story_09_m9_count_c06_c20df55b (kit, 2.4s audio, 5085s elapsed)
+ok 186/354 story_09_m9_count_c07_0eca4e1a (sam, 1.7s audio, 5092s elapsed)
+ok 187/354 story_09_m9_ditch_c10_5655b461 (sam, 0.9s audio, 5100s elapsed)
+ok 188/354 story_09_m9_ditch_c12_30d4c790 (kit, 8.1s audio, 5109s elapsed)
+ok 189/354 story_09_m9_count_c09_341e415a (kit, 1.9s audio, 5119s elapsed)
+ok 190/354 story_09_m9_count_c11_c10da662 (sam, 0.6s audio, 5126s elapsed)
+ok 191/354 story_09_m9_count_c12_66bfc882 (kit, 3.8s audio, 5141s elapsed)
+ok 192/354 story_09_m9_count_c03_0c068f6a (kit, 7.1s audio, 5157s elapsed)
+  flagged story_09_m9_count_c14l0_da9c8655 sentence(s) [1], re-rendering once
+ok 193/354 story_09_m9_count_c14l1_0950bae0 (brice, 5.8s audio, 5190s elapsed)
+ok 194/354 story_09_m9_count_c14l2_bbcc054c (sam, 0.8s audio, 5196s elapsed)
+  flagged story_09_m9_count_c14l3_cb64e5a2 sentence(s) [1], re-rendering once
+ok 195/354 story_10_m10_brief_c05_4a6820ee (boz, 9.6s audio, 5252s elapsed)
+  flagged story_10_m10_brief_c07_ec64e4dc sentence(s) [1], re-rendering once
+  flagged story_10_m10_brief_c09_43538375 sentence(s) [2, 3], re-rendering once
+  flagged story_10_m10_brief_c11_cef41ddf sentence(s) [1], re-rendering once
+ok 196/354 story_10_m10_brief_c12_99386d1d (tay, 8.9s audio, 5341s elapsed)
+ok 197/354 story_10_m10_brief_c14_8baf9662 (kit, 9.6s audio, 5368s elapsed)
+ok 198/354 story_09_m9_count_c14l0_da9c8655 (brice, 4.2s audio, 5376s elapsed)
+ok 199/354 story_10_m10_brief_c15_8b2d2c98 (kit, 4.7s audio, 5387s elapsed)
+ok 200/354 story_10_m10_brief_c17_8a60cb5f (tay, 4.4s audio, 5403s elapsed)
+ok 201/354 story_09_m9_count_c14l3_cb64e5a2 (brice, 8.7s audio, 5417s elapsed)
+ok 202/354 story_10_m10_brief_c19_fa420d90 (kit, 1.8s audio, 5427s elapsed)
+ok 203/354 story_10_m10_brief_c07_ec64e4dc (kit, 6.6s audio, 5439s elapsed)
+ok 204/354 story_10_m10_brief_c09_43538375 (tay, 6.9s audio, 5457s elapsed)
+ok 205/354 story_10_m10_brief_c11_cef41ddf (sam, 2.8s audio, 5470s elapsed)
+ok 206/354 story_10_m10_lockup_c04_38db3ef6 (kit, 4.7s audio, 5493s elapsed)
+  flagged story_10_m10_lockup_c06_eaf7ff98 sentence(s) [1, 2], re-rendering once
+ok 207/354 story_10_m10_lockup_c08_9ab4535c (sam, 0.9s audio, 5531s elapsed)
+ok 208/354 story_10_m10_lockup_c09_03e3924e (tay, 4.6s audio, 5549s elapsed)
+ok 209/354 story_10_m10_lockup_c10_b3a2ba18 (kit, 8.3s audio, 5579s elapsed)
+ok 210/354 story_10_m10_lockup_c11_da0eaab8 (kit, 4.6s audio, 5597s elapsed)
+ok 211/354 story_10_m10_lockup_c12_6a9a7e2d (sam, 2.2s audio, 5613s elapsed)
+  flagged story_10_m10_lockup_c15_d15c74f6 sentence(s) [2], re-rendering once
+  flagged story_11_m11_standoff_c06_a94ef361 sentence(s) [1], re-rendering once
+  flagged story_11_m11_standoff_c08_e404cfa8 sentence(s) [1, 2], re-rendering once
+ok 212/354 story_11_m11_standoff_c10_0534d160 (sam, 4.4s audio, 5697s elapsed)
+ok 213/354 story_10_m10_lockup_c06_eaf7ff98 (tay, 6.9s audio, 5713s elapsed)
+ok 214/354 story_11_m11_standoff_c12_280029c5 (brook_end, 7.5s audio, 5736s elapsed)
+ok 215/354 story_11_m11_standoff_c14_a3155178 (sam, 0.8s audio, 5744s elapsed)
+  flagged story_11_m11_standoff_c16_144da0f9 sentence(s) [1], re-rendering once
+ok 216/354 story_11_m11_standoff_c18_44d7635c (tay, 5.6s audio, 5784s elapsed)
+ok 217/354 story_11_m11_standoff_c20_c4ad4f92 (lantern_boys, 3.7s audio, 5802s elapsed)
+ok 218/354 story_10_m10_lockup_c15_d15c74f6 (boz, 8.1s audio, 5814s elapsed)
+ok 219/354 story_11_m11_standoff_c06_a94ef361 (boz, 9.7s audio, 5827s elapsed)
+ok 220/354 story_11_m11_standoff_c08_e404cfa8 (lantern_boys, 6.6s audio, 5842s elapsed)
+ok 221/354 story_11_m11_standoff_c22_78bce395 (brook_end, 1.7s audio, 5852s elapsed)
+  flagged story_11_m11_standoff_c24_19ce04d7 sentence(s) [2], re-rendering once
+  flagged story_11_m11_priestfield_c07_99cf6117 sentence(s) [1, 4], re-rendering once
+ok 222/354 story_11_m11_priestfield_c09_05324270 (spanner, 1.4s audio, 5922s elapsed)
+ok 223/354 story_11_m11_standoff_c16_144da0f9 (brook_end, 4.8s audio, 5934s elapsed)
+ok 224/354 story_11_m11_priestfield_c10_937e0030 (col, 3.0s audio, 5948s elapsed)
+  flagged story_11_m11_priestfield_c12_c68f0b23 sentence(s) [4], re-rendering once
+ok 225/354 story_11_m11_priestfield_c14_2f2dbb4f (sam, 1.7s audio, 5987s elapsed)
+  flagged story_11_m11_priestfield_c16_096010d3 sentence(s) [1, 2], re-rendering once
+ok 226/354 story_11_m11_priestfield_c18_25ddf75c (ravi, 8.3s audio, 6034s elapsed)
+  flagged story_11_m11_priestfield_c19_38e4ae5d sentence(s) [1, 2], re-rendering once
+ok 227/354 story_11_m11_standoff_c24_19ce04d7 (tay, 6.2s audio, 6080s elapsed)
+ok 228/354 story_11_m11_priestfield_c07_99cf6117 (col, 9.1s audio, 6100s elapsed)
+  flagged story_11_m11_priestfield_c21_c512c352 sentence(s) [1, 2], re-rendering once
+  flagged story_11_m11_priestfield_c22_e312d8fd sentence(s) [1], re-rendering once
+ok 229/354 story_11_m11_priestfield_c25_355c16cd (boz, 11.5s audio, 6171s elapsed)
+ok 230/354 story_11_m11_priestfield_c12_c68f0b23 (doreen, 6.3s audio, 6183s elapsed)
+ok 231/354 story_12_m12_night_c04_48826f6e (boz, 11.1s audio, 6210s elapsed)
+ok 232/354 story_11_m11_priestfield_c16_096010d3 (doreen, 5.8s audio, 6226s elapsed)
+  flagged story_12_m12_night_c05_149d066d sentence(s) [2], re-rendering once
+ok 233/354 story_11_m11_priestfield_c19_38e4ae5d (tay, 8.5s audio, 6278s elapsed)
+ok 234/354 story_12_m12_night_c07_145cfd61 (sam, 6.7s audio, 6312s elapsed)
+ok 235/354 story_12_m12_night_c08_ed7b6245 (sam, 4.8s audio, 6333s elapsed)
+ok 236/354 story_11_m11_priestfield_c21_c512c352 (col, 5.3s audio, 6352s elapsed)
+ok 237/354 story_11_m11_priestfield_c22_e312d8fd (ravi, 1.8s audio, 6364s elapsed)
+ok 238/354 story_12_m12_night_c09_3c4527a9 (boz, 4.8s audio, 6384s elapsed)
+ok 239/354 story_12_m12_layby_c02_f5d44b43 (sam, 1.6s audio, 6395s elapsed)
+ok 240/354 story_12_m12_layby_c03_a4c7225e (sam, 5.1s audio, 6421s elapsed)
+  flagged story_12_m12_layby_c05_09282584 sentence(s) [2, 3], re-rendering once
+ok 241/354 story_12_m12_night_c05_149d066d (boz, 8.5s audio, 6471s elapsed)
+ok 242/354 story_12_m12_layby_c06_00148d53 (boz, 9.2s audio, 6499s elapsed)
+  flagged story_12_m12_layby_c08l0_fb17710b sentence(s) [1], re-rendering once
+ok 243/354 story_12_m12_layby_c08l1_2dd7f6b2 (sam, 4.0s audio, 6536s elapsed)
+ok 244/354 story_12_m12_layby_c08l2_fc26f46a (kit, 5.7s audio, 6564s elapsed)
+ok 245/354 story_12_m12_layby_c08l3_85393fe5 (sam, 5.5s audio, 6592s elapsed)
+ok 246/354 story_12_m12_layby_c08l4_83fbe5f5 (kit, 7.1s audio, 6625s elapsed)
+ok 247/354 story_12_m12_pete_c03_1dce0235 (pete, 5.8s audio, 6657s elapsed)
+ok 248/354 story_12_m12_pete_c04_908bacac (sam, 2.2s audio, 6678s elapsed)
+ok 249/354 story_12_m12_layby_c05_09282584 (sam, 7.7s audio, 6696s elapsed)
+ok 250/354 story_12_m12_pete_c06_233e915a (pete, 8.7s audio, 6721s elapsed)
+ok 251/354 story_12_m12_pete_c07_27a42eb7 (sam, 1.3s audio, 6729s elapsed)
+ok 252/354 story_12_m12_layby_c08l0_fb17710b (kit, 2.9s audio, 6739s elapsed)
+  flagged story_12_m12_pete_c08_78a4c1aa sentence(s) [3], re-rendering once
+ok 253/354 story_12_m12_pete_c09_85059af7 (sam, 1.8s audio, 6801s elapsed)
+ok 254/354 story_12_m12_pete_c10_f05af4f0 (pete, 12.5s audio, 6847s elapsed)
+  flagged story_12_m12_pete_c12_c5abc515 sentence(s) [2, 3], re-rendering once
+ok 255/354 story_12_m12_lockup_c04_3957a4e4 (kit, 5.0s audio, 6907s elapsed)
+ok 256/354 story_12_m12_lockup_c05_66c3bdce (sam, 4.8s audio, 6930s elapsed)
+  flagged story_12_m12_lockup_c07_66e740c4 sentence(s) [1], re-rendering once
+  flagged story_12_m12_lockup_c08_ee0ebe8c sentence(s) [3], re-rendering once
+  flagged story_12_m12_lockup_c10_6c0379f5 sentence(s) [1], re-rendering once
+  flagged story_12_m12_lockup_c11_bd6b7a5e sentence(s) [1], re-rendering once
+ok 257/354 story_12_m12_pete_c08_78a4c1aa (pete, 9.8s audio, 7073s elapsed)
+ok 258/354 story_12_m12_lockup_c12_12892145 (kit, 2.7s audio, 7088s elapsed)
+ok 259/354 story_12_m12_lockup_c13_295fd863 (len, 2.6s audio, 7103s elapsed)
+ok 260/354 story_12_m12_pete_c12_c5abc515 (pete, 8.1s audio, 7123s elapsed)
+  flagged story_12_m12_lockup_c15_b1c5fb51 sentence(s) [1], re-rendering once
+ok 261/354 story_13_m13_van_c04_e7520fb7 (spanner, 5.5s audio, 7174s elapsed)
+ok 262/354 story_12_m12_lockup_c07_66e740c4 (len, 7.9s audio, 7185s elapsed)
+ok 263/354 story_12_m12_lockup_c08_ee0ebe8c (len, 8.2s audio, 7196s elapsed)
+ok 264/354 story_12_m12_lockup_c10_6c0379f5 (kit, 0.9s audio, 7202s elapsed)
+ok 265/354 story_12_m12_lockup_c11_bd6b7a5e (len, 6.1s audio, 7214s elapsed)
+ok 266/354 story_13_m13_van_c05_3575addb (kit, 1.8s audio, 7223s elapsed)
+ok 267/354 story_13_m13_van_c07_117e434c (spanner, 8.1s audio, 7254s elapsed)
+ok 268/354 story_13_m13_van_c08_4dc54343 (kit, 4.1s audio, 7267s elapsed)
+ok 269/354 story_13_m13_van_c09_92943ad9 (sam, 1.4s audio, 7275s elapsed)
+ok 270/354 story_12_m12_lockup_c15_b1c5fb51 (boz, 7.6s audio, 7288s elapsed)
+  flagged story_13_m13_van_c10_3c22d0e6 sentence(s) [2], re-rendering once
+ok 271/354 story_13_m13_van_c11_e12c3f9d (sam, 0.9s audio, 7322s elapsed)
+ok 272/354 story_13_m13_van_c12_b8972fd6 (spanner, 0.7s audio, 7331s elapsed)
+ok 273/354 story_13_m13_van_c14_c0f3933b (boz, 11.3s audio, 7368s elapsed)
+  flagged story_13_m13_van_c15_046e6a0f sentence(s) [3], re-rendering once
+  flagged story_13_m13_breakdown_c04_72015718 sentence(s) [1, 2], re-rendering once
+ok 274/354 story_13_m13_breakdown_c05_92a58dd7 (spanner, 2.2s audio, 7428s elapsed)
+ok 275/354 story_13_m13_breakdown_c06_86850bbc (sam, 2.8s audio, 7441s elapsed)
+  flagged story_13_m13_breakdown_c08_4ec29823 sentence(s) [1, 3], re-rendering once
+  flagged story_13_m13_breakdown_c09_7332ec29 sentence(s) [4], re-rendering once
+ok 276/354 story_13_m13_van_c10_3c22d0e6 (spanner, 6.5s audio, 7516s elapsed)
+ok 277/354 story_13_m13_breakdown_c10_51bbe22c (mags, 6.0s audio, 7542s elapsed)
+  flagged story_13_m13_lockup_c05_3bba44fa sentence(s) [3], re-rendering once
+  flagged story_13_m13_lockup_c06_e5c62fe6 sentence(s) [2], re-rendering once
+ok 278/354 story_13_m13_van_c15_046e6a0f (kit, 6.9s audio, 7607s elapsed)
+ok 279/354 story_13_m13_breakdown_c04_72015718 (sam, 2.6s audio, 7621s elapsed)
+  flagged story_13_m13_lockup_c07_dcfa50c2 sentence(s) [4], re-rendering once
+ok 280/354 story_13_m13_lockup_c09_1aa461b5 (mags, 8.0s audio, 7686s elapsed)
+ok 281/354 story_13_m13_breakdown_c08_4ec29823 (mags, 4.9s audio, 7706s elapsed)
+ok 282/354 story_13_m13_breakdown_c09_7332ec29 (spanner, 9.6s audio, 7720s elapsed)
+  flagged story_13_m13_lockup_c10_9799c083 sentence(s) [1, 5], re-rendering once
+ok 283/354 story_13_m13_lockup_c11_3b67e92c (kit, 7.9s audio, 7776s elapsed)
+ok 284/354 story_13_m13_lockup_c05_3bba44fa (mags, 5.6s audio, 7793s elapsed)
+ok 285/354 story_13_m13_lockup_c06_e5c62fe6 (kit, 3.3s audio, 7806s elapsed)
+ok 286/354 story_13_m13_lockup_c12_8fe4124a (mags, 0.6s audio, 7815s elapsed)
+ok 287/354 story_13_m13_lockup_c13_893f1e5b (kit, 0.8s audio, 7823s elapsed)
+ok 288/354 story_13_m13_lockup_c07_dcfa50c2 (sam, 8.3s audio, 7837s elapsed)
+ok 289/354 story_13_m13_lockup_c14_a95557eb (spanner, 4.8s audio, 7862s elapsed)
+ok 290/354 story_13_m13_lockup_c15_125a0768 (mags, 6.2s audio, 7890s elapsed)
+ok 291/354 story_14_m14_plan_c04_1b890797 (boz, 12.2s audio, 7925s elapsed)
+ok 292/354 story_13_m13_lockup_c10_9799c083 (mags, 10.7s audio, 7948s elapsed)
+ok 293/354 story_14_m14_plan_c06_8ee1f508 (kit, 5.4s audio, 7968s elapsed)
+ok 294/354 story_14_m14_plan_c07_e0f94bb2 (sam, 1.0s audio, 7979s elapsed)
+ok 295/354 story_14_m14_plan_c08_5bc54247 (kit, 1.2s audio, 7988s elapsed)
+ok 296/354 story_14_m14_plan_c10_6c8618c3 (mags, 9.9s audio, 8020s elapsed)
+ok 297/354 story_14_m14_plan_c11_b55d2e93 (sam, 1.4s audio, 8031s elapsed)
+  flagged story_14_m14_plan_c12_9dc2da75 sentence(s) [2, 3], re-rendering once
+ok 298/354 story_14_m14_headlights_c02_a32f1f05 (boz, 6.3s audio, 8096s elapsed)
+ok 299/354 story_14_m14_headlights_c05_6a96d0c7 (havisham, 3.1s audio, 8114s elapsed)
+ok 300/354 story_14_m14_headlights_c06_da6c07c6 (sam, 0.9s audio, 8125s elapsed)
+ok 301/354 story_14_m14_headlights_c07_ce67cfc8 (havisham, 6.2s audio, 8159s elapsed)
+ok 302/354 story_14_m14_count_c04_d52805ec (boz, 6.6s audio, 8183s elapsed)
+  flagged story_14_m14_count_c06_797e04cb sentence(s) [2], re-rendering once
+  flagged story_14_m14_count_c07_009cb9ab sentence(s) [1], re-rendering once
+  flagged story_14_m14_count_c08_8e06049f sentence(s) [1], re-rendering once
+ok 303/354 story_14_m14_count_c09_9672965a (kit, 3.8s audio, 8241s elapsed)
+ok 304/354 story_14_m14_plan_c12_9dc2da75 (mags, 10.0s audio, 8265s elapsed)
+ok 305/354 story_14_m14_count_c10_ec10848f (mags, 8.1s audio, 8301s elapsed)
+ok 306/354 story_14_m14_count_c11_6c1b4777 (mags, 1.6s audio, 8309s elapsed)
+ok 307/354 story_14_m14_count_c13l0_7135fc13 (havisham, 2.7s audio, 8323s elapsed)
+ok 308/354 story_14_m14_count_c13l1_d285eda3 (sam, 3.2s audio, 8341s elapsed)
+ok 309/354 story_14_m14_count_c13l2_2a4fe05a (havisham, 5.8s audio, 8363s elapsed)
+ok 310/354 story_14_m14_count_c06_797e04cb (kit, 3.3s audio, 8379s elapsed)
+ok 311/354 story_14_m14_count_c07_009cb9ab (mags, 2.3s audio, 8393s elapsed)
+ok 312/354 story_14_m14_count_c08_8e06049f (sam, 1.2s audio, 8405s elapsed)
+ok 313/354 story_14_m14_count_c13l3_e9812bef (havisham, 9.7s audio, 8440s elapsed)
+ok 314/354 scenes_m15_viewpoint_c05_94b87dd7 (boz, 9.1s audio, 8468s elapsed)
+ok 315/354 scenes_m15_viewpoint_c07_d967f0a8 (havisham, 2.3s audio, 8482s elapsed)
+ok 316/354 scenes_m15_viewpoint_c08_73a07d6b (sam, 1.1s audio, 8491s elapsed)
+ok 317/354 scenes_m15_viewpoint_c09_fad543d6 (havisham, 3.2s audio, 8506s elapsed)
+ok 318/354 scenes_m15_viewpoint_c10_b1fea957 (sam, 1.7s audio, 8514s elapsed)
+ok 319/354 scenes_m15_viewpoint_c11_11a7a7fe (havisham, 4.5s audio, 8531s elapsed)
+ok 320/354 scenes_m15_viewpoint_c12_b3c53e8b (boz, 6.3s audio, 8550s elapsed)
+ok 321/354 scenes_m15_viewpoint_c13_89898596 (havisham, 3.0s audio, 8564s elapsed)
+ok 322/354 scenes_m15_steps_c03_3a459286 (sam, 1.0s audio, 8573s elapsed)
+ok 323/354 scenes_m15_steps_c04_3587ee5d (havisham, 6.0s audio, 8593s elapsed)
+  flagged scenes_m15_steps_c06_72739e04 sentence(s) [1], re-rendering once
+  flagged scenes_m15_end_c05_4eeaba98 sentence(s) [1], re-rendering once
+  flagged scenes_m15_end_c06_d1a7a310 sentence(s) [3], re-rendering once
+ok 324/354 scenes_m15_end_c07_87180add (sam, 2.0s audio, 8669s elapsed)
+ok 325/354 scenes_m15_end_c08_280b2dd1 (havisham, 3.1s audio, 8685s elapsed)
+  flagged scenes_m15_end_c10_8c98e3ab sentence(s) [1], re-rendering once
+ok 326/354 scenes_m15_end_c11_2890b76b (havisham, 1.8s audio, 8714s elapsed)
+ok 327/354 scenes_m15_end_c12_901af968 (kit, 3.4s audio, 8728s elapsed)
+  flagged scenes_m15_end_c13_e0bd7d01 sentence(s) [1], re-rendering once
+  flagged scenes_m15_end_c14_980d2153 sentence(s) [3], re-rendering once
+ok 328/354 scenes_m15_steps_c06_72739e04 (havisham, 4.9s audio, 8783s elapsed)
+ok 329/354 scenes_m15_end_c05_4eeaba98 (havisham, 8.5s audio, 8795s elapsed)
+ok 330/354 scenes_m15_end_c06_d1a7a310 (havisham, 6.4s audio, 8809s elapsed)
+ok 331/354 scenes_ep_gather_c13_2a74b126 (boz, 10.1s audio, 8840s elapsed)
+ok 332/354 scenes_ep_gather_c15_532e7cca (tay, 4.0s audio, 8853s elapsed)
+ok 333/354 scenes_m15_end_c10_8c98e3ab (mags, 6.2s audio, 8864s elapsed)
+ok 334/354 scenes_ep_gather_c17_1403c0c0 (boz, 2.8s audio, 8874s elapsed)
+ok 335/354 scenes_ep_gather_c18_916aa468 (dex, 5.6s audio, 8895s elapsed)
+ok 336/354 scenes_m15_end_c13_e0bd7d01 (sam, 4.5s audio, 8906s elapsed)
+ok 337/354 scenes_m15_end_c14_980d2153 (boz, 11.3s audio, 8916s elapsed)
+ok 338/354 scenes_ep_gather_c19_b866d5ed (doreen, 4.7s audio, 8933s elapsed)
+ok 339/354 scenes_ep_gather_c20_27eace6f (pete, 0.5s audio, 8941s elapsed)
+  flagged scenes_ep_gather_c21_ec5b204c sentence(s) [2], re-rendering once
+ok 340/354 scenes_ep_clock_c05_c71b5a9d (boz, 11.5s audio, 8997s elapsed)
+  flagged scenes_ep_clock_c07_26f99c8c sentence(s) [1], re-rendering once
+  flagged scenes_ep_clock_c08_1735779f sentence(s) [3], re-rendering once
+ok 341/354 scenes_ep_clock_c13_9caee973 (kit, 2.5s audio, 9055s elapsed)
+ok 342/354 scenes_ep_clock_c14_42ffb2eb (tay, 9.0s audio, 9087s elapsed)
+  flagged scenes_ep_clock_c15_e6a4791e sentence(s) [1], re-rendering once
+ok 343/354 scenes_ep_cone_c04_3a8a7c7a (kit, 1.9s audio, 9110s elapsed)
+ok 344/354 scenes_ep_cone_c06_844bbd16 (sam, 2.0s audio, 9123s elapsed)
+ok 345/354 scenes_ep_cone_c07_82f71d57 (len, 7.8s audio, 9162s elapsed)
+ok 346/354 scenes_ep_gather_c21_ec5b204c (boz, 5.7s audio, 9173s elapsed)
+ok 347/354 scenes_ep_cone_c08_9d689c81 (sam, 2.3s audio, 9184s elapsed)
+ok 348/354 scenes_ep_clock_c07_26f99c8c (boz, 7.1s audio, 9196s elapsed)
+ok 349/354 scenes_ep_clock_c08_1735779f (boz, 4.5s audio, 9206s elapsed)
+  flagged scenes_ep_cone_c09_046637ad sentence(s) [3], re-rendering once
+  flagged scenes_ep_cone_c11_6566d8a9 sentence(s) [1], re-rendering once
+ok 350/354 scenes_ep_clock_c15_e6a4791e (sam, 1.1s audio, 9265s elapsed)
+  flagged scenes_ep_cone_c12_763b0b02 sentence(s) [1, 2, 3], re-rendering once
+ok 351/354 scenes_ep_cone_c13_97ddb9f9 (boz, 13.5s audio, 9328s elapsed)
+ok 352/354 scenes_ep_cone_c09_046637ad (len, 10.8s audio, 9342s elapsed)
+ok 353/354 scenes_ep_cone_c11_6566d8a9 (kit, 2.8s audio, 9352s elapsed)
+ok 354/354 scenes_ep_cone_c12_763b0b02 (len, 6.0s audio, 9377s elapsed)
+rendered 354, failed 0, 9378s
+
+==== 2026-12-21 06:28:10 ====
+lines 529, already voiced 392, to render 137
+
+==== 2026-12-21 06:28:30 ====
+  reused audio of story_04/s07_e4ac0134.ogg for story_04_s08_e4ac0134
+  reused audio of story_04/s09_6046be4e.ogg for story_04_s10_6046be4e
+  reused audio of story_04/s14_78b787aa.ogg for story_04_s15_78b787aa
+  reused audio of story_04/s15_0748e786.ogg for story_04_s16_0748e786
+  reused audio of story_04/s27_1dd245b0.ogg for story_04_s28_1dd245b0
+  reused audio of story_04/s32_5e66ee34.ogg for story_04_s33_5e66ee34
+  reused audio of story_04/s35_0274adbb.ogg for story_04_s36_0274adbb
+  reused audio of story_05/s11_ee9de033.ogg for story_05_s12_ee9de033
+  reused audio of story_05/s15_9369f597.ogg for story_05_s16_9369f597
+  reused audio of story_05/s18_42b154b4.ogg for story_05_s19_42b154b4
+  reused audio of story_08/s09_eaec4a57.ogg for story_08_s10_eaec4a57
+  reused audio of story_08/s13_b7d0d8d6.ogg for story_08_s14_b7d0d8d6
+  reused audio of story_08/s21_b9d09377.ogg for story_08_s22_b9d09377
+  reused audio of story_09/s08_fe2c3a3a.ogg for story_09_s10_fe2c3a3a
+  reused audio of story_09/s12_a3982b2c.ogg for story_09_s14_a3982b2c
+  reused audio of story_09/s21_db2de721.ogg for story_09_s23_db2de721
+  reused audio of story_09/s25_638145a4.ogg for story_09_s27_638145a4
+  reused audio of story_14/s12_c17f18d0.ogg for story_14_s13_c17f18d0
+  reused audio of scenes/m15_viewpoint_c05_94b87dd7.ogg for story_15_m15_viewpoint_c05_94b87dd7
+  reused audio of scenes/m15_viewpoint_c07_d967f0a8.ogg for story_15_m15_viewpoint_c07_d967f0a8
+  reused audio of scenes/m15_viewpoint_c08_73a07d6b.ogg for story_15_m15_viewpoint_c08_73a07d6b
+  reused audio of scenes/m15_viewpoint_c09_fad543d6.ogg for story_15_m15_viewpoint_c09_fad543d6
+  reused audio of scenes/m15_viewpoint_c10_b1fea957.ogg for story_15_m15_viewpoint_c10_b1fea957
+  reused audio of scenes/m15_viewpoint_c11_11a7a7fe.ogg for story_15_m15_viewpoint_c11_11a7a7fe
+  reused audio of scenes/m15_viewpoint_c12_b3c53e8b.ogg for story_15_m15_viewpoint_c12_b3c53e8b
+  reused audio of scenes/m15_viewpoint_c13_89898596.ogg for story_15_m15_viewpoint_c13_89898596
+  reused audio of scenes/m15_steps_c03_3a459286.ogg for story_15_m15_steps_c03_3a459286
+  reused audio of scenes/m15_steps_c04_3587ee5d.ogg for story_15_m15_steps_c04_3587ee5d
+  reused audio of scenes/m15_steps_c06_72739e04.ogg for story_15_m15_steps_c06_72739e04
+  reused audio of scenes/m15_end_c05_4eeaba98.ogg for story_15_m15_end_c05_4eeaba98
+  reused audio of scenes/m15_end_c06_d1a7a310.ogg for story_15_m15_end_c06_d1a7a310
+  reused audio of scenes/m15_end_c07_87180add.ogg for story_15_m15_end_c07_87180add
+  reused audio of scenes/m15_end_c08_280b2dd1.ogg for story_15_m15_end_c08_280b2dd1
+  reused audio of scenes/m15_end_c10_8c98e3ab.ogg for story_15_m15_end_c10_8c98e3ab
+  reused audio of scenes/m15_end_c11_2890b76b.ogg for story_15_m15_end_c11_2890b76b
+  reused audio of scenes/m15_end_c12_901af968.ogg for story_15_m15_end_c12_901af968
+  reused audio of scenes/m15_end_c13_e0bd7d01.ogg for story_15_m15_end_c13_e0bd7d01
+  reused audio of scenes/m15_end_c14_980d2153.ogg for story_15_m15_end_c14_980d2153
+  reused audio of scenes/ep_gather_c13_2a74b126.ogg for story_16_ep_gather_c13_2a74b126
+  reused audio of scenes/ep_gather_c15_532e7cca.ogg for story_16_ep_gather_c15_532e7cca
+  reused audio of scenes/ep_gather_c17_1403c0c0.ogg for story_16_ep_gather_c17_1403c0c0
+  reused audio of scenes/ep_gather_c18_916aa468.ogg for story_16_ep_gather_c18_916aa468
+  reused audio of scenes/ep_gather_c19_b866d5ed.ogg for story_16_ep_gather_c19_b866d5ed
+  reused audio of scenes/ep_gather_c20_27eace6f.ogg for story_16_ep_gather_c20_27eace6f
+  reused audio of scenes/ep_gather_c21_ec5b204c.ogg for story_16_ep_gather_c21_ec5b204c
+  reused audio of scenes/ep_clock_c05_c71b5a9d.ogg for story_16_ep_clock_c05_c71b5a9d
+  reused audio of scenes/ep_clock_c07_26f99c8c.ogg for story_16_ep_clock_c07_26f99c8c
+  reused audio of scenes/ep_clock_c08_1735779f.ogg for story_16_ep_clock_c08_1735779f
+  reused audio of scenes/ep_clock_c13_9caee973.ogg for story_16_ep_clock_c13_9caee973
+  reused audio of scenes/ep_clock_c14_42ffb2eb.ogg for story_16_ep_clock_c14_42ffb2eb
+  reused audio of scenes/ep_clock_c15_e6a4791e.ogg for story_16_ep_clock_c15_e6a4791e
+  reused audio of scenes/ep_cone_c04_3a8a7c7a.ogg for story_16_ep_cone_c04_3a8a7c7a
+  reused audio of scenes/ep_cone_c06_844bbd16.ogg for story_16_ep_cone_c06_844bbd16
+  reused audio of scenes/ep_cone_c07_82f71d57.ogg for story_16_ep_cone_c07_82f71d57
+  reused audio of scenes/ep_cone_c08_9d689c81.ogg for story_16_ep_cone_c08_9d689c81
+  reused audio of scenes/ep_cone_c09_046637ad.ogg for story_16_ep_cone_c09_046637ad
+  reused audio of scenes/ep_cone_c11_6566d8a9.ogg for story_16_ep_cone_c11_6566d8a9
+  reused audio of scenes/ep_cone_c12_763b0b02.ogg for story_16_ep_cone_c12_763b0b02
+  reused audio of scenes/ep_cone_c13_97ddb9f9.ogg for story_16_ep_cone_c13_97ddb9f9
+lines 529, already voiced 451, to render 78
+pruned scenes/ep_clock_c05_c71b5a9d.ogg
+pruned scenes/ep_clock_c07_26f99c8c.ogg
+pruned scenes/ep_clock_c08_1735779f.ogg
+pruned scenes/ep_clock_c13_9caee973.ogg
+pruned scenes/ep_clock_c14_42ffb2eb.ogg
+pruned scenes/ep_clock_c15_e6a4791e.ogg
+pruned scenes/ep_cone_c04_3a8a7c7a.ogg
+pruned scenes/ep_cone_c06_844bbd16.ogg
+pruned scenes/ep_cone_c07_82f71d57.ogg
+pruned scenes/ep_cone_c08_9d689c81.ogg
+pruned scenes/ep_cone_c09_046637ad.ogg
+pruned scenes/ep_cone_c11_6566d8a9.ogg
+pruned scenes/ep_cone_c12_763b0b02.ogg
+pruned scenes/ep_cone_c13_97ddb9f9.ogg
+pruned scenes/ep_gather_c13_2a74b126.ogg
+pruned scenes/ep_gather_c15_532e7cca.ogg
+pruned scenes/ep_gather_c17_1403c0c0.ogg
+pruned scenes/ep_gather_c18_916aa468.ogg
+pruned scenes/ep_gather_c19_b866d5ed.ogg
+pruned scenes/ep_gather_c20_27eace6f.ogg
+pruned scenes/ep_gather_c21_ec5b204c.ogg
+pruned scenes/m15_end_c05_4eeaba98.ogg
+pruned scenes/m15_end_c06_d1a7a310.ogg
+pruned scenes/m15_end_c07_87180add.ogg
+pruned scenes/m15_end_c08_280b2dd1.ogg
+pruned scenes/m15_end_c10_8c98e3ab.ogg
+pruned scenes/m15_end_c11_2890b76b.ogg
+pruned scenes/m15_end_c12_901af968.ogg
+pruned scenes/m15_end_c13_e0bd7d01.ogg
+pruned scenes/m15_end_c14_980d2153.ogg
+pruned scenes/m15_steps_c03_3a459286.ogg
+pruned scenes/m15_steps_c04_3587ee5d.ogg
+pruned scenes/m15_steps_c06_72739e04.ogg
+pruned scenes/m15_viewpoint_c05_94b87dd7.ogg
+pruned scenes/m15_viewpoint_c07_d967f0a8.ogg
+pruned scenes/m15_viewpoint_c08_73a07d6b.ogg
+pruned scenes/m15_viewpoint_c09_fad543d6.ogg
+pruned scenes/m15_viewpoint_c10_b1fea957.ogg
+pruned scenes/m15_viewpoint_c11_11a7a7fe.ogg
+pruned scenes/m15_viewpoint_c12_b3c53e8b.ogg
+pruned scenes/m15_viewpoint_c13_89898596.ogg
+pruned story_04/m4_arches_c08_6630957d.ogg
+pruned story_04/s07_e4ac0134.ogg
+pruned story_04/s09_6046be4e.ogg
+pruned story_04/s14_78b787aa.ogg
+pruned story_04/s15_0748e786.ogg
+pruned story_04/s27_1dd245b0.ogg
+pruned story_04/s32_5e66ee34.ogg
+pruned story_04/s35_0274adbb.ogg
+pruned story_05/s11_ee9de033.ogg
+pruned story_05/s15_9369f597.ogg
+pruned story_05/s18_42b154b4.ogg
+pruned story_07/m7_plan_c12_78faff3b.ogg
+pruned story_08/s09_eaec4a57.ogg
+pruned story_08/s13_b7d0d8d6.ogg
+pruned story_08/s21_b9d09377.ogg
+pruned story_09/s08_fe2c3a3a.ogg
+pruned story_09/s12_a3982b2c.ogg
+pruned story_09/s21_db2de721.ogg
+pruned story_09/s25_638145a4.ogg
+pruned story_11/m11_priestfield_c07_99cf6117.ogg
+pruned story_11/s24l1_97a71942.ogg
+pruned story_11/s27_c36b1bed.ogg
+pruned story_12/m12_lockup_c11_bd6b7a5e.ogg
+pruned story_13/m13_breakdown_c06_86850bbc.ogg
+pruned story_13/m13_breakdown_c10_51bbe22c.ogg
+pruned story_13/m13_van_c08_4dc54343.ogg
+pruned story_14/s12_c17f18d0.ogg
+Voice Studio at http://127.0.0.1:57811
+  flagged ghost_amherst_s08_b726776a sentence(s) [1], re-rendering once
+ok 1/78 ghost_bluebell_s04_5f51e551 (sam, 8.7s audio, 49s elapsed)
+  flagged ghost_bluebell_s11_ae1468ab sentence(s) [3], re-rendering once
+ok 2/78 ghost_castle_s07_ba16d2c3 (sam, 6.5s audio, 94s elapsed)
+ok 3/78 ghost_stones_s04_c19c6e83 (sam, 8.0s audio, 119s elapsed)
+  flagged ghost_stones_s09_b29930d8 sentence(s) [1], re-rendering once
+  flagged ghost_stones_s11_cac68027 sentence(s) [1], re-rendering once
+ok 4/78 story_11_s24l1_2059dd46 (col, 8.1s audio, 169s elapsed)
+  flagged story_11_s27_d90ea5e7 sentence(s) [2], re-rendering once
+  flagged story_15_s06_3c86a675 sentence(s) [2], re-rendering once
+ok 5/78 ghost_amherst_s08_b726776a (sam, 4.8s audio, 228s elapsed)
+  flagged story_15_s07_ddf07e34 sentence(s) [1], re-rendering once
+ok 6/78 ghost_bluebell_s11_ae1468ab (sam, 4.9s audio, 255s elapsed)
+ok 7/78 story_15_s12_bd4793fe (col, 6.6s audio, 280s elapsed)
+  flagged story_15_s13_7f48e575 sentence(s) [2, 3], re-rendering once
+ok 8/78 ghost_stones_s09_b29930d8 (sam, 0.9s audio, 324s elapsed)
+ok 9/78 ghost_stones_s11_cac68027 (sam, 5.2s audio, 335s elapsed)
+ok 10/78 story_15_s16l0_833cbff0 (doreen, 5.8s audio, 355s elapsed)
+ok 11/78 story_11_s27_d90ea5e7 (col, 5.9s audio, 369s elapsed)
+ok 12/78 story_15_s06_3c86a675 (kit, 5.0s audio, 384s elapsed)
+  flagged story_15_s16l1_91ddb259 sentence(s) [1], re-rendering once
+ok 13/78 story_15_s07_ddf07e34 (sam, 3.7s audio, 409s elapsed)
+ok 14/78 story_15_s16l2_619b0d86 (doreen, 17.4s audio, 466s elapsed)
+ok 15/78 story_15_s16l3_8b72a7a2 (doreen, 2.0s audio, 476s elapsed)
+ok 16/78 story_15_s13_7f48e575 (ravi, 7.7s audio, 496s elapsed)
+ok 17/78 story_15_s24_cca3df56 (sam, 5.7s audio, 519s elapsed)
+ok 18/78 story_15_s25_da638337 (havisham, 8.4s audio, 548s elapsed)
+  flagged story_15_s27_03eef388 sentence(s) [2], re-rendering once
+ok 19/78 story_16_s05_ecabdc29 (boz, 11.5s audio, 607s elapsed)
+ok 20/78 story_16_s06_abb5b5bd (doreen, 2.0s audio, 618s elapsed)
+ok 21/78 story_15_s16l1_91ddb259 (sam, 2.3s audio, 629s elapsed)
+ok 22/78 story_16_s07_637993ed (boz, 2.8s audio, 646s elapsed)
+ok 23/78 story_16_s11_61211630 (boz, 13.1s audio, 686s elapsed)
+  flagged story_16_s12_4874a23e sentence(s) [3], re-rendering once
+ok 24/78 turf_gillingham_s12_88c068b7 (lantern_boys, 4.1s audio, 728s elapsed)
+ok 25/78 turf_rainham_s12_4c5253d9 (lantern_boys, 3.9s audio, 747s elapsed)
+ok 26/78 story_04_m4_arches_c08_ff1d621c (mags, 5.7s audio, 765s elapsed)
+ok 27/78 story_15_s27_03eef388 (sam, 7.8s audio, 780s elapsed)
+ok 28/78 story_07_m7_plan_c12_5c021f7f (kit, 6.6s audio, 800s elapsed)
+  flagged story_11_m11_priestfield_c07_0472b20f sentence(s) [1], re-rendering once
+  flagged story_12_m12_lockup_c11_ae1d0ee9 sentence(s) [1], re-rendering once
+ok 29/78 story_13_m13_van_c08_b187dcd2 (kit, 5.6s audio, 878s elapsed)
+ok 30/78 story_13_m13_breakdown_c06_3016cde7 (sam, 3.0s audio, 889s elapsed)
+ok 31/78 story_16_s12_4874a23e (pete, 4.3s audio, 899s elapsed)
+ok 32/78 story_13_m13_breakdown_c10_722331d5 (mags, 5.7s audio, 922s elapsed)
+ok 33/78 ghost_castle_gh_castle_in_c03_a058d64e (dex, 10.9s audio, 956s elapsed)
+ok 34/78 ghost_castle_gh_castle_in_c05_7424cb68 (dex, 6.4s audio, 977s elapsed)
+ok 35/78 ghost_castle_gh_castle_in_c06_43afa307 (sam, 1.0s audio, 987s elapsed)
+ok 36/78 ghost_castle_gh_castle_in_c07_0c2b5d43 (dex, 3.8s audio, 1002s elapsed)
+ok 37/78 story_11_m11_priestfield_c07_0472b20f (col, 8.8s audio, 1017s elapsed)
+ok 38/78 story_12_m12_lockup_c11_ae1d0ee9 (len, 8.1s audio, 1030s elapsed)
+  flagged ghost_castle_gh_castle_out_c03_95566b14 sentence(s) [2, 3], re-rendering once
+ok 39/78 ghost_castle_gh_castle_out_c04_3981d54b (sam, 1.8s audio, 1075s elapsed)
+ok 40/78 ghost_castle_gh_castle_out_c05_68cdcae7 (dex, 7.1s audio, 1106s elapsed)
+  flagged ghost_amherst_gh_amherst_in_c03_60705126 sentence(s) [1], re-rendering once
+ok 41/78 ghost_amherst_gh_amherst_in_c04_1d6b2160 (sam, 1.0s audio, 1151s elapsed)
+ok 42/78 ghost_amherst_gh_amherst_in_c05_831ce1c4 (dex, 10.2s audio, 1184s elapsed)
+ok 43/78 ghost_amherst_gh_amherst_out_c03_10874b5b (dex, 4.0s audio, 1205s elapsed)
+ok 44/78 ghost_amherst_gh_amherst_out_c04_88973b65 (sam, 1.6s audio, 1216s elapsed)
+ok 45/78 ghost_amherst_gh_amherst_out_c05_83f8a9e4 (dex, 6.9s audio, 1236s elapsed)
+  flagged ghost_upnor_gh_upnor_in_c03_b2367ed4 sentence(s) [1], re-rendering once
+ok 46/78 ghost_castle_gh_castle_out_c03_95566b14 (dex, 9.1s audio, 1288s elapsed)
+ok 47/78 ghost_upnor_gh_upnor_in_c04_5ffa196b (sam, 4.2s audio, 1309s elapsed)
+ok 48/78 ghost_upnor_gh_upnor_in_c06_c0de9d2f (dex, 7.6s audio, 1333s elapsed)
+ok 49/78 ghost_amherst_gh_amherst_in_c03_60705126 (dex, 12.8s audio, 1347s elapsed)
+ok 50/78 ghost_upnor_gh_upnor_out_c03_69664874 (dex, 5.3s audio, 1373s elapsed)
+ok 51/78 ghost_upnor_gh_upnor_out_c04_527cc8e8 (sam, 1.1s audio, 1384s elapsed)
+ok 52/78 ghost_upnor_gh_upnor_out_c05_e5f65639 (dex, 8.2s audio, 1413s elapsed)
+ok 53/78 ghost_bluebell_gh_bluebell_in_c03_33988f47 (dex, 10.6s audio, 1444s elapsed)
+ok 54/78 ghost_bluebell_gh_bluebell_in_c04_7ea71cf0 (sam, 2.7s audio, 1458s elapsed)
+ok 55/78 ghost_upnor_gh_upnor_in_c03_b2367ed4 (dex, 8.5s audio, 1471s elapsed)
+ok 56/78 ghost_bluebell_gh_bluebell_in_c05_a8869be1 (dex, 3.5s audio, 1486s elapsed)
+ok 57/78 ghost_bluebell_gh_bluebell_out_c03_83f8b3a5 (dex, 1.1s audio, 1495s elapsed)
+ok 58/78 ghost_bluebell_gh_bluebell_out_c04_b93263ad (sam, 6.5s audio, 1517s elapsed)
+ok 59/78 ghost_bluebell_gh_bluebell_out_c05_1e784e14 (dex, 1.3s audio, 1528s elapsed)
+  flagged ghost_bluebell_gh_bluebell_out_c06_cf6538b6 sentence(s) [1, 3], re-rendering once
+ok 60/78 ghost_stones_gh_stones_in_c03_5519fafa (dex, 11.4s audio, 1591s elapsed)
+ok 61/78 ghost_stones_gh_stones_in_c05_d7c8c4a8 (sam, 4.8s audio, 1612s elapsed)
+ok 62/78 ghost_stones_gh_stones_in_c06_5a7fcce7 (dex, 3.5s audio, 1627s elapsed)
+  flagged ghost_stones_gh_stones_out_c03_33921eca sentence(s) [1, 3], re-rendering once
+ok 63/78 ghost_stones_gh_stones_out_c04_0cbe2420 (sam, 3.8s audio, 1663s elapsed)
+ok 64/78 ghost_stones_gh_stones_out_c05_58d31cdc (dex, 6.2s audio, 1684s elapsed)
+ok 65/78 turf_gillingham_turf_gill_in_c03_9134ca93 (lantern_boys, 7.3s audio, 1710s elapsed)
+ok 66/78 turf_gillingham_turf_gill_in_c04_0ed4e9b7 (sam, 2.2s audio, 1721s elapsed)
+  flagged turf_gillingham_turf_gill_in_c05_812977ba sentence(s) [2], re-rendering once
+ok 67/78 ghost_bluebell_gh_bluebell_out_c06_cf6538b6 (sam, 5.8s audio, 1772s elapsed)
+ok 68/78 turf_gillingham_turf_gill_out_c03_52499edb (kit, 2.9s audio, 1787s elapsed)
+ok 69/78 turf_gillingham_turf_gill_out_c04_172ae54e (sam, 1.5s audio, 1798s elapsed)
+ok 70/78 turf_gillingham_turf_gill_out_c05_d8995c41 (kit, 6.8s audio, 1830s elapsed)
+ok 71/78 ghost_stones_gh_stones_out_c03_33921eca (dex, 5.9s audio, 1847s elapsed)
+  flagged turf_rainham_turf_rain_in_c03_2d016ff0 sentence(s) [1, 2], re-rendering once
+ok 72/78 turf_rainham_turf_rain_in_c04_cf7a9b6a (sam, 1.7s audio, 1879s elapsed)
+  flagged turf_rainham_turf_rain_in_c05_2457c589 sentence(s) [1, 2], re-rendering once
+ok 73/78 turf_rainham_turf_rain_out_c03_d50f90ad (mags, 6.8s audio, 1922s elapsed)
+ok 74/78 turf_gillingham_turf_gill_in_c05_812977ba (lantern_boys, 10.7s audio, 1936s elapsed)
+  flagged turf_rainham_turf_rain_out_c04_1a7061ab sentence(s) [1], re-rendering once
+  flagged turf_rainham_turf_rain_out_c05_8415a737 sentence(s) [1], re-rendering once
+ok 75/78 turf_rainham_turf_rain_in_c03_2d016ff0 (lantern_boys, 5.8s audio, 1990s elapsed)
+ok 76/78 turf_rainham_turf_rain_in_c05_2457c589 (lantern_boys, 5.6s audio, 2005s elapsed)
+ok 77/78 turf_rainham_turf_rain_out_c04_1a7061ab (sam, 1.9s audio, 2017s elapsed)
+ok 78/78 turf_rainham_turf_rain_out_c05_8415a737 (mags, 5.8s audio, 2031s elapsed)
+rendered 78, failed 0, 2033s
+
+==== 2026-12-21 07:02:58 ====
+lines 529, already voiced 529, to render 0
+
+==== 2026-12-21 07:03:03 ====
+lines 529, already voiced 529, to render 0
+nothing to render
+
+==== 2026-12-21 07:06:25 ====
+lines 529, already voiced 529, to render 0

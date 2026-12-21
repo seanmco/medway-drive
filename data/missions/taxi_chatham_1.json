@@ -1,0 +1,67 @@
+{
+	"id": "taxi_chatham_1",
+	"title": "Taxi: Chatham station to Fort Amherst",
+	"kind": "side",
+	"category": "taxi",
+	"town": "Chatham",
+	"giver": "Pip's Cabs dispatch",
+	"summary": "Pick up at Chatham station, drop at Fort Amherst (1.9 km by road).",
+	"start": {
+		"x": -624.3,
+		"z": 1053.8,
+		"radius": 25.0,
+		"label": "Chatham station"
+	},
+	"route_m": 1871,
+	"fail": {
+		"car_destroyed": true
+	},
+	"steps": [
+		{
+			"type": "phone_text",
+			"from": "Pip's Cabs",
+			"text": "Fare at Chatham station for Fort Amherst. Meter's running."
+		},
+		{
+			"type": "goto",
+			"x": -624.3,
+			"z": 1053.8,
+			"radius": 18.0,
+			"label": "Stop at Chatham station to pick up the passenger",
+			"vehicle": "car",
+			"stop": true
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Fort Amherst, please. I'm doing a tunnel tour. Apparently there's a soldier down there who never clocked off.",
+			"time": 5.0
+		},
+		{
+			"type": "checkpoint",
+			"name": "Passenger in"
+		},
+		{
+			"type": "drive_to",
+			"x": -293.6,
+			"z": 280.5,
+			"radius": 15.0,
+			"label": "Take the passenger to Fort Amherst",
+			"vehicle": "car",
+			"stop": true,
+			"time": 255.0,
+			"fail_text": "Too slow. The passenger got out and walked"
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "If I'm not out in an hour, tell them I went the wrong way.",
+			"time": 4.5
+		},
+		{
+			"type": "payout",
+			"amount": 9,
+			"label": "fare"
+		}
+	]
+}

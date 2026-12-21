@@ -1,0 +1,107 @@
+{
+	"id": "marsh_cliffe",
+	"title": "Mags: a quiet word at Cliffe",
+	"kind": "side",
+	"category": "marsh",
+	"town": "Hoo",
+	"giver": "Mags",
+	"summary": "Collect at the barn behind Cooling Castle, then beat the tide to the track past Cliffe church to the pools (2.7 km).",
+	"start": {
+		"x": -258.4,
+		"z": -7239.6,
+		"radius": 25.0,
+		"label": "St James's Church, Cooling"
+	},
+	"route_m": 3473,
+	"fail": {
+		"car_destroyed": true
+	},
+	"steps": [
+		{
+			"type": "phone_text",
+			"from": "Mags",
+			"text": "There's a parcel in the barn by the old castle. Small. Heavy. Don't drop it, and don't open it."
+		},
+		{
+			"type": "spawn_marker",
+			"id": "shore",
+			"x": -2264.9,
+			"z": -8048.1,
+			"label": "the track past Cliffe church to the pools",
+			"color": "#73d98c"
+		},
+		{
+			"type": "pickup",
+			"x": -913.2,
+			"z": -7058.7,
+			"radius": 20.0,
+			"label": "Collect the goods at the barn behind Cooling Castle",
+			"vehicle": "car",
+			"stop": true,
+			"flag": "cargo",
+			"count": 1
+		},
+		{
+			"type": "wait",
+			"time": 2.5,
+			"label": "Loading..."
+		},
+		{
+			"type": "checkpoint",
+			"name": "Loaded"
+		},
+		{
+			"type": "fail_if",
+			"left_area": {
+				"x": -1589.0,
+				"z": -7553.0,
+				"radius": 3400.0,
+				"text": "You left the marshes with Mags's goods"
+			}
+		},
+		{
+			"type": "say",
+			"speaker": "Mags", "phone": true,
+			"text": "Now west to Cliffe, along the lanes. Water's coming up the creeks already.",
+			"time": 5.0
+		},
+		{
+			"type": "timer",
+			"name": "Tide",
+			"time": 330.0,
+			"fail_text": "The tide came in. The boat left without the goods"
+		},
+		{
+			"type": "deliver",
+			"x": -2264.9,
+			"z": -8048.1,
+			"radius": 22.0,
+			"label": "Get the goods to the track past Cliffe church to the pools before the tide",
+			"vehicle": "car",
+			"stop": true,
+			"flag": "cargo"
+		},
+		{
+			"type": "timer_stop",
+			"name": "Tide"
+		},
+		{
+			"type": "clear_marker",
+			"id": "shore"
+		},
+		{
+			"type": "fail_clear"
+		},
+		{
+			"type": "say",
+			"speaker": "Mags", "phone": true,
+			"text": "That'll do. The pools keep their own counsel. Nobody fishes there but me.",
+			"time": 5.5
+		},
+		{
+			"type": "payout",
+			"amount": 70,
+			"label": "from Mags"
+		}
+	]
+}

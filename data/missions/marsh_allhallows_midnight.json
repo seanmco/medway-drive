@@ -1,0 +1,111 @@
+{
+	"id": "marsh_allhallows_midnight",
+	"title": "Mags: the midnight tide at Allhallows",
+	"kind": "side",
+	"category": "marsh",
+	"town": "Hoo",
+	"giver": "Mags",
+	"summary": "Collect at the old railway yard, Stoke, then beat the tide to the shore below Allhallows (2.7 km).",
+	"start": {
+		"x": 7157.2,
+		"z": -7070.3,
+		"radius": 25.0,
+		"label": "the old railway yard, Stoke"
+	},
+	"route_m": 2723,
+	"fail": {
+		"car_destroyed": true
+	},
+	"steps": [
+		{
+			"type": "phone_text",
+			"from": "Mags",
+			"text": "Midnight tide, lad, and a full moon, more's the pity. Bags at the old railway yard. Lights off on the lanes."
+		},
+		{
+			"type": "spawn_marker",
+			"id": "shore",
+			"x": 8282.3,
+			"z": -9242.6,
+			"label": "the shore below Allhallows",
+			"color": "#73d98c"
+		},
+		{
+			"type": "pickup",
+			"x": 7157.2,
+			"z": -7070.3,
+			"radius": 20.0,
+			"label": "Collect the goods at the old railway yard, Stoke",
+			"vehicle": "car",
+			"stop": true,
+			"flag": "cargo",
+			"count": 1
+		},
+		{
+			"type": "wait",
+			"time": 2.5,
+			"label": "Loading..."
+		},
+		{
+			"type": "checkpoint",
+			"name": "Loaded"
+		},
+		{
+			"type": "fail_if",
+			"left_area": {
+				"x": 7720.0,
+				"z": -8156.0,
+				"radius": 3800.0,
+				"text": "You left the marshes with Mags's goods"
+			}
+		},
+		{
+			"type": "say",
+			"speaker": "Mags", "phone": true,
+			"text": "Head for Allhallows. Mind the caravans, they don't sleep either.",
+			"time": 5.0
+		},
+		{
+			"type": "timer",
+			"name": "Tide",
+			"time": 335.0,
+			"fail_text": "The tide came in. The boat left without the goods"
+		},
+		{
+			"type": "deliver",
+			"x": 8282.3,
+			"z": -9242.6,
+			"radius": 22.0,
+			"label": "Get the goods to the shore below Allhallows before the tide",
+			"vehicle": "car",
+			"stop": true,
+			"flag": "cargo"
+		},
+		{
+			"type": "timer_stop",
+			"name": "Tide"
+		},
+		{
+			"type": "clear_marker",
+			"id": "shore"
+		},
+		{
+			"type": "fail_clear"
+		},
+		{
+			"type": "say",
+			"speaker": "Mags", "phone": true,
+			"text": "Hear that? Engine and oars. That's my boy. Here's your share, and the moon's silence for free.",
+			"time": 5.5
+		},
+		{
+			"type": "payout",
+			"amount": 110,
+			"label": "from Mags"
+		}
+	],
+	"time_window": {
+		"from": 22.0,
+		"to": 4.0
+	}
+}

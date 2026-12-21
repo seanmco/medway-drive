@@ -15,6 +15,10 @@ const SKIP: Array[Vector2] = [
 	Vector2(-222.2, -300.2),   # Royal Dockyard Church
 	Vector2(298.4, -1423.9),   # The Quays, west tower (Marina Point West)
 	Vector2(369.0, -1398.5),   # The Quays, east tower (Marina Point East)
+	Vector2(-293.1, -332.3),   # The Victorian Ropery (Blender model)
+	Vector2(-263.6, -331.3),   # The Guard House (Cafe) (Blender model)
+	Vector2(-159.7, -541.7),   # Clocktower Building (Blender model)
+	Vector2(513.8, -285.1),    # Royal Engineers Museum (Ravelin Building) (Blender model)
 ]
 
 const FAR := 2600.0   # visibility range for tall things seen across the river
@@ -30,11 +34,11 @@ static func factories(key: String) -> Array:
 	match key:
 		"-1_-1":
 			out.append(func(): return _main_gate())
-			out.append(func(): return _slip3())
+			out.append(func(): return _dockyard())
 			out.append(func(): return _iron_slips())
-			out.append(func(): return _commissioners_house())
-			out.append(func(): return _dockyard_church())
-			out.append(func(): return _clocktower())
+			out.append(func(): return LmChatham._blender("commissioners_house.glb", "Commissioner's House", -231.25, 5.1, -396.2, [-231.8, -408.8, -220.4, -402.8, -230.7, -383.6, -242.1, -389.6], 19.7))
+			out.append(func(): return LmChatham._blender("dockyard_church.glb", "Royal Dockyard Church", -216.6, 12.2, -282.6, [-222.2, -300.2, -201.0, -292.0, -210.5, -265.1, -221.9, -268.7, -232.6, -273.1], 29.0))
+			out.append(func(): return LmChatham._blender("dockyard_clocktower.glb", "Clocktower Building", -170.95, 5.1, -515.45, [-159.7, -541.7, -151.5, -536.4, -182.2, -489.2, -190.4, -494.5], 16.7, 4.2))
 			out.append(func(): return _sail_loft())
 			out.append(func(): return _gannet())
 			out.append(func(): return _cavalier())
@@ -46,10 +50,12 @@ static func factories(key: String) -> Array:
 			out.append(func(): return _ship_and_trades())
 		"0_-1":
 			out.append(func(): return _drill_hall())
-			out.append(func(): return _re_museum())
+			out.append(func(): return LmChatham._blender("re_museum.glb", "Royal Engineers Museum", 559.0, 31.4, -241.85, [513.8, -285.1, 518.5, -283.2, 520.6, -288.0, 565.8, -269.0, 559.3, -253.9, 563.4, -252.2, 554.6, -231.5, 550.0, -233.4, 543.5, -218.1, 499.1, -236.8, 501.1, -241.6, 496.1, -243.7, 511.4, -279.5], 43.65))
 			out.append(func(): return _crimean_arch())
 		"1_-1":
 			out.append(func(): return _asda())
+		"-1_0":
+			out.append(func(): return _fort_bastion())
 	return out
 
 
@@ -404,139 +410,6 @@ static func _iron_slips() -> Node3D:
 	return root
 
 
-## Commissioner's House, 1704: three storeys of red brick with white stone bands, seven bays of sashes,
-## a dark roof behind the cornice and tall chimney stacks at each end; white porch on the entrance front.
-static func _commissioners_house() -> Node3D:
-	var made := _on_ring([Vector2(-231.8, -408.8), Vector2(-220.4, -402.8), Vector2(-230.7, -383.6), Vector2(-242.1, -389.6)], 5.5 - 0.4)
-	var k: Landmarks.Kit = made[0]
-	var L: float = made[1]
-	var W: float = made[2]
-	var H := 11.7
-	var front := 1.0 if k.ay.x < 0.0 else -1.0   # the entrance front looks west, towards the river
-	k.box(0, 0, 0, L, H, W, "mt_brick_red")
-	for h: float in [4.2, 7.8]:
-		k.box(0, h, 0, L + 0.16, 0.28, W + 0.16, "mt_stone", false)
-	k.box(0, H - 0.4, 0, L + 0.5, 0.45, W + 0.5, "mt_stone", false)
-	k.box(0, 0, 0, L + 0.12, 0.7, W + 0.12, "mt_stone", false)          # stone plinth
-	k.roof(0, H, 0, L - 1.0, 2.9, W + 0.3, "mt_slate")
-	for s: float in [-1.0, 1.0]:
-		_gable(k, s * (L * 0.5 - 0.62), H, 2.9, W + 0.3, "mt_brick_red", 10, false)
-		k.box(s * (L * 0.5 - 0.9), H, 0, 1.3, 5.2, 2.8, "mt_brick_red", false)
-		k.box(s * (L * 0.5 - 0.9), H + 5.2, 0, 1.5, 0.2, 3.0, "mt_stone", false)
-		for j in 3:
-			k.cyl(s * (L * 0.5 - 0.9), H + 5.4, (j - 1) * 0.85, 0.16, 0.2, 0.6, "mt_rubbed", 8)
-		for i in 7:
-			var u := (i - 3) * L / 7.6
-			for row in 3:
-				var wh := 1.4 if row == 2 else 1.8
-				if i == 3 and row == 0 and s == front:
-					continue   # the front door
-				_win(k, u, 1.5 + row * 3.55, s * W * 0.5, s, 1.15, wh)
-				k.box(u, 1.5 + row * 3.55 + wh, s * (W * 0.5 + 0.03), 1.4, 0.26, 0.06, "mt_rubbed", false)
-		# end walls: two sashes a floor either side of the stack
-		for row in 3:
-			for sv: float in [-1.0, 1.0]:
-				_win(k, sv * W * 0.3, 1.5 + row * 3.55, s * L * 0.5, s, 1.05, 1.4 if row == 2 else 1.8, true)
-	# dormers on the entrance slope: white cheeks, glazed front, lead top
-	for i in 5:
-		var du := (i - 2) * L / 6.5
-		k.box(du, H + 0.5, front * W * 0.36, 1.0, 1.1, 0.9, "mt_paint", false)
-		k.box(du, H + 0.62, front * (W * 0.36 + 0.46), 0.74, 0.8, 0.04, "glass", false)
-		k.box(du, H + 1.6, front * W * 0.36, 1.16, 0.08, 1.0, "lead", false)
-	# porch: white painted, two columns, flat lead top, panelled door behind
-	k.box(0, 2.75, front * (W * 0.5 + 1.1), 3.4, 0.4, 2.4, "mt_paint", false)
-	k.box(0, 3.15, front * (W * 0.5 + 1.1), 3.5, 0.06, 2.5, "lead", false)
-	for su: float in [-1.0, 1.0]:
-		k.cyl(su * 1.4, 0, front * (W * 0.5 + 2.0), 0.16, 0.19, 2.75, "mt_paint", 10)
-		k.box(su * 1.5, 0, front * (W * 0.5 + 0.12), 0.3, 2.75, 0.2, "mt_paint", false)
-	k.box(0, 0, front * (W * 0.5 + 1.1), 3.4, 0.2, 2.4, "mt_stone", false)
-	k.box(0, 0.2, front * (W * 0.5 + 0.05), 1.3, 2.3, 0.08, "dark", false)
-	return _done(k, "Commissioners House")
-
-
-## Royal Dockyard Church, 1808: a plain box of yellow stock brick, two tiers of windows,
-## shallow slate roof with pedimented gables and a small white cupola.
-static func _dockyard_church() -> Node3D:
-	var made := _on_ring([Vector2(-222.2, -300.2), Vector2(-201.0, -292.0), Vector2(-210.5, -265.1), Vector2(-221.9, -268.7), Vector2(-232.6, -273.1)], 12.6 - 0.4)
-	var k: Landmarks.Kit = made[0]
-	var L: float = made[1]
-	var W: float = made[2]
-	var H := 12.8
-	k.box(0, 0, 0, L, H, W, "mt_brick_buff")
-	k.box(0, H - 0.35, 0, L + 0.5, 0.5, W + 0.5, "mt_stone", false)
-	k.box(0, 6.2, 0, L + 0.14, 0.25, W + 0.14, "mt_stone", false)
-	k.box(0, 0, 0, L + 0.14, 0.8, W + 0.14, "mt_stone", false)           # stone plinth
-	k.roof(0, H + 0.15, 0, L + 0.4, 4.0, W + 0.5, "mt_slate")
-	for s: float in [-1.0, 1.0]:
-		# pedimented gable: brick tympanum with a stone raking cornice and a round window
-		_gable(k, s * (L * 0.5 + 0.1), H + 0.15, 4.0, W + 0.5, "mt_brick_buff")
-		k.cyl(s * (L * 0.5 + 0.27), H + 1.0, 0, 0.7, 0.7, 0.08, "mt_stone", 16)
-		(k.root.get_child(-1) as MeshInstance3D).basis = k.basis() * Basis(Vector3.BACK, PI * 0.5)
-		k.cyl(s * (L * 0.5 + 0.3), H + 1.0, 0, 0.52, 0.52, 0.08, "glass", 16)
-		(k.root.get_child(-1) as MeshInstance3D).basis = k.basis() * Basis(Vector3.BACK, PI * 0.5)
-		# side walls: six bays, short windows below the gallery and tall round-headed ones above
-		for i in 6:
-			var u := (i - 2.5) * L / 6.4
-			_win(k, u, 1.8, s * W * 0.5, s, 1.3, 2.4)
-			k.box(u, 4.2, s * (W * 0.5 + 0.03), 1.6, 0.3, 0.06, "mt_stone", false)
-			_win(k, u, 7.2, s * W * 0.5, s, 1.3, 3.0, false, true)
-		for i in 3:
-			var v := (i - 1) * W / 3.6
-			_win(k, v, 7.2, s * L * 0.5, s, 1.3, 3.0, true, true)
-			if i != 1:
-				_win(k, v, 1.8, s * L * 0.5, s, 1.3, 2.4, true)
-		# doorway in the middle of each end: stone surround and cornice, dark double doors
-		k.box(s * (L * 0.5 + 0.08), 0, 0, 0.16, 3.7, 2.6, "mt_stone", false)
-		k.box(s * (L * 0.5 + 0.14), 3.7, 0, 0.5, 0.25, 3.1, "mt_stone", false)
-		k.box(s * (L * 0.5 + 0.18), 0, 0, 0.08, 3.1, 1.7, "dark", false)
-	# cupola over the end towards the Main Gate (which end carries it was not confirmed)
-	var cu := -L * 0.5 + 3.0
-	k.box(cu, H + 3.5, 0, 2.6, 1.7, 2.6, "mt_paint", false)
-	k.cyl(cu, H + 5.2, 0, 1.05, 1.05, 2.4, "mt_paint", 8)
-	k.cyl(cu, H + 7.6, 0, 0.15, 1.3, 1.3, "lead", 8)
-	k.cyl(cu, H + 8.9, 0, 0.04, 0.04, 1.6, "dark", 4)
-	return _done(k, "Royal Dockyard Church")
-
-
-## Clocktower Building (1723): the white clock turret and cupola on the ridge of the mapped brick range.
-static func _clocktower() -> Node3D:
-	var made := _on_ring([Vector2(-159.7, -541.7), Vector2(-151.5, -536.4), Vector2(-182.2, -489.2), Vector2(-190.4, -494.5)], 4.6)
-	var k: Landmarks.Kit = made[0]
-	var L: float = made[1]
-	var W: float = made[2]
-	# brick facing over the generic block (LIDAR wall height 9.0 m): three storeys of sashes, stone eaves band
-	var H := 9.0
-	for s: float in [-1.0, 1.0]:
-		k.box(0, -1.0, s * (W * 0.5 + 0.08), L + 0.3, H + 1.0, 0.12, "mt_brick_stock", false)
-		k.box(s * (L * 0.5 + 0.08), -1.0, 0, 0.12, H + 1.0, W + 0.3, "mt_brick_stock", false)
-		k.box(0, H - 0.25, s * (W * 0.5 + 0.12), L + 0.4, 0.25, 0.2, "mt_stone", false)
-		for i in 12:
-			for row in 3:
-				_win(k, (i - 5.5) * L / 12.4, 1.0 + row * 2.8, s * (W * 0.5 + 0.14), s, 1.1, 1.6)
-		for row in 3:
-			for sv: float in [-1.0, 1.0]:
-				_win(k, sv * W * 0.24, 1.0 + row * 2.8, s * (L * 0.5 + 0.14), s, 1.0, 1.6, true)
-	# clock turret: white boarded stage with a dial on each face, lead ogee cap, vane
-	k.box(0, 10.2, 0, 2.5, 3.2, 2.5, "mt_paint", false)
-	for s: float in [-1.0, 1.0]:
-		k.box(0, 11.5, s * 1.27, 1.4, 1.4, 0.06, "dark", false)
-		k.box(s * 1.27, 11.5, 0, 0.06, 1.4, 1.4, "dark", false)
-		k.cyl(0, 12.17, s * 1.31, 0.58, 0.58, 0.06, "mt_paint", 20)
-		(k.root.get_child(-1) as MeshInstance3D).basis = k.basis() * Basis(Vector3.RIGHT, PI * 0.5)
-		k.cyl(s * 1.31, 12.17, 0, 0.58, 0.58, 0.06, "mt_paint", 20)
-		(k.root.get_child(-1) as MeshInstance3D).basis = k.basis() * Basis(Vector3.BACK, PI * 0.5)
-		# hands
-		k.box(0, 12.2, s * 1.35, 0.06, 0.45, 0.03, "dark", false)
-		k.box(0.14, 12.17, s * 1.35, 0.3, 0.06, 0.03, "dark", false)
-		k.box(s * 1.35, 12.2, 0, 0.03, 0.45, 0.06, "dark", false)
-		k.box(s * 1.35, 12.17, 0.14, 0.03, 0.06, 0.3, "dark", false)
-	k.box(0, 13.4, 0, 2.9, 0.2, 2.9, "mt_paint", false)
-	k.cyl(0, 13.6, 0, 0.85, 0.85, 1.7, "mt_paint", 8)
-	k.cyl(0, 15.3, 0, 0.1, 1.05, 1.1, "lead", 8)
-	k.cyl(0, 16.4, 0, 0.04, 0.04, 1.5, "dark", 4)
-	return _done(k, "Clocktower Building turret")
-
-
 ## Sail and Colour Loft (1723): long three-storey range of yellow-brown brick with white sashes under a slate
 ## roof. Facing panels, windows and the roof go over the generic block on the mapped footprint.
 static func _sail_loft() -> Node3D:
@@ -783,75 +656,31 @@ static func _drill_hall() -> Node3D:
 	return _done(k, "Drill Hall Library", true)
 
 
-## Royal Engineers Museum (Ravelin Building, 1905): the east entrance front in red brick banded with white
-## stone, two tall towers with white domes beside the centre and smaller domed turrets at the ends.
-## u runs north along the front, +v is outwards (east); everything stays inside the mapped footprint.
-static func _re_museum() -> Node3D:
-	var k := _kit(Vector2(559.0, -241.85), Vector2(0.401, -0.915), 31.7)
-	var R := "mt_brick_drill"
-	var H := 9.9
-	for s: float in [-1.0, 1.0]:
-		k.box(s * 19.5, 0, -4.35, 16.6, H, 0.15, R, false)
-		k.box(s * 11.35, 0, -2.1, 0.15, H, 4.6, R, false)
-		for h: float in [3.1, 6.3, 9.5]:
-			k.box(s * 19.5, h, -4.27, 16.6, 0.32, 0.14, "mt_stone", false)
-		for i in 3:
-			for row in 2:
-				k.box(s * (14.5 + i * 4.2), 1.2 + row * 3.4, -4.25, 1.5, 1.7, 0.08, "glass", false)
-		# tall tower beside the centre
-		k.box(s * 9.0, 0, -2.1, 4.6, 17.5, 4.6, R, false)
-		for j in 7:
-			k.box(s * 9.0, 3.1 + j * 2.2, -2.1, 4.74, 0.3, 4.74, "mt_stone", false)
-		k.box(s * 9.0, 17.5, -2.1, 5.0, 0.4, 5.0, "mt_stone", false)
-		k.cyl(s * 9.0, 17.9, -2.1, 2.05, 2.05, 1.2, "mt_paint", 12)
-		k.cyl(s * 9.0, 19.1, -2.1, 0.5, 2.1, 1.7, "mt_paint", 12)
-		k.cyl(s * 9.0, 20.8, -2.1, 0.05, 0.05, 1.4, "dark", 4)
-		k.box(s * 9.0, 11.6, 0.24, 1.3, 2.4, 0.06, "glass", false)
-		# end turret
-		k.box(s * 26.2, 0, -6.0, 3.0, 13.2, 3.0, R, false)
-		for j in 4:
-			k.box(s * 26.2, 3.1 + j * 3.2, -6.0, 3.14, 0.3, 3.14, "mt_stone", false)
-		k.cyl(s * 26.2, 13.2, -6.0, 1.45, 1.45, 0.8, "mt_paint", 10)
-		k.cyl(s * 26.2, 14.0, -6.0, 0.3, 1.5, 1.2, "mt_paint", 10)
-	# centre between the towers: banded brick, glazed lunette over the doorway
-	k.box(0, 0, 0.1, 13.5, H, 0.15, R, false)
-	for h: float in [3.1, 6.3, 9.5]:
-		k.box(0, h, 0.18, 13.5, 0.32, 0.14, "mt_stone", false)
-	k.box(0, H, 0.1, 9.0, 2.2, 0.3, R, false)
-	k.box(0, H + 2.2, 0.1, 9.4, 0.3, 0.5, "mt_stone", false)
-	k.box(0, 6.7, 0.24, 7.0, 2.7, 0.08, "glass", false)
-	k.box(0, 0, 0.24, 4.4, 3.0, 0.1, "mt_stone", false)
-	k.box(0, 0, 0.3, 2.4, 2.6, 0.08, "dark", false)
-	for s: float in [-1.0, 1.0]:
-		k.box(s * 4.6, 1.2, 0.24, 1.4, 1.7, 0.08, "glass", false)
-	return _done(k, "Royal Engineers Museum front", true)
-
-
-## Crimean War Memorial Arch, Brompton Barracks (1861): pale stone triumphal arch, a tall centre opening and
-## two small side ones, attic above. Not in the map data: placed by eye on the axis between the parade
-## ground and the Kitchener memorial court; sizes are estimates. u runs along its width, footways pass through.
+## Crimean War Memorial Arch, Brompton Barracks (1861): Blender model (assets/models/crimean_arch.glb), pale stone
+## triumphal arch with a tall centre opening and two small side ones, attic above. Not in the map data: placed by eye
+## on the axis between the parade ground and the Kitchener memorial court. Footways pass through the openings.
 static func _crimean_arch() -> Node3D:
-	var c := Vector2(262.1, -351.4)
-	var k := _kit(c, Vector2(0.40, -0.916), Terrain.height(c.x, c.y) - 0.2)
-	var S := "mt_ashlar"
-	for s: float in [-1.0, 1.0]:
-		k.box(s * 6.05, 0, 0, 1.5, 8.2, 4.2, S)
-		k.box(s * 2.8, 0, 0, 1.2, 8.2, 4.2, S)
-		# plinth and impost courses on the piers, cornice lines on both faces
-		k.box(s * 6.05, 0, 0, 1.7, 0.9, 4.4, S, false)
-		k.box(s * 2.8, 0, 0, 1.4, 0.9, 4.4, S, false)
-		k.box(s * 4.35, 4.2, 0, 5.0, 0.22, 4.34, "mt_stone", false)
-		k.box(0, 9.12, s * 2.42, 14.6, 0.2, 0.12, "mt_stone", false)
-		k.box(0, 7.2, s * 2.14, 0.7, 1.0, 0.14, "mt_stone", false)      # keystone of the centre arch
-		k.box(s * 4.35, 4.2, 0, 1.9, 4.0, 4.2, S, false)
-		k.box(s * 4.35, 5.2, 2.12, 1.3, 1.6, 0.08, "mt_stone", false)
-		k.box(s * 4.35, 5.2, -2.12, 1.3, 1.6, 0.08, "mt_stone", false)
-	k.box(0, 7.5, 0, 4.4, 0.7, 4.2, S, false)
-	k.box(0, 8.2, 0, 14.4, 1.1, 4.8, S, false)
-	k.box(0, 9.3, 0, 12.6, 1.9, 4.0, S, false)
-	k.box(0, 11.2, 0, 13.0, 0.3, 4.4, S, false)
-	k.box(0, 11.5, 0, 5.2, 0.9, 3.0, S, false)
-	return _done(k, "Crimean War Memorial Arch")
+	var root := LmChatham._blender("crimean_arch.glb", "Crimean War Memorial Arch", 262.1, 37.9, -351.4,
+		[257.3, -346.0, 258.0, -347.5, 262.0, -345.8, 261.4, -344.2], 50.5)
+	# _blender walls one ring (pier 1); the other three piers get their own walls so the openings stay open
+	var faces := PackedVector3Array()
+	for foot: Array in [[258.2, -349.3, 258.8, -350.6, 263.7, -348.4, 263.2, -347.1],
+			[260.5, -354.4, 261.0, -355.7, 266.0, -353.5, 265.4, -352.2],
+			[262.2, -357.0, 262.8, -358.6, 266.9, -356.8, 266.2, -355.3]]:
+		for i in 4:
+			var a := Vector2(foot[i * 2], foot[i * 2 + 1])
+			var b := Vector2(foot[(i + 1) % 4 * 2], foot[(i + 1) % 4 * 2 + 1])
+			faces.append_array([Vector3(a.x, 37.9, a.y), Vector3(b.x, 37.9, b.y), Vector3(b.x, 50.5, b.y),
+					Vector3(a.x, 37.9, a.y), Vector3(b.x, 50.5, b.y), Vector3(a.x, 50.5, a.y)])
+	var sh := ConcavePolygonShape3D.new()
+	sh.backface_collision = true
+	sh.set_faces(faces)
+	var cs := CollisionShape3D.new()
+	cs.shape = sh
+	var body := StaticBody3D.new()
+	body.add_child(cs)
+	root.add_child(body)
+	return root
 
 
 ## Asda, Gillingham Pier: the green fascia band along the car-park front of the mapped store.
@@ -859,3 +688,93 @@ static func _asda() -> Node3D:
 	var k := _kit(Vector2(1536.9, -811.05), Vector2(0.865, 0.502), 4.9)
 	k.box(0, 4.7, 0.2, 48.6, 1.5, 0.15, "mt_asda", false)
 	return _done(k, "Asda fascia")
+
+
+# ---------------------------------------------------------------- Blender dockyard pack (1.9.0)
+
+## Dockyard pack (docs/ASSETS_DOCKYARD.md): Ropery centreline, Guard House (Cafe) outline, quay props.
+const ROPE_S := Vector2(-376.79, 26.82)
+const ROPE_U := Vector2(0.24738, -0.96892)
+const ROPE_YAW := 1.3209
+const ROPE_FOOT := [-384.30, 24.90, -369.28, 28.74, -277.25, -331.70, -292.27, -335.54]
+const GUARD_FOOT := [-263.6, -331.3, -256.7, -329.0, -259.4, -321.0, -266.3, -323.3]
+const DOCK_BOLLARDS: Array[Vector2] = [Vector2(-254, -683), Vector2(-265, -660), Vector2(-266, -650), Vector2(-266, -640),
+	Vector2(-286, -608), Vector2(-286, -596), Vector2(-286, -584), Vector2(-298, -552), Vector2(-298, -540)]
+const DOCK_CAPSTANS: Array[Vector2] = [Vector2(-264, -655), Vector2(-283, -602), Vector2(-295, -546)]
+const PROP_VIS := 280.0
+
+
+## A Blender model turned `yaw` about its origin (LmChatham._blender has no rotation); `vis` > 0 shortens its draw
+## distance (props).
+static func _glb(file: String, nm: String, x: float, y: float, z: float, yaw: float, foot: Array = [], top := 0.0, vis := 0.0) -> Node3D:
+	var n := LmChatham._blender(file, nm, x, y, z, foot, top)
+	if n.get_child_count() > 0:
+		var inst := n.get_child(0) as Node3D
+		inst.rotation.y = yaw
+		if vis > 0.0:
+			for mi in inst.find_children("*", "MeshInstance3D", true, false):
+				(mi as MeshInstance3D).visibility_range_end = vis
+	return n
+
+
+## Tile -1_-1: No. 3 Covered Slip, the Ropery, the Guard House (Cafe), slip aprons, quay props, crane, anchor.
+static func _dockyard() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Dockyard pack"
+	root.add_child(_glb("covered_slip.glb", "No. 3 Covered Slip", -204.3, Terrain.height(-204.3, -720.2), -720.2, 0.0))
+	root.add_child(_ropery())
+	root.add_child(_glb("dockyard_guard_house.glb", "The Guard House (Cafe)", -261.5, Terrain.height(-261.5, -326.15), -326.15,
+		1.2453, GUARD_FOOT, Terrain.height(-261.5, -326.15) + 4.4))
+	root.add_child(_glb("slipway_apron.glb", "No. 3 slip mouth", -239.6, 1.3, -743.9, -0.588, [], 0.0, 600.0))
+	for a: Vector2 in [Vector2(-143.5, -679.6), Vector2(-126.9, -668.5)]:
+		root.add_child(_glb("slipway_apron.glb", "Slip hard standing", a.x, Terrain.height(a.x, a.y), a.y, -0.588, [], 0.0, 600.0))
+	for b: Vector2 in DOCK_BOLLARDS:
+		root.add_child(_glb("bollard_dock.glb", "Quay bollard", b.x, Terrain.height(b.x, b.y), b.y, 0.0, [], 0.0, PROP_VIS))
+	for c: Vector2 in DOCK_CAPSTANS:
+		root.add_child(_glb("capstan.glb", "Quay capstan", c.x, Terrain.height(c.x, c.y), c.y, 0.0, [], 0.0, PROP_VIS))
+	root.add_child(_glb("dock_crane.glb", "Quay crane", -251.0, Terrain.height(-251.0, -672.0), -672.0, 2.785, [], 0.0, 900.0))
+	root.add_child(_glb("anchor.glb", "Anchor, Main Gate", -240.0, Terrain.height(-240.0, -238.0), -238.0, 0.0, [], 0.0, PROP_VIS))
+	root.add_child(_glb("anchor.glb", "Anchor, slips", -150.0, Terrain.height(-150.0, -650.0), -650.0, 0.0, [], 0.0, PROP_VIS))
+	return root
+
+
+## The Ropery: south end, six 60 m sections, north end, each at the ground under its own centre. Wall collision
+## round the whole run hangs on the north end (the lowest ground), up to the south end's ground + 15.5 m.
+static func _ropery() -> Node3D:
+	var root := Node3D.new()
+	root.name = "The Victorian Ropery"
+	var top := Terrain.height(ROPE_S.x, ROPE_S.y) + 15.5
+	# [distance of the origin along the centreline, distance of the centre, file, yaw]
+	var pieces: Array = [[6.0, 3.0, "ropery_end.glb", ROPE_YAW + PI]]
+	for i in 6:
+		pieces.append([36.0 + 60.0 * i, 36.0 + 60.0 * i, "ropery_section.glb", ROPE_YAW])
+	pieces.append([366.0, 369.0, "ropery_end.glb", ROPE_YAW])
+	for k in pieces.size():
+		var pc: Array = pieces[k]
+		var p: Vector2 = ROPE_S + ROPE_U * float(pc[0])
+		var c: Vector2 = ROPE_S + ROPE_U * float(pc[1])
+		var foot: Array = ROPE_FOOT if k == pieces.size() - 1 else []
+		root.add_child(_glb(String(pc[2]), "Ropery %d" % k, p.x, Terrain.height(c.x, c.y), p.y, float(pc[3]), foot, top))
+	return root
+
+
+## Tile -1_0: the Fort Amherst bastion on the scarp, its four guns, a sally port marker (mission 9) and trimesh
+## collision so the rampart can be walked.
+static func _fort_bastion() -> Node3D:
+	var x := -252.0
+	var z := 358.0
+	var n := _glb("fort_amherst_bastion.glb", "Fort Amherst bastion", x, Terrain.height(x, z), z, -1.2208)
+	if n.get_child_count() == 0:
+		return n
+	var model := n.get_child(0) as Node3D
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).create_trimesh_collision()
+	for g: Vector4 in [Vector4(-3.67, 7.0, -7.26, -0.698), Vector4(-9.07, 7.0, -11.78, -0.698),
+			Vector4(3.67, 7.0, -7.26, 0.698), Vector4(9.07, 7.0, -11.78, 0.698)]:
+		model.add_child(_glb("cannon_on_carriage.glb", "Bastion gun", g.x, g.y, g.z, g.w, [], 0.0, PROP_VIS))
+	var sally := Marker3D.new()
+	sally.name = "SallyPort"
+	sally.position = Vector3(-9.45, 0.0, -5.84)
+	sally.rotation.y = atan2(-0.643, 0.766)
+	model.add_child(sally)
+	return n

@@ -1,0 +1,10 @@
+timber_jettied_house: 894 verts, 1460 tris, 8 materials; game bbox x -3.48..3.48, z -8.30..1.11, y -0.40..10.37
+timber_jettied_house_m: 894 verts, 1460 tris, 8 materials; game bbox x -3.48..3.48, z -8.30..1.11, y -0.40..10.37
+georgian_clock_building: 1763 verts, 2725 tris, 11 materials; game bbox x -6.25..6.25, z -11.06..2.96, y -0.40..13.10
+gatehouse: 2281 verts, 3530 tris, 8 materials; game bbox x -5.25..5.65, z -8.65..0.36, y -0.60..12.35
+shopfront_a: 442 verts, 684 tris, 6 materials; game bbox x -2.65..2.65, z -0.01..1.20, y 0.00..3.93
+shopfront_b: 430 verts, 704 tris, 8 materials; game bbox x -2.65..2.65, z -0.01..0.54, y 0.00..3.93
+shopfront_c: 834 verts, 1276 tris, 6 materials; game bbox x -2.65..2.65, z -0.00..0.60, y -0.05..3.93
+parish_church: 3509 verts, 5137 tris, 9 materials; game bbox x -17.42..17.42, z -5.22..8.29, y -0.60..20.00
+lychgate: 532 verts, 800 tris, 5 materials; game bbox x -2.32..2.32, z -1.78..1.78, y -0.40..4.77
+DONE

@@ -1,0 +1,4 @@
+oast_theatre: 2763 verts, 4864 tris, 13 materials
+foot: 5645.2, 3109.0, 5648.6, 3110.3, 5647.8, 3112.5, 5658.6, 3116.8, 5660.8, 3111.1, 5664.0, 3112.4, 5666.6, 3105.8, 5660.0, 3103.2, 5666.4, 3087.2, 5672.7, 3089.7, 5675.5, 3082.9, 5658.4, 3076.1
+floor F = 0.93 above Y0; ground above Y0: lane N end 0.43, entrance 0.93, lane S end 1.54, south block E 1.33, back door 0.54, kiln backs 0.07 / 0.09
+DONE

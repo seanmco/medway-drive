@@ -1,4 +1,4 @@
-﻿class_name LmRochester
+class_name LmRochester
 ## Hand-made landmarks for Rochester. `build` runs on the main thread when a map tile is added.
 ## Positions and plan sizes come from the mapped footprints, heights from the LIDAR figures in the tile
 ## data and published dimensions (Rochester Old Bridge: arches of 140, 170 and 140 ft); shapes and colours
@@ -14,7 +14,56 @@ const SKIP: Array[Vector2] = [
 	Vector2(-2988.3, 1797.9),   # St Matthew's, Borstal
 	Vector2(-1656.8, 302.7),    # Eastgate House
 	Vector2(-1659.5, 295.5),    # Charles Dickens' Chalet
+	Vector2(-1778.9, 398.0),    # Restoration House
+	Vector2(-1870.1, -92.5),    # Rochester Guildhall (Guildhall Museum)
+	Vector2(-1832.8, -4.4),     # Corn Exchange (Ole Rochester outline)
+	Vector2(-1817.4, -20.6),    # Corn Exchange (narrow neighbour outline)
+	Vector2(-1744.5, 134.7),    # Six Poor Travellers' House
+	# village churches drawn with the Blender parish_church model (docs/ASSETS_ROCHESTER.md)
+	Vector2(-235.6, -7225.1),   # St James's, Cooling
+	Vector2(-5733.9, 4590.3),   # St John the Baptist, Halling
+	Vector2(-6987.4, -2552.9),  # Shorne parish church
+	Vector2(-7640.4, -4045.3),  # St Mary the Virgin
+	Vector2(7602.8, 4658.0),    # St Michael and All Angels
+	# Old High Street dip, Star Hill to Chatham: Blender models hs_*.glb (tools/blender/hs_models.py)
+	Vector2(-1307.5, 671.6),    # The Nags Head, 292 High Street (scenery only)
+	Vector2(-1338.6, 636.2),    # warehouse range above the retaining wall: five mapped outlines
+	Vector2(-1333.3, 629.7),
+	Vector2(-1334.5, 639.5),
+	Vector2(-1325.8, 646.3),    # (two of the outlines start here)
+	Vector2(-1316.6, 643.0),    # painted-sign corner building opposite the pub
+	Vector2(-1282.7, 646.6),    # Leech Court flats
 ]
+
+## Old High Street dip models: game origin of each glb (built in absolute heights, placed at y 0, no rotation),
+## the mapped outline its wall collision follows, and the collision's bottom and top.
+const HS_MODELS := [
+	["hs_retaining_wall.glb", "High Street retaining wall", -1330.0, 620.0, 0.2, 7.8,
+		[-1353.66, 602.87, -1350.56, 605.11, -1347.76, 607.97, -1344.90, 610.86, -1342.04, 613.66, -1338.34, 616.74,
+		 -1334.61, 619.41, -1330.87, 622.07, -1327.05, 624.75, -1323.31, 627.31, -1319.57, 629.97, -1316.37, 632.44,
+		 -1315.59, 633.09, -1316.01, 633.59, -1319.02, 631.17, -1322.75, 628.50, -1326.47, 625.93, -1330.32, 623.27,
+		 -1334.05, 620.60, -1337.78, 617.94, -1341.78, 614.83, -1344.64, 612.03, -1347.53, 609.14, -1350.33, 606.28,
+		 -1353.17, 604.04, -1354.04, 603.39]],
+	["hs_warehouse.glb", "High Street warehouse range", -1329.0, 637.0, 4.6, 16.9,
+		[-1337.3, 626.4, -1316.6, 643.0, -1321.4, 649.6, -1342.8, 632.8]],
+	["hs_instruments.glb", "Instruments sign building", -1316.8, 647.8, 3.1, 15.0,
+		[-1316.6, 643.0, -1316.4, 642.5, -1311.9, 646.3, -1312.9, 647.6, -1317.2, 653.1, -1321.7, 650.0, -1321.4, 649.6]],
+	["hs_nags_head.glb", "The Nags Head", -1299.5, 665.0, 3.3, 13.5,
+		[-1307.5, 671.6, -1302.2, 663.3, -1300.4, 660.6, -1296.9, 655.2, -1291.1, 659.0, -1294.3, 664.6, -1295.4, 666.5,
+		 -1295.7, 667.2, -1298.5, 677.6, -1302.1, 675.0, -1300.5, 671.0, -1302.4, 670.0, -1304.8, 673.6]],
+	["hs_flats.glb", "Leech Court flats", -1290.0, 630.0, 2.0, 15.25,
+		[-1282.7, 646.6, -1284.3, 645.4, -1288.2, 642.5, -1299.8, 633.6, -1307.9, 627.8, -1305.8, 624.9, -1304.9, 623.9,
+		 -1303.4, 621.6, -1295.3, 627.4, -1289.3, 631.6, -1283.2, 623.0, -1293.1, 608.4, -1288.3, 607.1, -1279.4, 618.2,
+		 -1270.1, 629.9, -1272.0, 632.4, -1280.4, 643.7]],
+]
+
+## The railway bridge over the High Street at St Margaret's Banks: glb origin, and its six riveted columns at the
+## kerb edges (x, z, ground), 3.6 m either side of the road's centre line, so both lanes stay clear.
+const HS_BRIDGE := Vector2(-1226.95, 683.1)
+const HS_BRIDGE_COLS: Array[Vector3] = [
+	Vector3(-1235.67, 675.05, 5.89), Vector3(-1230.6, 685.42, 6.25), Vector3(-1229.44, 678.0, 6.15),
+	Vector3(-1224.56, 687.99, 6.52), Vector3(-1223.33, 680.72, 6.3), Vector3(-1218.67, 690.24, 6.33)]
+const HS_BRIDGE_SPRING := 11.0      # top of the columns: 4.75 m (15'6") over the road at the kerbs
 
 ## Centre line of the Old Bridge carriageway (westbound A2): x, deck height, z.
 const OLD_BRIDGE: Array[Vector3] = [
@@ -39,16 +88,28 @@ static func factories(key: String) -> Array:
 		"-2_-1":
 			out.append(func(): return _victoria_bull())
 			out.append(func(): return _register_office())
-			out.append(func(): return _guildhall_ship())
 			out.append(func(): return _royal_crown())
-			out.append(func(): return _guildhall_front())
-			out.append(func(): return _corn_exchange())
+			out.append(func(): return LmChatham._blender("rochester_guildhall.glb", "Rochester Guildhall", -1880.0, 6.8, -100.0,
+				[-1870.1, -92.5, -1868.0, -88.8, -1882.1, -81.9, -1884.0, -85.2, -1879.6, -87.8, -1887.1, -100.7,
+				 -1890.5, -99.1, -1893.7, -104.6, -1871.9, -117.8, -1868.3, -112.6, -1871.7, -110.4, -1870.0, -108.2,
+				 -1868.1, -109.4, -1859.3, -95.1, -1860.5, -94.4, -1862.2, -97.2],
+				18.1))
+			out.append(func(): return LmChatham._blender("corn_exchange.glb", "Corn Exchange", -1820.0, 6.0, -10.0,
+				[-1836.9, -8.7, -1829.6, 1.5, -1817.4, -5.7, -1805.5, -11.9, -1802.2, -13.8, -1806.0, -20.4,
+				 -1808.5, -19.3, -1810.5, -22.2, -1816.2, -18.5, -1817.4, -20.6],
+				15.85))
 		"-2_0":
 			out.append(func(): return _station())
-			out.append(func(): return _six_poor_travellers())
+			out.append(func(): return LmChatham._blender("six_poor_travellers.glb", "Six Poor Travellers House", -1754.8, 6.2, 146.8,
+				[-1744.5, 134.7, -1742.2, 139.0, -1743.0, 139.9, -1740.8, 142.6, -1744.3, 145.0,
+				 -1752.3, 150.6, -1757.3, 143.0, -1756.8, 142.7], 15.3))
 			out.append(func(): return _college_gate())
 			out.append(func(): return _st_nicholas())
-			out.append(func(): return _restoration_house())
+			out.append(func(): return LmChatham._blender("restoration_house.glb", "Restoration House", -1777.11, 10.7, 414.44,
+				[-1778.9, 398.0, -1762.4, 406.7, -1775.3, 430.9, -1790.1, 423.1, -1787.4, 418.0, -1784.7, 419.4,
+				 -1783.2, 416.6, -1780.5, 418.0, -1779.8, 416.7, -1777.5, 417.9, -1776.3, 415.8, -1778.4, 414.7,
+				 -1776.4, 410.9, -1774.0, 412.2, -1773.1, 410.5, -1775.4, 409.3, -1774.4, 407.3, -1781.8, 403.4],
+				24.7))
 			out.append(func(): return _golden_lion())
 			out.append(func(): return _baptist_church())
 			out.append(func(): return _kings_head())
@@ -56,12 +117,22 @@ static func factories(key: String) -> Array:
 			out.append(func(): return _ye_arrow())
 			out.append(func(): return _travelodge())
 			out.append(func(): return _dickens_chalet())
+			for hm: Array in HS_MODELS:
+				out.append(func(): return LmChatham._blender(hm[0], hm[1], hm[2], 0.0, hm[3], hm[6], hm[5], hm[4]))
+			out.append(func(): return _hs_bridge())
 		"-3_0":
 			out.append(func(): return _st_margarets())
-			out.append(func(): return _fort_clarence())
+			out.append(func(): return LmChatham._blender("fort_clarence.glb", "Fort Clarence", -2248.99, 43.5, 932.62,
+				[-2258.5, 933.4, -2259.5, 933.7, -2260.4, 934.7, -2260.6, 936.2, -2254.2, 941.9, -2252.5, 942.9,
+				 -2250.6, 943.3, -2242.5, 942.3, -2241.0, 941.6, -2240.4, 940.1, -2241.1, 938.7, -2237.2, 925.5,
+				 -2239.2, 924.2, -2241.2, 924.1, -2242.5, 925.2, -2250.5, 923.0, -2251.1, 921.1, -2252.6, 920.4,
+				 -2253.6, 920.4, -2254.8, 921.4], 60.3))
 			out.append(func(): return _esplanade_wall())
 		"-4_1":
 			out.append(func(): return _st_matthews())
+	for ch: Array in PARISH_CHURCHES:
+		if ch[0] == key:
+			out.append(func(): return _parish_church(ch))
 	return out
 
 
@@ -418,33 +489,6 @@ static func _register_office() -> Node3D:
 	return Landmarks._batch(k, "Medway Register Office")
 
 
-## The Six Poor Travellers' House (Watts Charity): pale stone front with three gables.
-static func _six_poor_travellers() -> Node3D:
-	var k := _front(Vector2(-1752.3, 150.6), Vector2(-1757.3, 143.0), Vector2(-1760.6, 149.5), 6.2)
-	var L := 9.1
-	var top := 9.0
-	k.box(0, -0.4, 0.05, L, top + 0.4, 0.5, "portland", false)
-	k.box(0, 3.15, 0.3, L, 0.16, 0.12, "caen", false)
-	k.box(0, 5.9, 0.3, L, 0.16, 0.12, "caen", false)
-	for i in 3:
-		var u := (i - 1) * 3.0
-		var gh := 2.9 if i == 1 else 2.1
-		for h: float in [3.9, 6.5]:
-			_win(k, u, h, 0.3, 1.5, 1.15, "caen")
-			k.box(u, h, 0.4, 0.1, 1.15, 0.06, "caen", false)
-		if i != 1:
-			_win(k, u, 1.2, 0.3, 1.5, 1.3, "caen")
-			k.box(u, 1.2, 0.4, 0.1, 1.3, 0.06, "caen", false)
-		_gable(k, u, top - 0.05, 0.05, 3.03, gh, 0.5, "portland")
-		_roof_v(k, u, top - 0.05, -1.7, 3.0, gh - 0.1, 3.4, "slate")
-	k.box(0, 0, 0.3, 1.7, 2.6, 0.14, "caen", false)
-	k.box(0, 0, 0.36, 1.15, 2.2, 0.1, "rx_door", false)
-	k.box(0, top + 0.5, 0.33, 0.8, 0.8, 0.08, "caen", false)             # the charity's plaque
-	for s: float in [-1.0, 1.0]:
-		k.box(s * 1.5, top, -1.9, 0.9, 3.4, 0.7, "rx_rbrick", false)
-	return Landmarks._batch(k, "Six Poor Travellers House")
-
-
 ## College Gate (Chertsey's Gate): stone gateway with a weatherboarded house over it. The lane runs
 ## through along u, so nothing here is solid.
 static func _college_gate() -> Node3D:
@@ -470,71 +514,9 @@ static func _college_gate() -> Node3D:
 	return Landmarks._batch(k, "College Gate")
 
 
-## St Nicholas, the parish church beside the cathedral: flint and ragstone, tiled gables, a low
-## battlemented north-west tower with a white cupola. +u is the west front on College Yard.
+## St Nicholas, the parish church beside the cathedral: the Blender model (docs/gemini/landmarks/st_nicholas_rochester.md).
 static func _st_nicholas() -> Node3D:
-	var k := _kit(Vector2(-1844.37, 65.92), Vector2(-0.6436, -0.7654), 7.2)
-	k.box(3.35, 0, 0, 22.7, 7.8, 20.8, "rag")
-	k.box(-11.4, 0, -0.1, 6.8, 7.0, 14.0, "rag")
-	k.roof(3.35, 7.8, 0.4, 23.1, 4.0, 10.2, "rx_tile")
-	k.roof(3.35, 7.8, -7.55, 23.1, 2.3, 5.9, "rx_tile")
-	k.roof(0.5, 7.8, 7.95, 17.0, 2.3, 5.1, "rx_tile")
-	k.roof(-11.4, 7.0, -0.1, 7.2, 3.0, 14.4, "rx_tile")
-	_gable_u(k, 14.78, 7.8, 0.4, 10.2, 4.0, 0.2, "rag")
-	_gable_u(k, 14.78, 7.8, -7.55, 5.9, 2.3, 0.2, "rag")
-	var tu := 11.9
-	var tv := 7.6
-	var th := 14.5
-	k.box(tu, 0, tv, 5.6, th, 5.6, "rag")
-	k.box(tu, th - 0.5, tv, 5.9, 0.3, 5.9, "caen", false)
-	_crown(k, tu, tv, 2.45, th, "rag")
-	k.box(tu, th, tv, 1.7, 1.6, 1.7, "rx_paint", false)
-	k.cyl(tu, th + 1.6, tv, 0.05, 1.25, 1.2, "lead")
-	k.cyl(tu, th + 2.8, tv, 0.03, 0.03, 1.4, "dark")
-	_win_u(k, 14.7, 2.2, 0.4, 3.8, 4.4, "caen")
-	_gable_u(k, 14.76, 6.6, 0.4, 3.8, 1.5, 0.12, "caen", 4)
-	_win_u(k, 14.7, 2.2, -7.5, 2.6, 3.4, "caen")
-	_gable_u(k, 14.76, 5.6, -7.5, 2.6, 1.1, 0.12, "caen", 4)
-	k.box(tu + 2.83, 0, tv, 0.1, 2.5, 1.5, "rx_door", false)
-	for s: float in [-1.0, 1.0]:
-		k.box(tu + s * 2.83, 10.6, tv, 0.1, 1.9, 1.0, "dark", false)
-		k.box(tu, 10.6, tv + s * 2.83, 1.0, 1.9, 0.1, "dark", false)
-	for i in 4:
-		_win(k, -4.6 + i * 5.0, 2.2, -10.4, 2.0, 3.6, "caen", -1.0)
-	for i in 3:
-		_win(k, -4.6 + i * 4.4, 2.2, 10.4, 2.0, 3.6, "caen")
-	_win_u(k, -14.8, 2.0, -0.1, 3.0, 3.8, "caen", -1.0)
-	return Landmarks._batch(k, "St Nicholas Church")
-
-
-## Restoration House, Crow Lane: red-brick E-plan front. Tiled roofs, gabled wings, the shaped gable
-## of the porch bay and tall stacks, added to the mapped block. +v faces Crow Lane.
-static func _restoration_house() -> Node3D:
-	var k := _kit(Vector2(-1777.11, 414.44), Vector2(-0.4704, 0.8825), 10.7)
-	var top := 11.8
-	k.roof(0, top, -4.4, 27.9, 3.2, 10.2, "rx_tile")
-	_roof_v(k, -10.6, top, 0.0, 6.6, 3.0, 19.0, "rx_tile")
-	_roof_v(k, 10.9, top, -0.95, 6.2, 3.0, 17.1, "rx_tile")
-	k.box(-10.6, -0.4, 9.2, 6.3, top + 0.4, 0.6, "rx_gbrick", false)
-	_gable(k, -10.6, top, 9.2, 6.3, 3.1, 0.6, "rx_gbrick")
-	k.box(10.9, -0.4, 7.3, 5.9, top + 0.4, 0.6, "rx_gbrick", false)
-	_gable(k, 10.9, top, 7.3, 5.9, 3.1, 0.6, "rx_gbrick")
-	k.box(0.2, -0.4, 1.0, 15.5, top + 0.4, 0.6, "rx_gbrick", false)
-	for h: float in [1.2, 4.7, 8.2]:
-		_win(k, -10.6, h, 9.5, 1.6, 2.1, "rx_paint")
-		_win(k, 10.9, h, 7.6, 1.6, 2.1, "rx_paint")
-		for u: float in [-5.6, 3.2, 6.1]:
-			_win(k, u, h, 1.3, 1.3, 2.0, "rx_paint")
-	k.box(-1.35, -0.4, 2.2, 4.6, top + 1.6, 1.9, "rx_gbrick", false)       # porch bay
-	k.box(-1.35, top + 1.0, 2.3, 5.0, 0.25, 2.2, "portland", false)
-	_gable(k, -1.35, top + 1.2, 2.85, 4.6, 2.5, 0.6, "rx_gbrick", 5)
-	_win(k, -1.35, 4.5, 3.15, 1.7, 2.6, "rx_paint")
-	_win(k, -1.35, 8.5, 3.15, 1.7, 2.2, "rx_paint")
-	k.box(-1.35, 0, 3.2, 1.5, 2.5, 0.1, "rx_door", false)
-	for c: Vector2 in [Vector2(-10.6, -2.0), Vector2(10.9, -2.5), Vector2(-4.5, -6.5), Vector2(5.0, -6.5)]:
-		k.box(c.x, top + 0.4, c.y, 1.3, 5.0, 1.3, "rx_gbrick", false)
-		k.box(c.x, top + 5.4, c.y, 1.5, 0.2, 1.5, "portland", false)
-	return Landmarks._batch(k, "Restoration House")
+	return LmChatham._blender("st_nicholas_rochester.glb", "St Nicholas Church", -1844.37, 7.2, 65.92, [-1861.8, 61.4, -1845.9, 47.9, -1838.9, 56.3, -1831.4, 65.5, -1834.1, 67.7, -1831.2, 70.8, -1829.7, 72.6, -1840.3, 81.8, -1844.7, 76.9, -1847.0, 79.0], 19.0)
 
 
 ## The Golden Lion: cream ground floor under a black fascia with gilt lettering, red brick above,
@@ -709,35 +691,6 @@ static func _st_margarets() -> Node3D:
 	return Landmarks._batch(k, "St Margarets Church")
 
 
-## Fort Clarence (1812): a brown-brick gun tower with round corner turrets and a stone corbel band
-## under the battlements; now flats, with a glazed barrel roof.
-static func _fort_clarence() -> Node3D:
-	var k := _kit(Vector2(-2248.99, 932.62), Vector2(0.2833, -0.9590), 43.5)
-	var H := 14.0
-	k.box(3.2, 0, 0.2, 13.2, H, 18.0, "rx_bbrick")
-	k.box(-6.3, 0, 0, 6.6, H, 13.0, "rx_bbrick")
-	for c: Vector2 in [Vector2(9.4, -6.6), Vector2(9.6, 6.9), Vector2(-5.2, -8.9), Vector2(-5.5, 8.9)]:
-		k.cyl(c.x, 0, c.y, 2.3, 2.5, 16.4, "rx_bbrick", 14)
-		k.cyl(c.x, 12.2, c.y, 2.6, 2.6, 0.35, "portland", 14)
-		k.cyl(c.x, 16.4, c.y, 2.45, 2.45, 0.3, "portland", 14)
-	k.box(3.2, 12.1, 0.2, 13.7, 0.5, 18.5, "portland", false)
-	k.merlons(-2.6, -8.3, 9.0, -8.3, H, "rx_bbrick")
-	k.merlons(-2.6, 8.7, 9.0, 8.7, H, "rx_bbrick")
-	k.merlons(9.3, -4.0, 9.3, 4.4, H, "rx_bbrick")
-	k.merlons(-9.1, -5.5, -9.1, 5.5, H, "rx_bbrick")
-	k.box(2.0, H, 0.2, 9.4, 0.4, 12.6, "lead", false)
-	k.cyl(2.0, H - 8.2, 0.2, 4.2, 4.2, 12.0, "glass", 20)                   # barrel roof, lying along v
-	_rot(k, Basis(Vector3.RIGHT, PI * 0.5))
-	for h: float in [2.6, 6.0, 9.3]:
-		for d: float in [-2.7, 0.0, 2.7]:
-			if h > 3.0 or d != 0.0:
-				_win_u(k, 9.8, h, 0.2 + d, 1.1, 1.9, "portland")
-			_win(k, 3.4 + d, h, 9.2, 1.1, 1.9, "portland")
-			_win(k, 3.4 + d, h, -8.8, 1.1, 1.9, "portland", -1.0)
-	k.box(9.85, 0, 0.2, 0.1, 2.5, 1.4, "rx_blue", false)
-	return Landmarks._batch(k, "Fort Clarence")
-
-
 ## St Matthew's, Borstal: a small ragstone Gothic church, steep roof, lancets and a bellcote on the
 ## west gable (-u).
 static func _st_matthews() -> Node3D:
@@ -760,23 +713,6 @@ static func _st_matthews() -> Node3D:
 
 
 # ------------------------------------------------------------------------------------------ second pass
-
-## The gilded ship weather vane on the Guildhall's cupola (the cupola itself is in landmarks.gd; its
-## finial ends about 21.4 m above the kit base).
-static func _guildhall_ship() -> Node3D:
-	var k := _kit(Vector2(-1876.47, -99.35), Vector2(0.8554, -0.5180), 6.5)
-	var h := 21.2
-	k.box(0, h, 0, 1.5, 0.28, 0.36, "rx_gold", false)             # hull
-	k.box(0.75, h + 0.2, 0, 0.35, 0.3, 0.3, "rx_gold", false)     # stern castle
-	k.box(-0.95, h + 0.22, 0, 0.6, 0.05, 0.05, "rx_gold", false)  # bowsprit
-	for i in 3:
-		var u := (i - 1) * 0.48
-		var mh := 1.5 if i == 1 else 1.2
-		k.box(u, h + 0.28, 0, 0.05, mh, 0.05, "rx_gold", false)
-		k.box(u, h + 0.5, 0, 0.04, 0.34, 0.5, "rx_gold", false)
-		k.box(u, h + 0.95, 0, 0.04, 0.28, 0.4, "rx_gold", false)
-	return Landmarks._batch(k, "Guildhall Weather Vane")
-
 
 ## The Royal Crown, at the Rochester end of the bridge: yellow stock brick over a dark pub front,
 ## white sashes, a slate mansard with dormers and tall stacks. +u faces the Esplanade, +v Corporation Street.
@@ -898,218 +834,15 @@ static func _bar_v(k: Landmarks.Kit, u: float, v0: float, h0: float, v1: float, 
 	_rot(k, Basis(Vector3.RIGHT, -atan2(dh, dv)))
 
 
-## Leaded mullioned window in a black timber frame, on a wall face at `v` looking towards +v (out = 1) or -v.
-static func _lwin(k: Landmarks.Kit, u: float, h: float, v: float, w: float, ht: float, out := 1.0) -> void:
-	k.box(u, h, v + out * 0.05, w, ht, 0.12, "eg_timber", false)
-	k.box(u, h + 0.1, v + out * 0.1, w - 0.2, ht - 0.2, 0.06, "eg_lead", false)
-	var n := maxi(1, int(round(w / 0.55)))
-	for i in range(1, n):
-		k.box(u - w * 0.5 + w * i / n, h + 0.1, v + out * 0.13, 0.07, ht - 0.2, 0.05, "eg_timber", false)
-	if ht > 1.25:
-		k.box(u, h + ht * 0.55, v + out * 0.13, w - 0.2, 0.07, 0.05, "eg_timber", false)
-
-
-## The same on a wall face at `u`.
-static func _lwin_u(k: Landmarks.Kit, u: float, h: float, v: float, w: float, ht: float, out := 1.0) -> void:
-	k.box(u + out * 0.05, h, v, 0.12, ht, w, "eg_timber", false)
-	k.box(u + out * 0.1, h + 0.1, v, 0.06, ht - 0.2, w - 0.2, "eg_lead", false)
-	var n := maxi(1, int(round(w / 0.55)))
-	for i in range(1, n):
-		k.box(u + out * 0.13, h + 0.1, v - w * 0.5 + w * i / n, 0.05, ht - 0.2, 0.07, "eg_timber", false)
-	if ht > 1.25:
-		k.box(u + out * 0.13, h + ht * 0.55, v, 0.05, 0.07, w - 0.2, "eg_timber", false)
-
-
-## A tall brick chimney stack with oversailing courses and a pair of pots.
-static func _eg_stack(k: Landmarks.Kit, u: float, v: float, h0: float, h1: float, su := 1.2, sv := 1.2) -> void:
-	k.box(u, h0, v, su, h1 - h0, sv, "eg_brick", false)
-	k.box(u, h1 - 1.0, v, su + 0.16, 0.16, sv + 0.16, "eg_brick", false)
-	k.box(u, h1 - 0.25, v, su + 0.2, 0.25, sv + 0.2, "eg_brick", false)
-	for e: float in [-0.28, 0.28]:
-		k.cyl(u + e * su / 1.2, h1, v, 0.15, 0.19, 0.65, "eg_pot", 8)
-
-
-## One jettied timber-framed bay of the High Street front: brick ground floor with a long mullioned
-## window, two overhanging storeys of black framing and white plaster each with an oriel, and a gable
-## with bargeboards. Nothing below 5.5 m stands more than 0.8 m out from the wall.
-static func _eg_bay(k: Landmarks.Kit, uc: float) -> void:
-	var W := 4.5
-	_lwin(k, uc, 1.35, 0.0, 3.7, 1.35)
-	k.box(uc, 0.95, 0.1, 3.9, 0.14, 0.24, "caen", false)                       # stone sill
-	# first floor
-	k.box(uc, 3.0, 0.15, W, 0.32, 0.8, "eg_timber", false)                     # bressumer
-	k.box(uc, 3.32, 0.1, W - 0.1, 2.5, 0.7, "eg_plaster", false)
-	# second floor, jettied again
-	k.box(uc, 5.82, 0.4, W, 0.3, 1.1, "eg_timber", false)
-	k.box(uc, 6.12, 0.35, W - 0.1, 2.3, 1.0, "eg_plaster", false)
-	k.box(uc, 8.42, 0.4, W + 0.1, 0.24, 1.2, "eg_timber", false)               # tie beam under the gable
-	for e: float in [-1.0, 1.0]:
-		k.box(uc + e * (W * 0.5 - 0.13), 3.32, 0.47, 0.24, 2.5, 0.08, "eg_timber", false)     # corner posts
-		k.box(uc + e * (W * 0.5 - 0.13), 6.12, 0.87, 0.24, 2.3, 0.08, "eg_timber", false)
-		k.box(uc + e * 1.5, 3.32, 0.47, 0.15, 2.5, 0.06, "eg_timber", false)                  # studs by the oriels
-		k.box(uc + e * 1.25, 6.12, 0.87, 0.15, 2.3, 0.06, "eg_timber", false)
-		_bar(k, uc + e * 2.05, 5.75, uc + e * 1.55, 3.4, 0.47, 0.15, 0.06, "eg_timber")       # braces
-		_bar(k, uc + e * 2.05, 8.35, uc + e * 1.3, 6.2, 0.87, 0.15, 0.06, "eg_timber")
-		k.box(uc + e * 1.85, 6.12, 0.36, 0.1, 2.3, 1.02, "eg_timber", false)                  # cheek framing
-		_bar(k, uc + e * 2.45, 8.62, uc, 11.6, 1.03, 0.3, 0.1, "eg_timber")                   # bargeboards
-		k.box(uc + e * 0.9, 2.7, 0.3, 0.16, 0.34, 0.5, "eg_timber", false)                    # jetty brackets
-	# oriels: shallow on the first floor, deeper on the second
-	k.box(uc, 3.95, 0.6, 2.8, 1.5, 0.3, "eg_timber", false)
-	k.box(uc, 4.07, 0.76, 2.6, 1.26, 0.04, "eg_lead", false)
-	k.box(uc, 3.83, 0.6, 3.0, 0.12, 0.4, "eg_timber", false)
-	k.box(uc, 6.55, 1.05, 2.3, 1.35, 0.4, "eg_timber", false)
-	k.box(uc, 6.67, 1.26, 2.1, 1.11, 0.04, "eg_lead", false)
-	k.box(uc, 6.43, 1.05, 2.5, 0.12, 0.5, "eg_timber", false)
-	k.box(uc, 7.9, 1.05, 2.5, 0.1, 0.5, "eg_timber", false)
-	for i in range(-2, 3):
-		k.box(uc + i * 0.52, 4.07, 0.78, 0.07, 1.26, 0.04, "eg_timber", false)
-		if absi(i) < 2:
-			k.box(uc + i * 0.52, 6.67, 1.28, 0.07, 1.11, 0.04, "eg_timber", false)
-	k.box(uc, 4.75, 0.78, 2.6, 0.07, 0.04, "eg_timber", false)
-	k.box(uc, 7.3, 1.28, 2.1, 0.07, 0.04, "eg_timber", false)
-	# gable
-	_roof_v(k, uc, 8.66, 0.85, 4.4, 2.8, 0.2, "eg_plaster")
-	_lwin(k, uc, 9.15, 0.93, 1.0, 0.8)
-	k.box(uc, 10.25, 0.96, 1.7, 0.14, 0.06, "eg_timber", false)
-	_roof_v(k, uc, 8.66, -1.2, 4.9, 2.95, 4.5, "eg_tile")
-
-
-## Eastgate House (1590-91), High Street: the whole house on its mapped outline, replacing the generic
-## block. +u runs south along the High Street front, +v is out towards the street. Red brick ranges
-## under tiled roofs; two jettied timber-framed gabled bays to the street; white rendered gables to the
-## north; on the garden (south) side the chimney gable, the octagonal brick stair turret with its
-## gabled cap, the three-storey glazed bay, the porch and a second bay; rubble stone and render behind.
+## Eastgate House (1590-91), High Street: the Blender model on its mapped outline (docs/gemini/landmarks/eastgate_house.md),
+## including the garden railings and gate. Called from Landmarks.eastgate().
 static func eastgate_house() -> Node3D:
-	_materials()
-	var k := _kit(Vector2(-1656.83, 310.94), Vector2(0.475, 0.88), 5.35)
-	var E := 6.6        # eaves of the brick ranges (the surveyed wall height is 6.8 m, the ridge 11.6 m)
-	# the three ranges
-	k.box(0, -0.6, -3.5, 14.1, E + 0.6, 7.0, "eg_brick")
-	k.box(0.1, -0.6, -11.0, 14.3, E + 0.6, 8.0, "eg_brick")
-	k.box(2.55, -0.6, -17.5, 10.1, E + 0.6, 5.0, "eg_brick")
-	k.roof(0, E, -3.5, 14.5, 4.6, 7.5, "eg_tile")
-	k.roof(0.1, E, -11.0, 14.7, 4.2, 8.4, "eg_tile")
-	k.roof(2.55, E, -17.5, 10.5, 3.2, 5.4, "eg_tile")
-	k.box(2.35, E, -1.7, 9.3, 2.06, 3.5, "eg_brick", false)                    # third storey behind the timber bays
-	# High Street front
-	k.box(0, -0.6, 0.06, 14.1, 1.1, 0.14, "caen", false)                       # stone plinth
-	_eg_bay(k, 0.0)
-	_eg_bay(k, 4.7)
-	k.box(-4.7, 3.1, 0.04, 4.7, 0.16, 0.1, "eg_brick", false)                  # brick string on the north part
-	_lwin(k, -4.7, 1.2, 0.0, 1.6, 1.5)
-	_lwin(k, -4.7, 3.9, 0.0, 2.4, 1.5)
-	k.box(-2.42, 0.5, 0.05, 0.16, E - 0.5, 0.12, "eg_timber", false)           # rainwater pipe
-	# north side: brick below, white render and gables above
-	k.roof(-7.0, E, -3.5, 0.2, 4.3, 6.9, "eg_plaster")
-	k.roof(-7.0, E, -11.0, 0.2, 3.9, 7.7, "eg_plaster")
-	k.roof(-2.45, E, -17.5, 0.2, 2.9, 4.7, "eg_plaster")
-	k.box(-7.1, 3.3, -11.0, 0.12, E - 3.3, 8.0, "eg_plaster", false)
-	k.box(-7.1, 5.4, -3.5, 0.12, E - 5.4, 7.0, "eg_plaster", false)
-	k.box(-2.55, 3.3, -17.5, 0.12, E - 3.3, 5.0, "eg_plaster", false)
-	for g: Array in [[-7.22, -3.5, 3.75, 4.6], [-7.22, -11.0, 4.2, 4.2], [-2.67, -17.5, 2.7, 3.2]]:
-		for e: float in [-1.0, 1.0]:
-			_bar_v(k, g[0], g[1] + e * g[2], E - 0.05, g[1], E + g[3], 0.28, 0.1, "eg_timber")
-	_lwin_u(k, -7.05, 3.7, -3.5, 2.2, 1.4, -1.0)
-	_lwin_u(k, -7.05, 1.0, -2.6, 1.5, 1.5, -1.0)
-	_lwin_u(k, -7.12, 7.5, -3.5, 1.3, 1.0, -1.0)
-	_lwin_u(k, -7.16, 4.1, -11.0, 2.4, 1.5, -1.0)
-	_lwin_u(k, -7.05, 1.0, -9.6, 1.6, 1.4, -1.0)
-	_lwin_u(k, -7.12, 7.4, -11.0, 1.3, 0.9, -1.0)
-	_lwin_u(k, -2.61, 4.2, -17.5, 1.5, 1.2, -1.0)
-	# back (east): a rendered gable on the middle range; rubble stone, a long window band and render on the rear range
-	_roof_v(k, -4.75, E, -14.95, 4.3, 2.8, 0.2, "eg_plaster")
-	_roof_v(k, -4.75, E, -13.0, 4.7, 3.0, 4.4, "eg_tile")
-	for e: float in [-1.0, 1.0]:
-		_bar(k, -4.75 + e * 2.35, E - 0.05, -4.75, E + 3.0, -15.17, 0.28, 0.1, "eg_timber")
-	_lwin(k, -4.75, 3.9, -15.0, 1.8, 1.3, -1.0)
-	_lwin(k, -4.75, 1.0, -15.0, 1.6, 1.4, -1.0)
-	_lwin(k, -4.75, 7.2, -15.05, 1.1, 0.9, -1.0)
-	k.box(2.55, -0.6, -20.06, 10.1, 3.2, 0.14, "rag", false)
-	_lwin(k, 2.55, 2.6, -20.0, 8.2, 1.2, -1.0)
-	k.box(2.55, 3.8, -20.06, 10.1, E - 3.8, 0.12, "eg_plaster", false)
-	_lwin(k, 5.0, 4.6, -20.1, 1.7, 1.0, -1.0)
-	# garden side: gable ends
-	k.roof(7.05, E, -3.5, 0.3, 4.4, 7.1, "eg_brick")
-	k.roof(7.2, E, -11.0, 0.3, 4.0, 8.0, "eg_brick")
-	k.roof(7.55, E, -17.5, 0.2, 2.9, 4.7, "eg_plaster")
-	for g: Array in [[7.42, -11.0, 4.2, 4.2], [7.72, -17.5, 2.7, 3.2]]:
-		for e: float in [-1.0, 1.0]:
-			_bar_v(k, g[0], g[1] + e * g[2], E - 0.05, g[1], E + g[3], 0.28, 0.1, "eg_timber")
-	_lwin_u(k, 7.36, 7.5, -11.0, 1.4, 1.0)
-	_lwin_u(k, 7.25, 5.1, -11.0, 1.7, 1.2)
-	_lwin_u(k, 7.66, 7.3, -17.5, 1.2, 0.9)
-	# chimney breast on the south gable, and the stacks
-	k.box(7.1, -0.6, -1.1, 0.3, 9.2, 1.9, "eg_brick", false)
-	k.box(7.26, 7.6, -1.1, 0.06, 1.0, 1.0, "caen", false)                      # stone panel on the stack
-	_eg_stack(k, 6.5, -1.1, 6.0, 13.3, 1.3, 1.8)
-	_eg_stack(k, 1.6, -7.2, 7.4, 13.4)
-	_eg_stack(k, -1.3, -7.2, 7.4, 13.1)
-	_eg_stack(k, 3.6, -14.0, 7.2, 12.6)
-	# octagonal stair turret: four stages of brick with moulded strings, small arched lights, gabled cap
-	var tu := 6.3
-	var tv := -3.2
-	k.cyl(tu, -0.6, tv, 1.75, 1.75, 10.9, "eg_brick", 8)
-	_rot(k, Basis(Vector3.UP, PI / 8.0))
-	for h: float in [2.55, 5.2, 7.85, 10.1]:
-		k.cyl(tu, h, tv, 1.88, 1.88, 0.2, "eg_brick", 8)
-		_rot(k, Basis(Vector3.UP, PI / 8.0))
-	for h: float in [1.1, 3.5, 6.1, 8.6]:
-		k.box(tu + 1.62, h, tv, 0.08, 0.95, 0.6, "eg_lead", false)
-		k.box(tu + 1.6, h + 0.95, tv, 0.1, 0.16, 0.8, "eg_brick", false)
-	k.cyl(tu, 10.3, tv, 1.8, 1.8, 1.2, "eg_brick", 8)
-	_rot(k, Basis(Vector3.UP, PI / 8.0))
-	for d: float in [-0.75, 0.0, 0.75]:
-		k.box(tu + 1.68, 10.5, tv + d * 0.75, 0.08, 0.7, 0.42, "eg_lead", false)
-	k.roof(tu, 11.5, tv, 3.9, 1.5, 3.9, "eg_tile")
-	k.roof(tu + 1.7, 11.5, tv, 0.14, 1.3, 3.4, "eg_plaster")
-	for e: float in [-1.0, 1.0]:
-		_bar_v(k, tu + 1.86, tv + e * 1.95, 11.45, tv, 13.0, 0.24, 0.1, "eg_timber")
-	# three-storey glazed bay beside the turret, under a tiled cap
-	var bu := 6.4
-	var bv := -7.25
-	k.cyl(bu, -0.6, bv, 1.6, 1.6, 9.1, "eg_brick", 8)
-	_rot(k, Basis(Vector3.UP, PI / 8.0))
-	for h: float in [0.9, 3.75, 6.5]:
-		k.cyl(bu, h, bv, 1.64, 1.64, 1.75, "eg_lead", 8)
-		_rot(k, Basis(Vector3.UP, PI / 8.0))
-		for hh: float in [h - 0.14, h + 0.85, h + 1.75]:
-			k.cyl(bu, hh, bv, 1.7, 1.7, 0.14, "eg_timber", 8)
-			_rot(k, Basis(Vector3.UP, PI / 8.0))
-		for a: float in [-67.5, -22.5, 22.5, 67.5]:
-			k.box(bu + 1.69 * cos(deg_to_rad(a)), h, bv + 1.69 * sin(deg_to_rad(a)), 0.16, 1.75, 0.16, "eg_timber", false)
-			_rot(k, Basis(Vector3.UP, -deg_to_rad(a)))
-		for a: float in [-45.0, 0.0, 45.0]:
-			k.box(bu + 1.54 * cos(deg_to_rad(a)), h, bv + 1.54 * sin(deg_to_rad(a)), 0.06, 1.75, 0.07, "eg_timber", false)
-			_rot(k, Basis(Vector3.UP, -deg_to_rad(a)))
-	k.cyl(bu, 8.5, bv, 0.05, 1.95, 1.7, "eg_tile", 8)
-	_rot(k, Basis(Vector3.UP, PI / 8.0))
-	# porch: brick with a hipped tiled roof and a pedimented stone doorway
-	k.box(8.05, -0.6, -11.0, 1.6, 4.2, 2.8, "eg_brick")
-	k.cyl(8.05, 3.6, -11.0, 0.05, 2.0, 1.4, "eg_tile", 4)
-	_rot(k, Basis(Vector3.UP, PI * 0.25))
-	k.box(8.88, 0, -11.0, 0.12, 2.7, 1.8, "caen", false)
-	k.box(8.93, 0, -11.0, 0.08, 2.2, 1.0, "dark", false)
-	_gable_u(k, 8.9, 2.7, -11.0, 2.1, 0.6, 0.18, "caen")
-	_lwin(k, 8.05, 1.2, -9.6, 1.0, 1.2)
-	# second bay towards the back, with a lean-to tiled top
-	k.box(8.0, -0.6, -15.9, 1.0, 6.6, 3.2, "eg_brick")
-	_lwin_u(k, 8.5, 1.0, -15.9, 2.7, 1.4)
-	_lwin_u(k, 8.5, 3.8, -15.9, 2.7, 1.4)
-	_bar(k, 7.3, 6.75, 8.75, 5.95, -15.9, 0.14, 3.5, "eg_tile")
-	# garden railings and gate along the High Street, south of the house
-	for u: float in [7.4, 9.7, 11.3, 12.9]:
-		k.box(u, 0, 0.1, 0.16, 2.3 if u > 9.0 and u < 12.0 else 1.9, 0.16, "rx_black", false)
-	for h: float in [0.25, 1.6]:
-		k.box(8.55, h, 0.1, 2.3, 0.06, 0.05, "rx_black", false)
-		k.box(12.1, h, 0.1, 1.6, 0.06, 0.05, "rx_black", false)
-		k.box(10.5, h, 0.1, 1.6, 0.06, 0.05, "rx_black", false)
-	for i in 30:
-		k.box(7.5 + i * 0.18, 0.2, 0.1, 0.035, 1.6, 0.035, "rx_black", false)
-	_bar(k, 9.7, 2.3, 10.5, 3.0, 0.1, 0.07, 0.06, "rx_black")                  # overthrow
-	_bar(k, 10.5, 3.0, 11.3, 2.3, 0.1, 0.07, 0.06, "rx_black")
-	k.box(10.5, 3.0, 0.1, 0.4, 0.55, 0.4, "lamp", false)
-	k.cyl(10.5, 3.55, 0.1, 0.03, 0.26, 0.22, "rx_black", 6)
-	return Landmarks._batch(k, "Eastgate House")
+	return LmChatham._blender("eastgate_house.glb", "Eastgate House", -1656.83, 5.35, 310.94,
+		[-1656.8, 302.7, -1658.8, 303.9, -1660.2, 304.7, -1653.5, 317.1, -1653.2, 317.0, -1652.2, 316.5,
+		 -1650.8, 316.7, -1649.4, 315.9, -1649.1, 314.9, -1648.2, 314.5, -1647.4, 314.8, -1645.8, 314.0,
+		 -1645.8, 313.3, -1644.9, 312.8, -1644.3, 314.1, -1641.7, 312.9, -1642.4, 311.6, -1640.7, 310.7,
+		 -1639.6, 311.2, -1638.1, 310.5, -1637.9, 309.2, -1636.0, 308.4, -1640.3, 299.3, -1645.0, 301.5,
+		 -1647.0, 297.7], 16.85)
 
 
 ## Charles Dickens' Swiss chalet in the garden behind Eastgate House: two storeys of ochre boards,
@@ -1139,127 +872,50 @@ static func _dickens_chalet() -> Node3D:
 	return Landmarks._batch(k, "Charles Dickens Chalet")
 
 
-## The Guildhall (1687): a new face on its recessed High Street front. An open colonnade of paired
-## white Doric columns, dark red-brown brick above with four tall sashes and stone dressings, a white
-## modillion cornice and a segmental pediment with a pale blue tympanum carrying the arms.
-## The Corn Exchange (1706), north side of the High Street. Wikipedia (coordinates 51.3901 N 0.5038 E, which
-## fall in the mapped block shared by OlÃ© and its narrow neighbour) and Street View by eye, Oct 2026: red brick
-## with rusticated quoins, three bays; a central arched doorway between Doric pilasters under a swan-necked
-## pediment; narrow round-headed windows either side; four tall square-headed windows above; a modillioned
-## pediment with an oculus, a cupola with a bell and a vane; and the round white clock (1771) hung on an iron
-## bracket over the street, centred above the door. Laid across the 12.5 m frontage of both mapped buildings.
-static func _corn_exchange() -> Node3D:
-	var k := _front(Vector2(-1836.9, -8.7), Vector2(-1829.6, 1.5), Vector2(-1842.0, -2.0), 6.0)
-	var L := 12.5
-	var top := 9.4
-	k.box(0, -0.4, 0.16, L, top + 0.4, 0.32, "rx_rbrick", false)
-	# rusticated quoins: alternate long and short stone blocks up each corner
-	for e: float in [-1.0, 1.0]:
-		for r in 13:
-			var wide := 0.95 if r % 2 == 0 else 0.6
-			k.box(e * (L * 0.5 - wide * 0.5), r * 0.72, 0.34, wide, 0.66, 0.06, "portland", false)
-	k.box(0, 4.45, 0.36, L, 0.28, 0.1, "portland", false)                    # band between the floors
-	# central doorway: arched opening, fanlight, Doric pilasters, frieze and swan-necked pediment
-	k.box(0, 0, 0.33, 1.9, 2.9, 0.06, "rx_door", false)
-	for i in 6:
-		var a := PI * (i + 0.5) / 6.0
-		k.box(cos(a) * 0.95, 2.9 + sin(a) * 0.95 - 0.12, 0.35, 0.55, 0.24, 0.08, "portland", false)
-		_rot(k, Basis(Vector3.BACK, a - PI * 0.5))
-	k.box(0, 2.95, 0.34, 1.5, 0.7, 0.04, "glass", false)                     # fanlight
-	for e: float in [-1.0, 1.0]:
-		k.box(e * 1.45, 0, 0.42, 0.42, 3.9, 0.22, "portland", false)          # pilasters
-		_bar(k, e * 1.75, 4.55, e * 0.35, 5.25, 0.45, 0.24, 0.3, "portland")   # the two halves of the swan neck
-		k.cyl(e * 0.38, 5.05, 0.5, 0.16, 0.16, 0.12, "portland", 8)
-	k.box(0, 3.9, 0.44, 3.6, 0.5, 0.26, "portland", false)                    # frieze
-	# ground floor: a narrow round-headed window in each outer bay
-	for e: float in [-1.0, 1.0]:
-		for u: float in [3.3, 4.6]:
-			_win(k, e * u, 1.0, 0.32, 0.8, 2.4, "rx_paint")
-			k.cyl(e * u, 3.32, 0.36, 0.4, 0.4, 0.06, "rx_paint", 10)
-			_rot(k, Basis(Vector3.RIGHT, PI * 0.5))
-	# first floor: four tall square-headed sashes with stone keystones
-	for u: float in [-4.4, -1.6, 1.6, 4.4]:
-		_win(k, u, 5.1, 0.32, 1.25, 3.0, "rx_paint")
-		k.box(u, 5.55, 0.42, 1.0, 0.05, 0.04, "rx_paint", false)
-		k.box(u, 8.1, 0.38, 0.36, 0.45, 0.1, "portland", false)
-		k.box(u, 4.98, 0.4, 1.5, 0.12, 0.18, "portland", false)
-	# cornice with modillions, and the pediment over the middle with its oculus
-	k.box(0, top, 0.3, L + 0.3, 0.42, 0.7, "rx_paint", false)
-	for i in 21:
-		k.box((i - 10) * 0.6, top - 0.18, 0.55, 0.2, 0.18, 0.3, "rx_paint", false)
-	for i in 8:
-		var w := 7.2 * (1.0 - i / 8.0)
-		k.box(0, top + 0.42 + i * 0.26, 0.2, w, 0.26, 0.3, "rx_rbrick", false)
-	_bar(k, -3.75, top + 0.38, 0.0, top + 2.6, 0.32, 0.22, 0.5, "rx_paint")
-	_bar(k, 3.75, top + 0.38, 0.0, top + 2.6, 0.32, 0.22, 0.5, "rx_paint")
-	k.cyl(0, top + 1.2, 0.36, 0.42, 0.42, 0.05, "rx_paint", 12)
-	_rot(k, Basis(Vector3.RIGHT, PI * 0.5))
-	k.cyl(0, top + 1.2, 0.39, 0.3, 0.3, 0.05, "glass", 12)
-	_rot(k, Basis(Vector3.RIGHT, PI * 0.5))
-	# cupola with a bell, a lead cap and a vane, behind the pediment
-	k.box(0, top + 0.4, -1.6, 1.6, 1.4, 1.6, "rx_paint", false)
-	k.cyl(0, top + 1.8, -1.6, 0.62, 0.62, 1.2, "rx_paint", 8)
-	k.cyl(0, top + 2.2, -1.6, 0.3, 0.3, 0.4, "rx_bronze", 8)
-	k.cyl(0, top + 3.0, -1.6, 0.05, 0.72, 0.8, "lead", 8)
-	k.cyl(0, top + 3.8, -1.6, 0.03, 0.03, 0.9, "rx_gold", 4)
-	k.box(0.2, top + 4.4, -1.6, 0.8, 0.22, 0.03, "rx_gold", false)
-	# the clock: a white dial in a gilded rim, faces up and down the street, on a scrolled iron bracket
-	var cv := 2.3
-	var ch := 7.9
-	k.cyl(0, ch, cv, 1.02, 1.02, 0.36, "rx_black", 24)
-	_rot(k, Basis(Vector3.BACK, PI * 0.5))
-	k.cyl(0, ch, cv, 0.94, 0.94, 0.4, "rx_paint", 24)
-	_rot(k, Basis(Vector3.BACK, PI * 0.5))
-	for s: float in [-1.0, 1.0]:
-		for hr in 12:
-			var a := TAU * hr / 12.0
-			k.box(s * 0.21, ch + cos(a) * 0.78 - 0.08, cv + sin(a) * 0.78, 0.02, 0.16, 0.05, "rx_black", false)
-		k.box(s * 0.215, ch - 0.02, cv, 0.02, 0.6, 0.05, "rx_black", false)            # hands
-		k.box(s * 0.215, ch, cv + 0.22, 0.02, 0.05, 0.45, "rx_black", false)
-	k.box(0, ch + 1.02, cv * 0.5, 0.12, 0.12, cv + 0.6, "rx_black", false)                # bracket arm
-	_bar(k, 0.0, ch + 1.6, 0.0, ch - 0.6, 0.2, 0.1, 0.1, "rx_black")
-	k.box(0, ch + 1.0, 0.35, 0.5, 0.9, 0.12, "rx_black", false)                         # wall plate
-	for i in 5:
-		var t := i / 4.0
-		k.box(0, ch + 1.14 + sin(t * PI) * 0.5, cv * t, 0.06, 0.06, cv / 4.0, "rx_black", false)   # scroll
-	k.cyl(0, ch + 1.02, cv, 0.05, 0.1, 0.35, "rx_gold", 8)                              # finial
-	k.cyl(0, ch - 1.4, cv, 0.12, 0.04, 0.4, "rx_gold", 8)
-	return Landmarks._batch(k, "Corn Exchange")
+## Village churches with no hand-made landmark, drawn with the Blender parish_church model (34.84 m long, west
+## tower at -x): [tile key, name, centre x, centre z, long dimension of the footprint, axis degrees, ground].
+const PARISH_CHURCHES := [
+	["-1_-8", "St James's, Cooling", -251.5, -7217.0, 34.0, -7.6, 11.5],
+	["-6_4", "St John the Baptist, Halling", -5750.4, 4590.3, 33.1, -12.9, 9.4],
+	["-7_-3", "Shorne parish church", -6971.8, -2541.5, 37.1, 22.6, 73.0],
+	["-8_-5", "St Mary the Virgin", -7657.5, -4039.5, 34.2, 0.4, 34.2],
+	["7_4", "St Michael and All Angels", 7616.4, 4658.9, 29.2, 0.7, 55.6],
+]
 
 
-static func _guildhall_front() -> Node3D:
-	var k := _front(Vector2(-1887.1, -100.7), Vector2(-1879.6, -87.8), Vector2(-1890.0, -92.0), 6.8)
-	var L := 14.9
-	var top := 10.8
-	k.box(0, -0.3, 0.06, L, 4.2, 0.12, "dark", false)                          # the shadowed walk behind the columns
-	for u: float in [-6.95, -4.3, -3.7, -1.35, -0.75, 0.75, 1.35, 3.7, 4.3, 6.95]:
-		k.cyl(u, 0.25, 0.42, 0.19, 0.23, 3.45, "rx_paint", 12)
-		k.box(u, 0, 0.42, 0.56, 0.25, 0.56, "rx_paint", false)
-		k.box(u, 3.7, 0.42, 0.56, 0.16, 0.56, "rx_paint", false)
-	k.box(0, 3.86, 0.36, L, 0.7, 0.72, "rx_paint", false)                      # entablature
-	k.box(0, 4.56, 0.22, L, top - 4.56, 0.45, "rx_gbrick", false)
-	for e: float in [-1.0, 1.0]:
-		k.box(e * (L * 0.5 - 0.3), 4.56, 0.26, 0.6, top - 4.56, 0.5, "portland", false)       # stone quoin strips
-		for u: float in [2.2, 5.3]:
-			_win(k, e * u, 5.5, 0.45, 1.45, 3.5, "rx_paint")
-			k.box(e * u, 7.2, 0.55, 1.25, 0.07, 0.05, "rx_paint", false)
-			k.box(e * u, 5.6, 0.55, 0.07, 3.3, 0.05, "rx_paint", false)
-			k.box(e * u, 9.0, 0.5, 0.4, 0.55, 0.12, "portland", false)         # keystone
-			k.box(e * u, 5.35, 0.5, 1.7, 0.15, 0.2, "portland", false)         # sill
-	k.box(0, 6.0, 0.5, 0.9, 1.7, 0.12, "portland", false)                      # carved cartouche between the windows
-	k.box(0, top, 0.4, L + 0.4, 0.5, 0.9, "rx_paint", false)                   # cornice
-	for i in 25:
-		k.box((i - 12) * 0.6, top - 0.22, 0.6, 0.22, 0.22, 0.4, "rx_paint", false)
-	var R := 5.82
-	var ch := top + 0.5 + 1.9 - R
-	for i in 7:
-		var y := top + 0.5 + i * 0.26
-		var hw := sqrt(maxf(0.0, R * R - (y + 0.26 - ch) * (y + 0.26 - ch)))
-		k.box(0, y, 0.3, hw * 2.0, 0.26, 0.3, "rx_sky", false)
-	for j in 15:
-		var a := -0.831 + 1.662 * j / 14.0
-		k.box(R * sin(a), ch + R * cos(a) - 0.15, 0.42, 0.95, 0.3, 0.7, "rx_paint", false)
-		_rot(k, Basis(Vector3.BACK, -a))
-	k.box(0, top + 0.9, 0.5, 1.3, 1.1, 0.1, "rx_paint", false)                 # the royal arms
-	k.box(0, top + 1.1, 0.56, 0.7, 0.7, 0.04, "rx_gold", false)
-	return Landmarks._batch(k, "Guildhall Front")
+static func _parish_church(ch: Array) -> Node3D:
+	var x: float = ch[2]
+	var z: float = ch[3]
+	var g: float = ch[6]
+	var s := clampf(float(ch[4]) / 34.84, 0.8, 1.15)
+	var yaw := -deg_to_rad(float(ch[5]))
+	# collision: the model's own plan (34.84 x 13.6 m, scaled), turned onto the footprint's axis
+	var ax := Vector2(cos(yaw), -sin(yaw))
+	var side := Vector2(-ax.y, ax.x)
+	var hl := 17.42 * s
+	var hw := 6.8 * s
+	var foot: Array = []
+	for c: Vector2 in [Vector2(-hl, -hw), Vector2(hl, -hw), Vector2(hl, hw), Vector2(-hl, hw)]:
+		var p := Vector2(x, z) + ax * c.x + side * c.y
+		foot.append_array([p.x, p.y])
+	var root: Node3D = LmChatham._blender("parish_church.glb", String(ch[1]), x, g, z, foot, g + 7.0)
+	if root.get_child_count() > 0:
+		var inst := root.get_child(0) as Node3D
+		inst.rotation.y = yaw
+		inst.scale = Vector3.ONE * s
+	return root
+
+## The pale green riveted railway bridge over the High Street at St Margaret's Banks (Blender model over the
+## generated decks of the two tracks): collision only round its six kerb-edge columns.
+static func _hs_bridge() -> Node3D:
+	var root: Node3D = LmChatham._blender("hs_rail_bridge.glb", "High Street railway bridge", HS_BRIDGE.x, 0.0, HS_BRIDGE.y, [], 0.0)
+	var body := StaticBody3D.new()
+	for c: Vector3 in HS_BRIDGE_COLS:
+		var cs := CollisionShape3D.new()
+		var sh := BoxShape3D.new()
+		sh.size = Vector3(0.76, HS_BRIDGE_SPRING - c.z + 0.4, 0.76)
+		cs.shape = sh
+		cs.position = Vector3(c.x, (HS_BRIDGE_SPRING + c.z - 0.4) * 0.5, c.y)
+		body.add_child(cs)
+	root.add_child(body)
+	return root

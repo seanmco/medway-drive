@@ -1,0 +1,15 @@
+covered_slip: 1662 verts, 2556 tris, 8 materials
+ropery_section: 2838 verts, 3106 tris, 11 materials
+ropery_end: 1018 verts, 1274 tris, 9 materials
+dockyard_guard_house: 614 verts, 896 tris, 10 materials
+fort_amherst_bastion: 252 verts, 398 tris, 5 materials
+slipway_apron: 16 verts, 24 tris, 2 materials
+capstan: 260 verts, 446 tris, 4 materials
+bollard_dock: 72 verts, 156 tris, 1 materials
+anchor: 228 verts, 400 tris, 2 materials
+cannon_on_carriage: 268 verts, 476 tris, 2 materials
+dock_crane: 568 verts, 904 tris, 7 materials
+covered_slip: origin game (-204.3, -720.2), ground 4.5, rotation baked (local axis -33.69 deg)
+fort_amherst_bastion: gun spots behind embrasures (local x, y, z, facing deg in Blender plan): [(-3.67, 7.26, 7.0, -130.0), (-9.07, 11.78, 7.0, -130.0), (3.67, 7.26, 7.0, -50.0), (9.07, 11.78, 7.0, -50.0)]
+fort_amherst_bastion: sally port centre local (-9.45, 5.84), opening 2.8 x 3.8 m
+DONE

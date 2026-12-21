@@ -1,0 +1,1531 @@
+extends Node3D
+## Pedestrians (roadmap 1.7.0, knocks 1.8.0): pooled walkers on the per-tile walking graphs
+## (scripts/walk_graph.gd) within about 150 m of the player. They walk the pavements and footpaths, wait at
+## crossings for a gap in the traffic (or for cars to stop at marked crossings), cross briskly, step back on to
+## the kerb or jump aside when a car comes at them, stop now and then (window shopping), and run off when
+## someone near them is knocked down. A car that hits one at speed turns them into a ragdoll
+## (scripts/ragdoll.gd); they get up after a few seconds, or are cleared.
+## Density follows the setting, the time of day (DayNight.hour) and the place (shops and cafes nearby,
+## from data/places.json).
+##
+## Cost: walkers are plain packed arrays (no node each). The nearest NEAR_FIGS (24) within 40 m of the camera
+## get a full scripts/figure.gd figure from a pool; everyone else is one instance of a single MultiMesh (one
+## draw call, colours from a palette in the shader). Each walker thinks 5 times a second (staggered: 1/12 of
+## them each frame); moving them is a few float operations a frame. Car hit tests run each physics step only
+## for walkers next to a moving car. No per-frame allocation (people_near() returns a new array per call).
+## 2.0.0 skinned characters (docs/CHARACTERS.md): the looks are the eight reference pedestrians
+## (figure.gd REF_LOOKS), 12 variations of them and 12 random outfits, each with its outfit, props and far
+## stand-in set explicitly; the near figures are the Blender characters (LOD0 within 12 m, LOD1 to 40 m); the far
+## crowd is 8 MultiMeshes, one per textured far stand-in (8 draw calls), tinted per look in the shader. A car or
+## fist knock starts the ragdoll in the walker's figure pose. Windowed budget check:
+##   godot --path . --script res://tools/crowd_test.gd -- --budget [--capsule]
+##
+## ---------------------------------------------------------------------------------------------
+## INTEGRATION (main.gd; the integration agent does this)
+##  1. Preloads and fields:
+##       const Pedestrians = preload("res://scripts/pedestrians.gd")
+##       const WalkGraph = preload("res://scripts/walk_graph.gd")
+##       var pedestrians: Node3D
+##     (ragdolls first: see scripts/ragdoll.gd; `var ragdolls` must exist on main before pedestrians.setup)
+##  2. In _setup_world, after the traffic, player/car_entry and ragdolls are made:
+##       pedestrians = Pedestrians.new(); pedestrians.name = "Pedestrians"; add_child(pedestrians)
+##       pedestrians.setup(self)
+##       traffic.set_people_provider(pedestrians.people_near)
+##       pedestrians.set_density(<settings pedestrian density, 0..2, default 1.0>)
+##  3. In _job(key) (worker thread), right after `var res := TileBuilder.build(data if data is Array else [], key)`:
+##       res["walk"] = WalkGraph.new().build(res, data if data is Array else [], key)
+##     (about 30-70 ms per town-centre tile on the worker, measured by tools/walk_graph_real.gd).
+##     Skip for key == "global".
+##  4. In _tile_ready(key), after `t.state = "ready"`:
+##       if res.has("walk"): pedestrians.add_tile(key, res.walk)
+##       else: pedestrians.add_tile(key, t)     # builds from segs/roads only (no footways) on a worker task
+##  5. At both `tiles.erase(key)` sites (just before them): pedestrians.remove_tile(key)
+##  6. On teleport / new game / restart: pedestrians.clear(); ragdolls.clear_all()
+##  7. Settings screen: the "pedestrian density" setting calls pedestrians.set_density(f) (0 = none).
+##     Quality presets may lower pedestrians.max_count (default 160, low preset 80).
+##  8. --autotest: pedestrians.enabled = false keeps the drive test identical (or leave on to test it);
+##     the 1.7.0 benchmark reads pedestrians.avg_us() and pedestrians.worst_us.
+##  Reads (all optional, checked with get()): game.car_entry.focus_position()/driving(), game.car,
+##  game.player, game.traffic.cars, game.daynight.hour, game.ragdolls, game.cam (else the viewport camera).
+##  No input actions. Test: godot --headless --path . --script res://tools/crowd_test.gd
+## API
+##   setup(game), set_density(f 0..2), add_tile(key, graph_or_tile_dict), remove_tile(key), clear()
+##   people_near(pos: Vector3, r: float) -> PackedVector3Array   (feet positions: walkers, ragdolls, and the
+##       on-foot player; for Traffic.set_people_provider)
+##   walker_count(), knock(i, push: Vector3, hit_point := Vector3.INF, by_car := false) -> bool
+##   hit_person(centre: Vector3, radius: float, push: Vector3) -> int  (melee: knock whoever is there, -1 none)
+##   scare(pos: Vector3, radius: float)  (everyone near runs off for a few seconds)
+##   walker_position(i), walker_look(i) -> Dictionary, take_walker(i) -> {"pos","yaw","look"} and frees the
+##   slot (missions turn a passer-by into a character)
+##   signal knocked(index, by_car, speed)
+##   Fields: enabled, density, max_count, target_override (-1 auto), focus_override (Vector3.INF: auto),
+##   cars_provider (Callable returning an Array of car Node3Ds; default player car + traffic cars),
+##   include_player, last_us, worst_us, avg_us().
+## ---------------------------------------------------------------------------------------------
+
+signal knocked(index: int, by_car: bool, speed: float)
+
+const WalkGraph = preload("res://scripts/walk_graph.gd")
+const Figure = preload("res://scripts/figure.gd")
+const Ragdoll = preload("res://scripts/ragdoll.gd")
+
+const MAX_WALKERS := 160
+const BASE_COUNT := 110.0
+const RADIUS := 150.0
+const DESPAWN := 175.0
+const DRAW_R := 165.0
+const NEAR_FIGS := 24
+const LOD := 40.0
+const TICK_DIV := 12
+const SPAWN_PER_FRAME := 3
+const NLOOKS := 32
+const HOT_R := 10.0
+
+const S_FREE := 0
+const S_WALK := 1
+const S_WAIT := 2
+const S_CROSS := 3
+const S_IDLE := 4
+const S_DOWN := 5
+const S_GETUP := 6
+
+# the same palettes as Figure.random_look(), indexed so the far shader can colour by index
+const SKINS := ["#f1c7a5", "#e3b08b", "#c68a62", "#a86f4c", "#7d4f33", "#5a3825"]
+const HAIRS := ["#1a1410", "#3b2a1d", "#6b4a2b", "#a87b45", "#d8c08a", "#8c8c8c", "#b04a28"]
+const TOPS := ["#2b4a7a", "#7a1d22", "#e8e6e0", "#2f5d3a", "#d9a21b", "#3a3a40", "#5d3d6b", "#c45c26", "#1d6f80",
+	"#9aa3ad", "#14161a", "#b8325a"]
+const LEGS := ["#1f2a3d", "#2b2b2b", "#4a4a4a", "#3c4a63", "#6b5a44", "#20232a", "#55606b"]
+const SHOES := ["#151515", "#e6e6e6", "#4a3322", "#2a2d33"]
+
+## Far crowd with the skinned characters (2.0.0): one MultiMesh per far stand-in (figure.gd far_key_mesh), its
+## baked texture tinted per material key from a per-look palette (NLOOKS x 8 colours, key 7 = untinted).
+const FAR_NAMES := ["Far_older_woman", "Far_teen", "Far_worker", "Far_young_woman", "Far_elderly_man",
+	"Far_office_woman", "Far_stocky_man", "Far_mum"]
+const FAR_TEX_SHADER := """
+shader_type spatial;
+render_mode cull_back;
+uniform sampler2D tex : source_color, filter_linear_mipmap;
+uniform vec3 pal[256];
+varying vec3 col;
+void vertex() {
+	int lk = clamp(int(INSTANCE_CUSTOM.r + 0.5), 0, 31);
+	int key = clamp(int(COLOR.r * 10.0 + 0.5), 0, 7);
+	col = pal[lk * 8 + key];
+}
+void fragment() {
+	ALBEDO = texture(tex, UV).rgb * col;
+	ROUGHNESS = 0.85;
+}
+"""
+## Extra winter colours for the variations of the reference pedestrians.
+const COATS := ["#2c3753", "#1b1c1f", "#2b2b2e", "#4a4632", "#1c1c20", "#3b4532", "#5a2a3a", "#6b2f2a", "#3a4a5a",
+	"#5a5048", "#2f3b2f", "#7a6a50", "#23303f", "#4a3a5a"]
+
+const FAR_SHADER := """
+shader_type spatial;
+render_mode cull_back;
+uniform vec3 tops[12];
+uniform vec3 legs[7];
+uniform vec3 skins[6];
+varying vec3 col;
+void vertex() {
+	int t = clamp(int(INSTANCE_CUSTOM.r + 0.5), 0, 11);
+	int l = clamp(int(INSTANCE_CUSTOM.g + 0.5), 0, 6);
+	int s = clamp(int(INSTANCE_CUSTOM.b + 0.5), 0, 5);
+	col = COLOR.r * legs[l] + COLOR.g * tops[t] + COLOR.b * skins[s];
+}
+void fragment() {
+	ALBEDO = col;
+	ROUGHNESS = 0.85;
+}
+"""
+
+var game: Node = null
+var enabled := true
+var density := 1.0
+var max_count := MAX_WALKERS
+var target_override := -1
+var focus_override := Vector3.INF
+var cars_provider := Callable()
+var include_player := true
+var ragdolls: Node = null
+
+# timing (microseconds)
+var last_us := 0
+var worst_us := 0
+var _us_sum := 0
+var _us_n := 0
+var _phys_us := 0
+
+# graphs
+var _graphs: Array = []          # slot -> walk graph or null
+var _key_slot := {}              # Vector2i tile -> slot
+var _tasks := {}                 # Vector2i tile -> WorkerThreadPool task id
+
+# walkers (struct of arrays)
+var _state := PackedByteArray()
+var _g := PackedInt32Array()     # graph slot of node b (the node being walked to)
+var _ga := PackedInt32Array()    # graph slot of node a
+var _a := PackedInt32Array()
+var _b := PackedInt32Array()
+var _flag := PackedByteArray()   # flags of the current link
+var _pa := PackedVector3Array()
+var _pb := PackedVector3Array()
+var _dir := PackedVector2Array()
+var _len := PackedFloat32Array()
+var _t := PackedFloat32Array()
+var _spd := PackedFloat32Array()     # personal walking speed
+var _cur := PackedFloat32Array()     # speed this frame (for the figure)
+var _lat := PackedFloat32Array()
+var _off := PackedVector2Array()
+var _offt := PackedVector2Array()
+var _dodge := PackedFloat32Array()
+var _flee := PackedFloat32Array()
+var _timer := PackedFloat32Array()
+var _minwait := PackedFloat32Array()
+var _last := PackedFloat32Array()
+var _pos := PackedVector3Array()
+var _yaw := PackedFloat32Array()
+var _look := PackedInt32Array()
+var _fig := PackedInt32Array()
+var _rd := PackedInt32Array()
+var _hot := PackedByteArray()
+var _hot_car: Array = []
+var _count := 0
+
+var _rng := RandomNumberGenerator.new()
+var _clock := 0.0
+var _frame := 0
+var _target := 0
+var _place_k := 1.0
+var _shops := {}                 # Vector2i(100 m cell) -> count of shops, cafes, pubs
+var _looks: Array[Dictionary] = []
+var _look_pal := PackedInt32Array()  # per look: top, legs, skin indices
+var _look_k := PackedFloat32Array()  # per look: height scale, build
+var _rd_map := {}                    # ragdoll id -> walker index
+
+# figures
+var _figs: Array = []
+var _fig_owner := PackedInt32Array()
+var _fig_look := PackedInt32Array()
+var _sort := PackedInt64Array()
+var _want := PackedByteArray()
+
+# far crowd
+var _mm: MultiMesh
+var _mmi: MultiMeshInstance3D
+var _buf := PackedFloat32Array()
+var _far_mms: Array[MultiMesh] = []      # per FAR_NAMES group (textured stand-ins); empty: the box crowd (_mm)
+var _look_far := PackedInt32Array()      # per look: far group
+var _gcount := PackedInt32Array()
+
+# cars near the focus (refreshed every other frame)
+var _cars: Array = []
+var _car_p := PackedVector3Array()
+var _car_v := PackedVector3Array()
+var _car_hl := PackedFloat32Array()
+var _car_hw := PackedFloat32Array()
+var _ncar := 0
+
+
+func setup(g: Node) -> void:
+	game = g
+	_rng.randomize()
+	if ragdolls == null and game != null:
+		var r = game.get("ragdolls")
+		if r is Node:
+			ragdolls = r
+	if ragdolls == null:
+		ragdolls = Ragdoll.new()
+		ragdolls.name = "Ragdolls"
+		add_child(ragdolls)
+		ragdolls.setup(game)
+	if not ragdolls.finished.is_connected(_on_ragdoll_finished):
+		ragdolls.finished.connect(_on_ragdoll_finished)
+	if _state.is_empty():
+		_alloc()
+		_make_looks()
+		_make_figures()
+		_make_far()
+		_load_places()
+
+
+func _ready() -> void:
+	if _state.is_empty():
+		setup(game)
+
+
+func set_density(f: float) -> void:
+	density = clampf(f, 0.0, 2.0)
+
+
+func walker_count() -> int:
+	return _count
+
+
+func avg_us() -> float:
+	return float(_us_sum) / maxf(1.0, float(_us_n))
+
+
+func reset_stats() -> void:
+	_us_sum = 0
+	_us_n = 0
+	worst_us = 0
+
+
+# ---------- tiles ----------
+
+static func _tile_of(key: String) -> Vector2i:
+	var p := key.split("_")
+	if p.size() != 2 or not p[0].is_valid_int() or not p[1].is_valid_int():
+		return Vector2i(-99999, -99999)
+	return Vector2i(int(p[0]), int(p[1]))
+
+
+## Add a tile's walking graph (a walk_graph.gd object), or a tile Dictionary with "segs" and "roads" (the
+## graph is then built on a worker thread, without footways).
+func add_tile(key: String, src: Variant) -> void:
+	var k := _tile_of(key)
+	if k.x == -99999 or src == null:
+		return
+	if src is Dictionary:
+		var d: Dictionary = src
+		if not d.has("segs") or not d.has("roads"):
+			return
+		var data := {"segs": d.segs, "roads": d.roads}
+		_tasks[k] = WorkerThreadPool.add_task(_build_task.bind(key, data))
+		return
+	if src is RefCounted and (src as RefCounted).has_method("nearest"):
+		_attach(key, src)
+
+
+func _build_task(key: String, data: Dictionary) -> void:
+	var g = WalkGraph.new().build(data, [], key)
+	_attach_from_task.call_deferred(key, g)
+
+
+func _attach_from_task(key: String, g: RefCounted) -> void:
+	var k := _tile_of(key)
+	if not _tasks.has(k):
+		return   # removed meanwhile
+	WorkerThreadPool.wait_for_task_completion(_tasks[k])
+	_tasks.erase(k)
+	_attach(key, g)
+
+
+func _attach(key: String, g: RefCounted) -> void:
+	var k := _tile_of(key)
+	if _key_slot.has(k):
+		remove_tile(key)
+	var slot := _graphs.find(null)
+	if slot < 0:
+		slot = _graphs.size()
+		_graphs.append(g)
+	else:
+		_graphs[slot] = g
+	_key_slot[k] = slot
+
+
+func remove_tile(key: String) -> void:
+	var k := _tile_of(key)
+	if _tasks.has(k):
+		WorkerThreadPool.wait_for_task_completion(_tasks[k])
+		_tasks.erase(k)
+	if not _key_slot.has(k):
+		return
+	var slot: int = _key_slot[k]
+	for i in MAX_WALKERS:
+		if _state[i] != S_FREE and (_g[i] == slot or _ga[i] == slot):
+			_free(i)
+	_graphs[slot] = null
+	_key_slot.erase(k)
+
+
+func graph_at(x: float, z: float) -> RefCounted:
+	var s = _key_slot.get(Vector2i(floori(x / 1000.0), floori(z / 1000.0)))
+	return _graphs[s] if s != null else null
+
+
+## Remove every walker (teleports, new game). Graphs stay.
+func clear() -> void:
+	for i in MAX_WALKERS:
+		if _state[i] != S_FREE:
+			_free(i)
+
+
+func _exit_tree() -> void:
+	for k in _tasks:
+		WorkerThreadPool.wait_for_task_completion(_tasks[k])
+	_tasks.clear()
+
+
+# ---------- set-up ----------
+
+func _alloc() -> void:
+	# (packed arrays are resized one by one: a cast or an array literal would resize a copy)
+	var n := MAX_WALKERS
+	_state.resize(n)
+	_state.fill(S_FREE)
+	_flag.resize(n)
+	_flag.fill(0)
+	_hot.resize(n)
+	_hot.fill(0)
+	_want.resize(n)
+	_want.fill(0)
+	_g.resize(n)
+	_ga.resize(n)
+	_a.resize(n)
+	_b.resize(n)
+	_look.resize(n)
+	_fig.resize(n)
+	_fig.fill(-1)
+	_rd.resize(n)
+	_rd.fill(-1)
+	_look.fill(0)
+	_len.resize(n)
+	_len.fill(1.0)
+	_t.resize(n)
+	_spd.resize(n)
+	_cur.resize(n)
+	_lat.resize(n)
+	_dodge.resize(n)
+	_flee.resize(n)
+	_timer.resize(n)
+	_minwait.resize(n)
+	_last.resize(n)
+	_yaw.resize(n)
+	_pa.resize(n)
+	_pb.resize(n)
+	_pos.resize(n)
+	_dir.resize(n)
+	_off.resize(n)
+	_offt.resize(n)
+	_hot_car.resize(n)
+	_sort.resize(n)
+
+
+## The crowd's NLOOKS looks: the eight reference pedestrians (figure.gd REF_LOOKS), then variations of them
+## (other colours, people, hair, props), then random outfits (figure.gd outfit_for). Every look carries its
+## outfit, sex and far stand-in explicitly, so the figure, the ragdoll and the far crowd agree.
+func _make_looks() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 1807
+	_looks.clear()
+	_look_pal.resize(NLOOKS * 3)
+	_look_k.resize(NLOOKS * 2)
+	_look_far.resize(NLOOKS)
+	var refs: Array = Figure.REF_LOOKS.keys()
+	for i in NLOOKS:
+		var t := r.randi() % TOPS.size()
+		var l := r.randi() % LEGS.size()
+		var s := r.randi() % SKINS.size()
+		var lk: Dictionary
+		if i < refs.size():
+			lk = (Figure.REF_LOOKS[refs[i]] as Dictionary).duplicate(true)
+		elif i < 20:
+			# a variation: same clothes, someone else in them, other colours
+			lk = (Figure.REF_LOOKS[refs[i % refs.size()]] as Dictionary).duplicate(true)
+			lk.skin = SKINS[s]
+			lk.top = COATS[r.randi() % COATS.size()] if str(lk.outfit[0]) != "hivis" else lk.top
+			lk.legs = LEGS[l]
+			lk.hair = HAIRS[r.randi() % HAIRS.size()]
+			lk.accessory = TOPS[r.randi() % TOPS.size()]
+			lk.height = clampf(float(lk.height) + r.randf_range(-0.07, 0.07), 1.52, 1.95)
+			lk.build = clampf(float(lk.get("build", 1.0)) + r.randf_range(-0.08, 0.08), 0.85, 1.2)
+			var parts: Array = lk.outfit
+			if lk.sex == "F":
+				for hp in ["long", "bun", "braids", "short_full"]:
+					if parts.has(hp):
+						parts[parts.find(hp)] = ["long", "bun", "braids", "short_full"][r.randi() % 4]
+						break
+			if lk.has("prop") and str(lk.prop) != "pushchair" and r.randf() < 0.5:
+				lk.erase("prop")
+			lk.cast = "none"
+		else:
+			lk = {"skin": SKINS[s], "hair": HAIRS[r.randi() % HAIRS.size()], "top": (TOPS + COATS)[r.randi() % (TOPS.size() + COATS.size())],
+				"legs": LEGS[l], "shoes": SHOES[r.randi() % SHOES.size()],
+				"height": clampf(r.randfn(1.72, 0.08), 1.55, 1.95), "build": clampf(r.randfn(1.0, 0.08), 0.85, 1.2),
+				"hair_style": ["short", "short", "long", "bald"][r.randi() % 4],
+				"sleeves": "short" if r.randf() < 0.2 else "long", "accessory": TOPS[r.randi() % TOPS.size()],
+				"cast": "none"}
+			var o := Figure.outfit_for(lk)
+			lk.sex = o.sex
+			lk.outfit = o.parts
+			lk.far = o.far
+			if r.randf() < 0.15:
+				lk.prop = ["prop_shopping_bag", "prop_handbag"][r.randi() % 2]
+				lk.hand = "R" if r.randf() < 0.6 else "L"
+				lk.prop_colour = ["#b49a6a", "#3a2e28", "#e8e6e0", "#2a2a2c"][r.randi() % 4]
+		_looks.append(lk)
+		var h := float(lk.get("height", 1.74))
+		var b := float(lk.get("build", 1.0))
+		_look_pal[i * 3] = t
+		_look_pal[i * 3 + 1] = l
+		_look_pal[i * 3 + 2] = s
+		_look_k[i * 2] = h / 1.78
+		_look_k[i * 2 + 1] = b
+		_look_far[i] = maxi(FAR_NAMES.find(str(lk.get("far", "Far_teen"))), 0)
+
+
+func _make_figures() -> void:
+	_fig_owner.resize(NEAR_FIGS)
+	_fig_owner.fill(-1)
+	_fig_look.resize(NEAR_FIGS)
+	for f in NEAR_FIGS:
+		var fig := Figure.new()
+		fig.name = "Walker%d" % f
+		fig.configure(_looks[f % NLOOKS])
+		_fig_look[f] = f % NLOOKS
+		fig.visible = false
+		fig.process_mode = Node.PROCESS_MODE_DISABLED
+		add_child(fig)
+		_figs.append(fig)
+
+
+func _make_far() -> void:
+	_buf.resize(MAX_WALKERS * 16)
+	_buf.fill(0.0)
+	if Figure.use_skinned and _make_far_textured():
+		return
+	_make_far_boxes()
+
+
+## One MultiMesh per far stand-in (8 draw calls), tinted per look in the shader.
+func _make_far_textured() -> bool:
+	var meshes: Array[ArrayMesh] = []
+	for n in FAR_NAMES:
+		var m := Figure.far_key_mesh(n)
+		if m == null:
+			return false
+		meshes.append(m)
+	var sh := Shader.new()
+	sh.code = FAR_TEX_SHADER
+	var pal := PackedVector3Array()
+	pal.resize(256)
+	pal.fill(Vector3.ONE)
+	for i in mini(NLOOKS, 32):
+		var cols: Dictionary = Figure.look_colours(_looks[i])
+		for k in Figure.TINT_KEYS.size():
+			var c: Color = (cols[Figure.TINT_KEYS[k]] as Color).srgb_to_linear()
+			pal[i * 8 + k] = Vector3(c.r, c.g, c.b)
+	_gcount.resize(FAR_NAMES.size())
+	_buf.resize(MAX_WALKERS * 16 * FAR_NAMES.size())
+	_buf.fill(0.0)
+	for g in FAR_NAMES.size():
+		var mat := ShaderMaterial.new()
+		mat.shader = sh
+		mat.set_shader_parameter("tex", Figure.far_texture(FAR_NAMES[g]))
+		mat.set_shader_parameter("pal", pal)
+		var mesh: ArrayMesh = meshes[g].duplicate()
+		mesh.surface_set_material(0, mat)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = mesh
+		mm.instance_count = MAX_WALKERS
+		mm.visible_instance_count = 0
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "FarCrowd_" + str(FAR_NAMES[g]).trim_prefix("Far_")
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.top_level = true
+		mmi.custom_aabb = AABB(Vector3(-60000, -500, -60000), Vector3(120000, 2000, 120000))
+		add_child(mmi)
+		_far_mms.append(mm)
+	# _mm stays the first group so older callers (tests) still see a far crowd MultiMesh
+	_mm = _far_mms[0]
+	_mmi = get_child(get_child_count() - FAR_NAMES.size()) as MultiMeshInstance3D
+	return true
+
+
+func _make_far_boxes() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var box := BoxMesh.new()
+	box.size = Vector3.ONE
+	var arr := box.get_mesh_arrays()
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var parts := [
+		[Color(1, 0, 0), Vector3(0.13, 0.9, 0.16), Vector3(-0.09, 0.45, 0)],
+		[Color(1, 0, 0), Vector3(0.13, 0.9, 0.16), Vector3(0.09, 0.45, 0)],
+		[Color(0, 1, 0), Vector3(0.4, 0.56, 0.23), Vector3(0, 1.2, 0)],
+		[Color(0, 1, 0), Vector3(0.09, 0.58, 0.1), Vector3(-0.25, 1.16, 0)],
+		[Color(0, 1, 0), Vector3(0.09, 0.58, 0.1), Vector3(0.25, 1.16, 0)],
+		[Color(0, 0, 1), Vector3(0.2, 0.26, 0.22), Vector3(0, 1.62, 0)],
+	]
+	for p in parts:
+		var sc: Vector3 = p[1]
+		var at: Vector3 = p[2]
+		for k in idx:
+			st.set_color(p[0])
+			st.set_normal(norms[k])
+			st.add_vertex(verts[k] * sc + at)
+	var mesh := st.commit()
+	var sh := Shader.new()
+	sh.code = FAR_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	var tops := PackedVector3Array()
+	for c in TOPS:
+		var l := Color.html(c).srgb_to_linear()
+		tops.append(Vector3(l.r, l.g, l.b))
+	var legs := PackedVector3Array()
+	for c in LEGS:
+		var l := Color.html(c).srgb_to_linear()
+		legs.append(Vector3(l.r, l.g, l.b))
+	var skins := PackedVector3Array()
+	for c in SKINS:
+		var l := Color.html(c).srgb_to_linear()
+		skins.append(Vector3(l.r, l.g, l.b))
+	mat.set_shader_parameter("tops", tops)
+	mat.set_shader_parameter("legs", legs)
+	mat.set_shader_parameter("skins", skins)
+	mesh.surface_set_material(0, mat)
+	_mm = MultiMesh.new()
+	_mm.transform_format = MultiMesh.TRANSFORM_3D
+	_mm.use_custom_data = true
+	_mm.mesh = mesh
+	_mm.instance_count = MAX_WALKERS
+	_mm.visible_instance_count = 0
+	_mmi = MultiMeshInstance3D.new()
+	_mmi.name = "FarCrowd"
+	_mmi.multimesh = _mm
+	_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mmi.top_level = true
+	_mmi.custom_aabb = AABB(Vector3(-60000, -500, -60000), Vector3(120000, 2000, 120000))
+	add_child(_mmi)
+
+
+func _load_places() -> void:
+	var path := "res://data/places.json"
+	if not FileAccess.file_exists(path):
+		return
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not (data is Array):
+		return
+	for p in data:
+		if not (p is Array) or (p as Array).size() < 4:
+			continue
+		if str(p[1]) not in ["shop", "food", "shopping", "station"]:
+			continue
+		var c := Vector2i(floori(float(p[2]) * 0.1 / 100.0), floori(float(p[3]) * 0.1 / 100.0))
+		_shops[c] = int(_shops.get(c, 0)) + 1
+
+
+## 0.35 (no shops near) .. 1.5 (a busy high street), from the shops and cafes within about 150 m.
+func place_factor(x: float, z: float) -> float:
+	if _shops.is_empty():
+		return 1.0
+	var cx := floori(x / 100.0)
+	var cz := floori(z / 100.0)
+	var n := 0
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			n += int(_shops.get(Vector2i(cx + dx, cz + dz), 0))
+	return 0.35 + minf(n / 25.0, 1.0) * 1.15
+
+
+## People about at this hour, 0..1.
+static func time_factor(hour: float) -> float:
+	var h := fposmod(hour, 24.0)
+	const K := [0.06, 0.04, 0.03, 0.03, 0.04, 0.08, 0.25, 0.6, 0.85, 0.8, 0.9, 1.0, 1.0, 1.0, 1.0, 1.0, 0.95,
+		0.95, 0.85, 0.65, 0.5, 0.38, 0.25, 0.12]
+	var i := int(h)
+	return lerpf(K[i], K[(i + 1) % 24], h - i)
+
+
+# ---------- frame ----------
+
+func _focus() -> Vector3:
+	if focus_override != Vector3.INF:
+		return focus_override
+	if game != null:
+		var ce = game.get("car_entry")
+		if ce is Node and (ce as Node).has_method("focus_position"):
+			return ce.focus_position()
+		var car = game.get("car")
+		if car is Node3D:
+			return (car as Node3D).global_position
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	return cam.global_position if cam else Vector3.ZERO
+
+
+func _camera() -> Camera3D:
+	if game != null:
+		var c = game.get("cam")
+		if c is Camera3D:
+			return c
+	return get_viewport().get_camera_3d() if is_inside_tree() else null
+
+
+func _process(dt: float) -> void:
+	if _state.is_empty():
+		return
+	var t0 := Time.get_ticks_usec()
+	_clock += dt
+	_frame += 1
+	if not enabled:
+		if _count > 0:
+			clear()
+		_mm.visible_instance_count = 0
+		for mm in _far_mms:
+			mm.visible_instance_count = 0
+		return
+	var focus := _focus()
+	var cam := _camera()
+	var cpos := cam.global_position if cam else focus
+	var cfwd := -cam.global_transform.basis.z if cam else Vector3.ZERO
+	if _frame % 2 == 0:
+		_update_cars(focus)
+	if _frame % 30 == 1:
+		_update_target(focus)
+	_spawn(focus, cpos, cfwd)
+	var tick := _frame % TICK_DIV
+	for i in MAX_WALKERS:
+		if _state[i] == S_FREE:
+			continue
+		if i % TICK_DIV == tick:
+			_think(i, focus, cpos, cfwd)
+			if _state[i] == S_FREE:
+				continue
+		_move(i, dt)
+	if _frame % 12 == 6:
+		_assign_figures(cpos)
+	_draw(cpos)
+	var us := Time.get_ticks_usec() - t0 + _phys_us
+	_phys_us = 0
+	last_us = us
+	worst_us = maxi(worst_us, us)
+	_us_sum += us
+	_us_n += 1
+
+
+func _update_target(focus: Vector3) -> void:
+	if target_override >= 0:
+		_target = mini(target_override, mini(max_count, MAX_WALKERS))
+		return
+	var hour := 13.0
+	if game != null:
+		var dn = game.get("daynight")
+		if dn is Object and dn.get("hour") != null:
+			hour = float(dn.get("hour"))
+	_place_k = place_factor(focus.x, focus.z)
+	_target = clampi(int(BASE_COUNT * density * time_factor(hour) * _place_k), 0, mini(max_count, MAX_WALKERS))
+
+
+func _spawn(focus: Vector3, cpos: Vector3, cfwd: Vector3) -> void:
+	if _count >= _target or _key_slot.is_empty():
+		return
+	var initial := _count < _target / 2
+	var rmin := 12.0 if initial else 55.0
+	var made := 0
+	for attempt in SPAWN_PER_FRAME * 3:
+		if made >= SPAWN_PER_FRAME or _count >= _target:
+			break
+		var ang := _rng.randf() * TAU
+		var r := sqrt(lerpf(rmin * rmin, RADIUS * RADIUS, _rng.randf()))
+		var x := focus.x + cos(ang) * r
+		var z := focus.z + sin(ang) * r
+		var slot = _key_slot.get(Vector2i(floori(x / 1000.0), floori(z / 1000.0)))
+		if slot == null:
+			continue
+		var g = _graphs[slot]
+		var cell: PackedInt32Array = g.cell_at(x, z)
+		if cell.is_empty():
+			continue
+		var n: int = cell[_rng.randi() % cell.size()]
+		var w: float = g.weight[n]
+		if w <= 0.0 or g.degree(n) == 0:
+			continue
+		if _rng.randf() > clampf(w * place_factor(x, z) * 0.6, 0.08, 1.0):
+			continue
+		var p: Vector3 = g.pos[n]
+		if absf(p.y - focus.y) > 40.0:
+			continue
+		if not initial and cfwd != Vector3.ZERO:
+			var to := p - cpos
+			var d := to.length()
+			if d < 110.0 and to.dot(cfwd) > 0.3 * d:
+				continue   # do not pop up in view
+		_spawn_at(slot, n)
+		made += 1
+
+
+func _spawn_at(slot: int, n: int) -> int:
+	var i := _state.find(S_FREE)
+	if i < 0:
+		return -1
+	var g = _graphs[slot]
+	_state[i] = S_WALK
+	_count += 1
+	_look[i] = _rng.randi() % NLOOKS
+	_spd[i] = clampf(_rng.randfn(1.35, 0.17), 0.9, 1.85)
+	var k: int = g.kind[n]
+	_lat[i] = _rng.randf_range(-0.55, 0.55) if k == WalkGraph.K_PAVE else (_rng.randf_range(-1.8, 1.8) if k == WalkGraph.K_PED else _rng.randf_range(-0.25, 0.25))
+	_off[i] = Vector2.ZERO
+	_offt[i] = Vector2.ZERO
+	_dodge[i] = 0.0
+	_flee[i] = 0.0
+	_timer[i] = 0.0
+	_fig[i] = -1
+	_rd[i] = -1
+	_hot[i] = 0
+	_hot_car[i] = null
+	_last[i] = _clock - _rng.randf() * 0.2
+	_g[i] = slot
+	_ga[i] = slot
+	_a[i] = -1
+	_b[i] = n
+	_dir[i] = Vector2.from_angle(_rng.randf() * TAU)
+	_pos[i] = g.pos[n]
+	_pick_next(i, n, -1, false)
+	if _state[i] == S_WALK:
+		_t[i] = _rng.randf() * 0.9   # start part way along
+	_pos[i] = _pa[i].lerp(_pb[i], _t[i])
+	_yaw[i] = atan2(-_dir[i].x, -_dir[i].y)
+	return i
+
+
+func _free(i: int) -> void:
+	if _state[i] == S_FREE:
+		return
+	if _fig[i] >= 0:
+		_release_fig(_fig[i])
+	if _rd[i] >= 0:
+		_rd_map.erase(_rd[i])
+		if ragdolls and ragdolls.is_active(_rd[i]):
+			ragdolls.release(_rd[i])
+		_rd[i] = -1
+	_state[i] = S_FREE
+	_hot[i] = 0
+	_hot_car[i] = null
+	_count -= 1
+
+
+# ---------- walking ----------
+
+func _set_link(i: int, slot_a: int, a: int, slot_b: int, b: int, flag: int) -> void:
+	var gb = _graphs[slot_b]
+	var pa: Vector3 = _pos[i] if a < 0 else (_graphs[slot_a].pos[a] as Vector3)
+	var pb: Vector3 = gb.pos[b]
+	_ga[i] = slot_a
+	_a[i] = a
+	_g[i] = slot_b
+	_b[i] = b
+	_flag[i] = flag
+	_pa[i] = pa
+	_pb[i] = pb
+	var d := Vector2(pb.x - pa.x, pb.z - pa.z)
+	var l := d.length()
+	_len[i] = maxf(l, 0.05)
+	if l > 0.01:
+		_dir[i] = d / l
+	_t[i] = 0.0
+
+
+## Choose where to go from node `cur` (in graph _g[i]), not back to `prev` unless it is a dead end.
+func _pick_next(i: int, cur: int, prev: int, avoid_cross: bool) -> void:
+	var slot := _g[i]
+	var g = _graphs[slot]
+	if g == null:
+		_free(i)
+		return
+	var lo: int = g.adj_start[cur]
+	var hi: int = g.adj_start[cur + 1]
+	var cp: Vector3 = g.pos[cur]
+	var din := _dir[i]
+	var total := 0.0
+	for k in range(lo, hi):
+		var j: int = g.adj[k]
+		if j == prev and hi - lo > 1:
+			continue
+		total += _link_w(g, k, cp, j, din, avoid_cross)
+	if total <= 0.0 or (hi - lo == 1 and g.adj[lo] == prev):
+		# dead end: step across to a neighbouring tile's graph if one is right here, else turn round
+		if _hop(i, slot, cur, cp):
+			return
+		if hi - lo >= 1:
+			var j0: int = g.adj[lo]
+			_set_link(i, slot, cur, slot, j0, g.adj_flag[lo])
+			_start_link(i)
+			return
+		_stand_at(i, slot, cur, 3.0)
+		return
+	var r := _rng.randf() * total
+	for k in range(lo, hi):
+		var j: int = g.adj[k]
+		if j == prev and hi - lo > 1:
+			continue
+		r -= _link_w(g, k, cp, j, din, avoid_cross)
+		if r <= 0.0 or k == hi - 1:
+			_set_link(i, slot, cur, slot, j, g.adj_flag[k])
+			_start_link(i)
+			return
+
+
+func _link_w(g: RefCounted, k: int, cp: Vector3, j: int, din: Vector2, avoid_cross: bool) -> float:
+	var q: Vector3 = g.pos[j]
+	var d := Vector2(q.x - cp.x, q.z - cp.z).normalized()
+	var w := maxf(1.25 + din.dot(d), 0.08)
+	var f: int = g.adj_flag[k]
+	if f & WalkGraph.F_ROAD:
+		w *= 0.02 if avoid_cross else (0.9 if f & WalkGraph.F_MARKED else 0.45)
+	return w
+
+
+func _start_link(i: int) -> void:
+	if _flag[i] & WalkGraph.F_ROAD:
+		_state[i] = S_WAIT
+		_timer[i] = 0.0
+		_minwait[i] = _rng.randf_range(0.3, 2.2) if _flee[i] <= 0.0 else 0.0
+	else:
+		_state[i] = S_WALK
+
+
+func _hop(i: int, slot: int, cur: int, cp: Vector3) -> bool:
+	for s in _graphs.size():
+		if s == slot or _graphs[s] == null:
+			continue
+		var n: int = _graphs[s].nearest(cp, 12.0)
+		if n >= 0 and _graphs[s].degree(n) > 0:
+			_set_link(i, slot, cur, s, n, 0)
+			_state[i] = S_WALK
+			return true
+	return false
+
+
+func _arrive(i: int) -> void:
+	var slot := _g[i]
+	var g = _graphs[slot]
+	if g == null:
+		_free(i)
+		return
+	var cur := _b[i]
+	var prev := _a[i] if _ga[i] == slot else -1
+	if _state[i] == S_WALK and _flee[i] <= 0.0 and _rng.randf() < 0.025 and g.kind[cur] != WalkGraph.K_FOOT:
+		# stop for a while (a shop window, a phone call)
+		_stand_at(i, slot, cur, _rng.randf_range(2.0, 7.0))
+		return
+	_pick_next(i, cur, prev, false)
+
+
+## Stand still at node n of graph slot for `secs` (IDLE); _resume() walks on from there.
+func _stand_at(i: int, slot: int, n: int, secs: float) -> void:
+	var p: Vector3 = _graphs[slot].pos[n]
+	_pa[i] = p
+	_pb[i] = p
+	_t[i] = 0.0
+	_a[i] = n
+	_ga[i] = slot
+	_b[i] = n
+	_g[i] = slot
+	_flag[i] = 0
+	_state[i] = S_IDLE
+	_timer[i] = secs
+
+
+func _resume(i: int) -> void:
+	if _a[i] >= 0 and _ga[i] == _g[i] and _pa[i].is_equal_approx(_pb[i]):
+		_pick_next(i, _a[i], -1, false)
+	else:
+		_state[i] = S_WALK
+
+
+func _move(i: int, dt: float) -> void:
+	var st := _state[i]
+	var p: Vector3
+	if st == S_WALK or st == S_CROSS:
+		var spd := _spd[i] * (1.3 if st == S_CROSS else 1.0)
+		if _flee[i] > 0.0:
+			spd = maxf(spd, 3.6)
+			_flee[i] -= dt
+		_cur[i] = spd
+		_t[i] += spd * dt / _len[i]
+		if _t[i] >= 1.0:
+			_arrive(i)
+			if _state[i] == S_FREE:
+				return
+		p = _pa[i].lerp(_pb[i], minf(_t[i], 1.0))
+	else:
+		_cur[i] = 0.0
+		if _flee[i] > 0.0:
+			_flee[i] -= dt
+		p = _pa[i].lerp(_pb[i], _t[i])
+	# keep to one side of the pavement, plus any jump aside
+	var o := _off[i]
+	if _dodge[i] > 0.0:
+		_dodge[i] -= dt
+		o = o.move_toward(_offt[i], 3.8 * dt)
+	elif o != Vector2.ZERO:
+		o = o.move_toward(Vector2.ZERO, 0.7 * dt)
+	_off[i] = o
+	var d := _dir[i]
+	var l := _lat[i]
+	p.x += -d.y * l + o.x
+	p.z += d.x * l + o.y
+	_pos[i] = p
+	if st == S_WALK or st == S_CROSS or st == S_WAIT:
+		_yaw[i] = lerp_angle(_yaw[i], atan2(-d.x, -d.y), minf(1.0, dt * 7.0))
+
+
+# ---------- thinking (5 times a second each) ----------
+
+func _think(i: int, focus: Vector3, cpos: Vector3, cfwd: Vector3) -> void:
+	var dt := _clock - _last[i]
+	_last[i] = _clock
+	var p := _pos[i]
+	var fd2 := Vector2(p.x - focus.x, p.z - focus.z).length_squared()
+	if fd2 > DESPAWN * DESPAWN or absf(p.y - focus.y) > 60.0:
+		_free(i)
+		return
+	if _count > _target + 8 and fd2 > 60.0 * 60.0:
+		var to := p - cpos
+		if cfwd == Vector3.ZERO or to.dot(cfwd) < 0.0:
+			_free(i)
+			return
+	var st := _state[i]
+	if st == S_DOWN:
+		return
+	if st == S_IDLE:
+		_timer[i] -= dt
+		if _timer[i] <= 0.0:
+			_resume(i)
+	elif st == S_GETUP:
+		_timer[i] -= dt
+		if _timer[i] <= 0.0:
+			_state[i] = S_WALK
+	elif st == S_WAIT:
+		_timer[i] += dt
+		if _timer[i] >= _minwait[i] and _crossing_clear(i):
+			_state[i] = S_CROSS
+		elif _timer[i] > 20.0:
+			# gave up waiting: go another way
+			var cur := _a[i]
+			if cur >= 0 and _ga[i] == _g[i]:
+				var back := _b[i]
+				_g[i] = _ga[i]
+				_pick_next(i, cur, back, true)
+			else:
+				_state[i] = S_CROSS
+	_danger(i)
+	# the on-foot player: make room
+	if include_player and game != null:
+		var pl = game.get("player")
+		if pl is Node3D and (pl as Node3D).visible and pl.get("active") == true:
+			var pp: Vector3 = (pl as Node3D).global_position
+			var away := Vector2(p.x - pp.x, p.z - pp.z)
+			var ad := away.length()
+			if ad < 1.0 and absf(pp.y - p.y) < 1.5:
+				_offt[i] = _off[i] + (away / maxf(ad, 0.01) if ad > 0.01 else Vector2.RIGHT) * (1.1 - ad)
+				_dodge[i] = 0.5
+
+
+## Cars: jump aside, step back on to the kerb, and keep the physics hit test on while one is close.
+func _danger(i: int) -> void:
+	var p := _pos[i]
+	var st := _state[i]
+	_hot[i] = 0
+	_hot_car[i] = null
+	var best_t := 99.0
+	for c in _ncar:
+		var cp := _car_p[c]
+		if absf(cp.y - p.y) > 3.0:
+			continue
+		var rel := Vector2(p.x - cp.x, p.z - cp.z)
+		var v := Vector2(_car_v[c].x, _car_v[c].z)
+		var sp := v.length()
+		var dist := rel.length()
+		if dist < HOT_R + sp * 0.5 and sp > 0.5:
+			_hot[i] = 1
+			_hot_car[i] = _cars[c]
+		if sp < 1.5:
+			continue
+		var vd := v / sp
+		var along := rel.dot(vd)
+		if along < -_car_hl[c] or along > sp * 1.8 + _car_hl[c] + 2.0:
+			continue
+		var side := rel.x * -vd.y + rel.y * vd.x
+		var reach := _car_hw[c] + 1.0
+		if absf(side) > reach:
+			continue
+		var tt := maxf(along - _car_hl[c], 0.0) / sp
+		if tt > best_t:
+			continue
+		best_t = tt
+		if st == S_CROSS and _t[i] < 0.4 and tt > 0.35 and _a[i] >= 0:
+			# back on to the kerb
+			_turn_round(i)
+			_flee[i] = 0.6
+			st = S_WALK
+			continue
+		if tt < 0.45:
+			continue   # too late to react: frozen to the spot
+		# jump aside, away from the car's line
+		var perp := Vector2(-vd.y, vd.x) * (1.0 if side >= 0.0 else -1.0)
+		var need := reach + 0.6 - absf(side)
+		_offt[i] = _off[i] + perp * clampf(need, 0.6, 2.8)
+		_dodge[i] = 0.9
+		if st == S_CROSS:
+			_flee[i] = 1.5   # hurry across
+
+
+func _crossing_clear(i: int) -> bool:
+	var a := _pa[i]
+	var b := _pb[i]
+	var m := (a + b) * 0.5
+	var cross_t := _len[i] / maxf(_spd[i] * 1.3, 0.5) + 1.5
+	var marked := (_flag[i] & WalkGraph.F_MARKED) != 0
+	for c in _ncar:
+		var cp := _car_p[c]
+		if absf(cp.y - m.y) > 3.0:
+			continue
+		var rel := Vector2(m.x - cp.x, m.z - cp.z)
+		var dist := rel.length()
+		if dist < 6.0 + _car_hl[c]:
+			return false
+		var v := Vector2(_car_v[c].x, _car_v[c].z)
+		var sp := v.length()
+		if sp < 0.8:
+			continue
+		var along := rel.dot(v) / sp
+		if along <= 0.0:
+			continue
+		var lateral := absf(rel.x * -v.y + rel.y * v.x) / sp
+		if lateral > 8.0:
+			continue
+		if marked:
+			if along < sp * sp / 9.0 + 5.0:
+				return false
+		elif along / sp < cross_t + 1.0:
+			return false
+	return true
+
+
+# ---------- cars ----------
+
+func _update_cars(focus: Vector3) -> void:
+	_cars.clear()
+	if cars_provider.is_valid():
+		var got = cars_provider.call()
+		if got is Array:
+			for c in got:
+				if c is Node3D:
+					_cars.append(c)
+	elif game != null:
+		var car = game.get("car")
+		if car is Node3D and (car as Node3D).is_inside_tree():
+			_cars.append(car)
+		var tr = game.get("traffic")
+		if tr is Node:
+			var list = tr.get("cars")
+			if list is Array:
+				for c in list:
+					if is_instance_valid(c) and (c as Node3D).global_position.distance_squared_to(focus) < 100.0 * 100.0:
+						_cars.append(c)
+	_ncar = mini(_cars.size(), 64)
+	if _car_p.size() < 64:
+		_car_p.resize(64)
+		_car_v.resize(64)
+		_car_hl.resize(64)
+		_car_hw.resize(64)
+	for c in _ncar:
+		var n: Node3D = _cars[c]
+		_car_p[c] = n.global_position
+		_car_v[c] = _vel_of(n)
+		var hl = n.get("half_len")
+		var hw = n.get("half_w")
+		_car_hl[c] = float(hl) if hl != null else 2.2
+		_car_hw[c] = float(hw) if hw != null else 0.9
+
+
+static func _vel_of(n: Node3D) -> Vector3:
+	if n is RigidBody3D:
+		return (n as RigidBody3D).linear_velocity
+	var f2 = n.get("f2")
+	if f2 is Vector2:
+		var s = n.get("speed")
+		var sp := float(s) if s != null else 0.0
+		return Vector3(f2.x, 0.0, f2.y) * sp
+	var v = n.get("velocity")
+	if v is Vector3:
+		return v
+	return Vector3.ZERO
+
+
+func _physics_process(_dt: float) -> void:
+	if _state.is_empty() or not enabled:
+		return
+	var t0 := Time.get_ticks_usec()
+	for i in MAX_WALKERS:
+		if _hot[i] == 0:
+			continue
+		var st := _state[i]
+		if st == S_FREE or st == S_DOWN:
+			_hot[i] = 0
+			continue
+		var c = _hot_car[i]
+		if c == null or not is_instance_valid(c):
+			_hot[i] = 0
+			continue
+		var car: Node3D = c
+		var v := _vel_of(car)
+		var v2 := Vector2(v.x, v.z)
+		var sp := v2.length()
+		if sp < 0.6:
+			continue
+		var p := _pos[i]
+		var cp := car.global_position
+		if absf(cp.y - (p.y + 0.8)) > 2.2:
+			continue
+		var hl = car.get("half_len")
+		var hw = car.get("half_w")
+		var half_len := float(hl) if hl != null else 2.2
+		var half_w := float(hw) if hw != null else 0.9
+		var dirv := v2 / sp
+		var c2 := Vector2(cp.x, cp.z)
+		var ax := dirv * maxf(half_len - half_w * 0.5, 0.1)
+		var q := Geometry2D.get_closest_point_to_segment(Vector2(p.x, p.z), c2 - ax, c2 + ax)
+		var d := q.distance_to(Vector2(p.x, p.z))
+		if d > half_w + 0.3:
+			continue
+		if sp > 3.0:
+			var push := v * 1.05 + Vector3(0.0, minf(sp * 0.3, 6.0), 0.0)
+			knock(i, push, Vector3(q.x, p.y + 0.9, q.y), true)
+		else:
+			var away := Vector2(p.x, p.z) - q
+			if away.length_squared() < 0.0001:
+				away = Vector2(-dirv.y, dirv.x)
+			_offt[i] = _off[i] + away.normalized() * (half_w + 0.6 - d)
+			_dodge[i] = 0.4
+			_flee[i] = 2.5
+	_phys_us += Time.get_ticks_usec() - t0
+
+
+# ---------- knocks ----------
+
+## Turn walker i into a ragdoll pushed by `push` (velocity change, m/s). Returns false if it could not.
+func knock(i: int, push: Vector3, hit_point := Vector3.INF, by_car := false) -> bool:
+	if i < 0 or i >= MAX_WALKERS or _state[i] == S_FREE or _state[i] == S_DOWN or ragdolls == null:
+		return false
+	var lk := _look[i]
+	var xf := Transform3D(Basis(Vector3.UP, _yaw[i]), _pos[i])
+	var get_up := _rng.randf() < (0.85 if push.length() < 14.0 else 0.6)
+	# the ragdoll starts in the figure's pose when there is one (copied at knock-down)
+	var src: Node3D = _figs[_fig[i]] if _fig[i] >= 0 else null
+	var id: int = ragdolls.spawn(xf, _looks[lk], push, hit_point, _rng.randf_range(3.0, 5.5), get_up, src)
+	if _fig[i] >= 0:
+		_release_fig(_fig[i])
+	_state[i] = S_DOWN
+	_rd[i] = id
+	_rd_map[id] = i
+	_hot[i] = 0
+	_hot_car[i] = null
+	knocked.emit(i, by_car, push.length())
+	scare(_pos[i], 22.0)
+	return true
+
+
+## Everyone within radius runs off for a few seconds (away from pos).
+func scare(at: Vector3, radius: float) -> void:
+	for i in MAX_WALKERS:
+		var st := _state[i]
+		if st == S_FREE or st == S_DOWN:
+			continue
+		var p := _pos[i]
+		var d := Vector2(p.x - at.x, p.z - at.z)
+		if d.length_squared() > radius * radius:
+			continue
+		_flee[i] = _rng.randf_range(3.0, 6.0)
+		if st == S_IDLE or st == S_GETUP:
+			_resume(i)
+		elif st == S_WALK and _dir[i].dot(-d) > 0.3 * d.length() and _a[i] >= 0:
+			# walking toward the spot: turn round
+			_turn_round(i)
+
+
+## Walk back the way they came along the current link, from where they are now.
+func _turn_round(i: int) -> void:
+	var here := _pa[i].lerp(_pb[i], clampf(_t[i], 0.0, 1.0))
+	var a := _a[i]
+	var sa := _ga[i]
+	if a < 0:
+		return
+	_set_link(i, _g[i], _b[i], sa, a, _flag[i])
+	_pa[i] = here
+	_len[i] = maxf(Vector2(here.x - _pb[i].x, here.z - _pb[i].z).length(), 0.05)
+	_t[i] = 0.0
+	_state[i] = S_WALK
+
+
+## Melee: knock whoever stands within radius of centre (the nearest). Returns the walker index or -1.
+func hit_person(centre: Vector3, radius: float, push: Vector3) -> int:
+	var best := -1
+	var bd := radius * radius
+	for i in MAX_WALKERS:
+		var st := _state[i]
+		if st == S_FREE or st == S_DOWN:
+			continue
+		var p := _pos[i] + Vector3(0, 1.0, 0)
+		var d := p.distance_squared_to(centre)
+		if d < bd:
+			bd = d
+			best = i
+	if best >= 0:
+		knock(best, push, centre, false)
+	return best
+
+
+func _on_ragdoll_finished(id: int, xf: Transform3D, got_up: bool) -> void:
+	if not _rd_map.has(id):
+		return
+	var i: int = _rd_map[id]
+	_rd_map.erase(id)
+	_rd[i] = -1
+	if _state[i] != S_DOWN:
+		return
+	if not got_up:
+		_free(i)
+		return
+	var at := xf.origin
+	var slot = _key_slot.get(Vector2i(floori(at.x / 1000.0), floori(at.z / 1000.0)))
+	var n := -1
+	if slot != null:
+		n = _graphs[slot].nearest(at, 18.0)
+	if n < 0:
+		_free(i)
+		return
+	_pos[i] = at
+	_off[i] = Vector2.ZERO
+	_set_link(i, slot, -1, slot, n, 0)
+	_a[i] = n
+	_ga[i] = slot
+	_yaw[i] = xf.basis.get_euler().y
+	_state[i] = S_GETUP
+	_timer[i] = 1.3
+	_flee[i] = 2.5
+	_assign_one(i)
+	if _fig[i] >= 0:
+		var fig: Figure = _figs[_fig[i]]
+		fig.play("get_up")
+
+
+# ---------- missions ----------
+
+func walker_position(i: int) -> Vector3:
+	return _pos[i] if i >= 0 and i < MAX_WALKERS and _state[i] != S_FREE else Vector3.INF
+
+
+func walker_look(i: int) -> Dictionary:
+	return _looks[_look[i]] if i >= 0 and i < MAX_WALKERS and _state[i] != S_FREE else {}
+
+
+## Hand a passer-by to a mission (it becomes a character there): returns where they were and their look,
+## and removes them from the crowd.
+func take_walker(i: int) -> Dictionary:
+	if i < 0 or i >= MAX_WALKERS or _state[i] == S_FREE or _state[i] == S_DOWN:
+		return {}
+	var out := {"pos": _pos[i], "yaw": _yaw[i], "look": _looks[_look[i]]}
+	_free(i)
+	return out
+
+
+func people_near(centre: Vector3, r: float) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var r2 := r * r
+	for i in MAX_WALKERS:
+		var st := _state[i]
+		if st == S_FREE or st == S_DOWN:
+			continue
+		var p := _pos[i]
+		if (p.x - centre.x) * (p.x - centre.x) + (p.z - centre.z) * (p.z - centre.z) < r2:
+			out.append(p)
+	if ragdolls:
+		for q in ragdolls.positions():
+			if q.distance_squared_to(centre) < r2:
+				out.append(q)
+	if include_player and game != null:
+		var pl = game.get("player")
+		if pl is Node3D and pl.get("active") == true and (pl as Node3D).visible:
+			var pp: Vector3 = (pl as Node3D).global_position
+			if pp.distance_squared_to(centre) < r2:
+				out.append(pp)
+	return out
+
+
+# ---------- figures and drawing ----------
+
+func _release_fig(f: int) -> void:
+	var o := _fig_owner[f]
+	if o >= 0:
+		_fig[o] = -1
+	_fig_owner[f] = -1
+	var fig: Node3D = _figs[f]
+	fig.visible = false
+	fig.process_mode = Node.PROCESS_MODE_DISABLED
+
+
+func _assign_one(i: int) -> void:
+	if _fig[i] >= 0:
+		return
+	var cam := _camera()
+	if cam and cam.global_position.distance_squared_to(_pos[i]) > LOD * LOD:
+		return
+	var free := -1
+	for f in NEAR_FIGS:
+		if _fig_owner[f] < 0:
+			free = f
+			if _fig_look[f] == _look[i]:
+				break
+	if free < 0:
+		return
+	_give_fig(i, free)
+
+
+func _give_fig(i: int, f: int) -> void:
+	var fig: Figure = _figs[f]
+	if _fig_look[f] != _look[i]:
+		fig.configure(_looks[_look[i]])
+		_fig_look[f] = _look[i]
+	_fig_owner[f] = i
+	_fig[i] = f
+	fig.process_mode = Node.PROCESS_MODE_INHERIT
+	fig.visible = true
+	fig.position = _pos[i]
+	fig.rotation = Vector3(0.0, _yaw[i], 0.0)
+	fig.play("")
+
+
+func _assign_figures(cpos: Vector3) -> void:
+	var n := 0
+	var lim := (LOD + 3.0) * (LOD + 3.0)
+	for i in MAX_WALKERS:
+		_want[i] = 0
+		var st := _state[i]
+		if st == S_FREE or st == S_DOWN:
+			continue
+		var d := cpos.distance_squared_to(_pos[i])
+		if d < lim:
+			_sort[n] = (int(d * 4.0) << 9) | i
+			n += 1
+	for k in range(n, MAX_WALKERS):
+		_sort[k] = 0x7FFFFFFFFFFFFFFF
+	_sort.sort()
+	var keep := mini(n, NEAR_FIGS)
+	for k in keep:
+		_want[_sort[k] & 511] = 1
+	for f in NEAR_FIGS:
+		var o := _fig_owner[f]
+		if o >= 0 and _want[o] == 0:
+			_release_fig(f)
+	var reconf := 3
+	for k in keep:
+		var i := int(_sort[k] & 511)
+		if _fig[i] >= 0:
+			continue
+		var same := -1
+		var any := -1
+		for f in NEAR_FIGS:
+			if _fig_owner[f] >= 0:
+				continue
+			if _fig_look[f] == _look[i]:
+				same = f
+				break
+			if any < 0:
+				any = f
+		if same >= 0:
+			_give_fig(i, same)
+		elif any >= 0 and reconf > 0:
+			reconf -= 1
+			_give_fig(i, any)
+
+
+func _draw(cpos: Vector3) -> void:
+	var m := 0
+	var r2 := DRAW_R * DRAW_R
+	_gcount.fill(0)
+	# written straight into the member array (no local alias, so no chance of a copy-on-write copy per frame)
+	for i in MAX_WALKERS:
+		var st := _state[i]
+		if st == S_FREE or st == S_DOWN:
+			continue
+		var p := _pos[i]
+		var f := _fig[i]
+		if f >= 0:
+			var fig: Figure = _figs[f]
+			fig.position = p
+			fig.rotation.y = _yaw[i]
+			fig.set_motion(_cur[i], true, 0.0)
+			continue
+		if cpos.distance_squared_to(p) > r2:
+			continue
+		var lk := _look[i]
+		var hk := _look_k[lk * 2]
+		var bk := _look_k[lk * 2 + 1] * hk
+		var c := cos(_yaw[i])
+		var s := sin(_yaw[i])
+		var o := m * 16
+		if not _far_mms.is_empty():
+			# textured stand-ins: group by far mesh, the look index in custom.r
+			var g := _look_far[lk]
+			o = (g * MAX_WALKERS + _gcount[g]) * 16
+			_gcount[g] += 1
+			_buf[o] = c * bk
+			_buf[o + 1] = 0.0
+			_buf[o + 2] = s * bk
+			_buf[o + 3] = p.x
+			_buf[o + 4] = 0.0
+			_buf[o + 5] = hk
+			_buf[o + 6] = 0.0
+			_buf[o + 7] = p.y
+			_buf[o + 8] = -s * bk
+			_buf[o + 9] = 0.0
+			_buf[o + 10] = c * bk
+			_buf[o + 11] = p.z
+			_buf[o + 12] = lk
+			_buf[o + 13] = 0.0
+			_buf[o + 14] = 0.0
+			_buf[o + 15] = 0.0
+			m += 1
+			continue
+		_buf[o] = c * bk
+		_buf[o + 1] = 0.0
+		_buf[o + 2] = s * bk
+		_buf[o + 3] = p.x
+		_buf[o + 4] = 0.0
+		_buf[o + 5] = hk
+		_buf[o + 6] = 0.0
+		_buf[o + 7] = p.y
+		_buf[o + 8] = -s * bk
+		_buf[o + 9] = 0.0
+		_buf[o + 10] = c * bk
+		_buf[o + 11] = p.z
+		_buf[o + 12] = _look_pal[lk * 3]
+		_buf[o + 13] = _look_pal[lk * 3 + 1]
+		_buf[o + 14] = _look_pal[lk * 3 + 2]
+		_buf[o + 15] = 0.0
+		m += 1
+	if not _far_mms.is_empty():
+		var n := MAX_WALKERS * 16
+		for g in _far_mms.size():
+			var mm := _far_mms[g]
+			if _gcount[g] > 0:
+				RenderingServer.multimesh_set_buffer(mm.get_rid(), _buf.slice(g * n, (g + 1) * n))
+			mm.visible_instance_count = _gcount[g]
+		return
+	RenderingServer.multimesh_set_buffer(_mm.get_rid(), _buf)
+	_mm.visible_instance_count = m
+
+
+# ---------- debugging and tests ----------
+
+func state_counts() -> Dictionary:
+	var out := {"walk": 0, "wait": 0, "cross": 0, "idle": 0, "down": 0, "getup": 0, "figures": 0}
+	var names := ["", "walk", "wait", "cross", "idle", "down", "getup"]
+	for i in MAX_WALKERS:
+		if _state[i] != S_FREE:
+			out[names[_state[i]]] += 1
+			if _fig[i] >= 0:
+				out["figures"] += 1
+	return out

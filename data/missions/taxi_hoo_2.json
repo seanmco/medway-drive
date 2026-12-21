@@ -1,0 +1,67 @@
+{
+	"id": "taxi_hoo_2",
+	"title": "Taxi: High Halstow Village Hall to Hoo village centre",
+	"kind": "side",
+	"category": "taxi",
+	"town": "Hoo",
+	"giver": "Pip's Cabs dispatch",
+	"summary": "Pick up at High Halstow Village Hall, drop at Hoo village centre (3.8 km by road).",
+	"start": {
+		"x": 2259.9,
+		"z": -6590.7,
+		"radius": 25.0,
+		"label": "High Halstow Village Hall"
+	},
+	"route_m": 3826,
+	"fail": {
+		"car_destroyed": true
+	},
+	"steps": [
+		{
+			"type": "phone_text",
+			"from": "Pip's Cabs",
+			"text": "Fare at High Halstow Village Hall for Hoo village centre. Meter's running."
+		},
+		{
+			"type": "goto",
+			"x": 2259.9,
+			"z": -6590.7,
+			"radius": 18.0,
+			"label": "Stop at High Halstow Village Hall to pick up the passenger",
+			"vehicle": "car",
+			"stop": true
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Hoo, please. Down the hill and mind the tractors, they don't mind you.",
+			"time": 5.0
+		},
+		{
+			"type": "checkpoint",
+			"name": "Passenger in"
+		},
+		{
+			"type": "drive_to",
+			"x": 2323.4,
+			"z": -3312.6,
+			"radius": 15.0,
+			"label": "Take the passenger to Hoo village centre",
+			"vehicle": "car",
+			"stop": true,
+			"time": 485.0,
+			"fail_text": "Too slow. The passenger got out and walked"
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Lovely. Out here, a taxi that turns up is a small miracle.",
+			"time": 4.5
+		},
+		{
+			"type": "payout",
+			"amount": 13,
+			"label": "fare"
+		}
+	]
+}

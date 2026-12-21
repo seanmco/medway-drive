@@ -16,6 +16,14 @@ var handbrake := false
 var brake_hold := false
 var reverse_ready := true
 var auto_input := false   # set by the automatic test, which drives the car itself
+## false while nobody sits in the car (the player is on foot, scripts/car_entry.gd): it holds itself braked.
+var driver_present := true:
+	set(v):
+		driver_present = v
+		if v:
+			brake_hold = false
+			handbrake = false
+			brake_in = 0.0
 var tail_mat: StandardMaterial3D
 var lights_on := false              # head and tail lamps; L toggles them
 var _parts := {}                    # what CarModel.body() returned, plus the headlight beams
@@ -30,6 +38,18 @@ var power_w := 50000.0
 var launch_a := 4.5
 var drag_c := 0.4
 var grip := 1.0
+## Simple damage (2.0.0 mission hook main.player_car_destroyed()): 0..100. A crash is the car's speed falling
+## by more than DENT_DV m/s within DENT_WINDOW s (25 m/s2 and up: full braking is about 8); it adds
+## (fall - DENT_DV) * DENT_PER points, so about 20 m/s (45 mph) into a wall wrecks the car and two 30 mph
+## knocks do too. Lying on its roof or side for 6 s wrecks it outright. place() (a new start, a reset, taking
+## another car) gives a whole car again.
+const DENT_DV := 5.0
+const DENT_PER := 7.2
+const DENT_WINDOW := 0.2
+var damage := 0.0
+var wrecked := false
+var _speeds := PackedFloat32Array()   # speed along the ground over the last DENT_WINDOW s, newest last
+var _upset_t := 0.0
 
 
 func _ready() -> void:
@@ -112,7 +132,7 @@ func set_lights(on: bool) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
-	if k and k.pressed and not k.echo and k.physical_keycode == KEY_L and not auto_input:
+	if k and k.pressed and not k.echo and k.physical_keycode == KEY_L and not auto_input and driver_present:
 		set_lights(not lights_on)
 
 
@@ -158,31 +178,60 @@ func place(pos: Vector3, dir: Vector3) -> void:
 	angular_velocity = Vector3.ZERO
 	steer_angle = 0.0
 	reverse_ready = true
+	repair()
 	_make_wheels()
 
 
+func repair() -> void:
+	damage = 0.0
+	wrecked = false
+	_speeds.clear()
+	_upset_t = 0.0
+
+
+func _track_damage(delta: float) -> void:
+	var spd := Vector2(linear_velocity.x, linear_velocity.z).length()
+	_speeds.append(spd)
+	var keep := maxi(2, ceili(DENT_WINDOW / maxf(delta, 0.001)) + 1)
+	if _speeds.size() > keep:
+		_speeds = _speeds.slice(_speeds.size() - keep)
+	var top := 0.0
+	for s in _speeds:
+		top = maxf(top, s)
+	var fall := top - spd
+	if fall > DENT_DV:
+		damage = minf(100.0, damage + (fall - DENT_DV) * DENT_PER)
+		_speeds.clear()          # one knock counts once
+		_speeds.append(spd)
+	_upset_t = _upset_t + delta if global_transform.basis.y.y < 0.3 else 0.0
+	if damage >= 100.0 or _upset_t > 6.0:
+		wrecked = true
+
+
 func _read_input() -> void:
-	var up := Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)
-	var down := Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)
-	var left := Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)
-	var right := Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)
-	throttle_in = maxf(1.0 if up else 0.0, Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT))
-	brake_in = maxf(1.0 if down else 0.0, Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT))
-	var jx := Input.get_joy_axis(0, JOY_AXIS_LEFT_X)
-	if absf(jx) < 0.12:
-		jx = 0.0
-	steer_in = clampf((1.0 if left else 0.0) - (1.0 if right else 0.0) - jx, -1.0, 1.0)
-	handbrake = Input.is_physical_key_pressed(KEY_SPACE) or Input.is_joy_button_pressed(0, JOY_BUTTON_A)
+	# through the input map (scripts/controls.gd), so keys can be rebound and the gamepad dead zone set
+	throttle_in = Input.get_action_strength("accelerate")
+	brake_in = Input.get_action_strength("brake")
+	steer_in = clampf(Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right"), -1.0, 1.0)
+	handbrake = Input.is_action_pressed("handbrake")
 
 
 func _physics_process(delta: float) -> void:
 	if freeze:
+		_speeds.clear()
 		return
+	_track_damage(delta)
 	for w in wheels:
 		if is_nan(w.get_rpm()) or not w.transform.is_finite():
 			_make_wheels()
 			break
-	if not auto_input:
+	if not driver_present:
+		throttle_in = 0.0
+		steer_in = 0.0
+		brake_in = 1.0
+		brake_hold = true
+		handbrake = true
+	elif not auto_input:
 		_read_input()
 	var v := linear_velocity.dot(fwd())
 	var spd := linear_velocity.length()

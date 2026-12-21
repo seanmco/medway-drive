@@ -1,0 +1,121 @@
+{
+	"id": "parcel_hoo",
+	"title": "Parcels: Hoo round",
+	"kind": "side",
+	"category": "parcel",
+	"town": "Hoo",
+	"giver": "Wemmick's Parcels",
+	"summary": "3 drops around Hoo before the round timer runs out.",
+	"start": {
+		"x": 5012.2,
+		"z": -4061.2,
+		"radius": 25.0,
+		"label": "the Wemmick's Parcels unit, Kingsnorth industrial estate"
+	},
+	"route_m": 5648,
+	"fail": {
+		"car_destroyed": true
+	},
+	"steps": [
+		{
+			"type": "phone_text",
+			"from": "Wemmick's Parcels",
+			"text": "3 parcels for Hoo on the van at the Wemmick's Parcels unit, Kingsnorth industrial estate. Signatures not needed, just don't post them through the wrong door."
+		},
+		{
+			"type": "pickup",
+			"x": 5012.2,
+			"z": -4061.2,
+			"radius": 20.0,
+			"label": "Load the parcels at the depot",
+			"vehicle": "car",
+			"stop": true,
+			"flag": "parcels",
+			"count": 3
+		},
+		{
+			"type": "wait",
+			"time": 3.0,
+			"label": "Loading the van..."
+		},
+		{
+			"type": "checkpoint",
+			"name": "Van loaded"
+		},
+		{
+			"type": "timer",
+			"name": "Round",
+			"time": 770.0,
+			"fail_text": "Too slow. The depot gave the round to someone else"
+		},
+		{
+			"type": "deliver",
+			"x": 2659.0,
+			"z": -3413.0,
+			"radius": 15.0,
+			"label": "Deliver parcel 1 of 3: No. 61, Pocock Way",
+			"vehicle": "car",
+			"stop": true,
+			"flag": "parcels"
+		},
+		{
+			"type": "payout",
+			"amount": 12,
+			"label": "drop"
+		},
+		{
+			"type": "checkpoint",
+			"name": "Drop 1",
+			"grace": 20.0
+		},
+		{
+			"type": "deliver",
+			"x": 2903.4,
+			"z": -3592.9,
+			"radius": 15.0,
+			"label": "Deliver parcel 2 of 3: No. 72, Edward Lake Drive",
+			"vehicle": "car",
+			"stop": true,
+			"flag": "parcels"
+		},
+		{
+			"type": "payout",
+			"amount": 7,
+			"label": "drop"
+		},
+		{
+			"type": "checkpoint",
+			"name": "Drop 2",
+			"grace": 20.0
+		},
+		{
+			"type": "deliver",
+			"x": 2468.2,
+			"z": -3237.4,
+			"radius": 15.0,
+			"label": "Deliver parcel 3 of 3: No. 8, Butt Haw Close",
+			"vehicle": "car",
+			"stop": true,
+			"flag": "parcels"
+		},
+		{
+			"type": "payout",
+			"amount": 8,
+			"label": "drop"
+		},
+		{
+			"type": "timer_stop",
+			"name": "Round"
+		},
+		{
+			"type": "phone_text",
+			"from": "Wemmick's Parcels",
+			"text": "All delivered. Bonus on its way. Same again tomorrow?"
+		},
+		{
+			"type": "payout",
+			"amount": 10,
+			"label": "round bonus"
+		}
+	]
+}

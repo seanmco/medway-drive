@@ -1,0 +1,32 @@
+{
+	"id": "ghost_stones",
+	"title": "Ghost hunt: the Countless Stones",
+	"kind": "side",
+	"category": "ghost",
+	"town": "Aylesford",
+	"giver": "Dex Reacts",
+	"summary": "Dex's series finale: photograph Kit's Coty up the field, then count the Countless Stones twice by the old Rochester Road and photograph them. The two counts will not agree. That's the content.",
+	"start": {"x": -1965.1, "z": 7984.1, "radius": 15.0, "label": "Pilgrims Way, below Kit's Coty"},
+	"time_window": {"from": 21.0, "to": 4.0},
+	"needs_car": false,
+	"challenge": {"kind": "under_time", "value": 540, "reward": 75, "label": "Back to Dex within nine minutes"},
+	"steps": [
+		{"type": "scene", "id": "gh_stones_in"},
+		{"type": "actor", "id": "dex", "do": "remove"},
+		{"type": "walk_to", "x": -1862.0, "z": 7755.0, "y": 97.7, "radius": 8.0, "label": "Walk up the field path to Kit's Coty"},
+		{"type": "photo", "spot": "kits_coty", "x": -1874.0, "z": 7748.0, "max_dist": 40.0, "label": "Photograph Kit's Coty (T)"},
+		{"type": "say", "speaker": "sam", "text": "Three uprights and a capstone. The story says three witches put it up and a fourth helped. Nobody saw the fourth.", "time": 5.0},
+		{"type": "checkpoint", "name": "Kit's Coty", "x": -1965.1, "z": 7984.1, "on_foot": true},
+		{"type": "goto", "x": -2047.3, "z": 8196.7, "radius": 15.0, "vehicle": "any", "stop": true, "label": "Down to the Countless Stones, on Rochester Road"},
+		{"type": "checkpoint", "name": "The stones", "x": -2047.3, "z": 8196.7},
+		{"type": "interact", "x": -2058.0, "z": 8182.0, "radius": 3.0, "hold": 3.0, "prompt": "Count the stones", "label": "Count the stones"},
+		{"type": "say", "speaker": "sam", "text": "Nineteen.", "time": 1.5},
+		{"type": "interact", "x": -2062.0, "z": 8188.0, "radius": 3.0, "hold": 3.0, "prompt": "Count them again", "label": "Count them again, from the other side"},
+		{"type": "say", "speaker": "sam", "text": "Twenty-one. ...No. No, I'm not doing it a third time.", "time": 3.5},
+		{"type": "photo", "spot": "countless_stones", "x": -2060.0, "z": 8183.0, "max_dist": 40.0, "label": "Photograph the stones (T)"},
+		{"type": "checkpoint", "name": "Counted twice", "x": -2047.3, "z": 8196.7},
+		{"type": "goto", "x": -1965.1, "z": 7984.1, "radius": 15.0, "vehicle": "any", "stop": true, "label": "Back to Dex on Pilgrims Way"},
+		{"type": "scene", "id": "gh_stones_out"},
+		{"type": "payout", "amount": 250, "label": "from Dex Reacts"}
+	]
+}

@@ -15,6 +15,10 @@ const SKIP: Array[Vector2] = [
 	Vector2(-408.0, 592.5),    # ... small round shelter
 	Vector2(-395.1, 522.1),    # ... long curved shelter
 	Vector2(-615.8, 1061.6),   # Chatham railway station street building
+	Vector2(-570.7, 984.3),    # The Alexandra (Blender model)
+	Vector2(-634.3, 893.5),    # Wickes, New Cut
+	Vector2(-524.8, 886.8),    # Old fire station (Tap 'n' Tin), Blender model
+	Vector2(-572.5, 724.9),    # Theatre Royal (Blender model)
 ]
 
 const STONE := "ch_ashlar"
@@ -51,6 +55,21 @@ const TEX := {
 	"ch_conc": ["Concrete048", 0.4, "#b9b5aa"],
 	"ch_conc_dk": ["Concrete048", 0.4, "#8f8f8a"],
 	"ch_paving": ["PavingStones099", 0.5, "#9a9a92"],
+	"ch_alex_render": ["Plaster001", 0.5, "#f0d49a"],     # The Alexandra: cream painted render
+	"ch_alex_trim": ["Plaster001", 0.6, "#f1e7cc"],
+	"ch_lawn": ["grass_bank_gemini", 0.35, "#5a7d3a"],   # mown grass (Gemini texture)
+	"ch_bridge_brick": ["brick_bridge_gemini", 0.45, "#7a4a38"],
+	"ch_stock_g": ["stock_brick_gemini", 0.8, "#b8a273"],  # yellow stock brick (Gemini texture)
+	"ch_shed_blue": ["CorrugatedSteel005", 0.5, "#2c4f8c"],
+	"ch_sheet_lt": ["CorrugatedSteel005", 0.5, "#c9ccce"],   # pale grey profiled cladding
+	"ch_timber": ["weatherboard_gemini", 0.5, "#5c4a3a"],    # dark stained timber boarding
+	"ch_pebble": ["Plaster001", 0.4, "#ddd6c4"],             # roughcast / pebbledash render
+	# Old High Street dip, Star Hill to Chatham (Blender models hs_*.glb, placed by lm_rochester.gd)
+	"hs_brick_dark": ["brick_bridge_gemini", 0.45, "#4e3b33"],   # soot-dark retaining wall and abutments
+	"hs_stock": ["stock_brick_gemini", 0.8, "#bfa676"],          # yellow stock brick warehouses
+	"hs_board": ["weatherboard_gemini", 0.6, "#e9e8e2"],         # white painted weatherboarding (the pub)
+	"hs_slate": ["slate_gemini", 0.45, "#4f545c"],
+	"hs_render": ["Plaster001", 0.5, "#ebe7dc"],                 # pale render of the modern flats
 	# timber
 	"ch_deck": ["black_painted_planks", 0.5, Color(3.6, 3.0, 2.3), true],
 	"ch_pile": ["black_painted_planks", 0.5, Color(1.9, 1.6, 1.3), true],
@@ -165,13 +184,21 @@ static func factories(key: String) -> Array:
 	var out: Array = []
 	match key:
 		"-1_0":
-			out.append(func(): return _town_hall())
-			out.append(func(): return _st_johns())
+			out.append(func(): return _blender("chatham_town_hall.glb", "Brook Theatre", -287.2, 4.9, 535.4,
+					[-281.7, 513.1, -289.8, 517.9, -303.5, 535.7, -303.8, 539.4, -292.8, 557.5, -276.7, 548.0, -264.9, 540.9],
+					17.85))
+			out.append(func(): return _blender("st_john_divine.glb", "St Johns Church Chatham", -520.8, 9.6, 856.3,
+					[-521.6, 878.3, -511.1, 861.2, -509.6, 862.1, -507.2, 858.2, -508.7, 857.2, -502.9, 847.8, -504.7, 846.7, -503.1, 844.0, -518.4, 834.7, -520.0, 837.3, -521.8, 836.2, -540.5, 866.8],
+					24.9))
 			out.append(func(): return _bus_station())
-			out.append(func(): return _command_house())
+			out.append(func(): return _blender("command_house.glb", "The Command House", -434.9, 4.0, 308.4,
+					[-440.8, 293.7, -430.9, 313.7, -428.0, 311.9, -420.6, 315.9, -419.5, 317.6, -436.4, 326.9, -450.6, 298.5],
+					15.7))
 			out.append(func(): return _anchorage())
 			out.append(func(): return _mountbatten())
-			out.append(func(): return _theatre_royal())
+			out.append(func(): return _blender("theatre_royal_chatham.glb", "Theatre Royal", -564.0, 7.4, 714.3,
+					[-572.5, 724.9, -566.1, 701.1, -557.1, 703.5, -559.3, 714.0, -561.2, 720.1, -560.0, 720.4, -561.9, 727.7],
+					22.0))
 			out.append(func(): return _sun_pier())
 			out.append(func(): return _central_theatre())
 			out.append(func(): return _reclad("Pentagon Centre brickwork", [-396.7, 696.9, -381.3, 672.0, -376.2, 663.7, -375.2, 656.2, -360.4, 636.8, -338.4, 636.0, -319.8, 626.6, -281.3, 613.6, -257.9, 654.1, -237.8, 689.0, -232.8, 697.8, -226.0, 708.8, -210.5, 740.2, -216.0, 742.6, -209.8, 752.9, -193.7, 779.1, -178.4, 796.6, -147.9, 831.4, -158.7, 841.2, -171.6, 852.9, -190.7, 831.7, -205.9, 814.9, -215.9, 804.2, -233.8, 819.4, -239.8, 813.3, -263.7, 823.3, -257.7, 829.1, -277.2, 848.2, -295.5, 829.6, -296.4, 822.8, -293.1, 805.3, -303.9, 799.0, -313.2, 793.4, -320.0, 790.8, -325.4, 787.6, -322.2, 781.4, -328.8, 777.2, -323.2, 767.2, -320.6, 761.6, -322.2, 755.2, -335.0, 751.1, -347.6, 743.7, -366.9, 726.4, -378.9, 714.1, -384.7, 708.2, -395.3, 698.3], 7.9, 17.2, "ch_brick_red", [[7.4, 0.6, "ch_conc"], [12.3, 0.4, "ch_conc"], [16.9, 0.55, "ch_conc"]], []))
@@ -180,6 +207,11 @@ static func factories(key: String) -> Array:
 			# The Thomas Waghorn (the former post office, Railway Street): pale stone ground storey, red brick above
 			out.append(func(): return _reclad("Thomas Waghorn facing", [-460.9, 792.0, -463.1, 790.1, -468.6, 786.3, -470.1, 788.4, -475.1, 785.1, -474.5, 784.2, -474.9, 782.9, -481.3, 778.3, -499.0, 804.0, -495.5, 806.3, -479.4, 816.6, -476.6, 816.9, -475.3, 814.9, -469.3, 805.2, -468.1, 803.4], 5.2, 14.9, "ch_brick_red", [[10.5, 0.3, "ch_ashlar_lt"], [14.5, 0.45, "ch_ashlar_lt"]], [[7.4, 2.2, 3.6, 2.2], [11.3, 2.2, 3.6, 2.3]], [10.6, "ch_ashlar_lt"]))
 			out.append(func(): return _waghorn_gables())
+			out.append(func(): return _waghorn_statue())
+			out.append(func(): return _alexandra())
+			out.append(func(): return _waghorn_island())
+			out.append(func(): return _wickes())
+			out.append(func(): return _old_fire_station())
 			# Old Brook Pumping Station (museum): pale yellow brick with stone plinth, band and cornice
 			out.append(func(): return _reclad("Old Brook Pumping Station brickwork", [-178.3, 868.8, -173.6, 865.2, -174.9, 863.5, -171.7, 861.1, -173.3, 859.1, -165.9, 853.4, -164.5, 855.3, -162.0, 853.3, -153.7, 864.1, -158.0, 867.3, -159.2, 865.7, -162.1, 868.0, -160.9, 869.6, -165.0, 872.7, -166.6, 870.7, -167.8, 871.6, -169.2, 869.8, -172.2, 872.1, -173.5, 870.4, -175.7, 872.1], 3.2, 9.1, "ch_stock_lt", [[3.2, 0.9, "ch_greystone"], [6.4, 0.35, "ch_cream"], [8.7, 0.45, "ch_cream"]], []))
 			out.append(func(): return _fascia("B&M Bargains Chatham", [-575.0, 592.5, -559.9, 635.7, -595.1, 647.9, -610.3, 604.7], 4.5 + 7.7, 1.5, "#f47b20", "#1f4fa3"))
@@ -188,8 +220,11 @@ static func factories(key: String) -> Array:
 			out.append(func(): return _fascia("McDonalds Chatham", [-207.9, 864.8, -220.7, 877.2, -234.1, 890.2, -229.3, 895.0, -217.8, 883.9, -203.2, 869.7], 4.0 + 7.4, 0.9, "#2f4f3a", "#f4c21f"))
 			out.append(func(): return _fascia("TK Maxx Chatham", [-406.8, 767.6, -416.4, 780.3, -426.0, 793.0, -421.7, 796.3, -431.8, 809.7, -421.2, 817.6, -424.6, 822.0, -415.4, 828.8, -408.4, 819.6, -394.7, 801.5, -381.4, 784.0], 4.6 + 8.5, 1.1, "#c8102e", ""))
 		"-1_1":
-			out.append(func(): return _station())
-			out.append(func(): return _st_michaels())
+			out.append(func(): return _chatham_station())
+			# walls of the model go 1.6 m below Y0 (the ground falls to 21.7 on the north side), so the collision does too
+			out.append(func(): return _blender("st_michael_chatham.glb", "St Michaels Chatham", -605.2, 22.7, 1162.2,
+					[-623.8, 1151.4, -624.4, 1159.0, -625.7, 1158.9, -625.9, 1162.4, -624.6, 1162.5, -625.2, 1170.1, -597.2, 1172.2, -597.0, 1169.4, -586.5, 1170.2, -585.7, 1161.0, -596.7, 1160.1, -596.2, 1153.5],
+					37.7, 21.1))
 		"0_1":
 			out.append(func(): return _luton_arches())
 		"-2_4":
@@ -224,161 +259,6 @@ static func _fascia(nm: String, pts: Array, top: float, band: float, col: String
 		if stripe != "":
 			_seg(k, a - d * 0.2, b + d * 0.2, off, top - band - 0.45, 0.4, 0.26, stripe)
 	return Landmarks._batch(k, nm)
-
-
-## Chatham Town Hall of 1900, now the Brook Theatre: three storeys of pale stone on a rusticated grey base,
-## balustraded parapet, and the square clock tower with an octagonal lantern and green copper dome.
-static func _town_hall() -> Node3D:
-	var k := _kit(-287.2, 535.4, -0.517, -0.856, 5.2 - 0.3)
-	var H := 11.8
-	_box(k, -5.65, 0, 0, 21.3, H, 32.6, STONE, true)
-	_box(k, 10.65, 0, 4.65, 11.3, H, 23.3, STONE, true)
-	_box(k, 7.0, 0, -10.0, 4.0, H, 6.0, STONE, true)
-	_hip(k, -5.65, H, 0, 18.5, 4.6, 29.8, "ch_slate", 0.4)
-	_hip(k, 10.65, H, 4.65, 9.0, 3.4, 20.5, "ch_slate", 0.4)
-	# street fronts: The Brook (v = -16.3, west) and Whiffen's Avenue (u = -16.3, south)
-	var W := -16.3
-	_pan(k, -5.65, W - 0.1, true, 21.5, 0, 2.4, "ch_ashlar_base", 0.22)
-	_pan(k, W - 0.1, 0, false, 32.8, 0, 2.4, "ch_ashlar_base", 0.22)
-	for hh in [4.3, 7.9]:
-		_pan(k, -5.65, W - 0.12, true, 21.6, hh, 0.3, "ch_ashlar_lt", 0.3)
-		_pan(k, W - 0.12, 0, false, 32.9, hh, 0.3, "ch_ashlar_lt", 0.3)
-	_pan(k, -5.65, W - 0.25, true, 22.0, H - 0.75, 0.55, "ch_ashlar_lt", 0.6)
-	_pan(k, W - 0.25, 0, false, 33.2, H - 0.75, 0.55, "ch_ashlar_lt", 0.6)
-	var bays := []
-	for i in 5:
-		bays.append([-14.6 + i * 2.95, W - 0.07, true])
-	for i in 10:
-		bays.append([W - 0.07, -14.5 + i * 3.22, false])
-	for b in bays:
-		var bu: float = b[0]
-		var bv: float = b[1]
-		var au: bool = b[2]
-		_pan(k, bu, bv, au, 1.25, 2.7, 1.5, "glass")
-		_pan(k, bu, bv, au, 1.35, 4.9, 2.5, "glass")
-		_disc(k, bu, 7.4, bv, 0.675, 0.12, "glass", not au, 12)
-		_pan(k, bu, bv, au, 1.2, 8.6, 1.9, "glass")
-		# pilaster between bays
-		if au:
-			_pan(k, bu + 1.47, bv - 0.05, true, 0.5, 2.4, H - 3.1, "ch_ashlar_lt", 0.2)
-		else:
-			_pan(k, bu - 0.05, bv + 1.61, false, 0.5, 2.4, H - 3.1, "ch_ashlar_lt", 0.2)
-	# balustrade on the two street fronts
-	_pan(k, -8.8, W + 0.1, true, 15.0, H + 0.95, 0.2, "ch_ashlar_lt", 0.4)
-	_pan(k, W + 0.1, 0, false, 32.6, H + 0.95, 0.2, "ch_ashlar_lt", 0.4)
-	for i in 17:
-		_box(k, -16.0 + i * 0.9, H, W + 0.1, 0.2, 0.95, 0.2, "ch_ashlar_lt")
-	for i in 36:
-		_box(k, W + 0.1, H, -15.9 + i * 0.9, 0.2, 0.95, 0.2, "ch_ashlar_lt")
-	# plain parapet on the other sides
-	_box(k, -5.65, H, 16.15, 21.3, 0.9, 0.3, STONE)
-	_box(k, 10.65, H, 16.15, 11.3, 0.9, 0.3, STONE)
-	_box(k, 16.15, H, 4.65, 0.3, 0.9, 23.3, STONE)
-	# channelled joints of the rusticated ground storey
-	for hh in [0.8, 1.6]:
-		_pan(k, -5.65, W - 0.22, true, 21.5, hh, 0.06, "#6f6a5c", 0.05)
-		_pan(k, W - 0.22, 0, false, 32.8, hh, 0.06, "#6f6a5c", 0.05)
-	# attic block and gable over the middle of The Brook front, small stone-capped turrets at the street corners
-	_box(k, -8.8, H, W + 0.15, 5.2, 1.7, 0.6, "ch_ashlar_lt")
-	_gable(k, -8.8, H + 1.7, W + 0.15, 5.8, 1.5, 0.6, "ch_ashlar_lt")
-	_pan(k, -8.8, W - 0.2, true, 1.3, H + 0.35, 1.0, "glass", 0.08)
-	for cv in [W + 0.75, 15.5]:
-		_cyl(k, -15.55, H, cv, 0.75, 0.8, 2.1, "ch_ashlar_lt", 8)
-		_cyl(k, -15.55, H + 2.1, cv, 0.95, 0.95, 0.25, "ch_ashlar_lt", 8)
-		_cyl(k, -15.55, H + 2.35, cv, 0.12, 0.8, 0.9, "ch_ashlar", 8)
-	# entrance on the corner of the west front
-	_pan(k, -13.0, W - 0.3, true, 2.6, 0, 3.6, "ch_ashlar_lt", 0.5)
-	_pan(k, -13.0, W - 0.52, true, 1.5, 0, 2.7, "#a3202c", 0.1)
-	# clock tower at the north end of the west front
-	var tu := 1.8
-	var tv := -13.3
-	_box(k, tu, 0, tv, 6.4, 24.0, 6.4, STONE, true)
-	for hh in [H - 0.6, 17.2, 23.5]:
-		_box(k, tu, hh, tv, 7.3, 0.5, 7.3, "ch_ashlar_lt")
-	for s in [-1.0, 1.0]:
-		# clock faces and belfry louvres on all four sides
-		_disc(k, tu, 20.4, tv + s * 3.26, 1.45, 0.14, "#2c2a28", false, 24)
-		_disc(k, tu, 20.4, tv + s * 3.33, 1.25, 0.1, "#f1ead2", false, 24)
-		_box(k, tu, 20.4, tv + s * 3.4, 0.09, 0.95, 0.05, "dark")
-		_box(k, tu + 0.3, 20.35, tv + s * 3.4, 0.6, 0.09, 0.05, "dark")
-		_disc(k, tu + s * 3.26, 20.4, tv, 1.45, 0.14, "#2c2a28", true, 24)
-		_disc(k, tu + s * 3.33, 20.4, tv, 1.25, 0.1, "#f1ead2", true, 24)
-		_box(k, tu + s * 3.4, 20.4, tv, 0.05, 0.95, 0.09, "dark")
-		_box(k, tu + s * 3.4, 20.35, tv + 0.3, 0.05, 0.09, 0.6, "dark")
-		_pan(k, tu, tv + s * 3.22, true, 1.3, 13.0, 3.0, "glass", 0.1)
-		_pan(k, tu + s * 3.22, tv, false, 1.3, 13.0, 3.0, "glass", 0.1)
-		for t in [-1.0, 1.0]:
-			# corner piers and urns round the lantern
-			_box(k, tu + s * 2.75, 24.0, tv + t * 2.75, 0.9, 1.5, 0.9, "ch_ashlar_lt")
-			_cyl(k, tu + s * 2.75, 25.5, tv + t * 2.75, 0.12, 0.38, 0.8, "ch_ashlar_lt", 8)
-	_box(k, tu, 24.0, tv, 6.0, 0.8, 6.0, STONE)
-	_cyl(k, tu, 24.8, tv, 2.25, 2.35, 4.4, STONE, 8)
-	for i in 8:
-		var a := TAU * i / 8.0
-		_cyl(k, tu + cos(a) * 2.45, 24.8, tv + sin(a) * 2.45, 0.2, 0.22, 4.0, "ch_ashlar_lt", 8)
-		var a2 := TAU * (i + 0.5) / 8.0
-		_box(k, tu + cos(a2) * 1.9, 25.6, tv + sin(a2) * 1.9, 0.9, 2.4, 0.9, "dark")
-		_last(k).basis = k.basis() * Basis(Vector3.UP, -a2)
-	_cyl(k, tu, 28.8, tv, 2.85, 2.85, 0.45, "ch_ashlar_lt", 8)
-	_cyl(k, tu, 29.25, tv, 2.0, 2.5, 1.0, "copper", 12)
-	_cyl(k, tu, 30.25, tv, 1.15, 2.0, 0.9, "copper", 12)
-	_cyl(k, tu, 31.15, tv, 0.25, 1.15, 0.6, "copper", 12)
-	_cyl(k, tu, 31.75, tv, 0.06, 0.1, 1.6, "dark", 6)
-	_cyl(k, tu, 32.6, tv, 0.22, 0.22, 0.3, "dark", 8)
-	return Landmarks._batch(k, "Brook Theatre")
-
-
-## St John the Divine, Railway Street (1821): a plain Greek-revival box of grey ragstone with pale stone
-## corner piers and cornice, round-headed upper windows, a pedimented north end with one great arched
-## window, and a small square bell turret at the south end.
-static func _st_johns() -> Node3D:
-	var k := _kit(-520.8, 856.3, -0.521, 0.853, 9.9 - 0.3)
-	var H := 12.6
-	_box(k, 1.2, 0, 0, 36.6, H, 22.4, "ch_rag", true)
-	_box(k, -18.4, 0, 0, 2.6, H, 18.4, "ch_greystone", true)
-	_roof(k, 0.6, H, 0, 38.0, 2.7, 23.2, "ch_slate")
-	_roof(k, -19.85, H, 0, 0.5, 2.75, 19.4, "ch_greystone")
-	# cornice and corner piers
-	for s in [-1.0, 1.0]:
-		_box(k, 1.2, H - 0.7, s * 11.3, 37.2, 0.7, 0.5, "ch_greystone")
-		_box(k, 1.2, 5.3, s * 11.25, 36.8, 0.3, 0.3, "ch_greystone")
-		for e in [-17.0, 19.4]:
-			_box(k, e, 0, s * 10.6, 1.7, H, 1.7, "ch_greystone")
-		# side windows: square below, round-headed above
-		for i in 7:
-			var u := -12.6 + i * 4.5
-			# pale stone surrounds behind the glass
-			_pan(k, u, s * 11.21, true, 1.9, 2.1, 2.1, "ch_greystone", 0.08)
-			_pan(k, u, s * 11.21, true, 2.0, 6.2, 3.5, "ch_greystone", 0.08)
-			_disc(k, u, 9.7, s * 11.21, 1.0, 0.08, "ch_greystone", false, 12)
-			_pan(k, u, s * 11.25, true, 1.4, 2.3, 1.7, "dark", 0.1)
-			_pan(k, u, s * 11.25, true, 1.5, 6.4, 3.3, "glass", 0.1)
-			_disc(k, u, 9.7, s * 11.25, 0.75, 0.1, "glass", false, 12)
-	_box(k, 19.55, H - 0.7, 0, 0.5, 0.7, 22.9, "ch_greystone")
-	# north (pedimented) end: giant piers and the great arched window
-	for v in [-8.4, -3.6, 3.6, 8.4]:
-		_box(k, -19.75, 0, v, 0.4, H, 1.5, "ch_greystone")
-	_box(k, -19.8, H - 0.8, 0, 0.5, 0.8, 19.0, "ch_greystone")
-	_pan(k, -19.74, 0, false, 4.2, 3.4, 4.4, "glass", 0.12)
-	_disc(k, -19.74, 7.8, 0, 2.1, 0.12, "glass", true, 20)
-	_pan(k, -19.8, 0, false, 0.22, 3.4, 6.4, "ch_greystone", 0.1)
-	_pan(k, -19.8, 0, false, 4.2, 7.7, 0.2, "ch_greystone", 0.1)
-	_box(k, -20.6, 0, 0, 1.6, 1.0, 9.0, "ch_conc")
-	# east porch on Railway Street
-	_box(k, -3.6, 0, -12.2, 4.4, 3.4, 1.9, "ch_greystone")
-	_box(k, -3.6, 0, -13.2, 1.6, 2.6, 0.1, "dark")
-	for su in [-1.9, 1.9]:
-		_cyl(k, -3.6 + su, 0, -13.0, 0.22, 0.26, 3.0, "ch_greystone", 10)
-	# bell turret at the south end
-	_box(k, 16.2, H, 0, 3.8, 5.4, 3.8, "ch_greystone")
-	_box(k, 16.2, H + 5.4, 0, 4.5, 0.45, 4.5, "ch_greystone")
-	_hip(k, 16.2, H + 5.85, 0, 4.2, 0.7, 4.2, "lead")
-	for s in [-1.0, 1.0]:
-		_pan(k, 16.2, s * 1.92, true, 1.2, H + 1.5, 2.2, "dark", 0.08)
-		_disc(k, 16.2, H + 3.7, s * 1.92, 0.6, 0.08, "dark", false, 12)
-		_pan(k, 16.2 + s * 1.92, 0, false, 1.2, H + 1.5, 2.2, "dark", 0.08)
-		_disc(k, 16.2 + s * 1.92, H + 3.7, 0, 0.6, 0.08, "dark", true, 12)
-	return Landmarks._batch(k, "St Johns Church Chatham")
 
 
 ## One bus-station canopy: a dark-rimmed lens on branching grey columns, timber soffit, planted roof.
@@ -418,55 +298,6 @@ static func _bus_station() -> Node3D:
 			var q: Vector2 = a.lerp(b, t)
 			_cyl(k, q.x - k.c.x, 0, q.y - k.c.y, 0.14, 0.14, 3.2, "#c4c8cb", 8)
 	return Landmarks._batch(k, "Chatham Waterfront Bus Station")
-
-
-## The Command House (1719, the Ordnance storekeeper's house): red brick, a tall hipped centre block with
-## white sashes and steps up to a white doorcase, lower wings either side. The front faces the river (-v).
-static func _command_house() -> Node3D:
-	var k := _kit(-434.9, 308.4, -0.447, -0.894, 4.3 - 0.3)
-	var roofc := "ch_tile"
-	_box(k, 0, 0, -4.2, 14.0, 9.8, 10.8, BRICK, true)
-	# steep tiled roof between brick end gables (pale copings) that carry the chimney stacks
-	_roof(k, 0, 9.8, -4.2, 13.6, 4.2, 11.2, roofc)
-	for s in [-1.0, 1.0]:
-		_roof(k, s * 6.85, 9.8, -4.2, 0.35, 4.35, 10.9, BRICK)
-		_roof(k, s * 7.05, 9.95, -4.2, 0.12, 4.4, 11.2, "ch_greystone")
-	_box(k, 0, 9.5, -4.2, 14.5, 0.35, 11.3, "#eee9dc")
-	_box(k, 11.45, 0, -4.2, 8.9, 6.2, 10.8, BRICK, true)
-	_hip(k, 11.45, 6.2, -4.2, 9.3, 2.6, 11.2, roofc, 0.3)
-	_box(k, -11.45, 0, 0, 8.9, 5.6, 19.2, BRICK, true)
-	_hip(k, -11.45, 5.6, 0, 9.3, 2.8, 19.6, roofc, 0.3)
-	for s in [-1.0, 1.0]:
-		_box(k, s * 6.2, 9.8, -4.2, 1.1, 5.7, 2.2, BRICK)
-		_box(k, s * 6.2, 15.5, -4.2, 1.3, 0.25, 2.4, "ch_greystone")
-	var F := -9.6
-	for i in 5:
-		var u := -5.2 + i * 2.6
-		for hh in [3.0, 6.1]:
-			if i == 2 and hh < 4.0:
-				continue
-			_pan(k, u, F - 0.04, true, 1.3, hh, 2.0, "#f2efe6", 0.1)
-			_pan(k, u, F - 0.09, true, 1.05, hh + 0.12, 1.76, "glass", 0.06)
-		_pan(k, u, F - 0.04, true, 1.2, 0.5, 1.1, "glass", 0.08)
-	# doorcase and steps
-	_pan(k, 0, F - 0.1, true, 2.2, 1.6, 3.5, "#f2efe6", 0.25)
-	_pan(k, 0, F - 0.25, true, 1.1, 1.6, 2.4, "#2a2f2c", 0.06)
-	_box(k, 0, 0, F - 1.6, 2.6, 1.6, 3.0, "ch_greystone")
-	_pan(k, 0, F - 0.05, true, 9.0, 8.55, 0.5, "#d9c9a0", 0.08)
-	for s in [-1.0, 1.0]:
-		for j in 2:
-			var u2: float = s * (9.6 + j * 3.4)
-			var top := 6.2 if s > 0 else 5.6
-			_pan(k, u2, F - 0.04, true, 1.5, 1.0, 1.9, "#f2efe6", 0.1)
-			_pan(k, u2, F - 0.09, true, 1.25, 1.12, 1.66, "glass", 0.06)
-			if top > 6.0:
-				_pan(k, u2, F - 0.04, true, 1.5, 3.7, 1.9, "#f2efe6", 0.1)
-				_pan(k, u2, F - 0.09, true, 1.25, 3.82, 1.66, "glass", 0.06)
-	# hanging pub sign on a post in front
-	_cyl(k, 9.0, 0, F - 5.0, 0.08, 0.1, 4.2, "dark", 8)
-	_box(k, 9.0, 3.0, F - 5.6, 0.1, 1.1, 0.9, "#1f3a2c")
-	_box(k, 9.0, 4.1, F - 5.45, 0.08, 0.08, 1.1, "dark")
-	return Landmarks._batch(k, "The Command House")
 
 
 ## Anchorage House: an eleven-storey 1970s slab by Sun Pier, alternating bands of red-brown brick and
@@ -513,43 +344,6 @@ static func _mountbatten() -> Node3D:
 		for i in 16:
 			_box(k, -34.0 + i * 4.1, 2.6, fv + s * 0.12, 1.2, 4.8, 0.12, "glass")
 	return Landmarks._batch(k, "Mountbatten House tower")
-
-
-## The former Theatre Royal's High Street front (1899): terracotta-red with cream dressings, an arcaded
-## first-floor loggia over two awninged doorways, a central pediment and two little domed turrets.
-static func _theatre_royal() -> Node3D:
-	var k := _kit(-564.0, 714.3, 0.258, -0.966, 7.7 - 0.3)
-	var F := 12.45
-	var red := "ch_terracotta"
-	var cream := "ch_cream"
-	var vc := -0.85
-	_box(k, F + 0.15, 0, vc, 0.3, 11.6, 9.3, red)
-	for v in [-5.2, vc, 3.5]:
-		_box(k, F + 0.42, 0, v, 0.3, 1.1, 1.1, "#1b1b1d")
-		_box(k, F + 0.4, 1.1, v, 0.25, 2.9, 1.0, red)
-	for v in [-3.05, 1.35]:
-		_box(k, F + 0.34, 0, v, 0.1, 3.0, 2.5, "#3a1f2a")
-		_box(k, F + 0.9, 3.0, v, 1.1, 0.9, 2.9, "#5b50b4")
-		_last(k).basis = k.basis() * Basis(Vector3.BACK, -0.35)
-	_box(k, F + 0.45, 4.1, vc, 0.5, 0.4, 9.7, cream)
-	# loggia: four arches, columns and balustrade
-	_box(k, F + 0.5, 4.5, vc, 0.25, 0.75, 9.3, cream)
-	for i in 4:
-		var v2 := -4.3 + i * 2.3
-		_box(k, F + 0.33, 5.25, v2, 0.1, 1.9, 1.6, "dark")
-		_disc(k, F + 0.33, 7.15, v2, 0.8, 0.1, "dark", true, 14)
-	for i in 5:
-		_cyl(k, F + 0.45, 5.25, -5.45 + i * 2.3, 0.14, 0.16, 2.0, cream, 8)
-		_box(k, F + 0.45, 7.2, -5.45 + i * 2.3, 0.4, 0.25, 0.5, cream)
-	_box(k, F + 0.5, 8.1, vc, 0.6, 0.45, 9.8, cream)
-	_box(k, F + 0.35, 8.55, vc, 0.2, 1.6, 4.4, cream)
-	_box(k, F + 0.5, 10.15, vc, 0.6, 0.35, 9.8, cream)
-	_box(k, F + 0.3, 10.5, vc, 0.4, 1.3, 4.2, cream)
-	_roof(k, F + 0.3, 11.8, vc, 0.5, 1.1, 4.8, cream)
-	for v in [-5.0, 3.3]:
-		_cyl(k, F + 0.1, 10.5, v, 0.5, 0.55, 1.5, cream, 8)
-		_cyl(k, F + 0.1, 12.0, v, 0.08, 0.6, 0.8, cream, 8)
-	return Landmarks._batch(k, "Theatre Royal front")
 
 
 ## Sun Pier: a timber deck on dark piles with pale blue lattice railings, running out from Medway Street
@@ -672,6 +466,390 @@ static func _waghorn_gables() -> Node3D:
 	return Landmarks._batch(k, "Thomas Waghorn gables")
 
 
+## Thomas Waghorn's statue (1888) on the north-west side of New Road, where it meets Railway Street and
+## Gibraltar Hill: a bronze figure in a coat, holding a map and pointing north, on a square battered limestone
+## plinth (Historic England list entry 1268213, grid reference TQ 75618 67714). A story meeting point.
+static func _waghorn_statue() -> Node3D:
+	# the middle of the mapped paved circle (the listing's grid reference falls 2.8 m west of it)
+	var x := STATUE_C.x
+	var z := STATUE_C.y
+	var k := _kit(x, z, 0.0, -1.0, Terrain.height(x, z) + 0.12)   # u points north, v east (the way he faces)
+	var br := "#4b4838"
+	var dk := "#3a3a2e"
+	# plinth: step, base, a die that narrows as it rises, cornice and cap
+	_box(k, 0, 0.0, 0, 3.4, 0.35, 3.4, "ch_greystone", true)
+	_box(k, 0, 0.35, 0, 2.7, 0.4, 2.7, "ch_ashlar_lt", true)
+	_box(k, 0, 0.75, 0, 2.15, 1.0, 2.15, "ch_ashlar_lt", true)
+	_box(k, 0, 1.75, 0, 1.95, 1.0, 1.95, "ch_ashlar_lt", true)
+	_box(k, 0, 2.75, 0, 2.35, 0.3, 2.35, "ch_ashlar_lt", true)
+	_box(k, 0, 3.05, 0, 1.7, 0.4, 1.7, "ch_ashlar_lt", true)
+	# the inscribed bronze panel on each face
+	for sgn in [-1.0, 1.0]:
+		_box(k, 0, 1.45, sgn * 1.0, 1.2, 0.7, 0.06, dk)
+		_box(k, sgn * 1.0, 1.45, 0, 0.06, 0.7, 1.2, dk)
+	# the figure, a little over life size
+	_box(k, 0, 3.45, 0, 1.1, 0.15, 1.1, br)
+	_cyl(k, 0.15, 3.6, 0.0, 0.12, 0.14, 0.85, br, 8)
+	_cyl(k, -0.15, 3.6, 0.0, 0.12, 0.14, 0.85, br, 8)
+	_cyl(k, 0, 4.1, 0, 0.3, 0.44, 1.1, br, 10)          # frock coat skirt
+	_cyl(k, 0, 5.2, 0, 0.3, 0.31, 0.55, br, 10)         # chest and shoulders
+	_cyl(k, 0, 5.75, 0, 0.07, 0.08, 0.1, br, 8)         # neck
+	_cyl(k, 0, 5.85, 0, 0.13, 0.15, 0.27, br, 10)       # head
+	# right arm raised, pointing north along the overland route
+	_box(k, 0.6, 5.55, 0.08, 0.85, 0.13, 0.13, br)
+	_box(k, 0.36, 5.38, 0.06, 0.14, 0.3, 0.14, br)
+	# left arm down, holding the rolled map against the coat
+	_box(k, -0.36, 4.95, 0.12, 0.14, 0.55, 0.14, br)
+	_box(k, -0.3, 4.75, 0.3, 0.12, 0.12, 0.55, dk)
+	return Landmarks._batch(k, "Thomas Waghorn statue")
+
+## Game material for each surface of a Blender model, by the material name it was exported with.
+const BLENDER_MATS := {
+	"alex_render": "ch_alex_render", "alex_band": "#141616", "alex_trim": "ch_alex_trim", "alex_glass": "glass",
+	"alex_frame": "#e9e9e4", "alex_fascia": "#0d0d0d", "alex_gold": "#c49a3a", "alex_slate": "ch_slate",
+	"alex_pot": "ch_terracotta",
+	# per-house tint parts until the tint shader takes them (doors, garden walls, bins)
+	"tint_door": "#24508f", "tint_wall": "ch_stock_g", "tint_bin": "#2a2d30",
+	"#1b2228": "glass", "#1e2a33": "glass",
+}
+
+
+## A Blender model (assets/models/*.glb) placed at (x, y, z), its materials swapped for the game's own
+## world-projected textures, with wall collision round the mapped footprint from y up to `top`.
+static func _blender(file: String, nm: String, x: float, y: float, z: float, foot: Array, top: float, y_lo := NAN) -> Node3D:
+	var root := Node3D.new()
+	root.name = nm
+	var ps: PackedScene = load("res://assets/models/%s" % file)
+	if ps == null:
+		return root
+	var inst := ps.instantiate()
+	inst.position = Vector3(x, y, z)
+	root.add_child(inst)
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m3 := mi as MeshInstance3D
+		for s in m3.mesh.get_surface_count():
+			var src := m3.mesh.surface_get_material(s)
+			# Blender material names are game material keys ("ch_*" textures, "#rrggbb" colours, Landmarks
+			# names such as "glass"); a few legacy names are mapped through BLENDER_MATS.
+			var nm0: String = src.resource_name if src else ""
+			var key: String = BLENDER_MATS.get(nm0, nm0)
+			if key != "":
+				m3.set_surface_override_material(s, _m(key))
+		m3.visibility_range_end = 1800
+		m3.visibility_range_end_margin = 70
+	var faces := PackedVector3Array()
+	var n := foot.size() / 2
+	var yb := y if is_nan(y_lo) else y_lo
+	for i in n:
+		var a := Vector2(foot[i * 2], foot[i * 2 + 1])
+		var b := Vector2(foot[(i + 1) % n * 2], foot[(i + 1) % n * 2 + 1])
+		var a0 := Vector3(a.x, yb, a.y)
+		var b0 := Vector3(b.x, yb, b.y)
+		var a1 := Vector3(a.x, top, a.y)
+		var b1 := Vector3(b.x, top, b.y)
+		faces.append_array([a0, b0, b1, a0, b1, a1])
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var sh := ConcavePolygonShape3D.new()
+	sh.backface_collision = true
+	if faces.is_empty():
+		return root
+	sh.set_faces(faces)
+	cs.shape = sh
+	body.add_child(cs)
+	root.add_child(body)
+	return root
+
+
+## One mesh laid over the ground on a mapped outline: triangulated, split into pieces no longer than
+## `step` metres, each point `lift` above the LIDAR ground (so it follows the slope without poking through).
+static func _drape(k: Landmarks.Kit, pts: Array, lift: float, m: String, step := 1.5) -> void:
+	var ring := PackedVector2Array()
+	for i in range(0, pts.size(), 2):
+		ring.append(Vector2(pts[i], pts[i + 1]))
+	var idx := Geometry2D.triangulate_polygon(ring)
+	if idx.is_empty():
+		return
+	var vs := PackedVector3Array()
+	var work: Array = []
+	for t in range(0, idx.size(), 3):
+		work.append([ring[idx[t]], ring[idx[t + 1]], ring[idx[t + 2]]])
+	while not work.is_empty():
+		var tri: Array = work.pop_back()
+		var a: Vector2 = tri[0]
+		var b: Vector2 = tri[1]
+		var c: Vector2 = tri[2]
+		var lab := a.distance_to(b)
+		var lbc := b.distance_to(c)
+		var lca := c.distance_to(a)
+		var big := maxf(lab, maxf(lbc, lca))
+		if big > step:
+			if big == lab:
+				var mm := (a + b) * 0.5
+				work.append([a, mm, c]); work.append([mm, b, c])
+			elif big == lbc:
+				var mm := (b + c) * 0.5
+				work.append([a, b, mm]); work.append([a, mm, c])
+			else:
+				var mm := (c + a) * 0.5
+				work.append([a, b, mm]); work.append([mm, b, c])
+			continue
+		var pa := Vector3(a.x, Terrain.height(a.x, a.y) + lift, a.y)
+		var pb := Vector3(b.x, Terrain.height(b.x, b.y) + lift, b.y)
+		var pc := Vector3(c.x, Terrain.height(c.x, c.y) + lift, c.y)
+		# Godot draws clockwise faces seen from the front: face up
+		if (pb - pa).cross(pc - pa).y > 0.0:
+			vs.append_array([pa, pc, pb])
+		else:
+			vs.append_array([pa, pb, pc])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = vs
+	var ns := PackedVector3Array()
+	ns.resize(vs.size())
+	ns.fill(Vector3.UP)
+	arr[Mesh.ARRAY_NORMAL] = ns
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var mi := MeshInstance3D.new()
+	mi.mesh = am
+	mi.material_override = _m(m)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	k.root.add_child(mi)
+
+
+## Waghorn's island (Railway Street / New Road / Gibraltar Hill): the mapped lawn on its mound, the paved
+## circle the statue stands in, the two flower beds with low shrubs, and a brick retaining wall with a stone
+## coping wherever the lawn stands above the road beside it (the north and west sides). Replaces the
+## jagged painted ground there.
+const ISLAND := [-541.5, 959.5, -542.2, 959.3, -543.9, 958.7, -544.6, 958.4, -546.7, 957.5, -548.2, 956.9, -546.9, 954.4, -544.4, 949.4, -542.3, 945.3, -541.5, 943.9, -540.7, 942.7, -540.3, 942.0, -535.3, 945.2, -535.1, 945.4, -534.9, 945.7, -534.7, 946.0, -533.6, 948.7, -531.1, 957.2, -530.4, 959.6, -529.6, 961.5, -528.9, 963.3, -528.8, 963.6, -528.7, 964.0, -528.4, 964.6, -528.1, 966.0, -528.6, 966.3, -532.0, 969.8, -535.4, 973.5, -539.7, 978.0, -542.2, 980.3, -545.0, 983.0, -546.2, 984.1, -546.6, 984.4, -546.9, 984.6, -547.6, 984.8, -548.3, 984.7, -548.6, 984.6, -549.0, 984.3, -549.2, 984.2, -549.6, 983.8, -549.8, 983.6, -549.9, 983.3, -550.2, 982.5, -550.5, 981.2, -550.9, 979.0, -551.6, 974.6, -551.7, 972.7, -551.7, 972.4, -551.1, 969.0, -550.0, 962.7, -549.7, 961.5, -549.5, 960.6, -541.6, 961.1]
+const STATUE_C := Vector2(-537.5, 960.6)   # middle of the mapped paved circle
+const STATUE_R := 4.1
+
+static func _waghorn_island() -> Node3D:
+	var k := _kit(0, 0, 1, 0, 0)
+	_drape(k, ISLAND, 0.07, "ch_lawn")
+	_drape(k, [-544.1, 975.6, -543.8, 976.9, -545.0, 977.3, -546.7, 976.3, -547.4, 975.3, -547.6, 973.4, -547.2, 972.0, -546.4, 971.1, -545.2, 970.5, -545.2, 969.7, -546.2, 966.9, -545.7, 965.8, -543.8, 965.4, -541.8, 968.7, -540.8, 969.0, -537.9, 968.9, -537.8, 969.8, -538.3, 971.3, -539.6, 972.5, -541.1, 972.4, -542.9, 973.9], 0.1, "#3b2f24")
+	_drape(k, [-538.2, 952.4, -538.0, 950.2, -538.5, 949.3, -539.9, 948.5, -540.8, 948.8, -542.2, 950.8, -542.3, 952.3, -541.5, 954.2, -540.3, 955.7, -538.8, 955.8, -538.1, 954.3], 0.1, "#3b2f24")
+	# low shrubs in the beds
+	for c in [Vector2(-544.5, 968.5), Vector2(-542.5, 970.8), Vector2(-545.6, 974.2), Vector2(-540.2, 970.4), Vector2(-540.2, 951.2), Vector2(-539.6, 953.9)]:
+		var g := Terrain.height(c.x, c.y)
+		var mi := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.75
+		sm.height = 0.9
+		sm.radial_segments = 8
+		sm.rings = 4
+		mi.mesh = sm
+		mi.material_override = _m("#3e6430")
+		mi.position = Vector3(c.x, g + 0.35, c.y)
+		k.root.add_child(mi)
+	# the paved circle: a level stone platform round the plinth, with a kerb
+	var top := Terrain.height(STATUE_C.x, STATUE_C.y) + 0.12
+	var low := INF
+	for i in 12:
+		var q := STATUE_C + Vector2.from_angle(TAU * i / 12.0) * STATUE_R
+		low = minf(low, Terrain.height(q.x, q.y))
+	var pk := _kit(STATUE_C.x, STATUE_C.y, 1, 0, 0)
+	_cyl(pk, 0, low - 0.3, 0, STATUE_R, STATUE_R, top - low + 0.3, "ch_greystone", 24)
+	_cyl(pk, 0, top, 0, STATUE_R - 0.25, STATUE_R - 0.25, 0.03, "ch_paving", 24)
+	for ch in pk.root.get_children():
+		pk.root.remove_child(ch)
+		k.root.add_child(ch)
+	# retaining wall where the lawn edge stands above the road outside it
+	var n := ISLAND.size() / 2
+	for i in n:
+		var a := Vector2(ISLAND[i * 2], ISLAND[i * 2 + 1])
+		var b := Vector2(ISLAND[(i + 1) % n * 2], ISLAND[(i + 1) % n * 2 + 1])
+		var L := a.distance_to(b)
+		if L < 0.3 or (a.distance_to(STATUE_C) < STATUE_R + 0.6 and b.distance_to(STATUE_C) < STATUE_R + 0.6):
+			continue
+		var d := (b - a) / L
+		var out := Vector2(-d.y, d.x)
+		var mid := (a + b) * 0.5
+		if Geometry2D.is_point_in_polygon(mid + out * 0.5, _ring(ISLAND)):
+			out = -out
+		var gin := Terrain.height(mid.x - out.x * 0.6, mid.y - out.y * 0.6)
+		var gout := Terrain.height(mid.x + out.x * 1.5, mid.y + out.y * 1.5)
+		if gin - gout < 0.35:
+			continue
+		var y0 := gout - 0.4
+		var y1 := gin + 0.35
+		_seg(k, a - d * 0.05, b + d * 0.05, 0.15 * (1.0 if out.dot(Vector2(d.y, -d.x)) > 0 else -1.0), y0, y1 - y0, 0.3, "ch_bridge_brick")
+		_seg(k, a - d * 0.08, b + d * 0.08, 0.15 * (1.0 if out.dot(Vector2(d.y, -d.x)) > 0 else -1.0), y1, 0.1, 0.42, "ch_greystone")
+	return Landmarks._batch(k, "Waghorn island")
+
+
+## A flat level polygon (roofs, platforms), facing up.
+static func _flat(k: Landmarks.Kit, pts: Array, y: float, m: String) -> void:
+	var ring := _ring(pts)
+	var idx := Geometry2D.triangulate_polygon(ring)
+	var vs := PackedVector3Array()
+	for t in range(0, idx.size(), 3):
+		var pa := Vector3(ring[idx[t]].x, y, ring[idx[t]].y)
+		var pb := Vector3(ring[idx[t + 1]].x, y, ring[idx[t + 1]].y)
+		var pc := Vector3(ring[idx[t + 2]].x, y, ring[idx[t + 2]].y)
+		if (pb - pa).cross(pc - pa).y > 0.0:
+			vs.append_array([pa, pc, pb])
+		else:
+			vs.append_array([pa, pb, pc])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = vs
+	var ns := PackedVector3Array()
+	ns.resize(vs.size())
+	ns.fill(Vector3.UP)
+	arr[Mesh.ARRAY_NORMAL] = ns
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var mi := MeshInstance3D.new()
+	mi.mesh = am
+	mi.material_override = _m(m)
+	k.root.add_child(mi)
+
+
+## Solid walls round a footprint from y0 to y1 (one-sided collision faces, seen from both sides).
+static func _solid_ring(k: Landmarks.Kit, pts: Array, y0: float, y1: float) -> void:
+	var r := _ring(pts)
+	for i in r.size():
+		var a := r[i]
+		var b := r[(i + 1) % r.size()]
+		k.shapes.append_array([Vector3(a.x, y0, a.y), Vector3(b.x, y0, b.y), Vector3(b.x, y1, b.y),
+			Vector3(a.x, y0, a.y), Vector3(b.x, y1, b.y), Vector3(a.x, y1, a.y)])
+
+
+## A shop sign on the face a-b: a coloured board with a border and white lettering, `w` wide, standing `proud`
+## metres out from the wall line (clear of cladding laid outside the line).
+static func _sign(k: Landmarks.Kit, a: Vector2, b: Vector2, y: float, w: float, h: float, board: String, text: String, ring: PackedVector2Array, proud := 0.08) -> void:
+	var d := (b - a).normalized()
+	var n := Vector2(d.y, -d.x)
+	var mid := (a + b) * 0.5
+	if Geometry2D.is_point_in_polygon(mid + n * 0.5, ring):
+		n = -n
+	d = Vector2(n.y, -n.x)     # right-handed board basis, so the lettering is not mirrored
+	_seg(k, mid - d * (w * 0.5 + 0.12) + n * (proud - 0.06), mid + d * (w * 0.5 + 0.12) + n * (proud - 0.06), 0.0, y - 0.12, h + 0.24, 0.1, "#f2f2f2")
+	var c := mid + n * proud
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(w, h, 0.12)
+	mi.mesh = bm
+	mi.material_override = _m(board)
+	mi.transform = Transform3D(Basis(Vector3(d.x, 0, d.y), Vector3.UP, Vector3(n.x, 0, n.y)), Vector3(c.x, y + h * 0.5, c.y))
+	k.root.add_child(mi)
+	var lb := Label3D.new()
+	lb.text = text
+	lb.font_size = 160
+	lb.pixel_size = h * 0.0042
+	lb.outline_size = 0
+	lb.modulate = Color(1, 1, 1)
+	lb.double_sided = false
+	lb.transform = Transform3D(Basis(Vector3(d.x, 0, d.y), Vector3.UP, Vector3(n.x, 0, n.y)), Vector3(c.x + n.x * 0.08, y + h * 0.5, c.y + n.y * 0.08))
+	lb.visibility_range_end = 400.0
+	k.root.add_child(lb)
+
+
+## Wickes, New Cut: a big portal-frame shed, pale grey profiled cladding on a red brick base, a shallow grey
+## roof behind a deep brand-blue fascia band, a glazed entrance with a canopy on the south-east front (where the
+## car-park aisles end), and blue sign panels with the plain word WICKES in white (no logo) over the entrance, on the
+## New Cut (north-east) front and on the south-west end. It was drawn as a three-storey block of flats.
+const WICKES := [-634.3, 893.5, -668.3, 936.0, -665.1, 938.6, -638.1, 958.5, -623.9, 939.8, -618.7, 943.6, -604.5, 923.8, -608.6, 920.2, -604.4, 914.9]
+const WICKES_BLUE := "#0d4f9c"
+
+static func _wickes() -> Node3D:
+	var k := _kit(0, 0, 1, 0, 0)
+	var ring := _ring(WICKES)
+	var g := INF
+	for q in ring:
+		g = minf(g, Terrain.height(q.x, q.y))
+	var y0 := g - 0.4
+	var eave := g + 8.2
+	for i in ring.size():
+		var a := ring[i]
+		var b := ring[(i + 1) % ring.size()]
+		var d := (b - a).normalized()
+		var off := 0.15
+		if Geometry2D.is_point_in_polygon((a + b) * 0.5 + Vector2(d.y, -d.x) * 0.4, ring):
+			off = -0.15
+		_seg(k, a - d * 0.15, b + d * 0.15, off, y0, g + 1.6 - y0, 0.3, "ch_bridge_brick")
+		_seg(k, a - d * 0.15, b + d * 0.15, off, g + 1.6, eave - g - 1.6, 0.3, "ch_sheet_lt")
+		# the fascia band round the top, with a pale capping
+		_seg(k, a - d * 0.25, b + d * 0.25, off * 1.6, eave - 1.3, 1.3, 0.2, WICKES_BLUE)
+		_seg(k, a - d * 0.3, b + d * 0.3, off * 1.6, eave, 0.18, 0.34, "#d9dbdd")
+		# vertical cladding joints every 6 m (the portal frame bays)
+		var L := a.distance_to(b)
+		for j in range(1, int(L / 6.0)):
+			var p := a + d * (L * j / int(L / 6.0))
+			_seg(k, p - d * 0.08, p + d * 0.08, off * 2.1, g + 1.6, eave - g - 2.9, 0.06, "#a9adb0")
+	_flat(k, WICKES, eave - 0.6, "#6b6e72")
+	_solid_ring(k, WICKES, y0, eave)
+	# car-park front (ring[5]-ring[6], facing south-east): glazed entrance, canopy on posts, big sign
+	var ea := ring[5]
+	var eb := ring[6]
+	var ed := (eb - ea).normalized()
+	var em := ea.lerp(eb, 0.5)
+	var ge := Terrain.height(em.x, em.y)
+	var eo := Vector2(-ed.y, ed.x)
+	if Geometry2D.is_point_in_polygon(em + eo * 0.5, ring):
+		eo = -eo
+	_seg(k, em - ed * 6.0 + eo * 0.32, em + ed * 6.0 + eo * 0.32, 0.0, ge - 0.1, 3.5, 0.1, "glass")
+	for t in [-6.0, -3.0, 0.0, 3.0, 6.0]:
+		var p: Vector2 = em + ed * t + eo * 0.38
+		_seg(k, p - ed * 0.07, p + ed * 0.07, 0.0, ge - 0.1, 3.5, 0.1, "#3a3d40")
+	_seg(k, em - ed * 7.5 + eo * 2.0, em + ed * 7.5 + eo * 2.0, 0.0, ge + 3.6, 0.35, 3.6, WICKES_BLUE)
+	for t in [-7.0, 7.0]:
+		var p: Vector2 = em + ed * t + eo * 3.5
+		_seg(k, p - ed * 0.1, p + ed * 0.1, 0.0, ge - 0.3, 3.9, 0.2, "#c9ccce")
+	_sign(k, em - ed * 1.0, em + ed * 1.0, eave - 3.4, 12.0, 2.0, WICKES_BLUE, "WICKES", ring, 0.5)
+	# New Cut front and the south-west end
+	_sign(k, ring[8], ring[0], eave - 3.4, 14.0, 2.0, WICKES_BLUE, "WICKES", ring, 0.5)
+	_sign(k, ring[2], ring[3], eave - 3.4, 11.0, 1.8, WICKES_BLUE, "WICKES", ring, 0.5)
+	return Landmarks._batch(k, "Wickes Chatham")
+
+
+static func _ring(pts: Array) -> PackedVector2Array:
+	var r := PackedVector2Array()
+	for i in range(0, pts.size(), 2):
+		r.append(Vector2(pts[i], pts[i + 1]))
+	return r
+
+
+## The Alexandra (Railway Street / Maidstone Road), across New Road from the Waghorn statue: four storeys of
+## cream painted render with black string courses, a black fascia lettered THE ALEXANDRA, moulded window
+## surrounds, a balustraded parapet and a rendered gable over the corner front. Modelled in Blender
+## (tools/blender/alexandra.py) on the mapped footprint. Floor at 18.3, the ground at the north corner; the
+## street climbs 2.3 m to the south, so the walls run down to 16.5 and the ground-floor windows follow the slope.
+const ALEX_FOOT := [-570.7, 984.3, -568.2, 983.5, -562.5, 987.1, -562.7, 1008.7, -565.5, 1007.0, -579.4, 998.6]
+const ALEX_Y := 18.3
+
+static func _alexandra() -> Node3D:
+	var n := _blender("alexandra.glb", "The Alexandra", -568.0, ALEX_Y, 995.0, ALEX_FOOT, ALEX_Y + 15.6, ALEX_Y - 1.8)
+	# fascia lettering (gold on black, the fascia is 3.55-4.4 m up and 0.12 m proud) on the corner front and
+	# the two street fronts; 0.22 m out, clear of the black pilasters (flush with the fascia since 2.0.0) and
+	# the fascia's capping, so nothing stands in front of a letter seen from along the street
+	var ring := _ring(ALEX_FOOT)
+	for e in [[1, 2, 0.0105], [2, 3, 0.012], [5, 0, 0.012]]:
+		var a: Vector2 = ring[e[0]]
+		var b: Vector2 = ring[e[1]]
+		var mid := (a + b) * 0.5
+		var d := (b - a).normalized()
+		var out := Vector2(d.y, -d.x)
+		if Geometry2D.is_point_in_polygon(mid + out * 0.5, ring):
+			out = -out
+		d = Vector2(out.y, -out.x)     # keeps the label's basis right-handed, so the text reads left to right
+		var l := Label3D.new()
+		l.text = "THE ALEXANDRA"
+		l.font_size = 64
+		l.pixel_size = e[2]
+		l.outline_size = 0
+		l.modulate = Color("#d8b25a")
+		l.double_sided = false
+		l.visibility_range_end = 350.0
+		l.transform = Transform3D(Basis(Vector3(d.x, 0, d.y), Vector3.UP, Vector3(out.x, 0, out.y)),
+			Vector3(mid.x + out.x * 0.22, ALEX_Y + 4.4 - 0.43, mid.y + out.y * 0.22))
+		n.add_child(l)
+	return n
+
+
 ## Thin facing panels round a mapped outline between heights y0 and y1 (absolute), with horizontal bands
 ## [y, h, material] and rows of windows [y, h, pitch, width]. No collision; the generic block stays inside.
 static func _reclad(nm: String, pts: Array, y0: float, y1: float, col: String, bands: Array, wins: Array, base := []) -> Node3D:
@@ -708,43 +886,6 @@ static func _reclad(nm: String, pts: Array, y0: float, y1: float, col: String, b
 				_seg(k, c - d * (w[3] * 0.5), c + d * (w[3] * 0.5), sgn * 0.26, w[0], w[1], 0.1, "glass")
 	return Landmarks._batch(k, nm)
 
-## St Michael the Archangel RC church (1863): yellow stock brick under one big steep slate roof, brick
-## buttresses down the sides, a rose window in the west gable, lower chancel; no tower.
-static func _st_michaels() -> Node3D:
-	var k := _kit(-605.2, 1162.2, 0.997, 0.075, 21.7 - 0.3)
-	var brick := "ch_stock_dk"
-	var H := 7.6
-	_box(k, -5.45, 0, 0, 27.9, H, 18.8, brick, true)
-	_roof(k, -5.45, H, 0, 27.3, 7.4, 19.6, "ch_slate")
-	for e in [-19.25, 8.35]:
-		_roof(k, e, H, 0, 0.5, 7.5, 19.0, brick)
-	_box(k, 13.9, 0, 1.95, 10.9, 6.0, 9.3, brick, true)
-	_roof(k, 13.6, 6.0, 1.95, 10.6, 4.6, 9.9, "ch_slate")
-	_roof(k, 19.2, 6.0, 1.95, 0.5, 4.65, 9.4, brick)
-	for s in [-1.0, 1.0]:
-		for i in 6:
-			var u := -17.4 + i * 4.8
-			_box(k, u, 0, s * 9.9, 0.8, 5.4, 1.1, brick)
-			_box(k, u, 5.4, s * 9.75, 0.8, 1.2, 0.6, "ch_stock_dk")
-			if i < 5:
-				_pan(k, u + 2.4, s * 9.42, true, 0.9, 3.4, 2.2, "glass", 0.08)
-				_disc(k, u + 2.4, 5.6, s * 9.42, 0.45, 0.08, "glass", false, 10)
-		_box(k, -19.6, 0, s * 8.6, 1.0, 9.0, 1.4, brick)
-	# west gable: rose window, stone bands, door and gable cross
-	_disc(k, -19.55, 9.2, 0, 2.0, 0.14, "ch_ashlar", true, 20)
-	_disc(k, -19.6, 9.2, 0, 1.6, 0.14, "glass", true, 20)
-	_pan(k, -19.5, 0, false, 18.0, 6.2, 0.3, "ch_ashlar", 0.12)
-	_pan(k, -19.55, 0, false, 2.2, 0, 3.3, "ch_ashlar", 0.2)
-	_pan(k, -19.7, 0, false, 1.5, 0, 2.7, "#4a3426", 0.08)
-	_box(k, -19.25, H + 7.4, 0, 0.14, 1.5, 0.14, "ch_ashlar")
-	_box(k, -19.25, H + 8.3, 0, 0.14, 0.14, 0.8, "ch_ashlar")
-	# ridge cresting and two small ridge vents
-	_box(k, -5.45, H + 7.3, 0, 27.0, 0.25, 0.08, "#44474c")
-	for u in [-10.0, 0.0]:
-		_cyl(k, u, H + 7.3, 0, 0.1, 0.3, 0.9, "lead", 6)
-	return Landmarks._batch(k, "St Michaels Chatham")
-
-
 ## Luton Arches: the railway over the Chatham Hill / Luton Road junction. Adds the maroon plate parapets
 ## along both sides of the deck and the green iron girder face of the main span. Visual only, deck level.
 static func _luton_arches() -> Node3D:
@@ -769,3 +910,86 @@ static func _luton_arches() -> Node3D:
 					var d := (q - p).normalized()
 					_seg(k, s - d * 0.12, s + d * 0.12, off * 1.04, e - 1.25, 1.3, 0.14, "#2f5f42")
 	return Landmarks._batch(k, "Luton Arches")
+
+## Lettering on a Blender sign board (a `sign_*` node): Label3D on the node's +Z face, `z` = half the board
+## thickness + 0.01; `back` adds the same text on the -Z face (hanging signs).
+static func _sign_text(root: Node, node_name: String, text: String, z: float, font := 64, col := Color("#f2efe6"), back := false) -> void:
+	var s := root.find_child(node_name, true, false) as Node3D
+	if s == null:
+		return
+	for side in ([1.0, -1.0] if back else [1.0]):
+		var l := Label3D.new()
+		l.text = text
+		l.font_size = font
+		l.pixel_size = 0.01
+		l.outline_size = 6
+		l.modulate = col
+		l.double_sided = false
+		l.visibility_range_end = 350.0
+		l.position = Vector3(0, 0, z * side)
+		if side < 0.0:
+			l.rotation.y = PI
+		s.add_child(l)
+
+
+## The story parking spot outside the old fire station (Railway Street, kerb on the left): position and yaw
+## (car forward is -Z of a node turned by this yaw; the car faces game direction (0.532, -0.847)).
+const FIRE_STATION_PARKING := Vector3(-530.53, 12.87, 902.17)
+const FIRE_STATION_PARKING_YAW := -0.561
+
+
+## The old Chatham fire station on Railway Street (Blender model, docs/ASSETS_CHATHAM.md). Stands at 13.2 (the
+## LIDAR ground at the middle door is 12.87); collision from 11.2, below the north face's ground.
+static func _old_fire_station() -> Node3D:
+	var n := _blender("old_fire_station.glb", "Old Fire Station", -544.0, 13.2, 896.0,
+		[-524.8, 886.8, -541.9, 914.0, -544.5, 912.9, -563.3, 900.3, -553.4, 884.8, -545.3, 889.5, -538.5, 878.4], 27.0, 11.2)
+	_sign_text(n, "sign_tapntin", "TAP 'N' TIN", 0.06, 72)
+	_sign_text(n, "sign_gurkha", "GURKHA FIRE", 0.06, 56)
+	_fire_station_lamps(n)
+	return n
+
+
+## Two black swan-neck lanterns on the pilasters either side of the middle appliance bay, 4 m up. Their glass
+## glows at night (the global `night`); TileBuilder lists the same points as lamp heads, so the pooled lamp
+## lights of DayNight light the front and the pavement there like any street lamp.
+const FIRE_STATION_LAMPS := [Vector3(-534.92, 17.12, 904.14), Vector3(-530.66, 17.12, 897.37)]
+const FIRE_STATION_FRONT := Vector2(0.8466, 0.5322)   # outward facing of the Railway Street front
+
+static var _lantern_mat: ShaderMaterial
+
+static func _fire_station_lamps(root: Node3D) -> void:
+	if _lantern_mat == null:
+		var sh := Shader.new()
+		sh.code = "shader_type spatial;\nglobal uniform float night;\nvoid fragment() {\n\tALBEDO = vec3(0.8, 0.76, 0.64);\n\tROUGHNESS = 0.15;\n\tEMISSION = vec3(1.0, 0.7, 0.38) * 2.6 * night;\n}\n"
+		_lantern_mat = ShaderMaterial.new()
+		_lantern_mat.shader = sh
+	var n := FIRE_STATION_FRONT
+	var d := Vector2(-n.y, n.x)
+	var basis := Basis(Vector3(d.x, 0, d.y), Vector3.UP, Vector3(n.x, 0, n.y))
+	var black := _m("#16181a")
+	for lp: Vector3 in FIRE_STATION_LAMPS:
+		# [centre: along, up, out from the lantern; size; material]
+		for part in [[Vector3(0, 0.5, -0.6), Vector3(0.14, 0.55, 0.05), black],   # wall plate on the pilaster
+				[Vector3(0, 0.74, -0.31), Vector3(0.05, 0.05, 0.6), black],          # arm
+				[Vector3(0, 0.71, 0), Vector3(0.04, 0.08, 0.04), black],             # drop to the lantern
+				[Vector3(0, 0.63, 0), Vector3(0.36, 0.08, 0.36), black],             # cap
+				[Vector3(0, 0.4, 0), Vector3(0.26, 0.38, 0.26), _lantern_mat],      # glass
+				[Vector3(0, 0.18, 0), Vector3(0.2, 0.06, 0.2), black]]:              # base
+			var mi := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = part[1]
+			mi.mesh = bm
+			mi.material_override = part[2]
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visibility_range_end = 400.0
+			var o: Vector3 = part[0]
+			mi.transform = Transform3D(basis, lp + basis.x * o.x + Vector3.UP * o.y + basis.z * o.z)
+			root.add_child(mi)
+
+
+## Chatham station street building on its deck over the cutting (Blender model with the deck slab).
+static func _chatham_station() -> Node3D:
+	var n := _blender("chatham_station.glb", "Chatham Station", -611.2, 21.0, 1065.5,
+		[-615.8, 1061.6, -627.1, 1080.6, -615.1, 1088.5, -612.3, 1084.0, -600.4, 1065.6, -591.7, 1052.1, -608.3, 1041.8, -612.3, 1048.0, -613.0, 1049.1, -608.8, 1051.6, -614.3, 1060.4], 29.0)
+	_sign_text(n, "sign_station", "CHATHAM", 0.05, 56, Color.WHITE)
+	return n

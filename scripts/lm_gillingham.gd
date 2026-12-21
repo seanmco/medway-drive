@@ -11,6 +11,8 @@ const SKIP: Array[Vector2] = [
 	Vector2(1237.0, 1719.8),  # bus shelter outside St Augustine's (5 m2 outline that came out as a three-storey block)
 	Vector2(906.8, 138.5),    # Gillingham Library, High Street (rebuilt here in brick and stone)
 	Vector2(1555.6, 1590.4),  # former Municipal Buildings, Canterbury Street (rebuilt here in brown brick)
+	Vector2(3676.7, 2432.5),  # Tesco Extra, Courteney Road (Blender model)
+	Vector2(3527.0, 2546.6),  # its petrol station canopy (Blender model)
 ]
 
 static var _mats := {}
@@ -163,10 +165,12 @@ static func factories(key: String) -> Array:
 		out.append(func(): return _academy_fence())
 	match key:
 		"2_-1":
-			out.append(func(): return _st_mary())
+			# St Mary Magdalene: Blender model (tools/blender/lm_st_mary_gillingham.py)
+			out.append(func(): return LmChatham._blender("st_mary_gillingham.glb", "St Mary Magdalene", 2245.15, 32.0, -39.14, [2228.6, -46.4, 2232.4, -45.6, 2233.4, -50.1, 2250.6, -46.5, 2250.9, -48.0, 2262.2, -45.6, 2261.9, -44.1, 2264.2, -43.6, 2261.4, -30.2, 2258.1, -30.9, 2257.2, -26.6, 2241.8, -29.8, 2241.2, -27.1, 2237.7, -27.8, 2238.3, -30.5, 2229.7, -32.3, 2230.6, -36.3, 2226.6, -37.1], 42.2))
 			out.append(func(): return _strand_pool())
 		"0_0":
-			out.append(func(): return _library())
+			# Gillingham Library: Blender model (tools/blender/lm_gillingham_library.py)
+			out.append(func(): return LmChatham._blender("gillingham_library.glb", "Gillingham Library", 890.13, 35.5, 137.92, [906.8, 138.5, 894.7, 122.6, 884.0, 130.7, 883.4, 129.8, 874.4, 136.6, 877.0, 139.8, 875.9, 140.7, 884.5, 151.9, 886.2, 150.6, 888.2, 153.2], 45.2))
 		"0_-1":
 			out.append(func(): return _floors("MidKent College Medway", MIDKENT, 26.0, 11.8, "#a85a40", "#8f9396", 0.0))
 		"1_0":
@@ -176,7 +180,8 @@ static func factories(key: String) -> Array:
 			out.append(func(): return _store("Iceland High Street", ICELAND_HS, 37.5, 5.8, 8.1, "#d3212d", ""))
 		"1_1":
 			out.append(func(): return _st_augustine())
-			out.append(func(): return _municipal())
+			# former Municipal Buildings: Blender model (tools/blender/lm_gillingham_municipal.py)
+			out.append(func(): return LmChatham._blender("gillingham_municipal.glb", "Former Municipal Buildings", 1587.99, 75.6, 1609.88, [1555.6, 1590.4, 1583.4, 1592.4, 1583.4, 1591.5, 1595.0, 1592.3, 1594.9, 1592.9, 1622.9, 1594.9, 1620.5, 1627.8, 1611.8, 1627.2, 1611.9, 1626.5, 1592.6, 1625.1, 1592.4, 1628.3, 1580.9, 1627.4, 1581.1, 1624.3, 1561.5, 1622.9, 1561.5, 1623.3, 1553.3, 1622.7], 84.62))
 		"2_1":
 			out.append(func(): return _will_adams())
 		"1_-1":
@@ -187,7 +192,10 @@ static func factories(key: String) -> Array:
 		"2_2":
 			out.append(func(): return _store("B&Q Gillingham", BQ, 83.4, 8.0, 9.5, "#f26a1b", ""))
 		"3_2":
-			out.append(func(): return _store("Tesco Extra Courteney Road", TESCO, 70.6, 6.0, 8.6, "#f4f4f0", "#1c4f9e"))
+			# Tesco Extra and its petrol station: Blender models (tools/blender/tesco.py) on the mapped outlines,
+			# from Street View and the owner's Gemini render
+			out.append(func(): return LmChatham._blender("tesco_extra.glb", "Tesco Extra Courteney Road", 3700.0, 71.15, 2510.0, TESCO, 71.15 + 8.6))
+			out.append(func(): return LmChatham._blender("tesco_fuel.glb", "Tesco petrol station", 3520.0, 74.6, 2530.0, [], 74.6))
 			out.append(func(): return _store("Iceland Business Park", ICELAND_BP, 75.3, 6.6, 7.6, "#d3212d", ""))
 	return out
 
@@ -226,142 +234,6 @@ static func _floors(nm: String, ring: Array, g: float, hw: float, col: String, c
 	_band(k, ring, hw - 0.4, hw + 1.7, cap, 0.36, 3.0)
 	return Landmarks._batch(k, nm)
 
-
-## Former Municipal Buildings, Canterbury Street (opened 1937, now Charing House; replaces the generic
-## block): neo-Georgian dark red-brown brick, two storeys of tall white sash windows in regular bays,
-## Portland stone plinth, string course and cornice under a brick parapet, grey-green slate roofs. The
-## long north front has a taller five-bay centre block standing forward with a columned stone doorcase,
-## a balcony and a white clock cupola under a green copper dome; the west end, towards Canterbury
-## Street, has a second stone doorcase with a balcony (image-search photographs of both, and an aerial).
-## Plan is the mapped outline squared up (32.6 x 67.4 m with its centre projections), built solid as
-## mapped: any inner court is not modelled. u runs south, v west.
-static func _municipal() -> Node3D:
-	var f := _kit(Vector2(1587.99, 1609.88), Vector2(-0.0728, 0.9973), 75.9)
-	var q: Vector2 = f.c + f.ay * 34.5
-	var hb := clampf(Terrain.height(q.x, q.y) - f.y0, 0.0, 3.0)
-	var bk := "gl_brick_brown"
-	var st := "gl_portland"
-	var top := 8.7
-	var storey := (top - hb) * 0.5
-	var sc := hb + storey - 0.1          # string course
-	var g0b := hb + 0.9
-	var ghb := minf(storey - 1.5, 2.1)
-	var f0b := hb + storey + 0.8
-	var fhb := minf(top - 0.5 - f0b, 2.1)
-	f.box(-1.0, -3.0, 0.0, 32.6, top + 3.0, 67.4, bk)
-	f.box(0.0, -3.0, 0.05, 36.0, top + 3.0, 11.5, bk)
-	for part: Array in [[-1.0, 0.0, 32.6, 67.4], [0.0, 0.05, 36.0, 11.5]]:
-		_b(f, part[0], hb - 0.3, part[1], part[2] + 0.24, 0.75, part[3] + 0.24, st)
-		_b(f, part[0], sc, part[1], part[2] + 0.3, 0.2, part[3] + 0.3, st)
-		_b(f, part[0], top, part[1], part[2] + 0.7, 0.6, part[3] + 0.7, st)
-		_b(f, part[0], top + 0.6, part[1], part[2], 0.6, part[3], bk)
-		_b(f, part[0], top + 1.2, part[1], part[2] + 0.16, 0.08, part[3] + 0.16, st)
-	_b(f, -1.0, top + 1.24, 0.0, 31.6, 0.06, 66.4, "#5d6065")
-	# grey-green slate roofs over the four ranges, behind the parapet
-	var sl := "gl_slate_green"
-	_gable(f, -1.0, top + 1.2, 27.7, 31.4, 2.4, 11.6, sl)
-	_gable(f, -1.0, top + 1.2, -27.7, 31.4, 2.4, 11.6, sl)
-	_gable(f, -12.0, top + 1.2, 0.0, 10.2, 2.2, 66.0, sl, true)
-	_gable(f, 10.0, top + 1.2, 0.0, 10.2, 2.2, 66.0, sl, true)
-	# the main (north) front: a taller five-bay centre block standing forward, with its own cornice
-	# and roof, the clock cupola with a green copper dome, and a stone columned doorcase with a balcony
-	_b(f, -14.0, top + 0.6, 0.05, 8.0, 1.6, 11.5, bk)
-	_b(f, -14.0, top + 2.2, 0.05, 8.6, 0.35, 12.1, st)
-	_gable(f, -14.0, top + 2.55, 0.05, 8.0, 1.7, 11.5, sl, true)
-	var cy := top + 3.7
-	_b(f, -14.0, cy, 0.05, 1.9, 1.5, 1.9, "#e9e7df")
-	var face := _c(f, -14.97, cy + 0.3, 0.05, 0.6, 0.6, 0.06, "#f4f2ea", 16)
-	face.basis = f.basis() * Basis(Vector3.BACK, PI * 0.5)
-	_b(f, -15.02, cy + 0.6, 0.05, 0.03, 0.42, 0.05, "dark")
-	_b(f, -14.0, cy + 1.5, 0.05, 2.2, 0.12, 2.2, "#e9e7df")
-	_c(f, -14.0, cy + 1.62, 0.05, 0.62, 0.62, 1.3, "#e9e7df", 8)
-	_c(f, -14.0, cy + 2.92, 0.05, 0.12, 0.85, 0.85, "copper", 8)
-	_c(f, -14.0, cy + 3.77, 0.05, 0.02, 0.04, 0.8, "dark", 6)
-	_b(f, -18.2, hb, 0.05, 0.4, sc - hb, 3.4, st)
-	_b(f, -18.43, hb, 0.05, 0.06, minf(2.6, sc - hb - 0.4), 1.6, "dark")
-	for sv: float in [-1.35, 1.35]:
-		_c(f, -18.95, hb, 0.05 + sv, 0.2, 0.22, sc - hb, st, 10)
-	_b(f, -18.65, sc, 0.05, 1.5, 0.25, 3.9, st)
-	_b(f, -19.37, sc + 0.25, 0.05, 0.05, 0.9, 3.9, "dark")
-	_b(f, -19.5, hb - 0.3, 0.05, 1.8, 0.3, 5.2, st)
-	for i in 5:
-		var cv := 0.05 + (i - 2) * 2.25
-		if i != 2:
-			_wu(f, -18.02, g0b, cv, 1.1, ghb, "#eeeeea", "glass")
-		_wu(f, -18.02, f0b, cv, 1.1, fhb + (0.5 if i == 2 else 0.0), "#eeeeea", "glass")
-	# sash windows: white frames, two floors
-	var g0 := hb + 0.9
-	var gh := minf(storey - 1.5, 2.1)
-	var f0 := hb + storey + 0.8
-	var fh := minf(top - 0.5 - f0, 2.1)
-	var white := "#eeeeea"
-	for i in 9:
-		var wu := -1.0 + (i - 4) * 3.4
-		if i != 4:
-			_wv(f, wu, g0, 33.72, 1.2, gh, white, "glass")
-		_wv(f, wu, f0, 33.72, 1.2, fh, white, "glass")
-		_wv(f, wu, g0, -33.72, 1.2, gh, white, "glass")
-		_wv(f, wu, f0, -33.72, 1.2, fh, white, "glass")
-	for j in 19:
-		var wv := (j - 9) * 3.4
-		var mid := absf(wv) < 6.0
-		if not mid:
-			_wu(f, -17.32, g0, wv, 1.2, gh, white, "glass")
-			_wu(f, -17.32, f0, wv, 1.2, fh, white, "glass")
-		var ss := 18.02 if mid else 15.32
-		_wu(f, ss, g0, wv, 1.2, gh, white, "glass")
-		_wu(f, ss, f0, wv, 1.2, fh, white, "glass")
-	# stone doorcase with a balcony over it, centre of the west front
-	_b(f, -1.0, hb, 33.85, 3.2, sc - hb, 0.3, st)
-	_b(f, -1.0, hb, 34.02, 1.6, minf(2.6, sc - hb - 0.4), 0.06, "dark")
-	_b(f, -1.0, sc, 34.2, 3.8, 0.2, 1.0, st)
-	_b(f, -1.0, sc + 0.2, 34.66, 3.8, 0.9, 0.06, "dark")
-	for su: float in [-1.9, 1.9]:
-		_b(f, -1.0 + su, sc + 0.2, 34.2, 0.06, 0.9, 1.0, "dark")
-	return Landmarks._batch(f, "Municipal Buildings")
-
-
-## Gillingham Library, High Street (replaces the generic block). From photographs of the street front:
-## two tall storeys of dark red-brown brick on a stone plinth, seven bays of white sash windows in
-## broad stone surrounds, a stone doorcase with a curved pediment in the centre bay, a stone cornice
-## and a brick parapet. Plan is the mapped outline squared up (26 x 20 m); the wall height is by eye
-## (LIDAR gives 6.0 m to the eaves and 11.0 m to the ridge), and only the street front was seen: the
-## other sides, which mostly stand against the neighbours, are plain brick. u runs towards the street.
-static func _library() -> Node3D:
-	var k := _kit(Vector2(890.13, 137.92), Vector2(0.7846, -0.6201), 35.8)
-	var q: Vector2 = k.c + k.ax * 14.0
-	var hb := clampf(Terrain.height(q.x, q.y) - k.y0, 0.0, 2.5)
-	var bk := "gl_brick_lib"
-	var st := "gl_portland"
-	var fu := 12.9
-	var top := 8.4
-	k.box(-0.1, -2.0, 0.7, 26.0, top + 2.0, 20.2, bk)
-	_b(k, -0.1, top + 0.4, 0.7, 26.0, 0.5, 20.2, bk)
-	_b(k, -0.1, top + 0.9, 0.7, 26.2, 0.08, 20.4, st)
-	_gable(k, -0.1, top + 0.9, 0.7, 23.6, 2.0, 17.6, "gl_slate")
-	# stone plinth, band over the ground floor and cornice, on the street front and its returns
-	_b(k, fu - 0.4, hb - 0.3, 0.7, 1.0, 1.1, 20.44, st)
-	_b(k, fu - 0.4, top, 0.7, 1.3, 0.4, 20.8, st)
-	var storey := (top - hb) * 0.5
-	for i in 7:
-		var wv := 0.7 + (i - 3) * 2.8
-		for fl in 2:
-			if fl == 0 and i == 3:
-				continue
-			var wy := hb + 1.3 + fl * storey
-			var wh := minf(2.3, storey - 1.7) + (0.2 if fl == 0 else 0.0)
-			_b(k, fu, wy - 0.3, wv, 0.14, wh + 0.75, 2.0, st)
-			_b(k, fu + 0.02, wy, wv, 0.2, wh, 1.4, "#eeeeea")
-			_b(k, fu + 0.04, wy + 0.08, wv, 0.22, wh - 0.16, 1.24, "glass")
-			_b(k, fu + 0.06, wy + wh * 0.5 - 0.03, wv, 0.22, 0.06, 1.24, "#eeeeea")
-	# doorcase with a curved pediment
-	_b(k, fu + 0.05, hb, 0.7, 0.3, 4.3, 3.4, st)
-	_b(k, fu + 0.22, hb, 0.7, 0.06, 2.8, 1.7, "#5b4027")
-	_b(k, fu + 0.22, hb + 2.9, 0.7, 0.06, 0.7, 1.7, "dark")
-	_b(k, fu + 0.15, hb + 4.3, 0.7, 0.5, 0.35, 3.9, st)
-	_b(k, fu + 0.15, hb + 4.65, 0.7, 0.45, 0.3, 2.6, st)
-	_b(k, fu + 0.15, hb + 4.95, 0.7, 0.4, 0.2, 1.3, st)
-	return Landmarks._batch(k, "Gillingham Library")
 
 ## The Strand lido pool: a blue water surface on the mapped pool outline with a white kerb.
 static func _strand_pool() -> Node3D:
@@ -405,97 +277,6 @@ static func _store(nm: String, ring: Array, g: float, hw: float, hr: float, col:
 
 
 # ---------------------------------------------------------------------------------------------
-
-## St Mary Magdalene, Gillingham Green (replaces the generic block). From the list description and
-## photographs: a two-stage west tower of squared grey ragstone with angle buttresses, string courses,
-## a battlemented parapet and a round stair turret at its south-east corner under a conical cap with a
-## finial; a clock on the west face; battlemented aisles and a clerestoried nave of flint and rubble
-## with limestone dressings under low lead roofs; a gabled south porch; chancel and two chapels at
-## the east end under three red-tiled gables; a low battlemented vestry against the north chapel.
-## u runs east along the mapped outline, v south. Heights are by eye (tower 20 m).
-static func _st_mary() -> Node3D:
-	var k := _kit(Vector2(2245.15, -39.14), Vector2(0.9792, 0.2030), 32.0)
-	var rag := "gl_rag"
-	var ash := "gl_rag_ashlar"
-	var dr := "gl_dress"
-	var tile := "gl_tile"
-	# west tower: plan from the mapped west projection (9.5 m across)
-	var th := 20.0
-	k.box(-13.7, 0, 1.05, 8.0, th, 9.5, ash)
-	k.merlons(-17.7, -3.7, -9.7, -3.7, th, ash)
-	k.merlons(-17.7, 5.8, -9.7, 5.8, th, ash)
-	k.merlons(-17.7, -3.7, -17.7, 5.8, th, ash)
-	k.merlons(-9.7, -3.7, -9.7, 5.8, th, ash)
-	_b(k, -13.7, 0, 1.05, 8.3, 0.9, 9.8, ash)
-	_b(k, -13.7, 12.9, 1.05, 8.24, 0.3, 9.74, dr)
-	_b(k, -13.7, th - 0.35, 1.05, 8.3, 0.35, 9.8, dr)
-	for sv: float in [-1.0, 1.0]:
-		var cv := 1.05 + sv * 4.75
-		_b(k, -18.25, 0, cv - sv * 0.55, 1.1, 8.0, 1.0, ash)
-		_b(k, -18.05, 8.0, cv - sv * 0.55, 0.7, 4.6, 1.0, ash)
-		_b(k, -17.15, 0, cv + sv * 0.55, 1.0, 8.0, 1.1, ash)
-		_b(k, -17.15, 8.0, cv + sv * 0.35, 1.0, 4.6, 0.7, ash)
-	# stair turret
-	_c(k, -10.2, 0, 5.3, 1.3, 1.4, th + 2.6, ash, 8)
-	_c(k, -10.2, th + 2.4, 5.3, 1.5, 1.5, 0.3, dr, 8)
-	_c(k, -10.2, th + 2.7, 5.3, 0.02, 1.55, 2.3, "lead", 8)
-	_c(k, -10.2, th + 5.0, 5.3, 0.03, 0.05, 0.9, "dark", 6)
-	# belfry lights, clock, west window and door
-	for sd: float in [-1.0, 1.0]:
-		_wu(k, -13.7 + sd * 4.0, 15.0, 1.05, 1.3, 2.4)
-		_wv(k, -13.7, 15.0, 1.05 + sd * 4.75, 1.3, 2.4)
-	# round clock dial high on the west face: dark, with a gilt rim and hands
-	var rim := _c(k, -17.74, 10.25, 1.05, 1.05, 1.05, 0.1, "#b9a24e", 18)
-	rim.basis = k.basis() * Basis(Vector3.BACK, PI * 0.5)
-	var dial := _c(k, -17.78, 10.36, 1.05, 0.94, 0.94, 0.1, "#1c2027", 18)
-	dial.basis = k.basis() * Basis(Vector3.BACK, PI * 0.5)
-	_b(k, -17.85, 10.4, 1.05, 0.04, 0.7, 0.07, "#b9a24e")
-	_b(k, -17.85, 10.38, 1.3, 0.04, 0.07, 0.5, "#b9a24e")
-	_wu(k, -17.72, 0.2, 1.05, 1.8, 3.0)
-	_wu(k, -17.72, 4.8, 1.05, 1.6, 3.0)
-	# aisles the full width, and the nave rising above them with its clerestory
-	k.box(-2.95, 0, 0.75, 13.5, 5.6, 18.1, rag)
-	k.box(-2.95, 5.6, 0.75, 13.5, 2.8, 8.4, rag)
-	_b(k, -2.95, 5.6, 0.75, 13.3, 0.12, 17.7, "lead")
-	_gable(k, -2.95, 8.4, 0.75, 13.3, 0.9, 8.0, "lead")
-	_b(k, -2.95, 5.35, 0.75, 13.5, 0.25, 18.3, dr)
-	_b(k, -2.95, 8.15, 0.75, 13.5, 0.25, 8.6, dr)
-	k.merlons(-9.7, -8.3, 3.8, -8.3, 5.6, rag)
-	k.merlons(-9.7, 9.8, 3.8, 9.8, 5.6, rag)
-	k.merlons(-9.7, -3.45, 3.8, -3.45, 8.4, rag)
-	k.merlons(-9.7, 4.95, 3.8, 4.95, 8.4, rag)
-	for i in 3:
-		_wv(k, -7.2 + i * 4.2, 1.6, -8.3, 1.5, 2.4)
-		if i != 1:
-			_wv(k, -7.2 + i * 4.2, 1.6, 9.8, 1.5, 2.4)
-	for i in 4:
-		_wv(k, -8.0 + i * 3.4, 6.3, -3.45, 1.3, 1.1)
-		_wv(k, -8.0 + i * 3.4, 6.3, 4.95, 1.3, 1.1)
-	# south porch
-	k.box(-3.0, 0, 11.2, 3.6, 3.0, 2.8, rag)
-	_gable(k, -3.0, 3.0, 11.2, 3.6, 1.5, 2.8, rag, true)
-	_gable(k, -3.0, 3.0, 11.1, 4.0, 1.7, 2.8, tile, true)
-	_wv(k, -3.0, 0.1, 12.6, 1.4, 2.3)
-	# chancel and chapels: stone gable ends standing just proud of the tiled roofs
-	for part: Array in [[10.75, -0.15, 13.9, 6.7, 6.0, 4.2], [9.6, -6.65, 11.6, 6.3, 5.2, 3.6], [9.1, 6.5, 10.6, 6.6, 5.2, 3.6]]:
-		k.box(part[0], 0, part[1], part[2], part[4], part[3], rag)
-		_gable(k, part[0], part[4], part[1], part[2], part[5] * 0.94, part[3], rag)
-		_gable(k, part[0], part[4], part[1], part[2] - 0.3, part[5], part[3] + 0.4, tile)
-	_wu(k, 17.7, 2.0, -0.15, 3.0, 3.8)
-	_wu(k, 15.4, 1.8, -6.65, 2.0, 2.8)
-	_wu(k, 14.4, 1.8, 6.5, 2.0, 2.8)
-	for sd: float in [-1.0, 1.0]:
-		_b(k, 18.05, 0, -0.15 + sd * 3.0, 0.9, 4.6, 0.8, rag)
-	for i in 2:
-		_wv(k, 6.5 + i * 4.4, 1.6, 9.8, 1.3, 2.4)
-	_b(k, 8.7, 0, 10.1, 0.8, 4.0, 0.7, rag)
-	_b(k, 13.9, 0, -10.1, 0.8, 4.0, 0.7, rag)
-	# vestry against the north chapel
-	_b(k, 9.0, 0, -11.4, 6.0, 3.2, 3.2, rag)
-	_b(k, 9.0, 3.2, -11.4, 5.8, 0.1, 3.0, "lead")
-	k.merlons(6.0, -13.0, 12.0, -13.0, 3.2, rag)
-	_wv(k, 9.0, 1.0, -13.0, 1.2, 1.4)
-	return Landmarks._batch(k, "St Mary Magdalene")
 
 ## St Mark's, Canterbury Street (replaces the generic block). Brown-yellow stock brick with stone bands
 ## under weathered grey roofs (Commons photographs): a long tall nave with a

@@ -1,0 +1,67 @@
+{
+	"id": "taxi_strood_2",
+	"title": "Taxi: St Nicholas Church, Strood to Rochester Cathedral",
+	"kind": "side",
+	"category": "taxi",
+	"town": "Strood",
+	"giver": "Pip's Cabs dispatch",
+	"summary": "Pick up at St Nicholas Church, Strood, drop at Rochester Cathedral (1.2 km by road).",
+	"start": {
+		"x": -2560.4,
+		"z": -653.1,
+		"radius": 25.0,
+		"label": "St Nicholas Church, Strood"
+	},
+	"route_m": 1247,
+	"fail": {
+		"car_destroyed": true
+	},
+	"steps": [
+		{
+			"type": "phone_text",
+			"from": "Pip's Cabs",
+			"text": "Fare at St Nicholas Church, Strood for Rochester Cathedral. Meter's running."
+		},
+		{
+			"type": "goto",
+			"x": -2560.4,
+			"z": -653.1,
+			"radius": 18.0,
+			"label": "Stop at St Nicholas Church, Strood to pick up the passenger",
+			"vehicle": "car",
+			"stop": true
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Choir practice. Don't make me sing in the car, I'm saving it.",
+			"time": 5.0
+		},
+		{
+			"type": "checkpoint",
+			"name": "Passenger in"
+		},
+		{
+			"type": "drive_to",
+			"x": -1789.7,
+			"z": 97.9,
+			"radius": 15.0,
+			"label": "Take the passenger to Rochester Cathedral",
+			"vehicle": "car",
+			"stop": true,
+			"time": 180.0,
+			"fail_text": "Too slow. The passenger got out and walked"
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Lovely. Mind how you go over that bridge, it's always busy.",
+			"time": 4.5
+		},
+		{
+			"type": "payout",
+			"amount": 8,
+			"label": "fare"
+		}
+	]
+}

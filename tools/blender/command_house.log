@@ -1,0 +1,8 @@
+command_house: 2930 verts, 2920 tris, 15 materials
+A=<Vector (15.7866, 1.2969)> B=<Vector (-6.5293, 1.2075)> C=<Vector (-6.2163, 4.6063)> D=<Vector (-13.1034, 9.4362)> E=<Vector (-15.1158, 9.6598)> F=<Vector (-15.8761, -9.6151)> G=<Vector (15.8761, -9.6151)>
+back range window s=-2.6 ground 4.61
+back range window s=2.6 ground 5.24
+back range window s=-3.4 ground 2.97
+back range window s=0.0 ground 5.08
+back range window s=3.4 ground 5.82
+DONE

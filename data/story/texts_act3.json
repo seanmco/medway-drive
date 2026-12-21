@@ -1,0 +1,38 @@
+{
+	"version": 1,
+	"note": "Act 3 phone texts (docs/STORY_MODE.md, missions 12 to 15, the epilogue, the ghost hunts and the Lantern Boys turf runs). 'from' is a cast id from data/story/cast.json. Missions send a text with a phone_text step {\"ref\": id}; 'schedule' sends a text 'delay' seconds after a mission passes. story_11 is Act 2's last mission (Gillingham Front). All original.",
+	"texts": {
+		"m12_kit_job": {"from": "kit", "text": "Lie low after Gillingham. Easy one tonight: Len's cousin needed his records run to Aylesford. I did the hard bit. Pick the empty car up on Chatham Road, bottom of Blue Bell Hill, after eleven, and bring it home. Don't pick anyone up."},
+		"m12_kit_morning": {"from": "kit", "text": "Morning. Coty's lock-up, soon as you can. Usual way, over the bridge. Bring biscuits. Lock the passenger door."},
+		"m12_pete_map": {"from": "pete", "text": "Your map, petal: Dock Road, tunnel, out by the estate, round by Wainscott. Ding! xx"},
+		"m13_len_tip": {"from": "len", "text": "Upnor tonight, the green behind the castle. Three on the gate. They've given her tea, she threw it at them. Quid till Thursday."},
+		"m13_spanner_van": {"from": "spanner", "text": "Van's yours tonight. Upnor Road, by the turn for the shore. Keys in it. Don't switch her off. Seriously."},
+		"m13_kit_after": {"from": "kit", "text": "Mags has had four biscuits and a bath. She says thank you. She said it to the wall, but she meant you."},
+		"m14_mags_stones": {"from": "mags", "text": "After dark. Maidstone Road, in Blue Bell Hill village. Spanner's van, spades in the back. Count twice, lad."},
+		"m14_havisham_knows": {"from": "havisham", "text": "I always know where my things are, Mr Ash."},
+		"m14_spanner_review": {"from": "spanner", "text": "Did she think at all? The van. Not Havisham. She's always thinking."},
+		"m15_kit_eight": {"from": "kit", "text": "She said eight on Blue Bell Hill. It's a trap. Everyone knows it's a trap. We're going anyway, aren't we."},
+		"m15_col_ground": {"from": "col", "text": "Tuesday night game at the ground. If you come past, toot. The Lads will toot back. Toot is a figure of speech, we'll shout."},
+		"ep_boz_invite": {"from": "boz", "text": "Last tour tomorrow night. Boley Hill, by the castle, half past eight. Bring everyone. I'd like a crowd, for once."},
+		"ep_tay_viral": {"from": "tay", "text": "VIDEO HIT A MILLION. You're in it for three seconds looking confused under a clock. Iconic. Also, Dex is my cousin. Long story."},
+		"ep_kit_station": {"from": "kit", "text": "Come to Chatham station. Got something to show you. You'll laugh. Then you'll sigh."},
+		"ep_boz_thanks": {"from": "boz", "text": "Lovely crowd. Thank you, all. B."},
+		"ep_dex_cousin": {"from": "dex", "text": "Reacting to Tay's video now. She's my cousin, by the way. We found out at a christening. Don't make it weird."},
+		"ghost_dex_hire": {"from": "dex", "text": "Dex Reacts here. I pay for ghost photos. Real ones. Night only, obviously. I'll put the spots on your map."},
+		"turf_lantern_dare": {"from": "lantern_boys", "text": "Our turf, our lanterns. Run the chalk marks faster than us and we'll leave your lot alone for a week. Our van'll be watching."}
+	},
+	"schedule": [
+		{"after": "story_11", "delay": 60.0, "text": "m12_kit_job"},
+		{"after": "story_11", "delay": 240.0, "text": "ghost_dex_hire"},
+		{"after": "story_11", "delay": 420.0, "text": "turf_lantern_dare"},
+		{"after": "story_12", "delay": 30.0, "text": "m13_len_tip"},
+		{"after": "story_12", "delay": 120.0, "text": "m13_spanner_van"},
+		{"after": "story_13", "delay": 45.0, "text": "m13_kit_after"},
+		{"after": "story_13", "delay": 150.0, "text": "m14_mags_stones"},
+		{"after": "story_14", "delay": 40.0, "text": "m14_spanner_review"},
+		{"after": "story_14", "delay": 120.0, "text": "m15_kit_eight"},
+		{"after": "story_15", "delay": 90.0, "text": "ep_boz_invite"},
+		{"after": "story_16", "delay": 30.0, "text": "ep_boz_thanks"},
+		{"after": "story_16", "delay": 180.0, "text": "ep_dex_cousin"}
+	]
+}

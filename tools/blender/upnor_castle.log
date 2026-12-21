@@ -1,0 +1,8 @@
+terrain at gate 11.43 -> YARD 12.83 rel
+curtain top 16.83
+bridge deck 12.93, 13.12, 13.33 rel
+main block parapet 20.33, court 12.17, deck 6.94 rel
+palisade stakes 75
+bell turret top 29.68 rel (28.28 abs), flagstaff 33.23 rel
+upnor_castle: 4996 verts, 7869 tris, 14 materials
+DONE

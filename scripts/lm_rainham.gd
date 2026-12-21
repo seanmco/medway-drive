@@ -60,7 +60,7 @@ static func factories(key: String) -> Array:
 		"13_-8":
 			out.append(func(): return _grain_church())
 		"13_-7":
-			out.append(func(): return _grain_tower())
+			out.append(func(): return _far(LmChatham._blender("grain_tower.glb", "Grain Tower", 13973.2, -6.0, -6798.4, [13975.5, -6807.7, 13980.1, -6805.3, 13983.9, -6807.3, 13987.0, -6799.8, 13983.4, -6798.6, 13982.9, -6795.2, 13981.9, -6793.2, 13979.7, -6790.7, 13977.9, -6789.6, 13974.7, -6788.7, 13970.0, -6789.3, 13967.1, -6791.1, 13964.9, -6794.1, 13963.2, -6797.1, 13953.1, -6803.6, 13960.6, -6813.4, 13968.5, -6808.6, 13972.2, -6807.8], 17.3), 2500.0))
 		"7_-9":
 			out.append(func(): return _allhallows_church())
 		"6_-7":
@@ -179,6 +179,13 @@ static func _done(k: Landmarks.Kit, nm: String, far := 0.0) -> Node3D:
 		for ch in n.get_children():
 			if ch is MeshInstance3D:
 				ch.visibility_range_end = far
+	return n
+
+
+## Raise the visibility range of every mesh under a node (Blender models default to 1800 m).
+static func _far(n: Node3D, far: float) -> Node3D:
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).visibility_range_end = far
 	return n
 
 
@@ -384,46 +391,7 @@ static func _tris(k: Landmarks.Kit, pts: Array, m: String) -> void:
 ## ending in twin east gables with big traceried windows, stepped buttresses with stone set-offs, north and
 ## south porches, and the flint churchyard wall with a brick coping along the pavement of the A2.
 static func _st_margarets() -> Node3D:
-	var k := _kit(Vector2(5483.6, 2984.5), Vector2(0.990, 0.140), 40.9)
-	var wm := "rn_flint"
-	var rm := "rn_tile_brown"
-	_hall(k, 0, 23.6, 0, 8.9, 6.0, 4.5, wm, rm)                          # north aisle
-	_hall(k, 0, 23.6, 8.9, 18.4, 6.5, 5.0, wm, rm)                       # nave
-	_hall(k, 23.6, 35.7, 1.4, 8.6, 5.5, 4.0, wm, rm)                     # north chapel
-	_hall(k, 23.6, 35.7, 8.6, 15.7, 5.5, 4.2, wm, rm)                    # chancel
-	_tower(k, -8.2, 0, 8.85, 18.4, 25.0, "rn_rag_pale")
-	k.cyl(-0.9, -1, 17.5, 1.35, 1.35, 28.5, "rn_rag_pale", 8)            # stair turret
-	k.cyl(-0.9, 27.5, 17.5, 1.55, 1.55, 0.5, "rn_dress", 8)
-	k.cyl(-0.9, 28.0, 17.5, 1.45, 1.45, 0.7, "rn_rag_pale", 8)
-	k.cyl(-4.1, 25, 13.6, 0.05, 0.07, 5.0, "lead")                       # flagstaff
-	for b in [[-8.2, 9.7, -1.0, 0.0], [-8.2, 17.55, -1.0, 0.0], [-7.4, 8.85, 0.0, -1.0], [-7.4, 18.4, 0.0, 1.0]]:
-		_butt(k, b[0], b[1], b[2], b[3], 15.0, "rn_rag_pale", 1.1, 1.5)   # tower angle buttresses
-	k.box(-8.25, 0, 13.6, 0.12, 3.7, 2.5, "rn_dress", false)             # west door in a stone surround
-	k.box(-8.3, 0, 13.6, 0.16, 3.2, 1.8, "dark", false)
-	_win_end(k, -8.25, 13.6, 5.0, 2.2, 4.0)
-	_wins(k, 1.5, 7.5, -0.02, 2.0, 1, 3.0)                               # north aisle, either side of the porch
-	_wins(k, 14.0, 23.0, -0.02, 2.0, 2, 3.0)
-	_wins(k, 24.5, 35.0, 1.38, 1.8, 2, 2.6)                              # north chapel
-	_wins(k, 9.5, 22.5, 18.42, 2.0, 3, 3.2)
-	_wins(k, 24.5, 35.0, 15.72, 1.8, 2, 2.6)
-	_win_end(k, 35.75, 5.0, 1.9, 3.2, 4.4)                               # the two big east windows
-	_win_end(k, 35.75, 12.1, 1.9, 3.4, 4.6)
-	for u in [0.5, 7.8, 18.5, 23.3]:
-		_butt(k, u, 0.0, 0.0, -1.0, 4.8, wm)
-	for u in [29.6, 35.2]:
-		_butt(k, u, 1.4, 0.0, -1.0, 4.4, wm)
-	for u in [9.4, 13.9, 18.2, 22.8]:
-		_butt(k, u, 18.4, 0.0, 1.0, 5.0, wm)
-	for v in [1.9, 8.6, 15.2]:
-		_butt(k, 35.7, v, 1.0, 0.0, 4.6, wm)                              # east end
-	for g in [[5.0, 9.5], [12.15, 9.7]]:
-		k.box(35.75, g[1] - 0.25, g[0], 0.4, 0.9, 0.4, "rn_dress", false)                        # east gable finials
-	_hall_v(k, 9.0, 13.0, -3.4, 0, 2.8, 2.0, wm, rm)                     # north porch (towards the A2)
-	k.box(11.0, 0, -3.45, 2.1, 2.7, 0.1, "rn_dress", false)
-	k.box(11.0, 0, -3.5, 1.5, 2.4, 0.14, "dark", false)
-	_hall_v(k, 3.6, 7.6, 18.4, 21.8, 2.8, 2.2, "rn_dress", rm)           # south porch
-	k.box(5.6, 0, 21.85, 1.6, 2.4, 0.14, "dark", false)
-	var root := _done(k, "St Margarets Church Rainham", 1500.0)
+	var root := LmChatham._blender("st_margarets_rainham.glb", "St Margarets Church Rainham", 5483.6, 40.9, 2984.5, [5507.0, 2987.8, 5496.8, 2986.4, 5497.3, 2982.9, 5492.7, 2982.3, 5492.2, 2985.7, 5483.6, 2984.5, 5482.4, 2993.3, 5474.2, 2992.1, 5472.9, 3001.6, 5484.3, 3003.2, 5483.8, 3006.6, 5488.4, 3007.3, 5488.8, 3003.8, 5504.4, 3006.0, 5504.8, 3003.3, 5516.8, 3005.0, 5518.8, 2990.9, 5506.8, 2989.3], 53.1)
 	# churchyard wall along the back of the A2 pavement, 8.6 m from the centre line, open at the church path
 	var w := _kit(Vector2.ZERO, Vector2.RIGHT, 0.0)
 	var a := Vector2(5472.3, 2970.9)
@@ -505,36 +473,7 @@ static func _cricketers() -> Node3D:
 ## slate roof with two square kilns on its east side, each under a steep dark tiled pyramid with a white cowl.
 ## Plan from the mapped footprint (the west wall is drawn 1.2 m in from the lane); kiln roof heights by eye.
 static func _oast_theatre() -> Node3D:
-	var k := _kit(Vector2(5656.9, 3075.5), Vector2(-0.372, 0.928), 37.7)
-	var bm := "rn_brick_oast"
-	_bx(k, 0, 35.4, -1.2, 6.4, -13.2, -1.6, bm, true)                    # stowage
-	_hip_ridge(k, 0, 35.4, -13.2, -1.6, 6.4, 2.6, "rn_slate")
-	_bx(k, 31.6, 37.7, -1.2, 4.6, -16.9, -5.4, bm, true)                 # south extension
-	_hip(k, 31.3, 38.0, -17.2, -5.1, 4.6, 2.0, "rn_slate")
-	k.box(17.7, 6.3, -7.4, 35.7, 0.14, 11.9, "rn_paint_w", false)        # white eaves board
-	for kl in [[0.0, 7.4, -20.0], [24.5, 31.6, -20.3]]:                   # the two kilns
-		var u0: float = kl[0]
-		var u1: float = kl[1]
-		var v0: float = kl[2]
-		_bx(k, u0, u1, -1.2, 6.6, v0, -13.2, bm, true)
-		_hip(k, u0 - 0.25, u1 + 0.25, v0 - 0.25, -12.95, 6.6, 5.6, "rn_tile_dark", 0.16)
-		var cu := (u0 + u1) * 0.5
-		var cv := (v0 - 13.2) * 0.5
-		k.cyl(cu, 12.0, cv, 0.12, 0.62, 2.5, "rn_paint_w", 10)            # cowl
-		k.box(cu, 13.6, cv - 0.75, 0.08, 0.5, 1.3, "rn_paint_w", false)   # its vane board
-		for hh in [1.2, 4.0]:
-			k.box(cu, hh, v0 - 0.03, 1.1, 1.4, 0.1, "rn_paint_w", false)
-			k.box(cu, hh + 0.12, v0 - 0.06, 0.86, 1.16, 0.1, "glass", false)
-	for i in 7:                                                           # white-framed windows on the lane side
-		for hh in [1.1, 3.9]:
-			k.box(3.0 + i * 4.9, hh, -1.57, 1.1, 1.4, 0.1, "rn_paint_w", false)
-			k.box(3.0 + i * 4.9, hh + 0.12, -1.54, 0.86, 1.16, 0.1, "glass", false)
-	k.box(17.6, 0, -1.55, 2.0, 2.3, 0.1, "dark", false)                   # entrance
-	for i in 3:
-		for hh in [1.1, 3.9]:
-			k.box(11.0 + i * 4.6, hh, -13.23, 1.1, 1.4, 0.1, "rn_paint_w", false)   # east side, between the kilns
-			k.box(11.0 + i * 4.6, hh + 0.12, -13.26, 0.86, 1.16, 0.1, "glass", false)
-	return _done(k, "Oast House Theatre Rainham")
+	return LmChatham._blender("oast_theatre.glb", "Oast House Theatre Rainham", 5656.9, 37.7, 3075.5, [5645.2, 3109.0, 5648.6, 3110.3, 5647.8, 3112.5, 5658.6, 3116.8, 5660.8, 3111.1, 5664.0, 3112.4, 5666.6, 3105.8, 5660.0, 3103.2, 5666.4, 3087.2, 5672.7, 3089.7, 5675.5, 3082.9, 5658.4, 3076.1], 46.5)
 
 # ---------------------------------------------------------------- Twydall, Wigmore, Hempstead, Bredhurst
 
@@ -784,27 +723,6 @@ static func _grain_church() -> Node3D:
 	_wins(k, 7, 32, -3.72, 1.8, 5, 2.6)
 	_win_end(k, 33.65, 0.6, 2.0, 2.4, 3.4)
 	return _done(k, "St James Grain")
-
-
-## Grain Tower: the oval granite gun tower on the mudflats off Grain, with the concrete wartime works on
-## top and the barrack block on stilts beside it.
-static func _grain_tower() -> Node3D:
-	var k := _kit(Vector2(13975.0, -6799.0), Vector2.RIGHT, -6.0)
-	_scyl(k, 0, -1, 0, 10.0, 14.5, "rn_granite", 20)
-	k.cyl(0, 13.5, 0, 10.3, 10.3, 0.6, "rn_conc", 20)
-	k.box(-1, 14.1, 0, 11, 3.6, 8, "rn_conc", false)
-	k.box(2, 17.7, 1, 4.5, 3.4, 4.5, "rn_conc", false)
-	k.box(2, 21.1, 1, 5.2, 0.3, 5.2, "rn_conc", false)
-	k.box(-1, 15.3, -4.05, 6.0, 1.0, 0.12, "dark", false)
-	for su in [-1.0, 1.0]:
-		for sv in [-1.0, 1.0]:
-			k.box(-16.5 + su * 4.0, -1, -7.5 + sv * 4.8, 0.6, 10.5, 0.6, "rn_conc")
-	k.box(-16.5, 9.2, -7.5, 9.6, 6.0, 11.2, "rn_brick_brown", false)
-	k.box(-16.5, 15.2, -7.5, 10.0, 0.3, 11.6, "rn_conc", false)
-	k.box(-10.5, 9.4, -4.5, 4.0, 0.3, 2.0, "rn_conc", false)             # bridge to the tower
-	for j in 4:
-		k.box(-21.35, 11.2, -11.4 + j * 2.6, 0.12, 1.4, 1.0, "dark", false)
-	return _done(k, "Grain Tower", 2500.0)
 
 
 ## All Saints, Allhallows: no tower - a stone nave with lean-to aisles and a small weatherboarded bell turret

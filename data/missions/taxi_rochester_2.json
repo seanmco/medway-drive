@@ -1,0 +1,67 @@
+{
+	"id": "taxi_rochester_2",
+	"title": "Taxi: Restoration House to Strood station",
+	"kind": "side",
+	"category": "taxi",
+	"town": "Rochester",
+	"giver": "Pip's Cabs dispatch",
+	"summary": "Pick up at Restoration House, drop at Strood station (1.7 km by road).",
+	"start": {
+		"x": -1786.4,
+		"z": 409.0,
+		"radius": 25.0,
+		"label": "Restoration House"
+	},
+	"route_m": 1692,
+	"fail": {
+		"car_destroyed": true
+	},
+	"steps": [
+		{
+			"type": "phone_text",
+			"from": "Pip's Cabs",
+			"text": "Fare at Restoration House for Strood station. Meter's running."
+		},
+		{
+			"type": "goto",
+			"x": -1786.4,
+			"z": 409.0,
+			"radius": 18.0,
+			"label": "Stop at Restoration House to pick up the passenger",
+			"vehicle": "car",
+			"stop": true
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Train to London in twenty minutes. If I miss it, I'm blaming the bridge.",
+			"time": 5.0
+		},
+		{
+			"type": "checkpoint",
+			"name": "Passenger in"
+		},
+		{
+			"type": "drive_to",
+			"x": -2101.0,
+			"z": -720.0,
+			"radius": 15.0,
+			"label": "Take the passenger to Strood station",
+			"vehicle": "car",
+			"stop": true,
+			"time": 230.0,
+			"fail_text": "Too slow. The passenger got out and walked"
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Made it with time for a coffee. You're wasted on taxis.",
+			"time": 4.5
+		},
+		{
+			"type": "payout",
+			"amount": 9,
+			"label": "fare"
+		}
+	]
+}

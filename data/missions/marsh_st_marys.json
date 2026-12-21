@@ -1,0 +1,107 @@
+{
+	"id": "marsh_st_marys",
+	"title": "Mags: crates for St Mary's Marshes",
+	"kind": "side",
+	"category": "marsh",
+	"town": "Hoo",
+	"giver": "Mags",
+	"summary": "Collect at the yard off Cooling Road, then beat the tide to the sea-wall track, St Mary's Marshes (3.7 km).",
+	"start": {
+		"x": 2143.2,
+		"z": -6459.8,
+		"radius": 25.0,
+		"label": "the yard off Cooling Road, High Halstow"
+	},
+	"route_m": 3666,
+	"fail": {
+		"car_destroyed": true
+	},
+	"steps": [
+		{
+			"type": "phone_text",
+			"from": "Mags",
+			"text": "Crates in the yard at High Halstow. Wine, they tell me. French, they tell me. They tell me a lot."
+		},
+		{
+			"type": "spawn_marker",
+			"id": "shore",
+			"x": 3041.8,
+			"z": -8592.8,
+			"label": "the sea-wall track, St Mary's Marshes",
+			"color": "#73d98c"
+		},
+		{
+			"type": "pickup",
+			"x": 2143.2,
+			"z": -6459.8,
+			"radius": 20.0,
+			"label": "Collect the goods at the yard off Cooling Road",
+			"vehicle": "car",
+			"stop": true,
+			"flag": "cargo",
+			"count": 1
+		},
+		{
+			"type": "wait",
+			"time": 2.5,
+			"label": "Loading..."
+		},
+		{
+			"type": "checkpoint",
+			"name": "Loaded"
+		},
+		{
+			"type": "fail_if",
+			"left_area": {
+				"x": 2593.0,
+				"z": -7526.0,
+				"radius": 3700.0,
+				"text": "You left the marshes with Mags's goods"
+			}
+		},
+		{
+			"type": "say",
+			"speaker": "Mags", "phone": true,
+			"text": "North to the sea wall, and quick. St Mary's floods like a bath with no plug.",
+			"time": 5.0
+		},
+		{
+			"type": "timer",
+			"name": "Tide",
+			"time": 435.0,
+			"fail_text": "The tide came in. The boat left without the goods"
+		},
+		{
+			"type": "deliver",
+			"x": 3041.8,
+			"z": -8592.8,
+			"radius": 22.0,
+			"label": "Get the goods to the sea-wall track, St Mary's Marshes before the tide",
+			"vehicle": "car",
+			"stop": true,
+			"flag": "cargo"
+		},
+		{
+			"type": "timer_stop",
+			"name": "Tide"
+		},
+		{
+			"type": "clear_marker",
+			"id": "shore"
+		},
+		{
+			"type": "fail_clear"
+		},
+		{
+			"type": "say",
+			"speaker": "Mags", "phone": true,
+			"text": "Crates ashore, boat's away. You're getting the hang of the tide, lad.",
+			"time": 5.5
+		},
+		{
+			"type": "payout",
+			"amount": 80,
+			"label": "from Mags"
+		}
+	]
+}

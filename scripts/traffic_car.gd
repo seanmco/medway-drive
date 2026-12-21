@@ -1,10 +1,26 @@
 class_name TrafficCar
 extends AnimatableBody3D
-## One traffic car, moved along a short route of road segments (centrelines).
+## One traffic vehicle, moved along a short route of road segments (centrelines).
 ## The car's position is the centreline point plus a lane offset to the left, measured
 ## across a smoothed direction so it rounds corners instead of jumping.
+##
+## Vehicles are pooled by Traffic (see traffic.gd): a car leaving the area is hidden and reused
+## (reuse()) instead of being freed and built again.
+##
+## Modes (`mode`):
+##   "road"  - normal traffic: follows the road network (default)
+##   "chase" - drives toward `chase_target` (a Node3D): along a sat-nav route over data/nav.json when
+##             the target is far, steering straight at it when close or when there is no route
+##   "stop"  - brakes to a stand and stays put
+## Special vehicles (Traffic.spawn_special) are never removed for distance; release them with
+## Traffic.release(car).
+
+const Layers = preload("res://scripts/layers.gd")
+
+static var made := 0     # bodies ever built (the pool test checks reuse)
 
 var sys: Traffic
+var style := "hatch"
 var route := []          # directed segments; route[0] may already be behind the car
 var s := 0.0             # distance travelled along route[0] onwards
 var speed := 0.0
@@ -15,29 +31,98 @@ var alive := true
 var rb_exit := -1        # exits still to pass on the current roundabout
 var rb_len := 0.0
 var tail: StandardMaterial3D
-var parts := {}          # what CarModel.body() returned (lamp materials); lights stay off, there is no night yet
+var parts := {}          # what CarModel.body() returned (lamp materials); lights follow the time of day (DayNight)
 var wheel_r := 0.34      # this car's wheel radius
 ## The drawn road surface and the bridge decks' collision surface lie about this far above the
 ## centreline heights in the route, so this is where the tyres' undersides belong.
 const ROAD_LIFT := 0.04
 var wheels: Array[Node3D] = []
 
+# the vehicle type's size and driving numbers (CarModel style keys t_acc, t_dec, t_top)
+var half_len := 2.1
+var half_w := 0.87
+var acc_up := 2.6
+var acc_dn := 6.5
+var vmax := 40.0
 
-func _init(owner_sys: Traffic, col: Color, lane: int) -> void:
+# kept up to date by _place() so Traffic need not ask the engine for transforms every step
+var f2 := Vector2(0.0, 1.0)   # heading on the ground
+var cur_rb := false           # on a roundabout now
+var urgent := false           # set by Traffic for an emergency stop (someone in the road)
+
+# junctions: give way and signals (see Traffic._target_speed)
+const NO_KEY := Vector2i(-2147483647, 0)
+var jwait := 0.0              # seconds spent waiting at the current give-way line
+var jwait_key := NO_KEY
+var jgo := NO_KEY             # signal junction the car is committed to (went on amber)
+var jstopped := NO_KEY        # counted once per junction for the test counters
+
+# special vehicles and the chase mode
+var special := false
+var mode := "road"
+var chase_target: Node3D = null
+var chase_top := 36.0         # m/s
+var _path := PackedVector2Array()
+var _pi := 0
+var _repath := 0.0
+var _yaw := 0.0
+var _gy := 0.0
+var _gy_goal := 0.0
+var _gy_t := 0
+var _tprev := Vector3.INF
+var _tvel := 0.0
+
+# chase-mode obstacle avoidance and keeping off the player (set by police.gd; 0 / null = off, as for traffic)
+## Layers the look-ahead rays stop at (police: Layers.WORLD | Layers.CARS). 0 = no rays.
+var avoid_mask := 0
+## Bodies the look-ahead rays ignore (the car being chased, so a unit does not swerve round its own target).
+var avoid_exclude: Array[RID] = []
+## A body this car never closes in on nearer than keep_gap metres (centre to centre, on the ground).
+var keep_off: Node3D = null
+var keep_gap := 0.0
+const AVOID_EVERY := 3        # physics frames between look-ahead checks (2 rays each)
+const AVOID_LOOK := 6.0       # metres of look-ahead at rest, plus AVOID_LOOK_V seconds of speed
+const AVOID_LOOK_V := 0.7
+const AVOID_TURN := 0.9       # radians of extra steer at full avoidance
+var _avoid := 0.0             # -1..1: steer bias away from the nearer obstacle (+ turns towards +side)
+var _avoid_slow := 99.0       # speed cap from an obstacle dead ahead
+var _av_t := 0
+var _aq: PhysicsRayQueryParameters3D = null
+
+# distance level of detail: one low-poly mesh far off instead of ~40 parts
+var _lod: MeshInstance3D = null
+var _far := false
+
+
+func _init(owner_sys: Traffic, col: Color, lane: int, st_name := "") -> void:
 	sys = owner_sys
 	lane_pick = lane
 	sync_to_physics = false
-	collision_layer = 1
-	collision_mask = 0
-	var style: String = ["hatch", "civic", "fiesta", "golf", "golf", "fiesta", "civic"][lane * 2 % 7 if randf() < 0.5 else randi() % 7]
-	if randf() < 0.03:
-		style = "wedge" if randf() < 0.5 else "gt"
-	var st: Dictionary = CarModel.STYLES[style]
+	# collision-layer step B (docs/COLLISION_LAYERS.md): traffic sits on CARS, so sight rays (SIGHT_MASK) pass
+	# it. Mask 0: a kinematic body moved by transform gets no contact response whatever its mask, and Godot
+	# pairs two bodies when EITHER mask sees the other's layer, so the player's car (CAR_MASK has CARS) and
+	# people (PERSON_MASK) still hit traffic. Traffic-traffic spacing is Traffic's queueing, and chase-mode
+	# units steer round obstacles with avoid_mask rays (below).
+	collision_layer = Layers.CARS
+	collision_mask = Layers.TRAFFIC_MASK
+	if st_name == "" or not CarModel.has_style(st_name):
+		st_name = ["hatch", "civic", "fiesta", "golf", "golf", "fiesta", "civic"][lane * 2 % 7 if randf() < 0.5 else randi() % 7]
+		if randf() < 0.03:
+			st_name = "wedge" if randf() < 0.5 else "gt"
+	style = st_name
+	var st: Dictionary = CarModel.spec(style)
+	half_len = float(st.get("len", 4.2)) * 0.5
+	half_w = float(st.hw)
+	acc_up = float(st.get("t_acc", 2.6))
+	acc_dn = float(st.get("t_dec", 6.5))
+	vmax = float(st.get("t_top", 40.0))
+	chase_top = minf(float(st.get("top", 40.0)) * 0.8, 40.0)
+	var top := CarModel.roof_top(style)
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(float(st.hw) * 2.0, 1.1, float(st.get("len", 4.2)) + 0.1)
+	box.size = Vector3(half_w * 2.0, maxf(top - 0.3, 1.1), half_len * 2.0 + 0.1)
 	cs.shape = box
-	cs.position = Vector3(0, 0.85, 0)
+	cs.position = Vector3(0, 0.3 + box.size.y * 0.5, 0)
 	add_child(cs)
 	var m := CarModel.body(col, 1.0, false, style)
 	add_child(m.root)
@@ -46,12 +131,62 @@ func _init(owner_sys: Traffic, col: Color, lane: int) -> void:
 	wheel_r = st.wr
 	var wx: float = st.hw - 0.14
 	var wz: float = st.wz
-	for spec in [[-wx, wz], [wx, wz], [-wx, -wz], [wx, -wz]]:
+	var wzr := CarModel.rear_axle(st)
+	for w_spec in [[-wx, wz], [wx, wz], [-wx, -wzr], [wx, -wzr]]:
 		var w := CarModel.wheel()
 		w.scale = Vector3.ONE * ((st.wr as float) / 0.34)
-		w.position = Vector3(spec[0], st.wr, spec[1])
+		w.position = Vector3(w_spec[0], st.wr, w_spec[1])
 		add_child(w)
 		wheels.append(w)
+	made += 1
+
+
+## Make a pooled car ready to drive again with a new colour and lane.
+func reuse(col: Color, lane: int) -> void:
+	CarModel.repaint(parts, col)
+	if _lod:
+		_lod.set_surface_override_material(0, parts.paint)
+	lane_pick = lane
+	route = []
+	s = 0.0
+	speed = 0.0
+	target_speed = 0.0
+	alive = true
+	rb_exit = -1
+	rb_len = 0.0
+	urgent = false
+	jwait = 0.0
+	jwait_key = NO_KEY
+	jgo = NO_KEY
+	jstopped = NO_KEY
+	special = false
+	mode = "road"
+	chase_target = null
+	_path = PackedVector2Array()
+	_tprev = Vector3.INF
+	visible = true
+	collision_layer = Layers.CARS
+	avoid_mask = 0
+	avoid_exclude = []      # a new array: police hands one list to all its units
+	keep_off = null
+	keep_gap = 0.0
+	_avoid = 0.0
+	_avoid_slow = 99.0
+	set_far(false)
+
+
+## Taken out of the world into the pool.
+func park_in_pool() -> void:
+	visible = false
+	collision_layer = 0
+	alive = false
+	chase_target = null
+	keep_off = null
+	avoid_mask = 0
+	route = []
+	mode = "road"
+	if has_meta("police"):
+		remove_meta("police")
 
 
 static func _len(seg: Dictionary) -> float:
@@ -63,10 +198,23 @@ func start(seg: Dictionary, frac: float) -> bool:
 	s = _len(seg) * frac
 	if not _extend():
 		return false
-	limit = sys.SPEED.get(seg.road[2], 11.0)
+	limit = minf(sys.SPEED.get(seg.road[2], 11.0), vmax)
 	speed = limit * 0.7
 	_place(0.0)
 	return true
+
+
+## Stand still at pos facing dir (a special vehicle with no road under it).
+func start_free(pos: Vector3, dir: Vector2) -> void:
+	route = []
+	s = 0.0
+	speed = 0.0
+	mode = "stop"
+	f2 = dir.normalized() if dir.length() > 0.01 else Vector2(0.0, 1.0)
+	_yaw = atan2(f2.x, f2.y)
+	_gy = pos.y
+	_gy_goal = pos.y
+	global_transform = Transform3D(Basis(Vector3.UP, _yaw), pos)
 
 
 ## Keep at least ~120 m of road ahead.
@@ -111,11 +259,15 @@ func _lane_offset(road: Array) -> float:
 
 
 func on_rb() -> bool:
+	if mode != "road" or route.is_empty():
+		return false
 	return Traffic.is_rb(_at(s)[3].road)
 
 
 ## [distance, point] of the next roundabout entry within `within` metres, or [].
 func rb_entry_ahead(within: float) -> Array:
+	if mode != "road":
+		return []
 	var acc := -s
 	for i in route.size():
 		var seg: Dictionary = route[i]
@@ -127,9 +279,25 @@ func rb_entry_ahead(within: float) -> Array:
 	return []
 
 
+## [distance to the junction point, the segment leaving it] for the next junction within `within`
+## metres that has a give-way line or signals (segment key "jk" > 0, set by Traffic.next_seg), or [].
+## The distance can be slightly negative just after the car has crossed the junction point.
+func junction_ahead(within: float) -> Array:
+	if mode != "road":
+		return []
+	var acc := -s
+	for i in route.size():
+		var seg: Dictionary = route[i]
+		if i > 0 and acc > -6.0 and int(seg.get("jk", 0)) > 0:
+			return [acc, seg]
+		acc += _len(seg)
+		if acc > within:
+			break
+	return []
+
+
 func fwd2() -> Vector2:
-	var f := global_transform.basis.z
-	return Vector2(f.x, f.z).normalized()
+	return f2
 
 
 func bend_speed() -> float:
@@ -143,7 +311,13 @@ func bend_speed() -> float:
 
 
 func drive(dt: float) -> void:
-	var acc := 2.6 if target_speed > speed else 6.5
+	if mode == "chase":
+		_drive_chase(dt)
+		return
+	if mode == "stop" or route.is_empty():
+		_drive_stop(dt)
+		return
+	var acc := acc_up if target_speed > speed else (9.0 if urgent else acc_dn)
 	var was := speed
 	speed = move_toward(speed, target_speed, acc * dt)
 	s += speed * dt
@@ -160,6 +334,12 @@ func drive(dt: float) -> void:
 		for seg in route:
 			left += _len(seg)
 		if left < 3.0:
+			if special:
+				mode = "stop"   # a special vehicle stays where its road ran out
+				_yaw = atan2(f2.x, f2.y)
+				_gy = global_position.y
+				_gy_goal = _gy
+				return
 			alive = false
 			return
 	_place(dt)
@@ -173,11 +353,243 @@ func _place(dt: float) -> void:
 	if dir.length() < 0.01:
 		dir = here[2]
 	dir = dir.normalized()
-	limit = sys.SPEED.get(here[3].road[2], 11.0)
-	var off := _lane_offset(here[3].road)
+	var road: Array = here[3].road
+	limit = minf(sys.SPEED.get(road[2], 11.0), vmax)
+	cur_rb = Traffic.is_rb(road)
+	f2 = dir
+	var off := _lane_offset(road)
 	var c: Vector2 = here[0] + Vector2(dir.y, -dir.x) * off
 	var pos := Vector3(c.x, (here[1] as float) + ROAD_LIFT, c.y)
 	var f3 := Vector3(dir.x, ((p1[1] as float) - (p0[1] as float)) / 8.0, dir.y).normalized()
 	global_transform = Transform3D(Basis.looking_at(-f3, Vector3.UP), pos)
+	if not _far:
+		for w in wheels:
+			w.rotation.x += speed * dt / wheel_r
+
+
+func _drive_stop(dt: float) -> void:
+	var was := speed
+	speed = move_toward(speed, 0.0, acc_dn * dt)
+	CarModel.set_brake(parts, true, 3.5)
+	if speed > 0.01 or was > 0.01:
+		_free_move(dt)
+
+
+# ---------- chase ----------
+
+## Drive toward `target` (a Node3D) until told otherwise.
+func set_chase(target: Node3D) -> void:
+	if mode == "road" and not route.is_empty():
+		_gy = global_position.y
+	elif mode != "chase":
+		_gy = global_position.y
+	_gy_goal = _gy
+	_yaw = atan2(f2.x, f2.y)
+	chase_target = target
+	mode = "chase"
+	_repath = 0.0
+	_path = PackedVector2Array()
+	_pi = 0
+	_tprev = Vector3.INF
+	route = []
+
+
+## Back to ordinary traffic on the nearest road (false if there is none within 30 m).
+func set_road() -> bool:
+	var p := global_position
+	var seg: Dictionary = sys.seg_near(Vector2(p.x, p.z), f2, 30.0)
+	if seg.is_empty():
+		mode = "stop"
+		return false
+	mode = "road"
+	chase_target = null
+	var keep := speed
+	if not start(seg, float(seg.get("frac", 0.5))):
+		mode = "stop"
+		return false
+	speed = keep
+	return true
+
+
+func stop_here() -> void:
+	if mode == "road":
+		_yaw = atan2(f2.x, f2.y)
+		_gy = global_position.y
+		_gy_goal = _gy
+	mode = "stop"
+	route = []
+
+
+func _drive_chase(dt: float) -> void:
+	if chase_target == null or not is_instance_valid(chase_target) or not chase_target.is_inside_tree():
+		chase_target = null
+		mode = "stop"
+		return
+	var gp := global_position
+	var p := Vector2(gp.x, gp.z)
+	var tp3 := chase_target.global_position
+	var tp := Vector2(tp3.x, tp3.z)
+	if _tprev != Vector3.INF and dt > 0.0:
+		_tvel = lerpf(_tvel, tp3.distance_to(_tprev) / dt, 0.2)
+	_tprev = tp3
+	var dist := p.distance_to(tp)
+	_repath -= dt
+	if _repath <= 0.0 and dist > 45.0 and sys.take_path_budget():
+		_path = sys.road_path(p, f2, tp)
+		_pi = 0
+		_repath = 1.5 if dist < 300.0 else 3.0
+	var aim := tp
+	var n := _path.size()
+	if dist > 40.0 and n >= 2:
+		while _pi < n - 1:
+			var a := _path[_pi]
+			var b := _path[_pi + 1]
+			if (p - b).dot(b - a) > -2.0 * (b - a).length() or p.distance_to(b) < 6.0:
+				_pi += 1
+			else:
+				break
+		if _pi < n - 1:
+			var look := 8.0 + speed * 0.6
+			var j := _pi + 1
+			aim = _path[j]
+			var rem := look - p.distance_to(aim)
+			while rem > 0.0 and j < n - 1:
+				var L := _path[j].distance_to(_path[j + 1])
+				if L >= rem:
+					aim = _path[j].lerp(_path[j + 1], rem / maxf(L, 0.001))
+					break
+				rem -= L
+				j += 1
+				aim = _path[j]
+	var want := aim - p
+	var v := 0.0
+	if avoid_mask != 0:
+		_look_ahead()
+	else:
+		_avoid = 0.0
+		_avoid_slow = 99.0
+	if want.length() > 0.5:
+		var ang := wrapf(atan2(want.x, want.y) - _yaw, -PI, PI)
+		var rate := 0.25 + clampf(speed / 6.0, 0.0, 1.6)   # rad/s
+		# obstacle ahead: bend the wanted heading away from it (fades out close to the target)
+		var steer := ang + _avoid * AVOID_TURN * clampf((dist - 8.0) / 10.0, 0.0, 1.0)
+		_yaw += clampf(steer, -rate * dt, rate * dt)
+		v = maxf(5.0, chase_top * (1.0 - absf(ang) / 1.4))
+	# close in without overshooting: brake in time to sit about 7 m off the target at its speed
+	v = minf(v, _tvel + sqrt(2.0 * 6.0 * maxf(dist - 7.0, 0.0)))
+	v = minf(v, _avoid_slow)
+	# never run into keep_off (the player's car): brake to a stand keep_gap metres off it
+	if keep_off != null and keep_gap > 0.0 and is_instance_valid(keep_off) and keep_off.is_inside_tree():
+		var kp := keep_off.global_position
+		var kd := p.distance_to(Vector2(kp.x, kp.z))
+		v = minf(v, sqrt(2.0 * 8.0 * maxf(kd - keep_gap, 0.0)) + (_tvel if keep_off == chase_target else 0.0))
+	v = minf(v, chase_top)
+	var was := speed
+	speed = move_toward(speed, v, (acc_up * 1.8 if v > speed else 8.0) * dt)
+	CarModel.set_brake(parts, speed < was - 0.01 or speed < 0.3, 3.5)
+	_free_move(dt)
+
+
+## Chase-mode look-ahead: two rays from the front corners along the heading (avoid_mask), every AVOID_EVERY
+## physics frames. Sets _avoid (steer away from the nearer hit) and _avoid_slow (brake when both are blocked).
+## Hits on near-flat surfaces (road decks, ramps, the ground uphill) are ignored.
+func _look_ahead() -> void:
+	_av_t -= 1
+	if _av_t > 0:
+		return
+	_av_t = AVOID_EVERY
+	var w: World3D = get_world_3d() if is_inside_tree() else null
+	if w == null:
+		_avoid = 0.0
+		_avoid_slow = 99.0
+		return
+	var space := w.direct_space_state
+	if _aq == null:
+		_aq = PhysicsRayQueryParameters3D.new()
+	_aq.collision_mask = avoid_mask
+	var ex: Array[RID] = avoid_exclude.duplicate()
+	ex.append(get_rid())
+	_aq.exclude = ex
+	var f := Vector2(sin(_yaw), cos(_yaw))
+	var sd := Vector2(f.y, -f.x)          # turning towards sd is +yaw
+	var look := minf(AVOID_LOOK + speed * AVOID_LOOK_V, 30.0)
+	var gp := global_position
+	var y := gp.y + 0.8
+	var near: Array[float] = [1.0, 1.0]   # [on the +sd side, on the -sd side], fraction of `look`
+	for k in 2:
+		var sg := 1.0 if k == 0 else -1.0
+		var o := Vector2(gp.x, gp.z) + f * half_len * 0.8 + sd * (sg * half_w * 0.9)
+		var e := o + (f + sd * (sg * 0.05)).normalized() * look
+		_aq.from = Vector3(o.x, y, o.y)
+		_aq.to = Vector3(e.x, y, e.y)
+		var hit := space.intersect_ray(_aq)
+		if not hit.is_empty() and absf((hit.normal as Vector3).y) < 0.7:
+			near[k] = _aq.from.distance_to(hit.position) / look
+	var a := near[0]
+	var b := near[1]
+	if a >= 1.0 and b >= 1.0:
+		_avoid = move_toward(_avoid, 0.0, 0.4)
+		_avoid_slow = 99.0
+		return
+	var push := 1.0 - minf(a, b)
+	# dead ahead (both rays blocked at about the same range): keep turning the same way. Only when BOTH hit:
+	# one ray just clipping something near its far end (a=0.95, b=1.0) must still turn away from that side.
+	if a < 1.0 and b < 1.0 and absf(a - b) < 0.1:
+		_avoid = (signf(_avoid) if _avoid != 0.0 else 1.0) * push
+	else:
+		_avoid = -push if a < b else push      # the +sd side is nearer: turn towards -sd
+	if a < 1.0 and b < 1.0:
+		_avoid_slow = maxf(3.0, sqrt(2.0 * 6.0 * maxf(minf(a, b) * look - 2.0, 0.0)))
+	else:
+		_avoid_slow = 99.0
+
+
+## Move along the current yaw at the current speed, following the ground.
+func _free_move(dt: float) -> void:
+	var f := Vector2(sin(_yaw), cos(_yaw))
+	var gp := global_position
+	var p := Vector2(gp.x, gp.z) + f * speed * dt
+	# hard floor for keep_off: a step that would end inside the gap and closer than now is not taken
+	if keep_off != null and keep_gap > 0.0 and speed > 0.0 and is_instance_valid(keep_off) and keep_off.is_inside_tree():
+		var kp := keep_off.global_position
+		var k2 := Vector2(kp.x, kp.z)
+		var dn := p.distance_to(k2)
+		if dn < keep_gap and dn < Vector2(gp.x, gp.z).distance_to(k2):
+			p = Vector2(gp.x, gp.z)
+			# hold here; when the body is the chased car keep its pace (not 0), so a unit that overshoots onto a
+			# braking car does not drop to a stand and fall far behind once it pulls away. A player on foot (not
+			# a RigidBody3D) still stops the unit dead, so police.gd's officer gets out (speed < 2).
+			speed = minf(speed, _tvel) if keep_off == chase_target and keep_off is RigidBody3D else 0.0
+	_gy_t -= 1
+	if _gy_t <= 0:
+		_gy_t = 5
+		_gy_goal = sys.ground_at(p, _gy)
+	_gy = lerpf(_gy, _gy_goal, minf(1.0, dt * 8.0))
+	f2 = f
+	cur_rb = false
+	global_transform = Transform3D(Basis(Vector3.UP, _yaw), Vector3(p.x, _gy, p.y))
+	if not _far:
+		for w in wheels:
+			w.rotation.x += speed * dt / wheel_r
+
+
+# ---------- level of detail ----------
+
+## Far off, show one low-poly mesh (CarModel.parked_mesh, 8 draw calls) instead of the full body and
+## wheels (about 40). The lamps keep this car's own materials, so lights and brakes still show.
+func set_far(far: bool) -> void:
+	if far == _far:
+		return
+	_far = far
+	if far and _lod == null:
+		_lod = MeshInstance3D.new()
+		_lod.mesh = CarModel.parked_mesh(style)
+		_lod.set_surface_override_material(0, parts.paint)
+		_lod.set_surface_override_material(4, parts.head)
+		_lod.set_surface_override_material(5, parts.tail)
+		add_child(_lod)
+	if _lod:
+		_lod.visible = far
+	(parts.root as Node3D).visible = not far
 	for w in wheels:
-		w.rotation.x += speed * dt / wheel_r
+		w.visible = not far

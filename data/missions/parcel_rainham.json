@@ -1,0 +1,121 @@
+{
+	"id": "parcel_rainham",
+	"title": "Parcels: Rainham round",
+	"kind": "side",
+	"category": "parcel",
+	"town": "Rainham",
+	"giver": "Wemmick's Parcels",
+	"summary": "3 drops around Rainham before the round timer runs out.",
+	"start": {
+		"x": 6719.8,
+		"z": 2535.7,
+		"radius": 25.0,
+		"label": "the Wemmick's Parcels shed, Otterham Quay Lane"
+	},
+	"route_m": 4902,
+	"fail": {
+		"car_destroyed": true
+	},
+	"steps": [
+		{
+			"type": "phone_text",
+			"from": "Wemmick's Parcels",
+			"text": "3 parcels for Rainham on the van at the Wemmick's Parcels shed, Otterham Quay Lane. Signatures not needed, just don't post them through the wrong door."
+		},
+		{
+			"type": "pickup",
+			"x": 6719.8,
+			"z": 2535.7,
+			"radius": 20.0,
+			"label": "Load the parcels at the depot",
+			"vehicle": "car",
+			"stop": true,
+			"flag": "parcels",
+			"count": 3
+		},
+		{
+			"type": "wait",
+			"time": 3.0,
+			"label": "Loading the van..."
+		},
+		{
+			"type": "checkpoint",
+			"name": "Van loaded"
+		},
+		{
+			"type": "timer",
+			"name": "Round",
+			"time": 685.0,
+			"fail_text": "Too slow. The depot gave the round to someone else"
+		},
+		{
+			"type": "deliver",
+			"x": 5900.3,
+			"z": 3412.3,
+			"radius": 15.0,
+			"label": "Deliver parcel 1 of 3: No. 36, Challenger Close",
+			"vehicle": "car",
+			"stop": true,
+			"flag": "parcels"
+		},
+		{
+			"type": "payout",
+			"amount": 9,
+			"label": "drop"
+		},
+		{
+			"type": "checkpoint",
+			"name": "Drop 1",
+			"grace": 20.0
+		},
+		{
+			"type": "deliver",
+			"x": 5393.9,
+			"z": 2311.1,
+			"radius": 15.0,
+			"label": "Deliver parcel 2 of 3: No. 82, Hartpiece Close",
+			"vehicle": "car",
+			"stop": true,
+			"flag": "parcels"
+		},
+		{
+			"type": "payout",
+			"amount": 9,
+			"label": "drop"
+		},
+		{
+			"type": "checkpoint",
+			"name": "Drop 2",
+			"grace": 20.0
+		},
+		{
+			"type": "deliver",
+			"x": 5559.3,
+			"z": 2607.3,
+			"radius": 15.0,
+			"label": "Deliver parcel 3 of 3: No. 110, Tufton Road",
+			"vehicle": "car",
+			"stop": true,
+			"flag": "parcels"
+		},
+		{
+			"type": "payout",
+			"amount": 7,
+			"label": "drop"
+		},
+		{
+			"type": "timer_stop",
+			"name": "Round"
+		},
+		{
+			"type": "phone_text",
+			"from": "Wemmick's Parcels",
+			"text": "All delivered. Bonus on its way. Same again tomorrow?"
+		},
+		{
+			"type": "payout",
+			"amount": 10,
+			"label": "round bonus"
+		}
+	]
+}

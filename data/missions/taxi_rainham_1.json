@@ -1,0 +1,67 @@
+{
+	"id": "taxi_rainham_1",
+	"title": "Taxi: Rainham station to Hempstead Valley",
+	"kind": "side",
+	"category": "taxi",
+	"town": "Rainham",
+	"giver": "Pip's Cabs dispatch",
+	"summary": "Pick up at Rainham station, drop at Hempstead Valley (6.4 km by road).",
+	"start": {
+		"x": 5665.8,
+		"z": 2590.3,
+		"radius": 25.0,
+		"label": "Rainham station"
+	},
+	"route_m": 6364,
+	"fail": {
+		"car_destroyed": true
+	},
+	"steps": [
+		{
+			"type": "phone_text",
+			"from": "Pip's Cabs",
+			"text": "Fare at Rainham station for Hempstead Valley. Meter's running."
+		},
+		{
+			"type": "goto",
+			"x": 5665.8,
+			"z": 2590.3,
+			"radius": 18.0,
+			"label": "Stop at Rainham station to pick up the passenger",
+			"vehicle": "car",
+			"stop": true
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Hempstead Valley. I need a new coat and an excuse to get out of the house.",
+			"time": 5.0
+		},
+		{
+			"type": "checkpoint",
+			"name": "Passenger in"
+		},
+		{
+			"type": "drive_to",
+			"x": 2837.7,
+			"z": 5458.4,
+			"radius": 15.0,
+			"label": "Take the passenger to Hempstead Valley",
+			"vehicle": "car",
+			"stop": true,
+			"time": 780.0,
+			"fail_text": "Too slow. The passenger got out and walked"
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Ta. If you see me back here in an hour with no coat, don't ask.",
+			"time": 4.5
+		},
+		{
+			"type": "payout",
+			"amount": 19,
+			"label": "fare"
+		}
+	]
+}

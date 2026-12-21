@@ -1,0 +1,67 @@
+{
+	"id": "taxi_rochester_1",
+	"title": "Taxi: Rochester station to Medway Maritime Hospital",
+	"kind": "side",
+	"category": "taxi",
+	"town": "Rochester",
+	"giver": "Pip's Cabs dispatch",
+	"summary": "Pick up at Rochester station, drop at Medway Maritime Hospital (4.7 km by road).",
+	"start": {
+		"x": -1671.0,
+		"z": 76.4,
+		"radius": 25.0,
+		"label": "Rochester station"
+	},
+	"route_m": 4739,
+	"fail": {
+		"car_destroyed": true
+	},
+	"steps": [
+		{
+			"type": "phone_text",
+			"from": "Pip's Cabs",
+			"text": "Fare at Rochester station for Medway Maritime Hospital. Meter's running."
+		},
+		{
+			"type": "goto",
+			"x": -1671.0,
+			"z": 76.4,
+			"radius": 18.0,
+			"label": "Stop at Rochester station to pick up the passenger",
+			"vehicle": "car",
+			"stop": true
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Visiting my sister on the ward. They stop letting you in at eight, so no sightseeing.",
+			"time": 5.0
+		},
+		{
+			"type": "checkpoint",
+			"name": "Passenger in"
+		},
+		{
+			"type": "drive_to",
+			"x": 845.5,
+			"z": 971.6,
+			"radius": 15.0,
+			"label": "Take the passenger to Medway Maritime Hospital",
+			"vehicle": "car",
+			"stop": true,
+			"time": 590.0,
+			"fail_text": "Too slow. The passenger got out and walked"
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Brilliant. Keep the change, I've no idea what change is any more.",
+			"time": 4.5
+		},
+		{
+			"type": "payout",
+			"amount": 15,
+			"label": "fare"
+		}
+	]
+}

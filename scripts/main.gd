@@ -1,4 +1,36 @@
-﻿extends Node3D
+extends Node3D
+const Settings = preload("res://scripts/settings.gd")
+const Controls = preload("res://scripts/controls.gd")
+# 1.5.0 - 2.0.0 modules (no class_names: preloaded here)
+const Layers = preload("res://scripts/layers.gd")
+const HouseKit = preload("res://scripts/house_kit.gd")
+const Missions = preload("res://scripts/missions.gd")
+const Director = preload("res://scripts/director.gd")
+const Phone = preload("res://scripts/phone.gd")
+const Player = preload("res://scripts/player.gd")
+const CarEntry = preload("res://scripts/car_entry.gd")
+const Interact = preload("res://scripts/interact.gd")
+const Ragdoll = preload("res://scripts/ragdoll.gd")
+const Pedestrians = preload("res://scripts/pedestrians.gd")
+const WalkGraph = preload("res://scripts/walk_graph.gd")
+const Melee = preload("res://scripts/melee.gd")
+const Wanted = preload("res://scripts/wanted.gd")
+const Police = preload("res://scripts/police.gd")
+const Weapons = preload("res://scripts/weapons.gd")
+const SaveGame = preload("res://scripts/savegame.gd")
+const Boat = preload("res://scripts/boat.gd")
+const Interiors = preload("res://scripts/interiors.gd")
+const Stealth = preload("res://scripts/stealth.gd")
+const Ghosts = preload("res://scripts/ghosts.gd")
+const Crews = preload("res://scripts/crews.gd")
+const CrewSwitch = preload("res://scripts/crew_switch.gd")
+const Climb = preload("res://scripts/climb.gd")
+const Garage = preload("res://scripts/garage.gd")
+const DamageFx = preload("res://scripts/damage_fx.gd")
+const AudioManager = preload("res://scripts/audio/audio_manager.gd")
+const VoicePlayer = preload("res://scripts/voice_player.gd")
+const Inventory = preload("res://scripts/inventory.gd")
+const Shop = preload("res://scripts/shop.gd")
 ## Medway Drive: streams 1 km map tiles around the car, builds them on worker threads,
 ## and runs the camera, HUD, menu and the automatic test (--autotest).
 
@@ -29,6 +61,8 @@ var tiles := {}
 var jobs := 0
 var car: Car
 var traffic: Traffic
+var daynight: DayNight
+var clock_lbl: Label
 var cam: Camera3D
 var cam_dir := Vector3.FORWARD
 var cam_mode := 0
@@ -42,6 +76,8 @@ var water_level := 1.0
 var layer_mats: Array[Material] = []
 var wall_mat: ShaderMaterial
 var roof_mat: StandardMaterial3D
+var works_mat: Material
+var earth_mat: Material
 var tiles_mat: ShaderMaterial
 var tube_mat: ShaderMaterial
 var glow_mat: StandardMaterial3D
@@ -97,6 +133,42 @@ var sign_mat: StandardMaterial3D
 
 var autotest := false
 
+# story, on foot, people, police (1.5.0 - 2.0.0)
+var missions: Node = null
+var director: Node = null
+var phone: Node = null
+var player: CharacterBody3D = null
+var car_entry: Node = null
+var interact: Node = null
+var ragdolls: Node3D = null
+var pedestrians: Node3D = null
+var melee: Node = null
+var wanted: Node = null
+var police: Node = null
+var weapons: Node = null
+# story systems (2.0.0)
+var boats: Array = []                 # drivable boats (scripts/boat.gd); car_entry.find_car looks through these
+var interiors: Node = null
+var stealth: Node = null
+var ghosts: Node3D = null
+var crews: Node = null
+var crew_switch: Node = null
+var climb: Node = null
+var garage: Node = null
+var damage_fx: Node = null
+# sound, voices, torch and inventory (2.0.0 owner requests 3 and 7)
+var audio: Node = null                # scripts/audio/audio_manager.gd
+var voice: Node = null                # scripts/voice_player.gd
+var inventory: Node = null            # scripts/inventory.gd
+var shop: Node = null                 # scripts/shop.gd (Lantern & Lever Hardware)
+var _scene_auto_input := false
+var _spawn_yaw := NAN                # Continue: turn the car to this heading when the spawn ends
+var _spawn_on_foot := false          # Continue: step out of the car when the spawn ends
+var continue_btn: Button = null
+var _story_btns: Array[Button] = []
+## Places the story uses that are not mission data yet: name -> [Vector3 position, yaw].
+var story_spots := {"old_fire_station_parking": [LmChatham.FIRE_STATION_PARKING, LmChatham.FIRE_STATION_PARKING_YAW]}
+
 
 func _ready() -> void:
 	max_jobs = clampi(OS.get_processor_count() - 2, 2, 6)
@@ -113,6 +185,11 @@ func _ready() -> void:
 	autotest = "--autotest" in OS.get_cmdline_user_args()
 	_setup_world(mask_tex)
 	_setup_ui()
+	# Blender houses and street furniture: models and shared materials loaded once, on this thread, before any
+	# tile job runs (the workers only read them)
+	HouseKit.warm()
+	_warm_props()
+	_setup_story()
 	tiles["global"] = {"state": "loading", "keep": true, "i": 0, "j": 0}
 	jobs += 1
 	WorkerThreadPool.add_task(_job.bind("global"))
@@ -162,13 +239,19 @@ func _setup_world(mask_tex: Texture2D) -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.shadow_blur = 1.2
 	add_child(sun)
-	var gcfg := ConfigFile.new()
-	gcfg.load("user://settings.cfg")
-	quality = int(gcfg.get_value("graphics", "preset", 2))
+	env.ambient_light_color = Color(0.11, 0.13, 0.2)
+	Settings.setup_audio()
+	Controls.setup()
+	if not autotest:
+		_apply_display()
+	quality = int(Settings.get_value("graphics", "preset"))
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--quality="):
 			quality = int(a.substr(10))   # tests and benchmarks pick a preset
 	_apply_quality()
+	daynight = DayNight.new()
+	add_child(daynight)
+	daynight.setup(self)
 
 	var surface: Shader = load("res://shaders/surface.gdshader")
 	var land := ShaderMaterial.new(); land.shader = surface
@@ -187,6 +270,9 @@ func _setup_world(mask_tex: Texture2D) -> void:
 	roof_mat = StandardMaterial3D.new()
 	roof_mat.vertex_color_use_as_albedo = true
 	roof_mat.roughness = 0.85
+	# bridges, walls and cuttings: Gemini concrete and brick; embankments: Gemini grass (world-projected)
+	works_mat = _works_material("conc_bridge_gemini", 0.25, true)
+	earth_mat = _works_material("grass_bank_gemini", 0.18, false)
 	tube_mat = ShaderMaterial.new()
 	tube_mat.shader = load("res://shaders/tunnel.gdshader")
 	glow_mat = StandardMaterial3D.new()
@@ -202,6 +288,11 @@ func _setup_world(mask_tex: Texture2D) -> void:
 	terrain_mat.set_shader_parameter("mask", mask_tex)
 	terrain_mat.set_shader_parameter("rect", rect)
 	terrain_mat.set_shader_parameter("water_level", water_level)
+	# close-up grass detail (Gemini texture), as a brightness pattern only; fades out by 220 m
+	if ResourceLoader.exists("res://assets/tex/grass_bank_gemini/col.jpg"):
+		terrain_mat.set_shader_parameter("detail_tex", load("res://assets/tex/grass_bank_gemini/col.jpg"))
+		terrain_mat.set_shader_parameter("has_detail", true)
+		terrain_mat.set_shader_parameter("detail_luma", 0.131)
 	far_mat = terrain_mat.duplicate()
 	ground = MeshInstance3D.new()
 	ground.mesh = _far_ground()
@@ -234,7 +325,22 @@ func _setup_world(mask_tex: Texture2D) -> void:
 	traffic.game = self
 	add_child(traffic)
 	car.freeze = true
-	car.collision_mask = 3
+	# collision layers (scripts/layers.gd, step B: the player's car and traffic are on CARS)
+	car.collision_mask = Layers.CAR_MASK
+	car.collision_layer = Layers.CARS
+	# on foot (1.6.0) and people (1.7.0 / 1.8.0); order matters: interact before car_entry, ragdolls first of the three
+	player = Player.new(); player.name = "Player"; add_child(player); player.setup(self)
+	interact = Interact.new(); interact.name = "Interact"; add_child(interact); interact.setup(self)
+	car_entry = CarEntry.new(); car_entry.name = "CarEntry"; add_child(car_entry); car_entry.setup(self)
+	ragdolls = Ragdoll.new(); ragdolls.name = "Ragdolls"; add_child(ragdolls); ragdolls.setup(self)
+	pedestrians = Pedestrians.new(); pedestrians.name = "Pedestrians"; add_child(pedestrians); pedestrians.setup(self)
+	traffic.set_people_provider(pedestrians.people_near)
+	pedestrians.set_density(float(Settings.cfg().get_value("world", "pedestrians", 1.0)))
+	if quality == 0:
+		pedestrians.max_count = 80
+	pedestrians.knocked.connect(_on_person_knocked)
+	melee = Melee.new(); melee.name = "Melee"; add_child(melee); melee.setup(self)
+	melee.hit.connect(_on_melee_hit)
 	cam = Camera3D.new()
 	cam.far = load_r + 200.0
 	cam.near = 0.1
@@ -242,6 +348,49 @@ func _setup_world(mask_tex: Texture2D) -> void:
 	cam.current = true
 	cam.position = Vector3(0, 300, 300)
 	cam.look_at(Vector3.ZERO)
+	_setup_story_systems()
+
+
+## Story systems (2.0.0): interiors, climbing, crews and the Sam / Kit switch, stealth and ghosts. Made once the
+## on-foot module, melee, traffic and the camera exist; boats are made by spawn_boat() when a mission wants one.
+func _setup_story_systems() -> void:
+	interiors = Interiors.new(); interiors.name = "Interiors"; add_child(interiors); interiors.setup(self)
+	climb = Climb.new(); climb.name = "Climb"; add_child(climb); climb.setup(self)
+	climb.add_story_spots()      # Waghorn's plinth (Chatham) and four Rochester Castle curtain-wall sections
+	crews = Crews.new(); crews.name = "Crews"; add_child(crews); crews.setup(self)
+	crew_switch = CrewSwitch.new(); crew_switch.name = "CrewSwitch"; add_child(crew_switch)
+	crew_switch.game = self
+	crew_switch.switched.connect(func(_i: int, _id: String) -> void: _snap_camera())
+	stealth = Stealth.new(); stealth.name = "Stealth"; add_child(stealth); stealth.setup(self)
+	ghosts = Ghosts.new(); ghosts.name = "Ghosts"; add_child(ghosts); ghosts.setup(self)
+	interiors.keep_visible(ghosts)   # ghosts walk inside interiors too (the tunnels' soldier)
+
+
+## A drivable boat of `style` ("launch" or "rib") on the water at pos (y is set to the surface), nose along
+## (sin yaw, 0, cos yaw). Kept in `boats` (car_entry boards them like cars); freed boats drop out of the list.
+func spawn_boat(style: String, pos: Vector3, yaw := 0.0) -> Node3D:
+	for b in boats.duplicate():
+		if not is_instance_valid(b):
+			boats.erase(b)
+	var nb: Node3D = Boat.spawn(self, style, pos, yaw)
+	if nb != null:
+		boats.append(nb)
+		# navigation lights on after dark, so mission boats (Mags's launch, Brice's RIBs) can be seen; L toggles
+		if daynight != null and daynight.night > 0.2 and nb.has_method("set_lights"):
+			nb.set_lights(true)
+	return nb
+
+
+## What the player drives: a boat (car_entry.in_boat()) or the car. The camera, HUD, streaming and maps follow it.
+func map_vehicle() -> Node3D:
+	if car_entry != null and car_entry.in_boat():
+		return car_entry.vehicle
+	return car
+
+
+func _vehicle_velocity() -> Vector3:
+	var v := map_vehicle()
+	return (v as RigidBody3D).linear_velocity if v is RigidBody3D else Vector3.ZERO
 
 
 ## The whole map at 50 m, for the distance beyond the detailed tiles.
@@ -333,13 +482,11 @@ func _apply_quality() -> void:
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q[6] < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.fsr_sharpness = 0.3
 	RenderingServer.directional_shadow_atlas_set_size(q[2], true)
+	if inventory: inventory.refresh_quality()     # the torch beam's shadows (High and up)
 
 
 func _save_quality() -> void:
-	var cfg := ConfigFile.new()
-	cfg.load("user://settings.cfg")
-	cfg.set_value("graphics", "preset", quality)
-	cfg.save("user://settings.cfg")
+	Settings.set_value("graphics", "preset", quality)
 
 ## Distant trees: one low crown, no trunk.
 func _make_far_tree_mesh() -> ArrayMesh:
@@ -462,7 +609,7 @@ func _aerial_camera() -> void:
 	env.fog_depth_end=altitude+load_r*0.87
 	env.fog_depth_begin=altitude+100
 	sun.directional_shadow_max_distance=minf(altitude+400,1550)
-	sky_hint.text="  3D   /   %d m    %03dÂ°     Â·     Drag to pan    Right-drag to tilt    Wheel to zoom    Click to route    N north    M map    B drive    %s  " % [altitude,wrapi(roundi(-rad_to_deg(heading)),0,360),"Loadingâ€¦" if jobs>0 else ""]
+	sky_hint.text="  3D   /   %d m    %03d°     ·     Drag to pan    Right-drag to tilt    Wheel to zoom    Click to route    N north    M map    B drive    %s  " % [altitude,wrapi(roundi(-rad_to_deg(heading)),0,360),"Loading…" if jobs>0 else ""]
 
 func _map_ray(pixel:Vector2) -> Vector2:
 	var origin := cam.project_ray_origin(pixel)
@@ -514,7 +661,7 @@ func _aerial_event(e:InputEvent) -> void:
 
 func _focus() -> Vector3:
 	if aerial: return Vector3(centre3.x,0,centre3.y)
-	return spawn_point if waiting_spawn or not playing else car.global_position
+	return spawn_point if waiting_spawn or not playing else car_entry.focus_position()
 
 
 func _rect_dist(i: int, j: int, p: Vector3) -> float:
@@ -549,6 +696,11 @@ func _exit_tree() -> void:
 	for root in retiring:
 		if is_instance_valid(root): root.free()
 	retiring.clear()
+	for i in range(attach_head, attach_queue.size()):
+		var a = attach_queue[i]
+		if a != null and is_instance_valid(a[3]) and not (a[3] as Node).is_inside_tree() and (a[3] as Node).get_parent() == null:
+			(a[3] as Node).free()
+	attach_queue.clear()
 
 func _update_tiles() -> void:
 	var p := _focus()
@@ -562,11 +714,11 @@ func _update_tiles() -> void:
 			if tiles.has(key) or not index.has(key):
 				continue
 			var d := _rect_dist(i, j, p)
-			var ahead:=not aerial and not waiting_spawn and _rect_dist(i,j,p+car.linear_velocity.limit_length(40)*10.0)<=load_r
+			var ahead:=not aerial and not waiting_spawn and _rect_dist(i,j,p+_vehicle_velocity().limit_length(40)*10.0)<=load_r
 			if d <= (minf(840,load_r) if waiting_spawn else load_r) or ahead:
 				var priority:=d
 				if not aerial and not waiting_spawn and d>260:
-					priority=0.4*d+0.6*_rect_dist(i,j,p+car.linear_velocity.limit_length(36)*10.0)
+					priority=0.4*d+0.6*_rect_dist(i,j,p+_vehicle_velocity().limit_length(36)*10.0)
 				want.append([priority, key, i, j])
 	for key in tiles.keys():
 		var t: Dictionary = tiles[key]
@@ -576,6 +728,8 @@ func _update_tiles() -> void:
 			remove_child(old)
 			retiring.append(old)
 			Terrain.forget(t.i, t.j)
+			car_entry.forget_tile(key)
+			pedestrians.remove_tile(key)
 			tiles.erase(key)
 	want.sort_custom(func(a, b): return a[0] < b[0])
 	for w in want:
@@ -605,6 +759,9 @@ func _job(key: String) -> void:
 	var t_parse := Time.get_ticks_msec() - t0
 	var t1 := Time.get_ticks_msec()
 	var res := TileBuilder.build(data if data is Array else [], key)
+	# pavements, footways and crossings for the pedestrians (1.7.0)
+	if key != "global":
+		res["walk"] = WalkGraph.new().build(res, data if data is Array else [], key)
 	var t2 := Time.get_ticks_msec()
 	res["pre"] = _prebuild(key, res)
 	res["stage_ms"] = {"read": t_parse, "build": t2 - t1, "meshes and models": Time.get_ticks_msec() - t2}
@@ -778,7 +935,7 @@ func _prebuild(key: String, res: Dictionary) -> Dictionary:
 			gmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.add_child(gmi)
 		for piece in _chunks(gd.faces):
-			cols.append([2, 0, piece])
+			cols.append([Layers.TERRAIN, Layers.STATIC_MASK, piece])
 	var layers: Array = res.layers
 	for li in layers.size():
 		var v: PackedVector3Array = layers[li][0]
@@ -798,7 +955,18 @@ func _prebuild(key: String, res: Dictionary) -> Dictionary:
 		var solid: PackedVector3Array = w[0].duplicate()
 		solid.append_array(r[0])   # roofs too, so the car can't land in a house and get stuck
 		for piece in _chunks(solid):
-			cols.append([1, 1, piece])
+			cols.append([Layers.WORLD, Layers.STATIC_MASK, piece])
+	# Blender houses on generic house footprints (scripts/house_kit.gd; tile_builder left their boxes out)
+	var hk: Dictionary = res.get("houses", {})
+	if not hk.is_empty() and not (hk.get("inst", []) as Array).is_empty():
+		node.add_child(HouseKit.build(hk))
+		for piece in _chunks(hk["col"]):
+			cols.append([Layers.WORLD, Layers.STATIC_MASK, piece])
+	# street furniture by rule (bins, pillar boxes, bus shelters, roundabout chevrons)
+	if key != "global":
+		var sf := _street_furniture(res)
+		if sf != null:
+			node.add_child(sf)
 	var tr: PackedFloat32Array = res.trees
 	if tr.size() >= 5:
 		# x, z, random, ground, measured height (0 = unknown); full trees near, simple crowns far off
@@ -843,7 +1011,7 @@ func _prebuild(key: String, res: Dictionary) -> Dictionary:
 			if lod[1] > 0.0:
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.add_child(mmi)
-	for part in [["detail",roof_mat],["conc", roof_mat], ["earth", roof_mat], ["tube", tube_mat], ["glow", glow_mat]]:
+	for part in [["detail",roof_mat],["conc", works_mat], ["earth", earth_mat], ["tube", tube_mat], ["glow", glow_mat]]:
 		var arr: Array = res[part[0]]
 		if (arr[0] as PackedVector3Array).is_empty():
 			continue
@@ -866,9 +1034,8 @@ func _prebuild(key: String, res: Dictionary) -> Dictionary:
 			smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(smi)
 	for piece in _chunks(res.col):
-		cols.append([1, 1, piece])
-	for piece in _chunks(res.get("parkcol", PackedVector3Array())):
-		cols.append([1, 1, piece])
+		cols.append([Layers.WORLD, Layers.STATIC_MASK, piece])
+	# parked cars: no merged trimesh any more; car_entry gives each parked car its own box (enterable cars)
 	# parked cars share a mesh cache with the other workers
 	build_lock.lock()
 	_add_parked(node, res.get("parked", PackedFloat32Array()), PackedVector3Array())
@@ -917,7 +1084,10 @@ func _models_done(key: String, node: Node3D, waited: int, took: int, mt: Diction
 	if not tiles.has(key) or not tiles[key].has("node") or not is_instance_valid(tiles[key].node):
 		node.free()
 		return
+	_lap_t = Time.get_ticks_usec()
+	_landmark_rings(node)
 	(tiles[key].node as Node3D).add_child(node)
+	_lap("attach models")
 	if autotest and "--verbose" in OS.get_cmdline_user_args():
 		var top: Array = mt.keys()
 		top.sort_custom(func(x, y): return mt[x] > mt[y])
@@ -927,10 +1097,53 @@ func _models_done(key: String, node: Node3D, waited: int, took: int, mt: Diction
 		print("STARTUP models for %s in at %d ms: waited %d ms, built in %d ms, slowest %s" % [key, Time.get_ticks_msec(), waited, took, slow])
 
 
+## Distance rings for landmark models (the RTX 3050 budget): a merged mesh is measured by its size, so
+## statues, signs and trim stop at 350 m and mid-sized pieces at 900 m; whole buildings stay in view.
+## Pieces that already set their own range keep it.
+## Material for the generated bridges, walls and cuttings (or embankments): a photo texture projected in
+## world space and tinted by the vertex colours. Falls back to plain vertex colour if the texture is missing.
+func _works_material(id: String, per_m: float, with_brick: bool) -> Material:
+	var base := "res://assets/tex/%s/col.jpg" % id
+	if not ResourceLoader.exists(base):
+		return roof_mat
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/works.gdshader")
+	m.set_shader_parameter("main_tex", load(base))
+	m.set_shader_parameter("main_mean", Color(Landmarks.TEX_MEAN.get(id, "#888888")).srgb_to_linear())
+	m.set_shader_parameter("main_scale", per_m)
+	m.set_shader_parameter("use_brick", with_brick)
+	if with_brick:
+		# weathered concrete reads darker than the clean Gemini sample: full tint, and a mean set 20% high so the
+		# tinted result lands below it (it rendered near-white in sun before)
+		m.set_shader_parameter("tint_mix", 1.0)
+		m.set_shader_parameter("main_mean", Color(Landmarks.TEX_MEAN.get(id, "#888888")).srgb_to_linear() * 1.25)
+		m.set_shader_parameter("brick_tex", load("res://assets/tex/brick_bridge_gemini/col.jpg"))
+		m.set_shader_parameter("brick_mean", Color(Landmarks.TEX_MEAN["brick_bridge_gemini"]).srgb_to_linear())
+		m.set_shader_parameter("brick_scale", 0.45)
+	else:
+		m.set_shader_parameter("tint_mix", 0.9)
+		m.set_shader_parameter("rough", 1.0)
+	return m
+
+
+func _landmark_rings(node: Node) -> void:
+	for ch in node.find_children("*", "GeometryInstance3D", true, false):
+		var gi := ch as GeometryInstance3D
+		if gi.visibility_range_end > 0.0:
+			continue
+		var big := gi.get_aabb().size.length()
+		if big < 8.0:
+			gi.visibility_range_end = 350.0
+			gi.visibility_range_end_margin = 30.0
+			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if big < 2.0 else gi.cast_shadow
+		elif big < 30.0:
+			gi.visibility_range_end = 900.0
+			gi.visibility_range_end_margin = 60.0
+
 ## Wait until the landmark models of the loaded tiles are in (for screenshots and tests).
 func _await_models(limit_ms := 60000) -> void:
 	var t0 := Time.get_ticks_msec()
-	while (model_jobs > 0 or jobs > 0) and Time.get_ticks_msec() - t0 < limit_ms:
+	while (model_jobs > 0 or jobs > 0 or attach_head < attach_queue.size()) and Time.get_ticks_msec() - t0 < limit_ms:
 		_pump_collision()
 		await get_tree().process_frame
 
@@ -946,13 +1159,18 @@ func _job_done(key: String, res: Dictionary) -> void:
 	# a result for somewhere the player has already left (a teleport, a fast run) is dropped
 	var stale: Dictionary = tiles[key]
 	if not stale.has("keep") and not aerial and _rect_dist(stale.i, stale.j, _focus()) > unload_r:
+		car_entry.forget_tile(key)
+		pedestrians.remove_tile(key)
 		tiles.erase(key)
 		Terrain.forget(stale.i, stale.j)
 		jobs -= 1
 		node.free()
 		return
 	_lap_t = Time.get_ticks_usec()
+	var later := _split_heavy(node)
 	add_child(node)
+	for e in later:
+		attach_queue.append([key, node, e[0], e[1]])
 	_lap("attach tile")
 	for lp in (res.lamps as PackedVector3Array):
 		var ol := OmniLight3D.new()
@@ -962,7 +1180,14 @@ func _job_done(key: String, res: Dictionary) -> void:
 		ol.omni_range = 24.0
 		ol.omni_attenuation = 1.2
 		node.add_child(ol)
+	var lamp_glow := daynight.glow_for(res.get("heads", []))
+	if lamp_glow:
+		node.add_child(lamp_glow)
 	for s in res.get("signs", []):
+		# the invented Lantern & Lever Hardware (scripts/shop.gd) has its own fascia on this building: no real name
+		var sp: Vector3 = s[0]
+		if Vector2(sp.x, sp.z).distance_to(Shop.FACE_MID) < 30.0:
+			continue
 		node.add_child(_shop_sign(s))
 		if s[2] == "KFC" and (s[0] as Vector3).distance_to(Vector3(1014, 4.6, 583)) < 80.0:
 			_place_robson(node, s)
@@ -977,8 +1202,55 @@ func _job_done(key: String, res: Dictionary) -> void:
 		_tile_ready(key)
 
 
+## The drawing nodes of a finished tile that are many and small (house kit blocks, street furniture, tree
+## batches): taken off the tile before it is attached and put back a few at a time (_pump_attach), so a tile
+## with thousands of them never builds all its render instances in one frame. Parked-car batches stay (car_entry
+## reads them when the tile is ready). Returns [parent, child] pairs.
+func _split_heavy(node: Node3D) -> Array:
+	var out := []
+	var kids := node.get_children()
+	for ci in range(kids.size() - 1, -1, -1):
+		var ch: Node = kids[ci]
+		if ch.name == &"Houses" or ch.name == &"StreetFurniture":
+			var gk := ch.get_children()
+			for gi in range(gk.size() - 1, -1, -1):
+				ch.remove_child(gk[gi])
+				out.append([ch, gk[gi]])
+		elif ch is MultiMeshInstance3D and not ch.has_meta("parked_xfs"):
+			node.remove_child(ch)
+			out.append([node, ch])
+	out.reverse()
+	return out
+
+
+var attach_queue: Array = []       # [tile key, tile node, parent, child] waiting to go back on (_split_heavy)
+var attach_head := 0
+
+func _pump_attach(budget: int) -> void:
+	if attach_head >= attach_queue.size():
+		return
+	var t0 := Time.get_ticks_usec()
+	_lap_t = t0
+	while attach_head < attach_queue.size() and Time.get_ticks_usec() - t0 < budget:
+		var a: Array = attach_queue[attach_head]
+		attach_queue[attach_head] = null
+		attach_head += 1
+		var tile = a[1]
+		var parent = a[2]
+		var child: Node = a[3]
+		if is_instance_valid(tile) and (tile as Node).is_inside_tree() and is_instance_valid(parent) and tiles.has(a[0]) and tiles[a[0]].get("node") == tile:
+			(parent as Node).add_child(child)
+		else:
+			child.free()      # the tile went (unloaded or dropped) before its turn
+	_lap("attach slice")
+	if attach_head >= attach_queue.size():
+		attach_queue.clear()
+		attach_head = 0
+
+
 ## A few collision pieces per frame, nearest tile first, inside a small time budget.
 func _pump_collision() -> void:
+	_pump_attach(60000 if waiting_spawn or not playing else 2000)
 	if col_queue.is_empty():
 		return
 	var t0 := Time.get_ticks_usec()
@@ -1006,6 +1278,7 @@ func _pump_collision() -> void:
 
 
 func _tile_ready(key: String) -> void:
+	_lap_t = Time.get_ticks_usec()
 	var t: Dictionary = tiles[key]
 	var res: Dictionary = t.res
 	t.erase("res")
@@ -1017,7 +1290,19 @@ func _tile_ready(key: String) -> void:
 	t.segs = res.segs
 	t.roads = res.roads
 	t.grid = res.grid
+	t.heads = res.get("heads", [])
 	t.state = "ready"
+	_lap("tile ready cuts")
+	if key != "global":
+		car_entry.register_parked_tile(key, t.node)
+		_parked_check[key] = true
+		_check_parked_boxes()
+		_lap("parked car boxes")
+		if res.has("walk"):
+			pedestrians.add_tile(key, res.walk)
+		else:
+			pedestrians.add_tile(key, t)
+		_lap("people tile")
 	t.ms = res.ms
 	jobs -= 1
 	model_jobs += 1
@@ -1095,7 +1380,9 @@ func _water_at(x: float, z: float) -> bool:
 # ---------- game flow ----------
 
 func _start(i: int) -> void:
+	if inventory: inventory.set_story_mode(false)    # free roam: the torch is always there to take out
 	traffic.clear()
+	_reset_world_people()
 	var s: Array = SPOTS[i]
 	spawn_point = Vector3((s[3] - meta.lon0) * meta.lonm, 0.0, -(s[2] - meta.lat0) * meta.latm)
 	spawn_point.y = Terrain.height(spawn_point.x, spawn_point.z)
@@ -1113,6 +1400,16 @@ func _start(i: int) -> void:
 
 
 func _show_menu() -> void:
+	# first: closing these puts the mouse back to captured, and the menu wants it visible
+	if inventory: inventory.close_ui()
+	if shop: shop.close_menu()
+	if missions: missions.abort(false)
+	if voice: voice.stop()      # a line cut off by leaving for the menu does not play on over it
+	if wanted: wanted.clear()
+	if police: police.clear()
+	if weapons: weapons.clear_marks()
+	_clear_story_systems()
+	_refresh_menu_saves()
 	_release_stream_hold()
 	if big_map.visible: toggle_big_map()
 	orbit_held = false
@@ -1134,6 +1431,8 @@ func _input(e: InputEvent) -> void:
 		_aerial_event(e)
 		get_viewport().set_input_as_handled()
 		return
+	if car_entry and car_entry.camera_on_foot():
+		return   # on foot the mouse turns the player's camera (player.gd) and the right button is melee "block"
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT:
 		if big_map != null and big_map.visible:
 			return
@@ -1145,29 +1444,46 @@ func _input(e: InputEvent) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if not (e is InputEventKey and e.pressed and not e.echo):
+	if e.is_echo() or not e.is_pressed():
 		return
-	match e.physical_keycode:
-		KEY_ESCAPE:
-			if playing:
-				_show_menu()
-		KEY_B:
-			if playing:
-				aerial_open(big_map.centre if big_map.visible else Vector2(car.global_position.x,car.global_position.z))
-		KEY_M:
-			if playing:
-				toggle_big_map()
-		KEY_C:
-			cam_mode = (cam_mode + 1) % 3
-			_snap_camera()
-		KEY_R:
-			if playing and not waiting_spawn:
-				snap_car_to_road(Vector2(car.global_position.x, car.global_position.z), 6)
-		KEY_F:
-			quality = (quality + 1) % QUALITY.size()
-			_apply_quality()
-			_save_quality()
-			_message("Graphics: " + QUALITY_NAMES[quality])
+	if rebinding != "":
+		return
+	if e.is_action_pressed("pause"):
+		if pause_menu.visible:
+			_resume()
+		elif credits_panel != null and credits_panel.visible:
+			_close_credits()
+		elif settings_panel.visible:
+			_close_settings()
+		elif playing:
+			_pause()
+	elif not playing:
+		return
+	elif director != null and director.active:
+		return
+	elif missions != null and missions.handle_input(e):
+		pass
+	elif ghosts != null and ghosts.handle_input(e):
+		pass
+	elif e.is_action_pressed("save_game"):
+		_save_game()
+	elif e.is_action_pressed("aerial"):
+		aerial_open(big_map.centre if big_map.visible else Vector2(car.global_position.x,car.global_position.z))
+	elif e.is_action_pressed("map"):
+		toggle_big_map()
+	elif e.is_action_pressed("camera"):
+		cam_mode = (cam_mode + 1) % 3
+		_snap_camera()
+	elif e.is_action_pressed("reset_car") and car_entry.driving():
+		if car_entry.in_boat():
+			car_entry.vehicle.unstick()      # off the mud and back on the water
+		elif not waiting_spawn:
+			snap_car_to_road(Vector2(car.global_position.x, car.global_position.z), 6)
+	elif e.is_action_pressed("graphics"):
+		quality = (quality + 1) % QUALITY.size()
+		_apply_quality()
+		_save_quality()
+		_message("Graphics: " + QUALITY_NAMES[quality])
 
 
 ## A shop's name board: light lettering on a dark fascia, readable from the street.
@@ -1245,6 +1561,8 @@ func toggle_big_map() -> void:
 		car.brake_hold = false
 		big_map.search.release_focus()
 		big_map.release_focus()
+		if car_entry.camera_on_foot():
+			player.capture_mouse(true)
 
 
 ## Sets (or with null clears) the sat nav destination and plans the route.
@@ -1332,7 +1650,7 @@ func _update_route(dt: float) -> void:
 	elif a > 12.0: arrow = "â†—"
 	elif a < -35.0: arrow = "â†°"
 	elif a < -12.0: arrow = "â†–"
-	nav_lbl.text = "%s  %s  %s\n%s Â· %.1f miles to go" % [arrow, _dist_text(d), st[1], dest_name, route_left / 1609.0]
+	nav_lbl.text = "%s  %s  %s\n%s · %.1f miles to go" % [arrow, _dist_text(d), st[1], dest_name, route_left / 1609.0]
 
 
 func _dist_text(d: float) -> String:
@@ -1378,7 +1696,8 @@ func _place_robson(node: Node3D, s: Array) -> void:
 
 
 func _animate_robson() -> void:
-	if robson == null or not is_instance_valid(robson):
+	# its tile may be retiring: off the tree but not yet freed
+	if robson == null or not is_instance_valid(robson) or not robson.is_inside_tree():
 		return
 	var t := Time.get_ticks_msec() * 0.001
 	var near := robson.global_position.distance_to(car.global_position) < 40.0
@@ -1393,6 +1712,42 @@ var _points_done := false
 ## Landmarks mapped as points: placed once the places list has loaded.
 const PARK_STYLES := ["hatch", "fiesta", "golf", "civic"]
 const PARK_PAINT := ["#3a3d42", "#101114", "#e8e8ea", "#9aa0a6", "#1f3f7a", "#8a1318", "#c8ccd0", "#2b2f36", "#5a6068", "#24452f"]
+
+var _parked_check := {}           # tile keys whose parked-car boxes (car_entry) still need _fix_parked_boxes
+
+## car_entry.register_parked_tile() places each parked car's box from MultiMesh.get_instance_transform(). With
+## the dummy renderer (--headless: every test run) that returns an identity transform, so every box of a batch
+## stood at the batch's middle, which is usually the middle of the street: the drive tests hit invisible cars
+## (seed 1500: Bryant Street, Deanwood Drive, Elmstone Road, Gorse Avenue). It can also read back stale data
+## while the render thread has not caught up. The real placements are kept on each batch ("parked_xfs") and
+## the boxes and car_entry's records are set from those. Runs again for a tile car_entry registers later (its
+## retry when build_lock is busy), until each registered body carries the "boxes_ok" mark.
+func _check_parked_boxes() -> void:
+	for key in _parked_check.keys():
+		if car_entry.parked_tiles.has(key):
+			var pt: Dictionary = car_entry.parked_tiles[key]
+			if is_instance_valid(pt.body) and not (pt.body as Node).has_meta("boxes_ok"):
+				_fix_parked_boxes(pt)
+			_parked_check.erase(key)
+		elif not car_entry._retry_tiles.has(key):
+			_parked_check.erase(key)
+
+
+func _fix_parked_boxes(pt: Dictionary) -> void:
+	var body: StaticBody3D = pt.body
+	for e in pt.cars:
+		var mmi := e[0] as MultiMeshInstance3D
+		if not is_instance_valid(mmi) or not mmi.has_meta("parked_xfs"):
+			continue
+		var xfs: Array = mmi.get_meta("parked_xfs")
+		var idx: int = e[1]
+		if idx >= xfs.size():
+			continue
+		var lx: Transform3D = mmi.transform * (xfs[idx] as Transform3D)
+		e[2] = lx
+		body.shape_owner_set_transform(e[5], lx * Transform3D(Basis(), Vector3(0, CarEntry._box_mid(e[3]), 0)))
+	body.set_meta("boxes_ok", true)
+
 
 ## Cars parked at the kerb: one batch per 250 m block and model, so far-off streets cost nothing.
 func _add_parked(node: Node3D, pk: PackedFloat32Array, col: PackedVector3Array) -> void:
@@ -1419,17 +1774,22 @@ func _add_parked(node: Node3D, pk: PackedFloat32Array, col: PackedVector3Array) 
 		mm.use_colors = true
 		mm.mesh = CarModel.parked_mesh(gk[1])
 		mm.instance_count = list.size()
+		var xfs: Array[Transform3D] = []
 		for n in list.size():
 			var o: int = list[n]
 			var ang := pk[o + 3]
 			var fwd := Vector3(sin(ang), pk[o + 4], cos(ang)).normalized()
 			var right := Vector3.UP.cross(fwd).normalized()
 			var b := Basis(right, fwd.cross(right), fwd)
-			mm.set_instance_transform(n, Transform3D(b, Vector3(pk[o], pk[o + 1], pk[o + 2]) - mid))
+			var ixf := Transform3D(b, Vector3(pk[o], pk[o + 1], pk[o + 2]) - mid)
+			mm.set_instance_transform(n, ixf)
+			xfs.append(ixf)
 			var r := pk[o + 5] / 0.4
 			mm.set_instance_color(n, Color(PARK_PAINT[int(fmod(r * 91.0, 1.0) * PARK_PAINT.size()) % PARK_PAINT.size()]))
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
+		# the placements kept on the CPU: a MultiMesh cannot always give them back (see _fix_parked_boxes)
+		mmi.set_meta("parked_xfs", xfs)
 		mmi.position = mid
 		mmi.visibility_range_end = 330.0
 		mmi.visibility_range_end_margin = 30.0
@@ -1491,6 +1851,7 @@ var bench_prims := 0
 func _process(dt: float) -> void:
 	if not retiring.is_empty(): _retire_tick()
 	_pump_collision()
+	if not _parked_check.is_empty(): _check_parked_boxes()
 	if bench_time>0:
 		var now:=Time.get_ticks_usec()
 		bench_frames.append((now-bench_time)/1000.0)
@@ -1557,10 +1918,29 @@ func _process(dt: float) -> void:
 			load_screen.visible = false
 			if not snap_car_to_road(Vector2(spawn_point.x, spawn_point.z), 15, spawn_point.y):
 				car.place(spawn_point + Vector3.UP * 0.6, Vector3.FORWARD)
+			if not is_nan(_spawn_yaw):
+				# Continue from a save: face the saved heading
+				car.place(car.global_position, Vector3(sin(_spawn_yaw), 0.0, cos(_spawn_yaw)))
+				cam_dir = car.fwd()
+				_snap_camera()
 			car.freeze = false
+			car_entry.start_in_car()
+			if _spawn_on_foot:
+				var side := car.global_transform.basis.x * -2.2
+				car_entry.start_on_foot(car.global_position + side, _spawn_yaw if not is_nan(_spawn_yaw) else 0.0)
+			_spawn_yaw = NAN
+			_spawn_on_foot = false
 	if playing and not waiting_spawn and not aerial:
 		_lap_t = Time.get_ticks_usec()
-		if not streaming_hold: _check_trouble(dt)
+		if car_entry.driving():
+			if not streaming_hold and not car_entry.in_boat(): _check_trouble(dt)
+		else:
+			var pp := player.global_position
+			if pp.y < Terrain.height(pp.x, pp.z) - 25.0:
+				var n := nearest_road(Vector2(pp.x, pp.z), 2, false)
+				if not n.is_empty():
+					player.place(Vector3(n.point.x, n.h + 0.3, n.point.y), player.yaw)
+		_glow_tick(dt)
 		_lap("f: trouble")
 		_update_route(dt)
 		_lap("f: route")
@@ -1573,7 +1953,8 @@ func _process(dt: float) -> void:
 		cut_t = 0.5
 		_update_cuts()
 	_lap("f: cuts")
-	_update_camera(dt)
+	if director == null or not director.active:
+		_update_camera(dt)
 	_lap("f: camera")
 	var p := cam.global_position
 	var fp := _focus()
@@ -1624,14 +2005,19 @@ func _update_camera(dt: float) -> void:
 		cam.global_position = spawn_point + Vector3(cos(t) * 500.0, 260.0, sin(t) * 500.0)
 		cam.look_at(spawn_point)
 		return
-	var cp := car.global_position
-	var f := car.fwd()
+	if car_entry and car_entry.camera_on_foot():
+		cam.global_transform = player.camera_transform()
+		cam.fov = 70.0
+		return
+	var veh := map_vehicle()          # the car, or the boat being driven
+	var cp := veh.global_position
+	var f: Vector3 = veh.fwd()
 	f.y = 0.0
 	if f.length() < 0.1:
 		f = cam_dir
 	f = f.normalized()
 	cam_dir = cam_dir.lerp(f, 1.0 - exp(-dt * 5.0)).normalized()
-	var spd := car.linear_velocity.length()
+	var spd := _vehicle_velocity().length()
 	if not orbit_held:
 		var k := 1.0 - exp(-dt * 2.5)
 		orbit_yaw = lerpf(orbit_yaw, 0.0, k)
@@ -1646,8 +2032,8 @@ func _update_camera(dt: float) -> void:
 			target = cp - odir * d0 * cos(orbit_pitch * 0.8) + Vector3.UP * (2.1 + spd * 0.005 + sin(orbit_pitch * 0.8) * d0)
 			look = cp + odir * (3.0 if not orbiting else 3.0 * (1.0 - minf(absf(orbit_yaw), 1.0))) + Vector3.UP * 1.0
 		1:
-			target = car.to_global(Vector3(-0.35 * Car.FRONT, 1.52, 0.75 * Car.FRONT))
-			var lf := car.fwd().rotated(Vector3.UP, orbit_yaw)
+			target = veh.to_global(veh.eye_local()) if veh != car else car.to_global(Vector3(-0.35 * Car.FRONT, 1.52, 0.75 * Car.FRONT))
+			var lf: Vector3 = (veh.fwd() as Vector3).rotated(Vector3.UP, orbit_yaw)
 			look = target + (lf + Vector3.UP * orbit_pitch * 0.6) * 20.0
 		_:
 			target = cp - odir * 16.0 * cos(orbit_pitch * 0.7) + Vector3.UP * (6.5 + sin(orbit_pitch * 0.7) * 16.0)
@@ -1662,7 +2048,7 @@ func _update_camera(dt: float) -> void:
 		if car_below and cam.global_position.y > cp.y + 4.0:
 			cam.global_position.y = cp.y + 4.0
 		elif not car_below:
-			var gy := Terrain.height(cam.global_position.x, cam.global_position.z) + 0.5
+			var gy := maxf(Terrain.height(cam.global_position.x, cam.global_position.z), water_level) + 0.5
 			if cam.global_position.y < gy:
 				cam.global_position.y = gy
 	cam.look_at(look, Vector3.UP)
@@ -1738,6 +2124,66 @@ func _setup_ui() -> void:
 			b.add_theme_color_override(st, Color.BLACK)
 		b.pressed.connect(_start.bind(i))
 		grid.add_child(b)
+	# Free Roam (the start points above) or Story ("Countless Stones", docs/STORY_MODE.md)
+	var story := VBoxContainer.new()
+	story.add_theme_constant_override("separation", 8)
+	story.visible = false
+	vb.add_child(story)
+	story.add_child(_label("Countless Stones", 30, paint))
+	var blurb := _label("Sam Ash is back in Strood after five years away, owing money to the wrong people. Fifteen missions across the Medway towns, from the Cooling marshes to Blue Bell Hill. Pick a slot to continue it, or start it again from the beginning.", 16, Color(0.85, 0.86, 0.88))
+	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	blurb.custom_minimum_size = Vector2(760, 0)
+	story.add_child(blurb)
+	_story_btns.clear()
+	for slot in range(1, Settings.SLOTS + 1):
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		story.add_child(row)
+		var sb := Button.new()
+		sb.text = Settings.slot_summary(slot)
+		sb.custom_minimum_size = Vector2(600, 40)
+		sb.add_theme_font_size_override("font_size", 16)
+		sb.pressed.connect(func() -> void: _start_story(slot, false))
+		row.add_child(sb)
+		_story_btns.append(sb)
+		var nb := Button.new()
+		nb.text = "New story"
+		nb.custom_minimum_size = Vector2(150, 40)
+		nb.add_theme_font_size_override("font_size", 16)
+		nb.pressed.connect(func() -> void: _start_story(slot, true))
+		row.add_child(nb)
+	var modes := HBoxContainer.new()
+	modes.add_theme_constant_override("separation", 10)
+	vb.add_child(modes)
+	vb.move_child(modes, grid.get_index())
+	var mode_btns: Array[Button] = []
+	for m in ["Free Roam", "Story"]:
+		var mb := Button.new()
+		mb.text = m
+		mb.toggle_mode = true
+		mb.custom_minimum_size = Vector2(150, 40)
+		mb.add_theme_font_size_override("font_size", 18)
+		mb.add_theme_stylebox_override("normal", _box(Color(0.2, 0.22, 0.25), Color.BLACK, 2, 8))
+		mb.add_theme_stylebox_override("pressed", _box(paint, Color.BLACK, 2, 8))
+		mb.add_theme_stylebox_override("hover", _box(Color(0.3, 0.32, 0.35), Color.BLACK, 2, 8))
+		mb.add_theme_color_override("font_pressed_color", Color.BLACK)
+		modes.add_child(mb)
+		mode_btns.append(mb)
+	var set_mode := func(story_on: bool) -> void:
+		mode_btns[0].button_pressed = not story_on
+		mode_btns[1].button_pressed = story_on
+		grid.visible = not story_on
+		story.visible = story_on
+	# Continue the saved game (scripts/savegame.gd)
+	continue_btn = Button.new()
+	continue_btn.custom_minimum_size = Vector2(300, 40)
+	continue_btn.add_theme_font_size_override("font_size", 16)
+	continue_btn.pressed.connect(_continue_game)
+	modes.add_child(continue_btn)
+	_refresh_menu_saves()
+	mode_btns[0].pressed.connect(func() -> void: set_mode.call(false))
+	mode_btns[1].pressed.connect(func() -> void: set_mode.call(true))
+	set_mode.call(false)
 	# car choice, remembered between games
 	var cars := HBoxContainer.new()
 	cars.add_theme_constant_override("separation", 12)
@@ -1757,19 +2203,16 @@ func _setup_ui() -> void:
 	for c in PAINTS:
 		cpick.add_item(c[0])
 	cars.add_child(cpick)
-	var cfg := ConfigFile.new()
-	cfg.load("user://settings.cfg")
-	var saved_style: String = cfg.get_value("car", "style", "civic")
-	var saved_paint: int = cfg.get_value("car", "paint", 0)
+	var saved_style: String = Settings.get_value("car", "style")
+	var saved_paint: int = Settings.get_value("car", "paint")
 	pick.select(maxi(0, keys.find(saved_style)))
 	cpick.select(clampi(saved_paint, 0, PAINTS.size() - 1))
 	var apply := func() -> void:
 		var k: String = keys[pick.selected]
 		var pc: Array = PAINTS[cpick.selected]
 		car.set_style(k, Color(-1, 0, 0) if pc[1] == "" else Color.html(pc[1]).srgb_to_linear())
-		cfg.set_value("car", "style", k)
-		cfg.set_value("car", "paint", cpick.selected)
-		cfg.save("user://settings.cfg")
+		Settings.set_value("car", "style", k)
+		Settings.set_value("car", "paint", cpick.selected)
 	pick.item_selected.connect(func(_i): apply.call())
 	cpick.item_selected.connect(func(_i): apply.call())
 	apply.call()
@@ -1784,14 +2227,44 @@ func _setup_ui() -> void:
 		_apply_quality()
 		_save_quality())
 	cars.add_child(gpick)
-	vb.add_child(_label("W / Up  accelerate     S / Down  brake, tap again to reverse     A D / Left Right  steer     Space  handbrake\nC  camera     R  back onto the road     F  graphics preset     Esc  menu     Gamepad: triggers and left stick", 15, Color(0.8, 0.82, 0.85)))
-	vb.add_child(_label("Map data Â© OpenStreetMap contributors, ODbL. Contains Environment Agency information Â© Environment Agency and/or database right, and OS data Â© Crown copyright and database right 2026 (Open Government Licence).", 13, Color(0.6, 0.63, 0.66)))
+	# sound and subtitles, saved in the versioned settings file
+	var opts := HBoxContainer.new()
+	opts.add_theme_constant_override("separation", 12)
+	vb.add_child(opts)
+	opts.add_child(_label("Volume:", 18, Color(0.9, 0.9, 0.9)))
+	var vol := HSlider.new()
+	vol.min_value = 0.0
+	vol.max_value = 1.0
+	vol.step = 0.05
+	vol.custom_minimum_size = Vector2(200, 24)
+	vol.value = float(Settings.get_value("sound", "Master"))
+	vol.value_changed.connect(func(v: float) -> void: Settings.set_volume("Master", v))
+	opts.add_child(vol)
+	var subs := CheckBox.new()
+	subs.text = "Subtitles"
+	subs.add_theme_font_size_override("font_size", 17)
+	subs.button_pressed = bool(Settings.get_value("story", "subtitles"))
+	subs.toggled.connect(func(on: bool) -> void: Settings.set_value("story", "subtitles", on))
+	opts.add_child(subs)
+	var more := Button.new()
+	more.text = "All settings"
+	more.add_theme_font_size_override("font_size", 17)
+	more.pressed.connect(func() -> void: _open_settings())
+	opts.add_child(more)
+	var cred := Button.new()
+	cred.text = "Credits"
+	cred.add_theme_font_size_override("font_size", 17)
+	cred.pressed.connect(func() -> void: _open_credits())
+	opts.add_child(cred)
+	vb.add_child(_label("W / Up  accelerate     S / Down  brake, tap again to reverse     A D / Left Right  steer     Space  handbrake\nC  camera     R  back onto the road     F  graphics preset     Esc  menu     Gamepad: triggers and left stick\nE  get out / in     On foot: WASD walk, Shift run, Space jump, mouse punch / block     J  start a job     P  phone     Backspace  give up a job     F5  save\nI  inventory     L  torch (on foot)     H  horn     N  radio station", 15, Color(0.8, 0.82, 0.85)))
+	vb.add_child(_label("Map data © OpenStreetMap contributors, ODbL. Contains Environment Agency information © Environment Agency and/or database right, and OS data © Crown copyright and database right 2026 (Open Government Licence).", 13, Color(0.6, 0.63, 0.66)))
 	var ver_lbl := _label("Version " + str(ProjectSettings.get_setting("application/config/version", "")), 13, Color(0.6, 0.63, 0.66))
 	vb.add_child(ver_lbl)
 	if not autotest:
 		var upd: Node = load("res://scripts/updater.gd").new()
 		upd.status.connect(func(t: String) -> void: ver_lbl.text = t)
 		add_child(upd)
+	_build_overlays(layer)
 
 	hud = Control.new()
 	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1834,6 +2307,15 @@ func _setup_ui() -> void:
 	hud.add_child(info)
 	place_lbl = _label("Medway", 20, paint)
 	info.add_child(place_lbl)
+	# the clock (day and night, 1.5.0)
+	var clock_box := PanelContainer.new()
+	clock_box.add_theme_stylebox_override("panel", _box(Color(0, 0, 0, 0.55), Color(0, 0, 0, 0), 0, 8))
+	clock_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	clock_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	clock_box.offset_top = 18
+	hud.add_child(clock_box)
+	clock_lbl = _label("13:00", 20, paint)
+	clock_box.add_child(clock_lbl)
 
 	minimap = Control.new()
 	minimap.set_script(load("res://scripts/minimap.gd"))
@@ -1884,7 +2366,7 @@ func _setup_ui() -> void:
 	lrow.add_child(lcol)
 	var ltitle := _label("MEDWAY DRIVE", 62, Color(1.0, 0.84, 0.5))
 	lcol.add_child(ltitle)
-	load_lbl = _label("Building the streetsâ€¦", 24, Color(0.92, 0.92, 0.9))
+	load_lbl = _label("Building the streets…", 24, Color(0.92, 0.92, 0.9))
 	lcol.add_child(load_lbl)
 	load_bar = ProgressBar.new()
 	load_bar.show_percentage = false
@@ -1940,8 +2422,9 @@ func _setup_ui() -> void:
 
 
 func _update_hud() -> void:
-	speed_lbl.text = str(roundi(car.linear_velocity.length() * 2.237))
-	var p := car.global_position
+	var on_foot: bool = car_entry.camera_on_foot()
+	speed_lbl.text = str(roundi((player.velocity if on_foot else _vehicle_velocity()).length() * 2.237))
+	var p: Vector3 = car_entry.focus_position()
 	var n := nearest_road(Vector2(p.x, p.z), 1, false, p.y)
 	var road: Array = n.road if not n.is_empty() and n.d < n.road[3] * 0.5 + 6.0 else ["", "", "", 0.0]
 	var nm: String = road[0]
@@ -1958,14 +2441,17 @@ func _update_hud() -> void:
 		if d < bd:
 			bd = d
 			best = s[0]
+	clock_lbl.text = daynight.clock()
 	place_lbl.text = best if bd < 1200.0 else "%.1f miles from %s" % [bd / 1609.0, best]
 	var loading := 0
 	for t in tiles.values():
 		if t.state == "loading":
 			loading += 1
 	_auto_quality()
-	fps_lbl.text = "%d fps%s" % [Engine.get_frames_per_second(), ("  Â·  building %d tiles" % loading) if loading > 0 else ""]
+	fps_lbl.text = "%d fps%s" % [Engine.get_frames_per_second(), ("  ·  building %d tiles" % loading) if loading > 0 else ""]
 	minimap.queue_redraw()
+	if _mm_overlay:
+		_mm_overlay.queue_redraw()
 
 
 # ---------- automatic test: drives a short route and saves screenshots ----------
@@ -1979,6 +2465,10 @@ func _shot(name: String) -> void:
 
 
 func _run_autotest() -> void:
+	# the drive suites bump into traffic: no wanted level or police during them (wanted.gd step 5)
+	wanted.enabled = false
+	police.enabled = false
+	police.clear()
 	await get_tree().create_timer(0.5).timeout
 	var t0 := Time.get_ticks_msec()
 	_start(0)
@@ -2001,6 +2491,24 @@ func _run_autotest() -> void:
 		return
 	if "--tour" in OS.get_cmdline_user_args():
 		await _tour()
+		set_process(false)
+		while jobs>0 or model_jobs>0:
+			_pump_collision()
+			await get_tree().process_frame
+		get_tree().quit()
+		return
+	# --onfoot: step out of the car after the spawn, walk a few metres, take pictures of the player, then quit
+	if "--onfoot" in OS.get_cmdline_user_args():
+		await _onfoot_test()
+		set_process(false)
+		while jobs>0 or model_jobs>0:
+			_pump_collision()
+			await get_tree().process_frame
+		get_tree().quit()
+		return
+	# --menushot: pictures of the start menu in Free Roam and Story, then quit
+	if "--menushot" in OS.get_cmdline_user_args():
+		await _menu_shots()
 		set_process(false)
 		while jobs>0 or model_jobs>0:
 			_pump_collision()
@@ -2120,7 +2628,38 @@ func _drive_suite() -> void:
 	if "--carshots" in OS.get_cmdline_user_args():
 		await _car_shots()
 		return
+	# --hooks: the mission hooks (spawn_mission_vehicle, player_car_destroyed) on a real street
+	if "--hooks" in OS.get_cmdline_user_args():
+		await _spawn_at(Vector2(4435.9, 4140.5))
+		var p0 := car.global_position
+		var v1 := spawn_mission_vehicle("test_van", "van", Vector3(p0.x + 8.0, Terrain.height(p0.x + 8.0, p0.z), p0.z), 0.5)
+		# a later frame, as a mission retry would be: v1's box is in the physics world by then
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var v2 := spawn_mission_vehicle("test_van", "van", Vector3(p0.x + 9.0, Terrain.height(p0.x + 9.0, p0.z), p0.z), 0.5)
+		await get_tree().process_frame
+		var found: Dictionary = car_entry.find_car(v2.global_position + v2.global_transform.basis.x * 2.0) if v2 else {}
+		# v2 overlaps where v1 stood: it must stand on the street, not on v1's roof (v1 is freed only at frame end)
+		var lift2: float = v2.global_position.y - Terrain.height(v2.global_position.x, v2.global_position.z) if v2 else INF
+		var ok_spawn: bool = v2 != null and not is_instance_valid(v1) and found.get("node") == v2 and absf(lift2) < 1.0
+		print("TEST hooks spawn_mission_vehicle %s at %s, %.2f m above the ground (found %s)" % ["PASS" if ok_spawn else "FAIL", v2.global_position if v2 else Vector3.ZERO, lift2, found.get("kind", "nothing")])
+		var ok_bad := spawn_mission_vehicle("x", "bus", p0, 0.0) == null
+		car.wrecked = true
+		var ok_d := player_car_destroyed()
+		car.place(car.global_position, car.fwd())
+		ok_d = ok_d and not player_car_destroyed()
+		print("TEST hooks bad style %s, player_car_destroyed %s" % ["PASS" if ok_bad else "FAIL", "PASS" if ok_d else "FAIL"])
+		return
 	for arg in OS.get_cmdline_user_args():
+		# --drive=ax,az,bx,bz drives one test from a to b (the coordinates a "TEST route" line prints)
+		if arg.begins_with("--drive="):
+			var v := arg.substr(8).split_floats(",")
+			if v.size() >= 4:
+				var a2 := Vector2(v[0], v[1])
+				var b2 := Vector2(v[2], v[3])
+				var ok1 := await _drive_test("single", a2, b2, a2.distance_to(b2) / 4.0 + 60.0)
+				print("TEST drive-through summary: %d of 1 passed" % (1 if ok1 else 0))
+			return
 		if arg.begins_with("--road="):
 			# drive the longest stretches of one named road, e.g. --road=New_Road
 			var want := arg.substr(7).replace("_", " ").to_lower()
@@ -2172,6 +2711,9 @@ func _drive_suite() -> void:
 			if nav.e_cls[e] < 1 or nav.e_cls[e] > 3 or nav.e_len[e] < 150.0 or nav.e_len[e] > 600.0:
 				continue
 			var a2: Vector2 = nav.nodes[nav.e_a[e]]
+			# a street that loops back to where it starts (a close like Holmoaks) gives no route from end to end
+			if a2.distance_to(nav.nodes[nav.e_b[e]]) < 40.0:
+				continue
 			if a2.distance_to(c) < 1800.0:
 				pool.append(e)
 		for k in mini(per, pool.size()):
@@ -2357,6 +2899,7 @@ func _cross(label: String, mid: Vector2, half: float) -> bool:
 func _spawn_at(p: Vector2) -> void:
 	_release_stream_hold()
 	traffic.clear()
+	_reset_world_people()
 	spawn_point = Vector3(p.x, Terrain.height(p.x, p.y), p.y)
 	car.freeze = true
 	car.global_position = spawn_point + Vector3.UP * 0.6
@@ -2490,6 +3033,16 @@ func _drive_test(label: String, a: Vector2, b: Vector2, max_t: float) -> bool:
 				var rest := get_world_3d().direct_space_state.get_rest_info(q)
 				if not rest.is_empty():
 					print("DBG contact point %s normal %s (car at %s)" % [rest.point, rest.normal, p])
+					var rb2 = instance_from_id(rest.collider_id)
+					if rb2 is CollisionObject3D and (rb2 as Node).name == "ParkedCars":
+						var own: int = (rb2 as CollisionObject3D).shape_find_owner(rest.shape)
+						for tk in car_entry.parked_tiles:
+							for ce in car_entry.parked_tiles[tk].cars:
+								if ce[5] == own and car_entry.parked_tiles[tk].body == rb2:
+									var cx: Transform3D = (rb2 as Node3D).get_parent().global_transform * (ce[2] as Transform3D)
+									var nr2 := nearest_road(Vector2(cx.origin.x, cx.origin.z), 1, false, cx.origin.y)
+									var mmx := ce[0] as MultiMeshInstance3D
+									print("DBG parked %s idx %d style %s at %s nose %s; road %s; mmi %s count %d at %s inst %s" % [tk, ce[1], ce[3], cx.origin, cx.basis.z, nr2, mmx.get_path(), mmx.multimesh.instance_count, mmx.position, mmx.multimesh.get_instance_transform(ce[1])])
 			print("DBG t%.1f spd%.2f thr%.1f brk%.1f steer%.2f slope%.2f frozen%s pos%s | %s" % [t, spd, car.throttle_in, car.brake_in, car.steer_in, car.fwd().y, car.freeze, p, " ; ".join(wl)])
 		if t >= next_shot and shot_n < 4 and "--record" in OS.get_cmdline_user_args():
 			next_shot += maxf(4.0, max_t / 5.0)
@@ -2535,6 +3088,8 @@ func _drive_test(label: String, a: Vector2, b: Vector2, max_t: float) -> bool:
 		bench_prims = 0
 		for k in stage_us:
 			print("BENCH stage %s: total %d ms, worst single %.2f ms" % [k, stage_us[k][0] / 1000, stage_us[k][1] / 1000.0])
+		# once per route, after the stage list (it was inside that loop: repeated per stage, and missing with no stages)
+		if bench_frames.size()>0:
 			print("BENCH %s frames=%d avg=%.2fms p95=%.2fms worst=%.2fms over100=%d"%[label,bench_frames.size(),total/bench_frames.size(),bench_frames[int(bench_frames.size()*0.95)],bench_frames[-1],stalls])
 	print("TEST drive %s: %s top speed %.0f mph in %.1f s, height %.1f..%.1f m, steepest %.0f%%, biggest drop in one step %.2f m" % [label, verdict, top_seen * 2.237, t, lo, hi, tan(asin(clampf(steepest, 0.0, 0.99))) * 100.0, worst_drop])
 	return verdict == "PASS"
@@ -2684,7 +3239,46 @@ func _turning_test() -> void:
 	car.steer_in = 0.0
 
 
-## --shotlist=file.json: screenshots from a list of [name, x, z, dx, dy, dz] (camera offset from the target).
+## --onfoot (with --autotest): calls car_entry.start_on_foot() beside the spawned car, walks forward for 2 s
+## and saves shots/onfoot_*.png from the game's own camera. Prints TEST onfoot PASS when the player is on foot,
+## standing on the ground and has moved.
+func _onfoot_test() -> void:
+	await get_tree().create_timer(1.0).timeout
+	var side := car.global_transform.basis.x * -2.2
+	var yaw := atan2(car.fwd().x, car.fwd().z)
+	car_entry.start_on_foot(car.global_position + side, yaw)
+	await get_tree().create_timer(1.5).timeout
+	await _shot("onfoot_1_out")
+	var p0 := player.global_position
+	player.auto_move = Vector3(sin(yaw), 0.0, cos(yaw))
+	await get_tree().create_timer(2.0).timeout
+	await _shot("onfoot_2_walking")
+	player.auto_move = Vector3.ZERO
+	await get_tree().create_timer(1.0).timeout
+	await _shot("onfoot_3_stopped")
+	var p1 := player.global_position
+	var ground := Terrain.height(p1.x, p1.z)
+	var moved := Vector2(p1.x - p0.x, p1.z - p0.z).length()
+	var ok: bool = car_entry.camera_on_foot() and moved > 1.0 and p1.y > ground - 1.0 and p1.y < ground + 4.0
+	print("TEST onfoot %s on_foot=%s moved=%.2f m height above terrain=%.2f m" % ["PASS" if ok else "FAIL", car_entry.camera_on_foot(), moved, p1.y - ground])
+
+
+## --shotlist=file.json: screenshots from a list of [name, x, z, dx, dy, dz] (camera offset from the target),
+## each with an optional 7th element, a Dictionary that sets the scene up first (story systems, 2.0.0):
+##   "inside": interior id        on foot at its first door, go in, shoot with the game's own camera
+##   "on_foot": true              stand the player at (x, z) (game camera unless "fixed": true)
+##   "boat": style                a boat on the nearest water ("yaw" deg); the camera looks at it
+##   "guards": n                  n torch-carrying guards walking short beats round (x, z) (stealth, no response)
+##   "ghost": kind                lady | soldier | boy | hitchhiker standing at (x, z) ("gy": height above ground)
+##   "fight": true                Lantern Boys and the Brook End Lot spawned either side of (x, z), fists only
+##   "damage": 0..100             the player's car damaged that much and shown (car kept in the picture)
+##   "garage_menu": true          the lock-up menu open
+##   "torch": true                the torch in the player's hand and lit (use with "on_foot")
+##   "inventory": true            the inventory screen open
+##   "shop_menu": true            the hardware shop's counter open ("story": true for story prices, "money": n)
+##   "settings": tab title        the settings screen open on that tab ("Sound", "Controls", ...)
+##   "wait": s                    seconds to let things move before the picture (default 1)
+##   "ty": m                      camera target height above the ground (default 4)
 func _shot_list(path: String) -> void:
 	var list = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not list is Array:
@@ -2692,20 +3286,100 @@ func _shot_list(path: String) -> void:
 		return
 	for s in list:
 		var q := Vector2(float(s[1]), float(s[2]))
+		var opt: Dictionary = s[6] if s.size() > 6 and s[6] is Dictionary else {}
 		await _spawn_at(q)
 		await _await_models()
 		await get_tree().create_timer(1.0).timeout
-		var target := Vector3(q.x, Terrain.height(q.x, q.y) + 4.0, q.y)
-		set_process(false)
-		car.visible = false
+		var gy := Terrain.height(q.x, q.y)
+		var target := Vector3(q.x, gy + float(opt.get("ty", 4.0)), q.y)
+		var game_cam := false
+		var extra: Array = []          # nodes made for this picture, freed after it
+		if opt.has("inside") and interiors != null:
+			var iid := str(opt.inside)
+			var pr: Dictionary = (Interiors.DEFS[iid].portals as Dictionary)
+			var door: Vector2 = pr[pr.keys()[0]].out
+			car_entry.start_on_foot(Vector3(door.x, Terrain.height(door.x, door.y), door.y), 0.0)
+			var t0 := Time.get_ticks_msec()
+			while not interiors.is_built(iid) and Time.get_ticks_msec() - t0 < 20000:
+				await get_tree().process_frame
+			var went: bool = interiors.enter(iid)
+			print("TEST shot %s inside %s: entered %s" % [s[0], iid, went])
+			game_cam = true
+		elif bool(opt.get("on_foot", false)):
+			car_entry.start_on_foot(Vector3(q.x, gy, q.y), deg_to_rad(float(opt.get("yaw", 0.0))))
+			game_cam = not bool(opt.get("fixed", false))
+		if opt.has("boat"):
+			var wp: Vector3 = Boat.nearest_water(Vector3(q.x, 0.0, q.y), 200.0, 1.0)
+			var b := spawn_boat(str(opt.boat), wp, deg_to_rad(float(opt.get("yaw", 0.0))))
+			if b != null:
+				extra.append(b)
+				target = b.global_position + Vector3.UP * 1.0
+		if opt.has("guards") and stealth != null:
+			var gs: Array = []
+			for k in int(opt.guards):
+				var a := TAU * float(k) / maxf(float(opt.guards), 1.0)
+				var c := Vector3(q.x + cos(a) * 6.0, gy, q.y + sin(a) * 6.0)
+				gs.append({"route": [[c.x, c.y, c.z], [c.x + sin(a) * 8.0, c.y, c.z - cos(a) * 8.0]], "mode": "pingpong", "torch": true})
+			stealth.begin({"guards": gs, "response": "none"})
+		if opt.has("ghost") and ghosts != null:
+			ghosts.spawn("shot_ghost", str(opt.ghost), Vector3(q.x, gy + float(opt.get("gy", 0.0)), q.y), deg_to_rad(float(opt.get("yaw", 0.0))))
+		if bool(opt.get("fight", false)) and crews != null:
+			crews.fists_only = true
+			var fo: Array = opt.get("fight_offset", [2.5, 7.5])     # the two crews either side of (x, z)
+			crews.spawn_crew("lantern_boys", 4, Vector3(q.x + float(fo[0]), gy, q.y + float(fo[1])), "melee")
+			crews.spawn_crew("brook_end", 4, Vector3(q.x - float(fo[0]), gy, q.y - float(fo[1])), "melee")
+		if opt.has("damage"):
+			car.damage = float(opt.damage)
+			if damage_fx != null: damage_fx.refresh(true)
+			target = car.global_position + Vector3.UP * 0.8
+		if bool(opt.get("garage_menu", false)) and garage != null:
+			garage.open_menu()
+		if bool(opt.get("torch", false)) and inventory != null:
+			print("TEST shot %s torch: %s" % [s[0], inventory.equip("torch") if inventory.equipped() == "" else inventory.set_lit(true)])
+		if bool(opt.get("inventory", false)) and inventory != null:
+			inventory.open_ui()
+		if bool(opt.get("shop_menu", false)) and shop != null:
+			if bool(opt.get("story", false)) and inventory != null:
+				inventory.set_story_mode(true)       # prices and Buy buttons, as in story mode
+			if opt.has("money") and missions != null:
+				missions._set_money(int(opt.money))
+			shop.open_menu()
+		if opt.has("settings"):
+			_open_settings()
+			for t in settings_panel.find_children("", "TabContainer", true, false):
+				for k in (t as TabContainer).get_tab_count():
+					if (t as TabContainer).get_tab_title(k) == str(opt.settings):
+						(t as TabContainer).current_tab = k
+		await get_tree().create_timer(float(opt.get("wait", 1.0))).timeout
 		hud.hide()
-		cam.global_position = target + Vector3(float(s[3]), float(s[4]), float(s[5]))
-		cam.look_at(target)
+		if not game_cam:
+			set_process(false)
+			car.visible = opt.has("damage")
+			cam.global_position = target + Vector3(float(s[3]), float(s[4]), float(s[5]))
+			cam.look_at(target)
 		await get_tree().create_timer(0.4).timeout
 		await _shot("lm_" + String(s[0]))
 		hud.show()
 		car.visible = true
 		set_process(true)
+		# put everything back for the next picture
+		if opt.has("damage"):
+			car.damage = 0.0
+			if damage_fx != null: damage_fx.refresh(true)
+		if opt.has("inside") and interiors != null and interiors.is_inside() != "":
+			interiors.exit()
+		if opt.has("settings"):
+			_close_settings()
+		if inventory: inventory.close_ui()
+		if shop: shop.close_menu()
+		if bool(opt.get("story", false)) and inventory != null:
+			inventory.set_story_mode(false)
+		_clear_story_systems()
+		if crews != null: crews.fists_only = false
+		for n in extra:
+			if is_instance_valid(n): n.queue_free()
+		if not car_entry.driving():
+			car_entry.start_in_car()
 		print("TEST shot ", s[0])
 	print("TEST shot list finished")
 
@@ -2741,6 +3415,7 @@ func _landmark_shots() -> void:
 
 func _visit(label: String, at: Vector3, shot: String) -> void:
 	traffic.clear()
+	_reset_world_people()
 	at.y += Terrain.height(at.x, at.z)   # heights given above the ground
 	spawn_point = at
 	cam_mode = 0
@@ -2782,6 +3457,10 @@ func _visit(label: String, at: Vector3, shot: String) -> void:
 ## Send the nearest open cuttings to the shaders that cut the ground away above them.
 func _update_cuts() -> void:
 	var p := car.global_position if playing else spawn_point
+	# measured from the camera (shot lists and the photo mode move it far from the car)
+	var vc := get_viewport().get_camera_3d()
+	if vc != null:
+		p = vc.global_position
 	var items := []
 	for t in tiles.values():
 		if t.state != "ready" or not t.has("cuts"):
@@ -2850,16 +3529,16 @@ func _check_stream_edge() -> void:
 		streaming_hold=true
 		car.freeze=true
 		traffic.set_physics_process(false)
-		_message("Loading roadâ€¦")
+		_message("Loading road…")
 
 func _physics_process(_dt: float) -> void:
 	_lap_t = Time.get_ticks_usec()
-	if car!=null and playing and not waiting_spawn and not aerial and (not car.freeze or streaming_hold):
+	if car!=null and playing and not waiting_spawn and not aerial and (not car.freeze or streaming_hold) and car_entry.driving() and not car_entry.in_boat():
 		_check_stream_edge()
 	_lap("p: stream edge")
-	if car == null or car.freeze:
+	if car == null or (car.freeze and car_entry.driving()):
 		return
-	var p := car.global_position
+	var p: Vector3 = car_entry.focus_position()
 	var q := Vector2(p.x, p.z)
 	var inside := false
 	# Check the complete vehicle length before its nose reaches the cut.
@@ -2876,9 +3555,13 @@ func _physics_process(_dt: float) -> void:
 			if inside:
 				break
 	_lap("p: below")
-	if inside != car_below:
+	if car_entry.in_boat():
+		pass                              # a boat has its own mask (water, quays, piers)
+	elif not car_entry.driving():
+		player.set_below(inside)          # on foot: the car keeps the mask it had when left
+	elif inside != car_below:
 		car_below = inside
-		car.collision_mask = 1 if inside else 3
+		car.collision_mask = Layers.CAR_MASK_BELOW if inside else Layers.CAR_MASK
 
 
 
@@ -2899,3 +3582,1015 @@ func _traffic_stats(label: String) -> void:
 				close += 1
 	print("TEST traffic %s: %d cars (%d within 150 m), %d moving, mean speed %.1f m/s, overlapping pairs %d, fps %d, traffic step %d us, draw calls %d" % [label, n, near, moving, sum / maxf(n, 1), close / 2, Engine.get_frames_per_second(), traffic.last_us, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
 	print("TEST perf: process %.1f ms, physics %.1f ms, primitives %d, objects %d, physics pairs %d, active bodies %d" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), Performance.get_monitor(Performance.PHYSICS_3D_COLLISION_PAIRS), Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS)])
+	print("TEST traffic rules: signals %d, signal stops %d, give-way stops %d, people brakes %d, pooled %d" % [traffic.signal_count(), traffic.signal_stops, traffic.gave_way, traffic.people_brakes, traffic.pooled()])
+	print("TEST people: walkers %d, ragdolls %d, crowd tick avg %.3f ms worst %.3f ms; police units %d, foot %d, busts %d" % [pedestrians.walker_count(), ragdolls.active_count(), pedestrians.avg_us() / 1000.0, pedestrians.worst_us / 1000.0, police.units.size(), police.foot_count(), police.busts])
+
+## --menushot: the start menu as the player first sees it, then with Story picked.
+func _menu_shots() -> void:
+	var dir := ProjectSettings.globalize_path("res://shots")
+	_show_menu()
+	for i in 10:
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png(dir + "/menu_free.png")
+	for b in menu.find_children("", "Button", true, false):
+		if (b as Button).text == "Story":
+			(b as Button).pressed.emit()
+	for i in 5:
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png(dir + "/menu_story.png")
+	_open_settings()
+	for t in settings_panel.find_children("", "TabContainer", true, false):
+		(t as TabContainer).current_tab = 2
+	for i in 5:
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png(dir + "/menu_settings.png")
+	_close_settings()
+	menu.visible = false
+	_pause()
+	for i in 5:
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png(dir + "/menu_pause.png")
+	_resume()
+	print("TEST keys: accelerate %s, pause %s" % [Controls.key_name("accelerate"), Controls.key_name("pause")])
+	print("TEST menu shots saved; settings version %d" % int(Settings.get_value("meta", "version")))
+
+# ---------- pause menu and settings screen (1.4.0) ----------
+
+var pause_menu: Control
+var settings_panel: Control
+var rebinding := ""            # the action waiting for a new key, or ""
+var _settings_from_pause := false
+var _key_buttons := {}
+
+
+## Runs while the game is paused: Esc to resume or close, and catching the key for a rebind.
+class KeyCatcher extends Node:
+	var main: Node
+	func _input(e: InputEvent) -> void:
+		main._catch_input(e)
+
+
+func _build_overlays(layer: CanvasLayer) -> void:
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	var kc := KeyCatcher.new()
+	kc.main = self
+	kc.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(kc)
+	var paint := Color("#f2c230")
+	# pause menu
+	pause_menu = _overlay(layer)
+	var pv := _overlay_box(pause_menu, 420)
+	pv.add_child(_label("Paused", 40, paint))
+	for item in [["Resume", _resume], ["Save game", _save_game], ["Settings", _open_settings.bind(true)], ["Back to the start menu", _quit_to_menu]]:
+		var b := _menu_button(item[0], paint)
+		b.pressed.connect(item[1])
+		pv.add_child(b)
+	# settings screen
+	settings_panel = _overlay(layer)
+	var sv := _overlay_box(settings_panel, 820)
+	sv.add_child(_label("Settings", 40, paint))
+	var tabs := TabContainer.new()
+	tabs.custom_minimum_size = Vector2(800, 430)
+	tabs.add_theme_font_size_override("font_size", 17)
+	sv.add_child(tabs)
+	# display
+	var disp := _settings_grid(tabs, "Display")
+	var wmode := OptionButton.new()
+	for m in ["Windowed", "Fullscreen", "Exclusive fullscreen"]:
+		wmode.add_item(m)
+	wmode.select(int(Settings.get_value("display", "mode")))
+	wmode.item_selected.connect(func(i: int) -> void:
+		Settings.set_value("display", "mode", i)
+		_apply_display())
+	_settings_row(disp, "Window", wmode)
+	var res := OptionButton.new()
+	var sizes := ["1280x720", "1600x900", "1920x1080", "2560x1440"]
+	for r in sizes:
+		res.add_item(r)
+	res.select(maxi(0, sizes.find(str(Settings.get_value("display", "resolution")))))
+	res.item_selected.connect(func(i: int) -> void:
+		Settings.set_value("display", "resolution", sizes[i])
+		_apply_display())
+	_settings_row(disp, "Window size", res)
+	var vs := CheckBox.new()
+	vs.button_pressed = bool(Settings.get_value("display", "vsync"))
+	vs.toggled.connect(func(on: bool) -> void:
+		Settings.set_value("display", "vsync", on)
+		_apply_display())
+	_settings_row(disp, "V-sync", vs)
+	var gp := OptionButton.new()
+	for n in QUALITY_NAMES:
+		gp.add_item(n)
+	gp.select(quality)
+	gp.item_selected.connect(func(i: int) -> void:
+		quality = i
+		_apply_quality()
+		_save_quality())
+	_settings_row(disp, "Graphics preset", gp)
+	# sound
+	var snd := _settings_grid(tabs, "Sound")
+	var bus_names := {"Master": "All sound", "Music": "Music and radio", "SFX": "Effects", "Voices": "Voices", "Ambience": "Town"}
+	for bus in ["Master", "Music", "SFX", "Voices", "Ambience"]:
+		var sl := HSlider.new()
+		sl.name = "Volume" + bus
+		sl.min_value = 0.0
+		sl.max_value = 1.0
+		sl.step = 0.05
+		sl.custom_minimum_size = Vector2(300, 24)
+		sl.value = float(Settings.get_value("sound", bus))
+		sl.value_changed.connect(func(v: float) -> void: Settings.set_volume(bus, v))
+		_settings_row(snd, bus_names[bus], sl)
+	var mu := CheckBox.new()
+	mu.button_pressed = bool(Settings.get_value("sound", "mute_unfocused"))
+	mu.toggled.connect(func(on: bool) -> void: Settings.set_value("sound", "mute_unfocused", on))
+	_settings_row(snd, "Mute when the game is in the background", mu)
+	var sub := CheckBox.new()
+	sub.button_pressed = bool(Settings.get_value("story", "subtitles"))
+	sub.toggled.connect(func(on: bool) -> void: Settings.set_value("story", "subtitles", on))
+	_settings_row(snd, "Subtitles", sub)
+	# world: the length of a day and the time now
+	var wld := _settings_grid(tabs, "World")
+	var dl := OptionButton.new()
+	var lengths := [12.0, 24.0, 48.0, 96.0, 0.0]
+	for v in lengths:
+		dl.add_item("Time stands still" if v == 0.0 else "%d minutes" % int(v))
+	dl.select(maxi(lengths.find(float(Settings.get_value("world", "day_minutes"))), 0))
+	dl.item_selected.connect(func(i: int) -> void:
+		Settings.set_value("world", "day_minutes", lengths[i])
+		daynight.day_minutes = lengths[i])
+	_settings_row(wld, "Length of a day", dl)
+	var tn := HSlider.new()
+	tn.min_value = 0.0
+	tn.max_value = 23.75
+	tn.step = 0.25
+	tn.custom_minimum_size = Vector2(300, 24)
+	tn.value = daynight.hour
+	tn.value_changed.connect(func(v: float) -> void:
+		daynight.set_hour(v)
+		Settings.set_value("world", "start_hour", v))
+	_settings_row(wld, "Time of day", tn)
+	# people in the streets (1.7.0): live, saved as world/pedestrians (0 none .. 2 twice the default)
+	var pd := HSlider.new()
+	pd.min_value = 0.0
+	pd.max_value = 2.0
+	pd.step = 0.1
+	pd.custom_minimum_size = Vector2(300, 24)
+	pd.value = float(Settings.cfg().get_value("world", "pedestrians", 1.0))
+	pd.value_changed.connect(func(v: float) -> void:
+		Settings.set_value("world", "pedestrians", v)
+		if pedestrians: pedestrians.set_density(v))
+	_settings_row(wld, "People on the streets", pd)
+	var bl := CheckBox.new()
+	bl.button_pressed = Weapons.blood_on()
+	bl.toggled.connect(func(on: bool) -> void:
+		if weapons: weapons.set_blood(on)
+		else: Settings.set_value("world", "blood", on))
+	_settings_row(wld, "Blood", bl)
+	# torch batteries (scripts/inventory.gd): off by default, the torch never runs down
+	var tb := CheckBox.new()
+	tb.button_pressed = bool(Settings.get_value("gameplay", "torch_battery"))
+	tb.toggled.connect(func(on: bool) -> void:
+		Settings.set_value("gameplay", "torch_battery", on)
+		if inventory: inventory.refresh_settings())
+	_settings_row(wld, "Torch batteries run down", tb)
+	# controls
+	var ctl := _settings_grid(tabs, "Controls")
+	for a in Controls.ACTIONS:
+		var kb := Button.new()
+		kb.custom_minimum_size = Vector2(200, 32)
+		kb.add_theme_stylebox_override("normal", _box(Color(0.18, 0.19, 0.22), Color(0.45, 0.47, 0.5), 1, 6))
+		kb.add_theme_stylebox_override("hover", _box(Color(0.26, 0.27, 0.3), Color(0.95, 0.76, 0.19), 1, 6))
+		kb.text = Controls.key_name(a[0])
+		kb.pressed.connect(func() -> void:
+			rebinding = a[0]
+			kb.text = "Press a key...")
+		_key_buttons[a[0]] = kb
+		_settings_row(ctl, a[1], kb)
+	var dz := HSlider.new()
+	dz.min_value = 0.02
+	dz.max_value = 0.4
+	dz.step = 0.01
+	dz.custom_minimum_size = Vector2(200, 24)
+	dz.value = float(Settings.get_value("controls", "deadzone"))
+	dz.value_changed.connect(func(v: float) -> void: Controls.set_deadzone(v))
+	_settings_row(ctl, "Gamepad stick dead zone", dz)
+	var rs := Button.new()
+	rs.text = "Reset keys to default"
+	rs.pressed.connect(func() -> void:
+		Controls.reset_defaults()
+		_refresh_keys())
+	_settings_row(ctl, "", rs)
+	var close := _menu_button("Done", paint)
+	close.pressed.connect(_close_settings)
+	sv.add_child(close)
+	# credits (docs/CREDITS.md, shipped as data/credits.md): sound packs, voices, map data
+	credits_panel = _overlay(layer)
+	var cv := _overlay_box(credits_panel, 900)
+	cv.add_child(_label("Credits", 40, paint))
+	var ct := RichTextLabel.new()
+	ct.name = "CreditsText"
+	ct.bbcode_enabled = true
+	ct.custom_minimum_size = Vector2(880, 520)
+	ct.scroll_active = true
+	ct.add_theme_font_size_override("normal_font_size", 16)
+	ct.add_theme_font_size_override("bold_font_size", 16)
+	ct.add_theme_color_override("default_color", Color(0.88, 0.89, 0.91))
+	ct.text = credits_bbcode(_credits_text())
+	cv.add_child(ct)
+	var cdone := _menu_button("Done", paint)
+	cdone.pressed.connect(_close_credits)
+	cv.add_child(cdone)
+
+
+var credits_panel: Control = null
+const CREDITS_PATHS := ["res://data/credits.md", "res://docs/CREDITS.md"]
+
+
+func _credits_text() -> String:
+	for p in CREDITS_PATHS:
+		if FileAccess.file_exists(p):
+			return FileAccess.get_file_as_string(p)
+	return "# Medway Drive credits\n\nSound effects by Kenney (www.kenney.nl), CC0.\n\nMap data © OpenStreetMap contributors, ODbL."
+
+
+## The credits file's Markdown as RichTextLabel BBCode: headings, **bold**, `code` as plain text, list bullets,
+## and wrapped source lines joined back into paragraphs. HTML comments (notes for whoever edits it) are left out.
+static func credits_bbcode(md: String) -> String:
+	var out := PackedStringArray()
+	var para := ""
+	var bold := RegEx.create_from_string("\\*\\*(.+?)\\*\\*")
+	var in_note := false
+	for raw in (md.replace("\r", "") + "\n").split("\n"):
+		var t := raw.strip_edges()
+		if in_note or t.begins_with("<!--"):
+			in_note = not t.ends_with("-->")
+			continue
+		t = t.replace("[", "[lb]").replace("`", "")
+		var heading := t.begins_with("#")
+		var item := t.begins_with("- ")
+		if t != "" and para != "" and not heading and not item:
+			para += " " + t
+			continue
+		if para != "":
+			out.append(bold.sub(para, "[b]$1[/b]", true))
+			para = ""
+		if t.begins_with("## "):
+			out.append("\n[font_size=21][b][color=#f2c230]%s[/color][/b][/font_size]" % t.substr(3))
+		elif heading:
+			out.append("[font_size=26][b]%s[/b][/font_size]" % t.lstrip("# "))
+		elif item:
+			para = "    •  " + t.substr(2)
+		elif t != "":
+			para = t
+		elif not out.is_empty() and out[out.size() - 1] != "":
+			out.append("")
+	return "\n".join(out)
+
+
+func _open_credits() -> void:
+	credits_panel.visible = true
+
+
+func _close_credits() -> void:
+	credits_panel.visible = false
+	_ui_sound("back")
+
+
+func _overlay(layer: CanvasLayer) -> Control:
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.visible = false
+	root.process_mode = Node.PROCESS_MODE_ALWAYS
+	layer.add_child(root)
+	var shade := ColorRect.new()
+	shade.color = Color(0.05, 0.06, 0.08, 0.6)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(shade)
+	return root
+
+
+func _overlay_box(root: Control, width: float) -> VBoxContainer:
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(center)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _box(Color(0.08, 0.09, 0.11, 0.96), Color(0.25, 0.27, 0.3), 1, 14))
+	center.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	v.custom_minimum_size = Vector2(width, 0)
+	panel.add_child(v)
+	return v
+
+
+func _menu_button(text: String, paint: Color) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(0, 48)
+	b.add_theme_font_size_override("font_size", 19)
+	b.add_theme_stylebox_override("normal", _box(Color.WHITE, Color.BLACK, 3, 8))
+	b.add_theme_stylebox_override("hover", _box(paint, Color.BLACK, 3, 8))
+	b.add_theme_stylebox_override("pressed", _box(paint.darkened(0.2), Color.BLACK, 3, 8))
+	b.add_theme_stylebox_override("focus", _box(Color(0, 0, 0, 0), paint, 3, 8))
+	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(st, Color.BLACK)
+	return b
+
+
+func _settings_grid(tabs: TabContainer, title: String) -> GridContainer:
+	var m := MarginContainer.new()
+	m.name = title
+	for side in ["left", "right", "top", "bottom"]:
+		m.add_theme_constant_override("margin_" + side, 16)
+	tabs.add_child(m)
+	# scrolls when a tab is taller than the window (Controls has 36 rows since 2.0.0)
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	m.add_child(sc)
+	var g := GridContainer.new()
+	g.columns = 2
+	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	g.add_theme_constant_override("h_separation", 24)
+	g.add_theme_constant_override("v_separation", 10)
+	sc.add_child(g)
+	return g
+
+
+func _settings_row(g: GridContainer, text: String, ctrl: Control) -> void:
+	var l := _label(text, 17, Color(0.9, 0.9, 0.9))
+	l.custom_minimum_size = Vector2(260, 0)
+	g.add_child(l)
+	ctrl.add_theme_font_size_override("font_size", 17)
+	# a bare tick box: the default theme's empty box is all but invisible on the dark panel, so say On / Off
+	if ctrl is CheckBox and (ctrl as CheckBox).text == "":
+		var cb := ctrl as CheckBox
+		cb.text = "On" if cb.button_pressed else "Off"
+		cb.toggled.connect(func(on: bool) -> void: cb.text = "On" if on else "Off")
+	g.add_child(ctrl)
+
+
+func _refresh_keys() -> void:
+	for a in _key_buttons:
+		_key_buttons[a].text = Controls.key_name(a)
+
+
+## Keys while paused or in settings: the new key for a rebind, or Esc to step back.
+func _catch_input(e: InputEvent) -> void:
+	if not (e is InputEventKey and e.pressed and not e.echo):
+		return
+	if rebinding != "":
+		if (e as InputEventKey).physical_keycode != KEY_ESCAPE:
+			Controls.rebind(rebinding, (e as InputEventKey).physical_keycode)
+		rebinding = ""
+		_refresh_keys()
+		get_viewport().set_input_as_handled()
+		return
+	if not get_tree().paused:
+		return
+	if e.is_action_pressed("pause"):
+		if settings_panel.visible:
+			_close_settings()
+		else:
+			_resume()
+		get_viewport().set_input_as_handled()
+
+
+func _pause() -> void:
+	if big_map.visible: toggle_big_map()
+	orbit_held = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().paused = true
+	pause_menu.visible = true
+
+
+func _resume() -> void:
+	if pause_menu.visible or settings_panel.visible:
+		_ui_sound("back")
+	pause_menu.visible = false
+	settings_panel.visible = false
+	get_tree().paused = false
+	if playing and car_entry and car_entry.camera_on_foot():
+		player.capture_mouse(true)
+
+
+func _quit_to_menu() -> void:
+	_resume()
+	_show_menu()
+
+
+func _open_settings(from_pause := false) -> void:
+	_settings_from_pause = from_pause
+	_refresh_keys()
+	pause_menu.visible = false
+	settings_panel.visible = true
+
+
+func _close_settings() -> void:
+	_ui_sound("back")
+	rebinding = ""
+	settings_panel.visible = false
+	if _settings_from_pause:
+		pause_menu.visible = true
+
+
+## Window mode, size and v-sync from the settings file.
+func _apply_display() -> void:
+	var mode := int(Settings.get_value("display", "mode"))
+	var w := get_window()
+	match mode:
+		1: w.mode = Window.MODE_FULLSCREEN
+		2: w.mode = Window.MODE_EXCLUSIVE_FULLSCREEN
+		_:
+			w.mode = Window.MODE_WINDOWED
+			var p := str(Settings.get_value("display", "resolution")).split("x")
+			if p.size() == 2:
+				var size := Vector2i(int(p[0]), int(p[1]))
+				var screen := DisplayServer.screen_get_usable_rect(w.current_screen).size
+				w.size = Vector2i(mini(size.x, screen.x), mini(size.y, screen.y))
+				w.move_to_center()
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if bool(Settings.get_value("display", "vsync")) else DisplayServer.VSYNC_DISABLED)
+
+# ---------- story, on foot, people, police and saves (1.5.0 - 2.0.0 integration, 1.9.0) ----------
+
+## Director, phone, wanted level, police, weapons and the mission engine, made once the HUD exists (_ready).
+func _setup_story() -> void:
+	# save key (rebindable through the input map; not hard-coded in logic)
+	if not InputMap.has_action("save_game"):
+		InputMap.add_action("save_game")
+		var k := InputEventKey.new()
+		k.physical_keycode = KEY_F5
+		InputMap.action_add_event("save_game", k)
+	director = Director.new(); director.name = "Director"; add_child(director); director.setup(self)
+	director.scene_started.connect(_on_scene_started)
+	director.scene_finished.connect(_on_scene_finished)
+	phone = Phone.new(); phone.name = "Phone"; add_child(phone); phone.setup(self)
+	wanted = Wanted.new(); wanted.name = "Wanted"; add_child(wanted); wanted.setup(self)
+	police = Police.new(); police.name = "Police"; add_child(police); police.setup(self)
+	weapons = Weapons.new(); weapons.name = "Weapons"; add_child(weapons); weapons.setup(self)
+	police.busted.connect(_on_busted)
+	weapons.player_down.connect(_on_player_down)
+	missions = Missions.new(); missions.name = "Missions"; add_child(missions); missions.setup(self)
+	garage = Garage.new(); garage.name = "Garage"; add_child(garage); garage.setup(self)
+	# torch and inventory (scripts/inventory.gd INTEGRATION): the hardware shop sells the story's kit
+	inventory = Inventory.new(); inventory.name = "Inventory"; add_child(inventory); inventory.setup(self)
+	shop = Shop.new(); shop.name = "Shop"; add_child(shop); shop.setup(self)
+	damage_fx = DamageFx.new(); damage_fx.name = "DamageFx"; add_child(damage_fx); damage_fx.setup(self)
+	missions.mission_passed.connect(func(_id: String, _earned: int) -> void:
+		if not autotest and SaveGame.can_save(self):
+			SaveGame.save(self))
+	# police: the PIT's on-screen telegraph (scripts/police.gd pit_warning), with a siren yelp from that unit
+	police.pit_warning.connect(_on_pit_warning)
+	_setup_sound()
+	# mission markers, the scripted patrol and story places on the minimap (drawn over it by a child control)
+	_mm_overlay = Control.new()
+	_mm_overlay.name = "MissionMarks"
+	_mm_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_mm_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mm_overlay.draw.connect(_draw_minimap_extras)
+	minimap.add_child(_mm_overlay)
+
+
+var _mm_overlay: Control = null
+var _yelp: AudioStreamPlayer3D = null
+var _npc_step_ms := 0
+
+
+## Sound (scripts/audio/audio_manager.gd) and voiced dialogue (scripts/voice_player.gd), made once everything they
+## listen to exists: traffic, daynight, car_entry, player and melee (_setup_world), and director, phone, wanted,
+## police, weapons and missions (_setup_story). Settings.setup_audio() made the buses first.
+func _setup_sound() -> void:
+	audio = AudioManager.new()
+	add_child(audio)
+	audio.setup(self)     # engine, tyres, wind, traffic, sirens, ambience, radio, footsteps, doors, punches, shots
+	audio.radio.station_changed.connect(func(_i: int, t: String) -> void: _message(t))
+	missions.mission_passed.connect(func(_id: String, _earned: int) -> void: audio.mission_passed())
+	missions.mission_failed.connect(func(_id: String, reason: String) -> void:
+		if reason != "Busted":      # police.busted has already played the busted sting
+			audio.mission_failed())
+	voice = VoicePlayer.new()
+	voice.name = "Voice"
+	add_child(voice)
+	voice.setup(self)
+	voice.attach(missions, director, phone)   # "say" lines, scene lines, phone calls (Phone bus), in-car reverb
+	# the town quietens under a voiced line (voice_player.gd ducks the Music bus itself)
+	voice.line_started.connect(func(_id: String, _sp: String, _s: float) -> void: audio.duck(true))
+	voice.line_finished.connect(func(_id: String) -> void: audio.duck(false))
+	for root in [menu, pause_menu, settings_panel, credits_panel]:
+		_hook_ui_sounds(root)
+
+
+## Menu sounds on every button under root: a click when pressed, a tick when keyboard or pad focus moves to it.
+## The buttons that step back (Done, Resume, Back to the start menu) sound "back" from their handlers instead.
+func _hook_ui_sounds(root: Node) -> void:
+	if root == null:
+		return
+	for b in root.find_children("", "BaseButton", true, false):
+		if b.has_meta(&"ui_sound"):
+			continue
+		b.set_meta(&"ui_sound", true)
+		if not (b is Button and (b as Button).text in ["Done", "Resume", "Back to the start menu"]):
+			(b as BaseButton).pressed.connect(_ui_sound.bind("click"))
+		(b as BaseButton).focus_entered.connect(_ui_focus_sound)
+
+
+func _ui_sound(kind: String) -> void:
+	if audio != null:
+		audio.ui(kind)
+
+
+func _ui_focus_sound() -> void:
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_ui_sound("select")
+
+
+## Police lining up a PIT (scripts/police.gd pit_warning): the on-screen hint and a siren yelp from that unit.
+func _on_pit_warning(c: Node3D, _side: int) -> void:
+	_message("Police lining up to spin you: brake or swerve!")
+	if audio == null or c == null or not is_instance_valid(c) or not c.is_inside_tree():
+		return
+	if _yelp == null or not is_instance_valid(_yelp):
+		_yelp = AudioStreamPlayer3D.new()
+		_yelp.name = "PitYelp"
+		_yelp.bus = AudioManager.BUS_SFX
+		_yelp.unit_size = 10.0
+		_yelp.max_distance = 160.0
+		_yelp.volume_db = 2.0
+		_yelp.stream = audio.stream("siren_wail")
+		c.add_child(_yelp)
+	elif _yelp.get_parent() != c:
+		_yelp.reparent(c, false)
+	_yelp.position = Vector3(0, 1.6, 0)
+	# two quick rising whoops of the wail: the "yelp" a unit gives before it moves in
+	_yelp.pitch_scale = 0.9
+	_yelp.play(0.0)
+	var tw := _yelp.create_tween()
+	for i in 2:
+		tw.tween_property(_yelp, "pitch_scale", 1.7, 0.28).from(0.9)
+	tw.tween_callback(_yelp.stop)
+
+
+## Footsteps of anyone but the player (pedestrians, guards, crews, Kit, ghosts): the characters' code calls this
+## on a figure's footfall, or hooks a figure once with hook_footsteps(). Only within 25 m of the camera and at
+## most one every 0.12 s overall, so a crowd never floods the sound pool. surface "" asks audio.foot_surface_probe.
+func npc_footstep(pos: Vector3, running := false, surface := "") -> void:
+	if audio == null or cam == null or not playing:
+		return
+	if pos.distance_squared_to(cam.global_position) > 625.0:
+		return
+	var now := Time.get_ticks_msec()
+	if now - _npc_step_ms < 120:
+		return
+	_npc_step_ms = now
+	var s := surface
+	if s == "" and audio.foot_surface_probe.is_valid():
+		s = str(audio.foot_surface_probe.call(pos))
+	audio.footstep(pos, s if s != "" else "pavement", running)
+
+
+## Play npc_footstep() on every footfall of a figure (scripts/figure.gd signal footstep). Safe to call more than
+## once; the player's own figure is skipped (audio_manager.gd hooks it itself, with breathing when sprinting).
+func hook_footsteps(fig: Node3D, running := false) -> void:
+	if fig == null or not fig.has_signal("footstep") or fig.has_meta(&"step_sound"):
+		return
+	if player != null and fig == player.get("figure"):
+		return
+	fig.set_meta(&"step_sound", true)
+	fig.connect("footstep", func(_side: int) -> void:
+		if is_instance_valid(fig) and fig.is_inside_tree():
+			npc_footstep(fig.global_position, running))
+
+
+func _draw_minimap_extras() -> void:
+	if car == null or _mm_overlay == null:
+		return
+	var ov := _mm_overlay
+	var mv := map_vehicle()
+	var cp := mv.global_position
+	var f: Vector3 = mv.fwd()
+	var ang := atan2(f.x, -f.z)
+	ov.draw_set_transform(ov.size * 0.5, -ang, Vector2(0.3, 0.3))
+	var c2 := Vector2(cp.x, cp.z)
+	if missions != null:
+		for mk in missions.get_map_markers():
+			ov.draw_circle(mk.pos - c2, 26.0 if mk.goal else 18.0, mk.color)
+		for pq in missions.patrol_positions():
+			ov.draw_circle(pq - c2, 14.0, Color(0.2, 0.4, 1.0))
+	for k in story_spots:
+		var sp: Vector3 = story_spots[k][0]
+		var q := Vector2(sp.x, sp.z) - c2
+		if q.length() < 900.0:
+			ov.draw_rect(Rect2(q - Vector2(14, 14), Vector2(28, 28)), Color(0.95, 0.3, 0.3))
+	if garage != null:
+		var gq: Vector2 = garage.map_pos() - c2
+		if gq.length() < 900.0:
+			ov.draw_rect(Rect2(gq - Vector2(12, 12), Vector2(24, 24)), Garage.MAP_COLOUR)
+	if shop != null:
+		var hq: Vector2 = shop.map_pos() - c2
+		if hq.length() < 900.0:
+			ov.draw_rect(Rect2(hq - Vector2(12, 12), Vector2(24, 24)), Shop.MAP_COLOUR)
+	if car_entry != null and car_entry.camera_on_foot():
+		var pp := player.global_position
+		ov.draw_circle(Vector2(pp.x, pp.z) - c2, 12.0, Color.WHITE)
+	ov.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Mission hook (scripts/missions.gd step 6): the player's car is wrecked (car.gd damage reached 100, or it lay
+## on its roof or side for 6 s). Placing the car again (restart, reset, another car taken) repairs it.
+func player_car_destroyed() -> bool:
+	return car != null and bool(car.get("wrecked"))
+
+
+var mission_vehicles := {}        # mission vehicle id -> the car_entry shell standing for it
+
+## Mission hook (scripts/missions.gd step 8, "spawn_vehicle" steps): a car of `style` parked at pos facing yaw
+## (CarModel bodies face +Z, so the nose points along (sin yaw, 0, cos yaw)), standing on whatever is under pos
+## (road deck, kerb or ground). It is a car_entry shell, so the player gets in it like any parked car. The same
+## id again replaces the earlier one if it is still standing there unused. Returns the shell (StaticBody3D), or
+## null if the style is not a drivable one.
+func spawn_mission_vehicle(id: String, style: String, pos: Vector3, yaw: float) -> Node3D:
+	if car_entry == null or not CarModel.STYLES.has(style):
+		push_warning("spawn_mission_vehicle: %s is not a drivable style" % style)
+		return null
+	var old = mission_vehicles.get(id)
+	if old != null and is_instance_valid(old):
+		car_entry.shells.erase(old)
+		(old as StaticBody3D).collision_layer = 0     # queue_free leaves its box in the world until the frame ends
+		(old as Node).queue_free()
+	var q := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 6.0, pos + Vector3.DOWN * 6.0, Layers.SOLID)
+	# stand on the ground, not on a car: shells and parked-car boxes are on the WORLD layer too
+	var ex: Array[RID] = [car.get_rid()]
+	if player != null:
+		ex.append(player.get_rid())
+	for s in car_entry.shells:
+		if is_instance_valid(s):
+			ex.append(s.get_rid())
+	if old != null and is_instance_valid(old):
+		ex.append((old as StaticBody3D).get_rid())
+	var hit := {}
+	for _try in 6:
+		q.exclude = ex
+		hit = get_world_3d().direct_space_state.intersect_ray(q)
+		var co = hit.get("collider")
+		# a repeated sibling name comes back as "@CarShell@123", so match by containing
+		var nm := String((co as Node).name) if co is Node else ""
+		if hit.is_empty() or not (co is StaticBody3D and (nm.contains("ParkedCars") or nm == "Parked" or nm.contains("CarShell"))):
+			break
+		ex.append((co as StaticBody3D).get_rid())
+		hit = {}
+	var at := pos
+	if not hit.is_empty():
+		at = hit.position     # else keep pos (missions passes the terrain height)
+	var st: Dictionary = CarModel.STYLES[style]
+	var paint := Color.html(String(st.get("colour", "#e8e8e8"))).srgb_to_linear()
+	var sb: StaticBody3D = car_entry._make_shell(style, paint, Transform3D(Basis(Vector3.UP, yaw), at))
+	sb.set_meta("mission_id", id)
+	mission_vehicles[id] = sb
+	return sb
+
+
+## A new start, a teleport or a restart: nobody left lying in the road, no wanted level carried over.
+func _reset_world_people() -> void:
+	if pedestrians: pedestrians.clear()
+	if ragdolls: ragdolls.clear_all()
+	if melee: melee.clear_all()
+	if wanted: wanted.clear()
+	if police: police.clear()
+	if weapons: weapons.clear_marks()
+	if inventory: inventory.close_ui()
+	if shop: shop.close_menu()
+	_clear_story_systems()
+
+
+## Menu return and every teleport: back outside, nobody climbing, guards, ghosts, crews and the switch gone.
+## (A running mission re-makes what its checkpoint needs once the spawn has finished: missions.gd "sys".)
+func _clear_story_systems() -> void:
+	if interiors: interiors.abort()
+	if climb: climb.cancel()
+	if stealth: stealth.end()
+	if ghosts: ghosts.clear()
+	if crew_switch: crew_switch.clear()
+	if crews: crews.clear()
+	if garage: garage.close_menu()
+
+
+## A walker knocked down by a car: if it was the player's car, that is a crime.
+func _on_person_knocked(_index: int, by_car: bool, speed: float) -> void:
+	if wanted == null or not by_car or not car_entry.driving():
+		return
+	if car.linear_velocity.length() > 2.5 and speed > 2.5:
+		wanted.report("hit_person", car.global_position)
+
+
+func _on_melee_hit(attacker: int, _target: int, _damage: float, _kind: String) -> void:
+	if wanted != null and attacker == melee.player_id and melee.player_id >= 0:
+		wanted.report("assault", player.global_position)
+
+
+func _on_busted() -> void:
+	if missions != null and not (missions.active as Dictionary).is_empty():
+		missions.fail("Busted")
+	elif missions != null:
+		missions._set_money(maxi(0, missions.money() - 50))
+		_message("Busted! Fined £50")
+
+
+func _on_player_down() -> void:
+	_message("You went down.")
+	if missions != null and not (missions.active as Dictionary).is_empty():
+		missions.fail("You went down")
+	weapons.heal_player()
+	var pp := player.global_position
+	var n := nearest_road(Vector2(pp.x, pp.z), 2, false)
+	if not n.is_empty():
+		player.place(Vector3(n.point.x, n.h + 0.3, n.point.y), player.yaw)
+
+
+## Scenes (director.gd): the car holds still and the HUD hides; at the end the game camera cuts back.
+func _on_scene_started(_id: String) -> void:
+	_scene_auto_input = car.auto_input
+	car.auto_input = true
+	car.throttle_in = 0.0
+	car.steer_in = 0.0
+	car.brake_in = 1.0
+	car.handbrake = true
+	hud.visible = false
+
+
+func _on_scene_finished(_id: String, _skipped: bool) -> void:
+	car.auto_input = _scene_auto_input
+	car.brake_in = 0.0
+	car.handbrake = false
+	hud.visible = playing
+	_snap_camera()
+
+
+## The menu's story slots: continue (or start the next chapter), or a new story in that slot.
+func _start_story(slot_n: int, fresh: bool) -> void:
+	_release_stream_hold()
+	traffic.clear()
+	_reset_world_people()
+	menu.visible = false
+	hud.visible = true
+	playing = true
+	load_t = 0.0
+	load_bar.value = 0.0
+	place_lbl.text = "Story"
+	var ok: bool = missions.new_story(slot_n) if fresh else missions.continue_story(slot_n)
+	if inventory: inventory.set_story_mode(ok)     # story kit is bought at the hardware shop and kept in the slot
+	if not ok:    # the story is finished: free roam, keeping that slot's money
+		_start(0)
+
+
+## Continue the saved game (scripts/savegame.gd): place, car, hour, story slot, money and weapons.
+func _continue_game() -> void:
+	var d := SaveGame.load_data()
+	if d.is_empty():
+		return
+	var sp := SaveGame.spawn_of(d)
+	_release_stream_hold()
+	traffic.clear()
+	menu.visible = false
+	hud.visible = true
+	playing = true
+	load_t = 0.0
+	load_bar.value = 0.0
+	place_lbl.text = String(sp.name)
+	_spawn_yaw = float(sp.yaw)
+	_spawn_on_foot = bool(sp.on_foot)
+	if inventory: inventory.set_story_mode(int(d.story.slot) > 0)
+	SaveGame.apply(self, d, true)      # sets the car, hour, slot, money, weapons, then _spawn_at(place)
+
+
+func _save_game() -> void:
+	if SaveGame.can_save(self) and SaveGame.save(self):
+		_message("Game saved")
+	else:
+		_message("Can't save now (wanted, or in the middle of a job)")
+	_refresh_menu_saves()
+
+
+func _refresh_menu_saves() -> void:
+	if continue_btn != null:
+		continue_btn.visible = SaveGame.has_save()
+		continue_btn.text = SaveGame.summary()
+	for i in _story_btns.size():
+		_story_btns[i].text = Settings.slot_summary(i + 1)
+
+
+# ---------- street furniture (Blender props, tools/blender/props.py) and glowing materials ----------
+
+const PROP_FILES := ["litter_bin", "pillar_box", "bus_shelter", "chevron_board", "keep_left_bollard"]
+const PROP_RANGE := {"litter_bin": 180.0, "pillar_box": 180.0, "bus_shelter": 300.0, "chevron_board": 350.0, "keep_left_bollard": 300.0}
+const BIN_ROADS := ["residential", "unclassified", "living_street", "tertiary", "secondary", "primary"]
+const SHELTER_ROADS := ["secondary", "primary", "tertiary"]
+static var prop_mesh := {}          # model -> Mesh with the game's materials (filled on the main thread)
+var glow_mats := {}                 # glow_* / sig_* key -> shared StandardMaterial3D
+var _glow_t := 0.0
+var _glass_mat: StandardMaterial3D = null
+
+
+func _glow(key: String, albedo: String, emission: String, energy: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.resource_name = key
+	m.albedo_color = Color(albedo)
+	m.roughness = 0.4
+	m.emission_enabled = emission != ""
+	if emission != "":
+		m.emission = Color(emission)
+		m.emission_energy_multiplier = energy
+	glow_mats[key] = m
+	return m
+
+
+## Load the prop models once and give every surface its game material (one shared material per key).
+func _warm_props() -> void:
+	_glow("glow_amber", "#f0a020", "#ffa418", 2.0)
+	_glow("glow_lamp", "#f6e7c0", "#ffd890", 0.0)
+	_glow("glow_bollard", "#f4f4f0", "#ffffff", 0.0)
+	_glow("glow_sign_blue", "#1f55b0", "#2a64d0", 0.0)
+	_glow("glow_advert", "#dfe6ea", "#f2f6ff", 0.0)
+	# signal lenses are lit day and night (each signal group would need its own set to change aspect)
+	_glow("sig_red", "#5a0a0c", "#ff2010", 3.0)
+	_glow("sig_amber", "#5a3a08", "#ffa000", 0.0)
+	_glow("sig_green", "#0a4028", "#20ffa0", 3.0)
+	_glass_mat = StandardMaterial3D.new()
+	_glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_glass_mat.albedo_color = Color(0.75, 0.82, 0.86, 0.25)
+	_glass_mat.roughness = 0.1
+	for nm in PROP_FILES:
+		var path := "res://assets/models/%s.glb" % nm
+		if not ResourceLoader.exists(path):
+			continue
+		var ps: PackedScene = load(path)
+		if ps == null:
+			continue
+		var inst := ps.instantiate()
+		var found: Array = inst.find_children("*", "MeshInstance3D", true, false)
+		if not found.is_empty():
+			var mesh: Mesh = (found[0] as MeshInstance3D).mesh.duplicate()
+			for s in mesh.get_surface_count():
+				var src := mesh.surface_get_material(s)
+				var key: String = src.resource_name if src else ""
+				var m: Material = null
+				if glow_mats.has(key):
+					m = glow_mats[key]
+				elif key == "glass":
+					m = _glass_mat
+				elif key != "":
+					m = LmChatham._m(String(LmChatham.BLENDER_MATS.get(key, key)))
+				if m != null:
+					mesh.surface_set_material(s, m)
+			prop_mesh[nm] = mesh
+		inst.free()
+
+
+## Night lighting of the shared glowing materials (DayNight.night), the Belisha flash; a few times a second.
+func _glow_tick(dt: float) -> void:
+	_glow_t += dt
+	if glow_mats.is_empty() or fmod(_glow_t, 0.1) > dt:
+		return
+	var night: float = daynight.night if daynight else 0.0
+	(glow_mats["glow_amber"] as StandardMaterial3D).emission_energy_multiplier = 2.0 if fmod(_glow_t, 1.0) < 0.5 else 0.0
+	(glow_mats["glow_lamp"] as StandardMaterial3D).emission_energy_multiplier = 1.5 * night
+	(glow_mats["glow_bollard"] as StandardMaterial3D).emission_energy_multiplier = 0.4 * night
+	(glow_mats["glow_sign_blue"] as StandardMaterial3D).emission_energy_multiplier = 0.6 * night
+	(glow_mats["glow_advert"] as StandardMaterial3D).emission_energy_multiplier = 0.6 * night
+
+
+## Street furniture by rule for one tile (worker thread; reads only res and the prop meshes): litter bins and
+## pillar boxes along pavements, bus shelters along A and B roads, chevron boards round roundabout islands.
+## The map data has no bus stop, post box or signal points, so the spacing is the rule. One MultiMesh per model
+## per 250 m block, no collision.
+func _street_furniture(res: Dictionary) -> Node3D:
+	if prop_mesh.is_empty():
+		return null
+	var segs: PackedFloat32Array = res.segs
+	var roads: Array = res.roads
+	var grid: Dictionary = res.grid
+	var S := TileBuilder.SEG
+	var acc := {}                 # road index -> metres walked along it so far
+	var marks := {}               # road index -> next placement at
+	var out := {}                 # [model, block] -> Array of Transform3D
+	var rings := {}               # roundabout road index -> [sum Vector2, count, PackedVector2Array of points, width]
+	for si in segs.size() / S:
+		var o := si * S
+		var ri := int(segs[o + 4])
+		var road: Array = roads[ri]
+		var ty: String = road[2]
+		var a := Vector2(segs[o], segs[o + 1])
+		var b := Vector2(segs[o + 2], segs[o + 3])
+		var L := a.distance_to(b)
+		if L < 0.5:
+			continue
+		if Traffic.is_rb(road):
+			if not rings.has(ri):
+				rings[ri] = [Vector2.ZERO, 0, PackedVector2Array(), float(road[3])]
+			var rg: Array = rings[ri]
+			rg[0] += a
+			rg[1] += 1
+			(rg[2] as PackedVector2Array).append(a)
+			continue
+		if ty not in BIN_ROADS:
+			continue
+		var w: float = float(road[3])
+		var spacing := 110.0 if ty in ["primary", "secondary", "tertiary"] else 150.0
+		var s0: float = acc.get(ri, 0.0)
+		var nxt: float = marks.get(ri, 40.0 + fmod(float(ri) * 37.0, 60.0))
+		while nxt < s0 + L:
+			var t := (nxt - s0) / L
+			var count := int(nxt / spacing)
+			var model := "litter_bin"
+			var off := w * 0.5 + 1.0
+			if ty in SHELTER_ROADS and count % 4 == 2:
+				model = "bus_shelter"
+				off = w * 0.5 + 2.2
+			elif ty not in ["primary", "secondary"] and count % 3 == 1:
+				model = "pillar_box"
+			var d := (b - a) / L
+			var left := Vector2(d.y, -d.x)
+			var sgn := 1.0 if (count % 2 == 0 or model == "bus_shelter") else -1.0
+			var q := a.lerp(b, t) + left * sgn * off
+			var y := lerpf(segs[o + 5], segs[o + 6], t) + 0.12
+			if _prop_clear(q, ri, segs, roads, grid) and absf(y - Terrain.height(q.x, q.y)) < 2.5:
+				var face := -left * sgn            # the working face (+Z) looks at the road
+				var xf := Transform3D(Basis(Vector3.UP, atan2(face.x, face.y)), Vector3(q.x, y, q.y))
+				_prop_add(out, model, xf)
+			nxt += spacing
+		acc[ri] = s0 + L
+		marks[ri] = nxt
+	# chevron boards facing the approaches round each roundabout island
+	for ri in rings:
+		var rg: Array = rings[ri]
+		if int(rg[1]) < 5:
+			continue
+		var c: Vector2 = rg[0] / float(rg[1])
+		var pts: PackedVector2Array = rg[2]
+		var r := 0.0
+		for p in pts:
+			r += p.distance_to(c)
+		r /= pts.size()
+		var spread := 0.0
+		for p in pts:
+			spread = maxf(spread, absf(p.distance_to(c) - r))
+		var island := r - float(rg[3]) * 0.5 - 1.0
+		if r < 9.0 or r > 45.0 or spread > r * 0.3 or island < 2.5:
+			continue
+		var y := Terrain.height(c.x, c.y)
+		for k in 4:
+			var dir := Vector2.from_angle(k * PI * 0.5 + 0.4)
+			var q := c + dir * island
+			_prop_add(out, "chevron_board", Transform3D(Basis(Vector3.UP, atan2(dir.x, dir.y)), Vector3(q.x, y, q.y)))
+	if out.is_empty():
+		return null
+	var root := Node3D.new()
+	root.name = "StreetFurniture"
+	for gk in out:
+		var list: Array = out[gk]
+		var mid := Vector3((gk[1].x + 0.5) * 250.0, 0.0, (gk[1].y + 0.5) * 250.0)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = prop_mesh[gk[0]]
+		mm.instance_count = list.size()
+		for n in list.size():
+			var xf: Transform3D = list[n]
+			xf.origin -= mid
+			mm.set_instance_transform(n, xf)
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.position = mid
+		mmi.visibility_range_end = PROP_RANGE.get(gk[0], 200.0)
+		mmi.visibility_range_end_margin = 20.0
+		if gk[0] != "bus_shelter":
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mmi)
+	return root
+
+
+static func _prop_add(out: Dictionary, model: String, xf: Transform3D) -> void:
+	if not prop_mesh.has(model):
+		return
+	var gk := [model, Vector2i(floori(xf.origin.x / 250.0), floori(xf.origin.z / 250.0))]
+	if not out.has(gk):
+		out[gk] = []
+	out[gk].append(xf)
+
+
+## Not on another road's carriageway (junction mouths, slip roads).
+static func _prop_clear(q: Vector2, own: int, segs: PackedFloat32Array, roads: Array, grid: Dictionary) -> bool:
+	var S := TileBuilder.SEG
+	var cx := floori(q.x / 40.0)
+	var cz := floori(q.y / 40.0)
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			var k := Vector2i(cx + dx, cz + dz)
+			if not grid.has(k):
+				continue
+			for si in grid[k]:
+				var o := int(si) * S
+				var ri := int(segs[o + 4])
+				var w: float = float(roads[ri][3])
+				var c := Geometry2D.get_closest_point_to_segment(q, Vector2(segs[o], segs[o + 1]), Vector2(segs[o + 2], segs[o + 3]))
+				var lim := w * 0.5 + (0.4 if ri == own else 2.0)
+				if q.distance_to(c) < lim:
+					return false
+	return true

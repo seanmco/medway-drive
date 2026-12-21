@@ -47,10 +47,14 @@ func run():
 	other.position=Vector3(-6,0,-4)
 	other.speed=6
 	other.rotation.y=PI*0.75
+	other.cur_rb=true
+	other.f2=Vector2(1,-1).normalized()
 	sys.cars.append(car)
 	sys.cars.append(other)
-	assert(sys._target_speed(car,Vector3(100,0,100))==0)
+	sys._cache()
+	assert(sys._target_speed(car,0,Vector3(100,0,100))==0)
 	sys.cars.pop_back()
-	assert(sys._target_speed(car,Vector3(100,0,100))>0)
+	sys._cache()
+	assert(sys._target_speed(car,0,Vector3(100,0,100))>0)
 	print("PASS navigation graph, M2, tunnel, exits 1-3, give way and release")
 	quit()

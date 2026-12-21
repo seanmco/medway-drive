@@ -1,0 +1,67 @@
+{
+	"id": "taxi_gillingham_1",
+	"title": "Taxi: Gillingham station to Priestfield, Redfern Avenue",
+	"kind": "side",
+	"category": "taxi",
+	"town": "Gillingham",
+	"giver": "Pip's Cabs dispatch",
+	"summary": "Pick up at Gillingham station, drop at Priestfield, Redfern Avenue (0.9 km by road).",
+	"start": {
+		"x": 1382.2,
+		"z": 398.5,
+		"radius": 25.0,
+		"label": "Gillingham station"
+	},
+	"route_m": 876,
+	"fail": {
+		"car_destroyed": true
+	},
+	"steps": [
+		{
+			"type": "phone_text",
+			"from": "Pip's Cabs",
+			"text": "Fare at Gillingham station for Priestfield, Redfern Avenue. Meter's running."
+		},
+		{
+			"type": "goto",
+			"x": 1382.2,
+			"z": 398.5,
+			"radius": 18.0,
+			"label": "Stop at Gillingham station to pick up the passenger",
+			"vehicle": "car",
+			"stop": true
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Priestfield, mate, quick as you like. Come on you Gills!",
+			"time": 5.0
+		},
+		{
+			"type": "checkpoint",
+			"name": "Passenger in"
+		},
+		{
+			"type": "drive_to",
+			"x": 2161.2,
+			"z": 581.6,
+			"radius": 15.0,
+			"label": "Take the passenger to Priestfield, Redfern Avenue",
+			"vehicle": "car",
+			"stop": true,
+			"time": 135.0,
+			"fail_text": "Too slow. The passenger got out and walked"
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Cheers. If we win, I'll tell everyone it was the lucky taxi.",
+			"time": 4.5
+		},
+		{
+			"type": "payout",
+			"amount": 7,
+			"label": "fare"
+		}
+	]
+}

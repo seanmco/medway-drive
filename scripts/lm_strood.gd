@@ -14,6 +14,7 @@ const SKIP: Array[Vector2] = [
 	Vector2(-363.6, -1799.3),   # Kings Arms, Upnor
 	Vector2(-3868.8, 1157.5),   # Cineworld, Medway Valley Leisure Park
 	Vector2(-2146.6, -1206.5),  # English Martyrs, Frindsbury Road
+	Vector2(-185.7, -1891.1),   # Upnor Castle (Blender model)
 ]
 
 ## Photo-textured surfaces (CC0 sets in assets/tex): [texture, repeats per metre, tint r, g, b].
@@ -73,11 +74,14 @@ static func factories(key: String) -> Array:
 		"-2_-2":
 			out = [func(): return _all_saints()]
 		"-3_0":
-			out = [func(): return _temple_manor()]
+			out = [func(): return LmChatham._blender("temple_manor.glb", "Temple Manor", -2813.7, 5.6, 63.7,
+				[-2823.8, 58.9, -2819.3, 58.94, -2819.3, 57.22, -2813.5, 57.3, -2813.5, 59.0, -2803.5, 59.1, -2803.6, 68.6, -2823.9, 68.3], 9.9)]
 		"-6_2":
 			out = [func(): return _cuxton()]
 		"-1_-2":
-			out = [func(): return _tudor_rose(), func(): return _kings_arms(), func(): return _upnor_castle(), func(): return _upnor_fronts()]
+			out = [func(): return _tudor_rose(), func(): return _kings_arms(), func(): return LmChatham._blender("upnor_castle.glb", "Upnor Castle", -200.0, -1.4, -1870.0,
+				[-185.7, -1891.1, -212.6, -1900.3, -221.1, -1875.7, -229.9, -1850.2, -208.8, -1843.0, -203.3, -1841.1, -168.6, -1860.2], 28.3),
+func(): return _upnor_fronts()]
 		"-4_-1":
 			out = [func(): return _leisure_centre()]
 		"-4_1":
@@ -501,70 +505,6 @@ static func _cuxton() -> Node3D:
 	return Landmarks._batch(k, "St Michael Cuxton")
 
 
-# ---------------------------------------------------------------- Temple Manor
-
-## Temple Manor, Knight Road: the 13th-century Templars' hall of pale flint and ragstone rubble with stone
-## lancets under a steep old brown-tiled roof, with 17th-century red brick additions at both ends (the taller
-## gabled block on the west, a lower hipped one with a glazed white upper room on the east), a brick stack on
-## the ridge, and a timber stair and tiled porch up to the first-floor hall on the lawn side.
-## u runs west, v north.
-static func _temple_manor() -> Node3D:
-	var k := _kit(Vector2(-2813.70, 63.70), Vector2(-0.9999, -0.0148), 5.6)
-	var brick := m("brick_red")
-	var tile := m("tile_brown")
-	var rag := m("rag_pale")
-	# stone hall
-	_blk(k, -6.2, 4.2, -4.3, 4.3, -0.6, 5.6, rag)
-	_gable(k, -6.2, 4.2, -4.6, 4.6, 5.6, 3.6, tile)
-	for u: float in [-4.6, -1.8]:
-		_swin(k, u, 3.0, 0.45, 1.7, 4.3, 1.0)
-		_swin(k, u, 3.0, 0.45, 1.7, -4.3, -1.0)
-	_swin(k, 1.4, 3.0, 0.45, 1.7, -4.3, -1.0)
-	for u: float in [-4.6, -1.8, 1.4]:
-		_win(k, u, 0.5, 0.3, 0.9, -4.36)
-	_swin(k, -3.0, 0.3, 1.2, 1.5, 4.3, 1.0, false, true, "", "dark")
-	# west brick block, gables to north and south
-	_blk(k, 4.2, 10.1, -4.75, 4.75, -0.6, 7.0, brick)
-	_gable(k, 4.0, 10.3, -4.8, 4.8, 7.0, 2.9, tile, true)
-	_gwall(k, 4.0, 10.3, -4.8, 4.8, 7.0, 2.9, brick, true)
-	for v: float in [-4.75, 4.75]:
-		var sv := signf(v)
-		for lvl: float in [1.2, 3.9, 6.0]:
-			_swin(k, 7.15, lvl, 1.9 if lvl < 5.0 else 1.2, 1.1, v, sv, false, false, m("paint"))
-		_blk(k, 4.2, 10.1, minf(v, v + sv * 0.06), maxf(v, v + sv * 0.06), 3.1, 3.3, brick, false)
-		_blk(k, 4.2, 10.1, minf(v, v + sv * 0.06), maxf(v, v + sv * 0.06), 5.5, 5.7, brick, false)
-	for lvl: float in [1.2, 3.9]:
-		_swin(k, 0.0, lvl, 1.9, 1.1, 10.1, 1.0, true, false, m("paint"))
-	# east brick addition, lower, hipped, with the glazed upper room
-	_blk(k, -10.1, -6.2, -4.0, 4.0, -0.6, 4.6, brick)
-	_hip(k, -10.4, -5.9, -4.3, 4.3, 4.6, 2.6, tile, 0.12)
-	_blk(k, -10.18, -6.2, -4.08, 4.08, 3.0, 4.3, m("paint"), false)
-	_win(k, 0.0, 3.15, 6.6, 1.0, -10.2, true, "glass")
-	_win(k, -8.2, 3.15, 3.0, 1.0, 4.1, false, "glass")
-	_win(k, -8.2, 3.15, 3.0, 1.0, -4.1, false, "glass")
-	_win(k, 0.0, 0.0, 1.0, 2.0, -10.16, true)
-	# brick stack on the ridge where the hall meets the west block
-	_blk(k, 3.4, 4.6, -0.6, 0.6, 7.0, 11.2, brick, false)
-	_blk(k, 3.3, 4.7, -0.7, 0.7, 11.2, 11.4, brick, false)
-	_blk(k, 3.6, 4.4, -0.4, 0.4, 11.4, 11.9, brick, false)
-	# timber stair and porch to the first-floor door (north side)
-	var tm := m("timber")
-	_blk(k, 0.2, 2.6, 4.3, 6.3, 2.5, 2.7, tm, false)
-	for u: float in [0.3, 2.5]:
-		_blk(k, u - 0.08, u + 0.08, 6.14, 6.3, 0.0, 4.6, tm, false)
-		_blk(k, u - 0.08, u + 0.08, 4.3, 4.46, 2.7, 4.6, tm, false)
-	_blk(k, 0.2, 2.6, 6.2, 6.3, 3.5, 3.6, tm, false)
-	_blk(k, 0.2, 2.6, 6.2, 6.3, 4.5, 4.62, tm, false)
-	_gable(k, 0.0, 2.8, 4.3, 6.6, 4.6, 1.2, tile, true)
-	_win(k, 1.4, 2.7, 1.0, 1.9, 4.36, false, m("door_oak"))
-	for i in 6:
-		_blk(k, 2.6 + i * 0.45, 3.05 + i * 0.45, 5.2, 6.3, 2.25 - i * 0.42, 2.45 - i * 0.42, tm, false)
-	for i in 3:
-		_blk(k, 2.9 + i * 0.9, 3.0 + i * 0.9, 6.22, 6.3, 2.2 - i * 0.84, 3.3 - i * 0.84, tm, false)
-	_win(k, 1.4, 0.0, 1.5, 1.6, 4.36)
-	return Landmarks._batch(k, "Temple Manor")
-
-
 # ---------------------------------------------------------------- Upnor
 
 ## The Tudor Rose, Upnor High Street: white-rendered pub under an old brown tiled roof with white attic
@@ -647,127 +587,6 @@ static func _kings_arms() -> Node3D:
 	k.cyl(-0.7, 3.2, 6.0, 0.07, 0.08, 4.6, wh)
 	_blk(k, -1.3, -0.1, 5.95, 6.05, 6.4, 7.8, m("sign_blue"), false)
 	return Landmarks._batch(k, "Kings Arms")
-
-
-## A ring of battlements round a drum.
-static func _ring(k: Landmarks.Kit, u: float, v: float, r: float, h: float, n: int, mat: String) -> void:
-	for i in n:
-		var a := TAU * (i + 0.5) / n
-		k.box(u + cos(a) * (r - 0.4), h, v + sin(a) * (r - 0.4), 0.8, 1.0, 0.8, mat, false)
-
-
-## Upnor Castle additions (the main block already exists in Landmarks._details): the gatehouse tower on the
-## landward wall, ragstone below and red brick above with stone corners, its clock, top gun openings, stair
-## turret, bell turret and the brick-walled bridge to the gate; the curtain wall with its brick coping and
-## leaning timber palisade; the main block with round stair turrets on the river face; the round-fronted
-## north and south towers; and the low water bastion with the timber palisade standing in the river.
-## Visual only.
-static func _upnor_castle() -> Node3D:
-	var g := -1.4
-	var gate := Vector2(-221.1, -1875.7)
-	var k := _kit(gate, Vector2(-0.3264, 0.9452), g)   # u along the landward wall (southwards), +v landward
-	var yard := maxf(Terrain.height(gate.x, gate.y), g + 3.0) - g
-	var top := yard + 4.0
-	var rag := m("rag")
-	var br := m("brick_red")
-	var ash := m("ashlar")
-	var tim := m("timber")
-	# curtain wall: brick coping and the palisade leaning out over the ditch
-	_blk(k, -26.5, 26.5, -1.0, 0.0, yard - 1.0, top, rag, false)
-	_blk(k, -26.6, 26.6, -1.1, 0.1, top, top + 0.25, br, false)
-	for su: float in [-15.2, 15.2]:
-		k.box(su, top + 0.5, 0.75, 22.0, 0.12, 1.7, tim, false)
-		k.root.get_child(-1).basis = k.basis() * Basis(Vector3.RIGHT, -0.5)
-	# gatehouse, well above the wall: ragstone to mid-height, red brick above
-	var GH := yard + 13.0
-	var GM := yard + 6.5
-	_blk(k, -3.5, 3.5, -5.5, 1.2, yard - 1.0, GM, rag, false)
-	_blk(k, -3.5, 3.5, -5.5, 1.2, GM, GH, br, false)
-	_blk(k, -3.6, 3.6, -5.6, 1.3, GH - 0.3, GH, ash, false)
-	_quoin(k, -3.5, 1.2, -1.0, 1.0, yard, GH - 0.3, ash)
-	_quoin(k, 3.5, 1.2, 1.0, 1.0, yard, GH - 0.3, ash)
-	_quoin(k, -3.5, -5.5, -1.0, -1.0, GM, GH - 0.3, ash)
-	_quoin(k, 3.5, -5.5, 1.0, -1.0, GM, GH - 0.3, ash)
-	for u: float in [-2.6, 2.6]:
-		_blk(k, u - 0.65, u + 0.65, 1.2, 2.4, yard - 1.0, yard + 5.0, rag, false)
-		_blk(k, u - 0.7, u + 0.7, 1.2, 2.45, yard + 5.0, yard + 5.2, ash, false)
-	_arched(k, 0.0, yard - 0.1, 2.9, 3.9, 1.24, false, ash)
-	_arched(k, 0.0, yard, 2.4, 3.4, 1.3)
-	_blk(k, -1.1, 1.1, 1.3, 1.42, yard, yard + 2.3, tim, false)
-	_disc(k, 0.0, yard + 9.6, 0.85, 1.24, false, ash)
-	_disc(k, 0.0, yard + 9.6, 0.68, 1.28, false, m("paint"))
-	_win(k, 0.0, yard + 9.6, 0.07, 0.5, 1.37)
-	_win(k, 0.0, yard + 5.3, 0.6, 0.9, 1.26)
-	for u: float in [-1.7, 1.7]:
-		_swin(k, u, GH - 2.0, 1.0, 0.7, 1.2, 1.0, false, false, "", "dark")
-		_swin(k, u, GH - 2.0, 1.0, 0.7, -5.5, -1.0, false, false, "", "dark")
-	for v: float in [-3.6, -0.7]:
-		_win(k, v, GH - 2.0, 1.0, 0.7, -3.56, true)
-		_win(k, v, GH - 2.0, 1.0, 0.7, 3.56, true)
-	# stair turret at a rear corner, taller than the tower
-	_blk(k, 2.2, 4.6, -7.2, -4.8, yard - 1.0, GM, rag, false)
-	_blk(k, 2.2, 4.6, -7.2, -4.8, GM, GH + 1.6, br, false)
-	_blk(k, 2.1, 4.7, -7.3, -4.7, GH + 1.6, GH + 1.85, ash, false)
-	# timber bell turret and flagstaff
-	_blk(k, -0.8, 0.8, -3.0, -1.4, GH, GH + 2.0, m("paint"), false)
-	_hip(k, -1.0, 1.0, -3.2, -1.2, GH + 2.0, 1.1, "lead")
-	k.cyl(0.0, GH + 3.1, -2.2, 0.04, 0.05, 3.5, m("paint"))
-	# brick parapets of the bridge across the ditch to the gate
-	for u: float in [-2.1, 2.1]:
-		_blk(k, u - 0.2, u + 0.2, 2.45, 11.0, yard - 1.2, yard + 0.9, br, false)
-		_blk(k, u - 0.26, u + 0.26, 2.45, 11.0, yard + 0.9, yard + 1.0, ash, false)
-	# river side: u runs south along the river front, +v landward
-	var river := Vector2(-0.382, 0.924)
-	# main block between the towers, the tallest mass after the gatehouse, with two round stair turrets
-	k.c = Vector2(-201.6, -1868.85)
-	k.ax = river
-	k.ay = Vector2(-river.y, river.x)
-	var MH := yard + 10.0
-	_blk(k, -13.0, 13.0, -5.5, 5.5, 0.0, MH, rag, false)
-	_blk(k, -13.15, 13.15, -5.65, 5.65, MH - 0.4, MH, ash, false)
-	_blk(k, -12.3, 12.3, -4.8, 4.8, MH, MH + 0.1, "lead", false)
-	_tower_top(k, -13.0, 13.0, -5.5, 5.5, MH, rag)
-	for su: float in [-11.0, 11.0]:
-		k.cyl(su, 0.0, -5.5, 2.0, 2.0, MH + 2.5, rag, 12)
-		k.cyl(su, MH + 2.2, -5.5, 2.1, 2.1, 0.3, ash, 12)
-		_ring(k, su, -5.5, 2.0, MH + 2.5, 6, rag)
-	for i in 5:
-		for h: float in [3.5, 6.5]:
-			_swin(k, -7.0 + i * 3.5, yard + h, 1.0, 1.6, -5.5, -1.0, false, false)
-			_swin(k, -7.0 + i * 3.5, yard + h, 1.0, 1.6, 5.5, 1.0, false, false)
-	# north and south towers (river ends of the side walls), round to the river
-	var TT := yard + 8.0
-	for p: Vector2 in [Vector2(-187.5, -1889.5), Vector2(-205.5, -1844.0)]:
-		k.c = p
-		_blk(k, -3.0, 3.0, -3.5, 3.5, 0.0, TT, rag, false)
-		k.cyl(0.0, 0.0, -3.5, 3.0, 3.0, TT, rag, 14)
-		_blk(k, -3.1, 3.1, -3.5, 3.6, TT - 0.35, TT, ash, false)
-		k.cyl(0.0, TT - 0.35, -3.5, 3.1, 3.1, 0.35, ash, 14)
-		k.merlons(-2.6, 3.05, 2.6, 3.05, TT, rag)
-		k.merlons(-2.55, -3.0, -2.55, 2.2, TT, rag)
-		k.merlons(2.55, -3.0, 2.55, 2.2, TT, rag)
-		for i in 5:
-			var a := PI + PI * (i + 0.5) / 5.0
-			k.box(cos(a) * 2.6, TT, -3.5 + sin(a) * 2.6, 0.8, 1.1, 0.8, rag, false)
-		for h: float in [TT - 6.0, TT - 2.8]:
-			_win(k, 0.0, h, 0.7, 1.3, -6.5)
-			_win(k, 0.0, h, 0.8, 1.3, 3.56)
-	# water bastion: low angled walls out to the point in the river, and the timber palisade in the water
-	var apex := Vector2(-168.6, -1860.2)
-	for a: Vector2 in [Vector2(-185.7, -1891.1), Vector2(-203.3, -1841.1)]:
-		var f := _face(k, a, apex, Vector2(-190.0, -1865.0))
-		var L: float = f[0]
-		var s: float = f[1]
-		_blk(k, -L * 0.5, L * 0.5, -1.2, 0.0, 0.0, 5.6, rag, false)
-		_blk(k, -L * 0.5, L * 0.5, -1.3, 0.1, 5.6, 5.8, ash, false)
-		k.merlons(-L * 0.5 + 0.5, -0.6, L * 0.5 - 0.5, -0.6, 5.8, rag)
-		var n := int((L + 5.0) / 1.5)
-		for i in n:
-			var u := (-L * 0.5 + (i + 0.5) * 1.5) * s
-			k.box(u, -1.0, 6.0, 0.28, 4.6, 0.2, tim, false)
-		k.box(2.5 * s, 2.6, 6.0, L + 5.0, 0.22, 0.12, tim, false)
-		k.box(2.5 * s, 1.2, 6.0, L + 5.0, 0.22, 0.12, tim, false)
-	return Landmarks._batch(k, "Upnor Castle towers")
 
 
 ## Upnor High Street: the cobbled lane is lined with white weatherboarded and rendered cottages between

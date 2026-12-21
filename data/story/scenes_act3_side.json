@@ -1,0 +1,252 @@
+{
+	"version": 1,
+	"note": "Act 3 side-job scenes: Dex Reacts's ghost hunts (data/missions/ghost_*.json) and the Lantern Boys turf runs (data/missions/turf_*.json). Short intros and outros. All characters invented; the Lantern Boys are a fictional crew.",
+	"scenes": {
+		"gh_castle_in": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"cam": {"pos": [-2046.0, 0.0, -48.0], "above_ground": 1.8, "yaw": -135.0, "pitch": -2.0},
+				"walls": {"pos": [-2040.0, 0.0, -30.0], "above_ground": 1.6, "yaw": -43.0, "pitch": 12.0},
+				"dex_mark": {"pos": [-2036.0, 0.0, -33.0], "above_ground": 0.0, "yaw": -140.0},
+				"sam_mark": {"pos": [-2032.0, 0.0, -38.0], "above_ground": 0.0, "yaw": 40.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "dex", "to": "dex_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "cam", "to": "cam"},
+				{"at": 0.2, "do": "say", "who": "dex", "text": "Dex Reacts, live, sort of. Tonight: the Lady on the Walls. My chat says she's a myth. My chat also thinks Rochester is in Yorkshire.", "dur": 6.0},
+				{"at": 6.4, "do": "cam", "to": "walls"},
+				{"at": 6.5, "do": "say", "who": "dex", "text": "Get up on the curtain wall and get me a clear shot. Two pictures. I'll react to them with my face.", "dur": 4.6},
+				{"at": 11.3, "do": "say", "who": "sam", "text": "Why aren't you going up?", "dur": 1.8},
+				{"at": 13.3, "do": "say", "who": "dex", "text": "Heights, ghosts, and walls. My three things.", "dur": 3.0}
+			]
+		},
+		"gh_castle_out": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"cam": {"pos": [-2046.0, 0.0, -48.0], "above_ground": 1.8, "yaw": -135.0, "pitch": -2.0},
+				"dex_mark": {"pos": [-2036.0, 0.0, -33.0], "above_ground": 0.0, "yaw": -140.0},
+				"sam_mark": {"pos": [-2032.0, 0.0, -38.0], "above_ground": 0.0, "yaw": 40.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "dex", "to": "dex_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "cam", "to": "cam"},
+				{"at": 0.2, "do": "say", "who": "dex", "text": "Let's see. Wall. Wall. Wall, and... a lady in grey, waving. Is she waving at you?", "dur": 4.6},
+				{"at": 5.0, "do": "say", "who": "sam", "text": "She wasn't waving when I took it.", "dur": 2.4},
+				{"at": 7.6, "do": "say", "who": "dex", "text": "Right. I'm going to react to this from much further away. Like, from home. Here's your money.", "dur": 4.8}
+			]
+		},
+		"gh_amherst_in": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"cam": {"pos": [-95.0, 0.0, 905.0], "above_ground": 1.8, "yaw": -53.0, "pitch": -2.0},
+				"dex_mark": {"pos": [-86.0, 0.0, 893.0], "above_ground": 0.0, "yaw": -135.0},
+				"sam_mark": {"pos": [-80.0, 0.0, 899.0], "above_ground": 0.0, "yaw": 45.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "dex", "to": "dex_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "cam", "to": "cam"},
+				{"at": 0.2, "do": "say", "who": "dex", "text": "Fort Amherst. Old fort, older tunnels, and a soldier who still stands guard by the sally port after dark. Allegedly. Legally I have to say allegedly.", "dur": 6.5},
+				{"at": 6.9, "do": "say", "who": "sam", "text": "What's a sally port?", "dur": 1.8},
+				{"at": 8.9, "do": "say", "who": "dex", "text": "A door where Sally went out. I don't know, I'm a content creator. Get a photo of him and one up the Lines. Don't salute him, it encourages them.", "dur": 6.5}
+			]
+		},
+		"gh_amherst_out": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"cam": {"pos": [-95.0, 0.0, 905.0], "above_ground": 1.8, "yaw": -53.0, "pitch": -2.0},
+				"dex_mark": {"pos": [-86.0, 0.0, 893.0], "above_ground": 0.0, "yaw": -135.0},
+				"sam_mark": {"pos": [-80.0, 0.0, 899.0], "above_ground": 0.0, "yaw": 45.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "dex", "to": "dex_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "cam", "to": "cam"},
+				{"at": 0.2, "do": "say", "who": "dex", "text": "He's saluting. In both pictures. At you.", "dur": 2.8},
+				{"at": 3.2, "do": "say", "who": "sam", "text": "I may have saluted first.", "dur": 2.0},
+				{"at": 5.4, "do": "say", "who": "dex", "text": "I said don't salute him! Now he thinks you're an officer. He'll be at your door asking for orders.", "dur": 4.8}
+			]
+		},
+		"gh_upnor_in": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"cam": {"pos": [-275.0, 0.0, -2255.0], "above_ground": 1.8, "yaw": -123.0, "pitch": -2.0},
+				"river": {"pos": [-250.0, 0.0, -2240.0], "above_ground": 3.0, "yaw": -152.0, "pitch": -3.0},
+				"dex_mark": {"pos": [-264.0, 0.0, -2244.0], "above_ground": 0.0, "yaw": 60.0},
+				"sam_mark": {"pos": [-258.0, 0.0, -2249.0], "above_ground": 0.0, "yaw": -120.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "dex", "to": "dex_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "cam", "to": "cam"},
+				{"at": 0.2, "do": "say", "who": "dex", "text": "Upnor. People see a boy on the shore in old clothes, waiting for a ship. Chat wants him. Chat is relentless.", "dur": 5.2},
+				{"at": 5.6, "do": "say", "who": "sam", "text": "I've met him. He's polite. He'll want feeding.", "dur": 3.0},
+				{"at": 8.8, "do": "cam", "to": "river"},
+				{"at": 8.9, "do": "say", "who": "dex", "text": "You've MET him? Get me him on the shore and down by the water in Lower Upnor. And bring him a biscuit, apparently.", "dur": 5.0}
+			]
+		},
+		"gh_upnor_out": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"cam": {"pos": [-275.0, 0.0, -2255.0], "above_ground": 1.8, "yaw": -123.0, "pitch": -2.0},
+				"dex_mark": {"pos": [-264.0, 0.0, -2244.0], "above_ground": 0.0, "yaw": 60.0},
+				"sam_mark": {"pos": [-258.0, 0.0, -2249.0], "above_ground": 0.0, "yaw": -120.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "dex", "to": "dex_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "cam", "to": "cam"},
+				{"at": 0.2, "do": "say", "who": "dex", "text": "The second one. He's holding the biscuit. A custard cream, glowing slightly.", "dur": 4.4},
+				{"at": 4.8, "do": "say", "who": "sam", "text": "He said thank you.", "dur": 1.8},
+				{"at": 6.8, "do": "say", "who": "dex", "text": "Chat is crying. I'm crying. That's two million views or a strongly worded comment. Here's your fee.", "dur": 4.8}
+			]
+		},
+		"gh_bluebell_in": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"cam": {"pos": [-1695.0, 0.0, 6210.0], "above_ground": 1.8, "yaw": -40.0, "pitch": -2.0},
+				"dex_mark": {"pos": [-1688.0, 0.0, 6194.0], "above_ground": 0.0, "yaw": -150.0},
+				"sam_mark": {"pos": [-1682.0, 0.0, 6200.0], "above_ground": 0.0, "yaw": 60.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "dex", "to": "dex_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "cam", "to": "cam"},
+				{"at": 0.2, "do": "say", "who": "dex", "text": "The big one. The Blue Bell Hill hitchhiker. Drive down to the bottom, turn round, come back up the A229 slow, and photograph her at the roadside.", "dur": 6.5},
+				{"at": 6.9, "do": "say", "who": "sam", "text": "Dex. I've had her in my car.", "dur": 2.2},
+				{"at": 9.3, "do": "say", "who": "dex", "text": "That's why I'm paying you, mate. You've got rapport.", "dur": 3.2}
+			]
+		},
+		"gh_bluebell_out": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"cam": {"pos": [-1695.0, 0.0, 6210.0], "above_ground": 1.8, "yaw": -40.0, "pitch": -2.0},
+				"dex_mark": {"pos": [-1688.0, 0.0, 6194.0], "above_ground": 0.0, "yaw": -150.0},
+				"sam_mark": {"pos": [-1682.0, 0.0, 6200.0], "above_ground": 0.0, "yaw": 60.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "dex", "to": "dex_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "cam", "to": "cam"},
+				{"at": 0.2, "do": "say", "who": "dex", "text": "Did you get her?", "dur": 1.6},
+				{"at": 2.0, "do": "say", "who": "sam", "text": "Got her by the road. Then she got in. Then she gave me directions to Aylesford.", "dur": 4.4},
+				{"at": 6.6, "do": "say", "who": "dex", "text": "Did you go?", "dur": 1.4},
+				{"at": 8.2, "do": "say", "who": "sam", "text": "No! I'm not a taxi for the dead, Dex. Well. Not tonight.", "dur": 3.6}
+			]
+		},
+		"gh_stones_in": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"cam": {"pos": [-1975.0, 0.0, 7995.0], "above_ground": 1.8, "yaw": -42.0, "pitch": -2.0},
+				"coty": {"pos": [-1950.0, 0.0, 7975.0], "above_ground": 3.0, "yaw": -19.0, "pitch": -2.0},
+				"dex_mark": {"pos": [-1968.0, 0.0, 7980.0], "above_ground": 0.0, "yaw": 135.0},
+				"sam_mark": {"pos": [-1962.0, 0.0, 7987.0], "above_ground": 0.0, "yaw": -45.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "dex", "to": "dex_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "cam", "to": "cam"},
+				{"at": 0.2, "do": "say", "who": "dex", "text": "Final episode of the series. Kit's Coty up the field, and the Countless Stones down the road. Count them twice, film the different numbers. That's the content.", "dur": 6.8},
+				{"at": 7.2, "do": "cam", "to": "coty"},
+				{"at": 7.3, "do": "say", "who": "sam", "text": "I've counted them. Three times. Different every time.", "dur": 3.0},
+				{"at": 10.5, "do": "say", "who": "dex", "text": "Perfect. Do it again, but surprised.", "dur": 2.6}
+			]
+		},
+		"gh_stones_out": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"cam": {"pos": [-1975.0, 0.0, 7995.0], "above_ground": 1.8, "yaw": -42.0, "pitch": -2.0},
+				"dex_mark": {"pos": [-1968.0, 0.0, 7980.0], "above_ground": 0.0, "yaw": 135.0},
+				"sam_mark": {"pos": [-1962.0, 0.0, 7987.0], "above_ground": 0.0, "yaw": -45.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "dex", "to": "dex_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "cam", "to": "cam"},
+				{"at": 0.2, "do": "say", "who": "dex", "text": "Nineteen, then twenty-one. In the photo there's twenty. Who's the twentieth?", "dur": 4.2},
+				{"at": 4.6, "do": "say", "who": "sam", "text": "Don't count the photo, Dex. Never count the photo.", "dur": 3.0},
+				{"at": 7.8, "do": "say", "who": "dex", "text": "That's the series finale. Like and subscribe, and please, nobody count anything.", "dur": 4.4}
+			]
+		},
+		"turf_gill_in": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"cam": {"pos": [1561.0, 0.0, 149.0], "above_ground": 1.8, "yaw": -16.0, "pitch": -2.0},
+				"boys_mark": {"pos": [1568.0, 0.0, 128.0], "above_ground": 0.0, "yaw": 0.0},
+				"sam_mark": {"pos": [1563.0, 0.0, 136.0], "above_ground": 0.0, "yaw": 180.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "lantern_boys", "to": "boys_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "cam", "to": "cam"},
+				{"at": 0.2, "do": "say", "who": "lantern_boys", "text": "Our turf. Four lanterns chalked on four walls. Hit them in order, against the clock, and you can have the last lantern.", "dur": 5.6},
+				{"at": 6.0, "do": "say", "who": "sam", "text": "And if I don't?", "dur": 1.6},
+				{"at": 7.8, "do": "say", "who": "lantern_boys", "text": "Then you're slow, and everyone knows. And our van gets a go at you. Stay off the roads by the ground, mind. The Gate Lads' nan will have you, and she's scarier than us.", "dur": 6.0}
+			]
+		},
+		"turf_gill_out": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"cam": {"pos": [597.0, 0.0, -1080.0], "above_ground": 1.8, "yaw": -45.0, "pitch": -2.0},
+				"kit_mark": {"pos": [612.0, 0.0, -1066.0], "above_ground": 0.0, "yaw": 135.0},
+				"sam_mark": {"pos": [606.0, 0.0, -1070.0], "above_ground": 0.0, "yaw": -45.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "kit", "to": "kit_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "cam", "to": "cam"},
+				{"at": 0.2, "do": "say", "who": "kit", "text": "Is that a lantern? Did you take their lantern?", "dur": 2.8},
+				{"at": 3.2, "do": "say", "who": "sam", "text": "They said I could have it.", "dur": 2.0},
+				{"at": 5.4, "do": "say", "who": "kit", "text": "They always say that. Nobody's ever actually done it. They'll be livid. Put it in the lock-up next to the cone.", "dur": 5.0}
+			]
+		},
+		"turf_rain_in": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"cam": {"pos": [5553.0, 0.0, 2845.0], "above_ground": 1.8, "yaw": 45.0, "pitch": -2.0},
+				"boys_mark": {"pos": [5544.0, 0.0, 2828.0], "above_ground": 0.0, "yaw": 0.0},
+				"sam_mark": {"pos": [5539.0, 0.0, 2836.0], "above_ground": 0.0, "yaw": 180.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "lantern_boys", "to": "boys_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "cam", "to": "cam"},
+				{"at": 0.2, "do": "say", "who": "lantern_boys", "text": "Rainham's ours as well. Don't tell Rainham. Four lanterns, in order, quick as you like.", "dur": 4.8},
+				{"at": 5.2, "do": "say", "who": "sam", "text": "Does Rainham know it's yours?", "dur": 2.0},
+				{"at": 7.4, "do": "say", "who": "lantern_boys", "text": "Rainham doesn't know anything. Rainham's asleep by nine. That's why it's ours.", "dur": 4.4}
+			]
+		},
+		"turf_rain_out": {
+			"letterbox": true,
+			"skippable": true,
+			"marks": {
+				"cam": {"pos": [5906.0, 0.0, 1441.0], "above_ground": 1.8, "yaw": -45.0, "pitch": -2.0},
+				"mags_mark": {"pos": [5921.0, 0.0, 1456.0], "above_ground": 0.0, "yaw": 135.0},
+				"sam_mark": {"pos": [5915.0, 0.0, 1450.0], "above_ground": 0.0, "yaw": -45.0}
+			},
+			"cues": [
+				{"at": 0.0, "do": "place", "actor": "mags", "to": "mags_mark"},
+				{"at": 0.0, "do": "place", "actor": "sam", "to": "sam_mark"},
+				{"at": 0.0, "do": "cam", "to": "cam"},
+				{"at": 0.2, "do": "say", "who": "mags", "text": "Motney Hill at this hour, lad? The only things out here are me, the mud and the bad decisions.", "dur": 4.8},
+				{"at": 5.2, "do": "say", "who": "sam", "text": "I've got the Lantern Boys' lantern.", "dur": 2.2},
+				{"at": 7.6, "do": "say", "who": "mags", "text": "Ye've a magpie's sense, I'll give ye that. Give it here. It'll look grand on the boat.", "dur": 4.6}
+			]
+		}
+	}
+}

@@ -1,0 +1,25 @@
+{
+	"version": 1,
+	"note": "Act 1 phone texts (docs/STORY_MODE.md). 'from' is a cast id from data/story/cast.json. Missions send a text with a phone_text step {\"ref\": id}; 'schedule' sends a text 'delay' seconds after a mission passes (scripts/missions.gd). All original.",
+	"texts": {
+		"m1_kit_waiting": {"from": "kit", "text": "Train in? I'm out front by the bins. Silver motor. Don't make that face."},
+		"m1_mags_hello": {"from": "mags", "text": "Kit says ye're back and skint. Kit talks too much. Keep this number. M."},
+		"m2_kit_idea": {"from": "kit", "text": "Got an idea. Meet me by Waghorn's statue outside Chatham station. Bring steady hands and no shame."},
+		"m2_kit_patrol": {"from": "kit", "text": "Patrol car's started its lap. Eighty seconds, tops. Up you go."},
+		"m2_kit_cone_back": {"from": "kit", "text": "Drove past the station this morning. Cone's back. Course it is."},
+		"m3_mags_dusk": {"from": "mags", "text": "Come at dusk. The track off Rye Street, out on the Cooling marshes, to the water. Come dry-shod. Ye'll not stay dry long."},
+		"m3_mags_lockup": {"from": "mags", "text": "End lock-up off Main Road, Hoo. Blue door. Van keys are on the wheel. Don't touch my mirrors."},
+		"m3_kit_tide": {"from": "kit", "text": "Mags just texted me the word TIDE. In capitals. Drive faster."},
+		"m3_mags_after": {"from": "mags", "text": "Good work, lad. Rest yer arms. Medway City Estate, soon. I'll say when."},
+		"m3_unknown_wharf": {"from": "unknown", "text": "Saw a van on Wharf Lane tonight. Pretty evening for it."},
+		"m3_kit_proud": {"from": "kit", "text": "Mags says you didn't drop a single box. She never says nice things. I'm framing it."}
+	},
+	"schedule": [
+		{"after": "story_01", "delay": 90.0, "text": "m2_kit_idea"},
+		{"after": "story_02", "delay": 20.0, "text": "m3_mags_dusk"},
+		{"after": "story_02", "delay": 240.0, "text": "m2_kit_cone_back"},
+		{"after": "story_03", "delay": 60.0, "text": "m3_mags_after"},
+		{"after": "story_03", "delay": 150.0, "text": "m3_kit_proud"},
+		{"after": "story_03", "delay": 300.0, "text": "m3_unknown_wharf"}
+	]
+}

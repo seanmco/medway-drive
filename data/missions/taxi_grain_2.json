@@ -1,0 +1,67 @@
+{
+	"id": "taxi_grain_2",
+	"title": "Taxi: St Peter and St Paul's Church, Stoke to Grain village",
+	"kind": "side",
+	"category": "taxi",
+	"town": "Grain",
+	"giver": "Pip's Cabs dispatch",
+	"summary": "Pick up at St Peter and St Paul's Church, Stoke, drop at Grain village (8.0 km by road).",
+	"start": {
+		"x": 6433.7,
+		"z": -6160.3,
+		"radius": 25.0,
+		"label": "St Peter and St Paul's Church, Stoke"
+	},
+	"route_m": 8047,
+	"fail": {
+		"car_destroyed": true
+	},
+	"steps": [
+		{
+			"type": "phone_text",
+			"from": "Pip's Cabs",
+			"text": "Fare at St Peter and St Paul's Church, Stoke for Grain village. Meter's running."
+		},
+		{
+			"type": "goto",
+			"x": 6433.7,
+			"z": -6160.3,
+			"radius": 18.0,
+			"label": "Stop at St Peter and St Paul's Church, Stoke to pick up the passenger",
+			"vehicle": "car",
+			"stop": true
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Grain. End of the line, my old dad used to say. Then he'd laugh like it was new.",
+			"time": 5.0
+		},
+		{
+			"type": "checkpoint",
+			"name": "Passenger in"
+		},
+		{
+			"type": "drive_to",
+			"x": 12750.1,
+			"z": -7374.3,
+			"radius": 15.0,
+			"label": "Take the passenger to Grain village",
+			"vehicle": "car",
+			"stop": true,
+			"time": 980.0,
+			"fail_text": "Too slow. The passenger got out and walked"
+		},
+		{
+			"type": "say",
+			"speaker": "Passenger",
+			"text": "Smell that sea air. Well, that and the refinery.",
+			"time": 4.5
+		},
+		{
+			"type": "payout",
+			"amount": 23,
+			"label": "fare"
+		}
+	]
+}

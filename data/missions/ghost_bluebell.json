@@ -1,0 +1,30 @@
+{
+	"id": "ghost_bluebell",
+	"title": "Ghost hunt: the Blue Bell Hill Hitchhiker",
+	"kind": "side",
+	"category": "ghost",
+	"town": "Blue Bell Hill",
+	"giver": "Dex Reacts",
+	"summary": "The big one. Drive down to the foot of Blue Bell Hill, turn round, and come back up the A229 slowly to photograph the young woman in white at the roadside. Try not to give her a lift.",
+	"start": {"x": -1684.0, "z": 6197.0, "radius": 15.0, "label": "Robin Hood Lane, Blue Bell Hill"},
+	"time_window": {"from": 21.0, "to": 4.0},
+	"needs_car": false,
+	"challenge": {"kind": "no_damage", "value": 35, "reward": 75, "label": "Keep the car in one piece (damage under 35)"},
+	"steps": [
+		{"type": "scene", "id": "gh_bluebell_in"},
+		{"type": "actor", "id": "dex", "do": "remove"},
+		{"type": "goto", "x": -1634.2, "z": 7352.0, "radius": 25.0, "vehicle": "car", "label": "Drive down to the foot of the hill, on Chatham Road"},
+		{"type": "checkpoint", "name": "The foot of the hill", "x": -1634.2, "z": 7352.0},
+		{"type": "say", "speaker": "sam", "text": "Turn round. Up the hill. Slowly. Why am I doing this. For Dex. For a shout-out.", "time": 4.0},
+		{"type": "ghost", "do": "spawn", "id": "roadside", "kind": "hitchhiker", "x": -1762.0, "z": 6652.0, "heading": 90.0, "look": true},
+		{"type": "goto", "x": -1731.5, "z": 6703.0, "radius": 30.0, "vehicle": "car", "label": "Drive back up the A229. Slowly"},
+		{"type": "photo", "spot": "roadside", "x": -1762.0, "z": 6652.0, "max_dist": 70.0, "label": "There, by the road. Photograph her (T)"},
+		{"type": "ghost", "do": "vanish", "id": "roadside", "secs": 1.0},
+		{"type": "checkpoint", "name": "Photographed", "x": -1754.8, "z": 6647.0},
+		{"type": "ghost", "do": "passenger", "text": "You again. Aylesford, love, at the bottom. And still not the bridge.", "speaker": "Passenger", "appear": 1.4, "hold": 1.5, "line_secs": 3.5},
+		{"type": "say", "speaker": "sam", "text": "WHY do you keep getting in? I didn't stop! I was doing forty!", "time": 3.5},
+		{"type": "goto", "x": -1684.0, "z": 6197.0, "radius": 15.0, "vehicle": "car", "stop": true, "label": "Get back to Dex in Robin Hood Lane"},
+		{"type": "scene", "id": "gh_bluebell_out"},
+		{"type": "payout", "amount": 300, "label": "from Dex Reacts (danger money)"}
+	]
+}
