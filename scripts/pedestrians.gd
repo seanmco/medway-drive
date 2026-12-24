@@ -55,6 +55,8 @@ extends Node3D
 ##   walker_count(), knock(i, push: Vector3, hit_point := Vector3.INF, by_car := false) -> bool
 ##   hit_person(centre: Vector3, radius: float, push: Vector3) -> int  (melee: knock whoever is there, -1 none)
 ##   scare(pos: Vector3, radius: float)  (everyone near runs off for a few seconds)
+##   walker_on_line(a, b) -> {} or {"i", "pos"}  (the first walker a bullet from a to b meets; weapons.gd shoot_walker())
+##   first_shot(i) -> bool  (true once per walker: their shooting is reported to the police once)
 ##   walker_position(i), walker_look(i) -> Dictionary, take_walker(i) -> {"pos","yaw","look"} and frees the
 ##   slot (missions turn a passer-by into a character)
 ##   signal knocked(index, by_car, speed)
@@ -84,6 +86,8 @@ const TICK_DIV := 12
 const SPAWN_PER_FRAME := 3
 const NLOOKS := 32
 const HOT_R := 10.0
+const SHOT_R := 0.3              # m: how near a walker's middle line a bullet counts
+const SHOT_H := 1.75             # m: how tall a walker is to a bullet
 
 const S_FREE := 0
 const S_WALK := 1
@@ -202,6 +206,7 @@ var _look := PackedInt32Array()
 var _fig := PackedInt32Array()
 var _rd := PackedInt32Array()
 var _hot := PackedByteArray()
+var _shot := PackedByteArray()       # 1: shot by the player already (stays when they get up)
 var _hot_car: Array = []
 var _count := 0
 
@@ -396,6 +401,8 @@ func _alloc() -> void:
 	_flag.fill(0)
 	_hot.resize(n)
 	_hot.fill(0)
+	_shot.resize(n)
+	_shot.fill(0)
 	_want.resize(n)
 	_want.fill(0)
 	_g.resize(n)
@@ -830,6 +837,7 @@ func _spawn_at(slot: int, n: int) -> int:
 	_fig[i] = -1
 	_rd[i] = -1
 	_hot[i] = 0
+	_shot[i] = 0
 	_hot_car[i] = null
 	_last[i] = _clock - _rng.randf() * 0.2
 	_g[i] = slot
@@ -1284,6 +1292,41 @@ func knock(i: int, push: Vector3, hit_point := Vector3.INF, by_car := false) -> 
 	_hot_car[i] = null
 	knocked.emit(i, by_car, push.length())
 	scare(_pos[i], 22.0)
+	return true
+
+
+## The first walker on the way of a bullet from a to b: {"i": index, "pos": where it meets them}, or {}. Only called
+## when a shot is fired. Walkers have no body, so the caller stops b at the first solid thing.
+func walker_on_line(a: Vector3, b: Vector3) -> Dictionary:
+	var best := -1
+	var at := b
+	var way := Vector2(b.x - a.x, b.z - a.z).normalized()       # zero for a shot straight up or down
+	var wx := way.x
+	var wz := way.y
+	var nearest := a.distance_squared_to(b)
+	for i in MAX_WALKERS:
+		var st := _state[i]
+		if st == S_FREE or st == S_DOWN:
+			continue
+		var p := _pos[i]
+		if absf((p.x - a.x) * wz - (p.z - a.z) * wx) > SHOT_R:
+			continue          # to the side of the line: nearly everybody
+		var near := Geometry3D.get_closest_points_between_segments(a, b, p + Vector3.UP * SHOT_R, p + Vector3.UP * (SHOT_H - SHOT_R))
+		if near[0].distance_squared_to(near[1]) > SHOT_R * SHOT_R:
+			continue
+		var d := a.distance_squared_to(near[0])
+		if d < nearest:
+			nearest = d
+			best = i
+			at = near[0]
+	return {} if best < 0 else {"i": best, "pos": at}
+
+
+## True the first time it is asked about a walker, false after that (until somebody new takes the slot).
+func first_shot(i: int) -> bool:
+	if _shot[i] == 1:
+		return false
+	_shot[i] = 1
 	return true
 
 

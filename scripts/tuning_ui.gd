@@ -30,6 +30,7 @@ extends Node
 const Spec = preload("res://scripts/vehicle_spec.gd")
 const Mods = preload("res://scripts/vehicle_mods.gd")
 const BoostModel = preload("res://scripts/boost.gd")
+const Guns = preload("res://scripts/car_weapons.gd")
 
 signal opened
 signal closed
@@ -53,6 +54,8 @@ const PARTS := [
 		"note": "A little power and a lot of noise. The police notice the loud ones."},
 	{"id": "remap", "name": "Engine map", "levels": ["Standard", "Stage 1 map", "Stage 2 map"], "prices": [0, 150, 380],
 		"note": "A little more power everywhere."},
+	{"id": "gun", "name": "Roof gun", "levels": ["None", "Light", "Medium", "Heavy"], "prices": [0, 600, 1400, 2900],
+		"note": "Comes with a full belt. Fire it in the street and the police come fast."},
 ]
 const RIDE_SETUP := 120           # £ each time the ride height is changed in story mode
 const REFILL_PER_S := 5           # £ per second of nitrous
@@ -82,12 +85,14 @@ var _ride_lbl: Label = null
 var _slider: HSlider = null
 var _first: Control = null
 var _std: Button = null           # "Back to standard"
+var _shut: Button = null          # "Done"
 var _row := ""                    # the part whose row was used last (the focus goes back to it)
 var _row_lv := -1
 var _ask := ""                    # the change waiting for a second press (see _sure)
 var _in_car := false
 var _saved_auto := false
 var _saved_mouse := Input.MOUSE_MODE_VISIBLE
+var _saved_hold := false          # phone.gd hold, as it was
 var _quiet_until := 0
 var _hold_damage := -1.0
 var _hold_t := 0.0
@@ -221,11 +226,11 @@ static func rolling_text(spec: Spec, mods: Mods = null) -> String:
 	var a := rolling_road(spec, null)
 	var b := rolling_road(spec, mods)
 	var lines := PackedStringArray()
-	lines.append("Rolling road: %s" % spec.display_name)
-	lines.append("Power       " + _pair("%d kW (%d bhp)" % [roundi(a.power_kw), roundi(a.power_bhp)], "%d kW (%d bhp)" % [roundi(b.power_kw), roundi(b.power_bhp)]))
-	lines.append("0-60 mph    " + _pair(_secs(a.zero_sixty), _secs(b.zero_sixty)))
-	lines.append("30-70 mph   " + _pair(_secs(a.thirty_seventy), _secs(b.thirty_seventy)))
-	lines.append("Top speed   " + _pair("%d mph" % roundi(a.top_mph), "%d mph" % roundi(b.top_mph)))
+	lines.append("Rolling road: %s\n" % spec.display_name)
+	lines.append("Power:  " + _pair("%d bhp" % roundi(a.power_bhp), "%d bhp" % roundi(b.power_bhp)))
+	lines.append("0-60 mph:  " + _pair(_secs(a.zero_sixty), _secs(b.zero_sixty)))
+	lines.append("30-70 mph:  " + _pair(_secs(a.thirty_seventy), _secs(b.thirty_seventy)))
+	lines.append("Top speed:  " + _pair("%d mph" % roundi(a.top_mph), "%d mph" % roundi(b.top_mph)))
 	var extra := PackedStringArray()
 	if float(b.boost_psi) > 0.0:
 		extra.append("Boost %d psi, full in %.1f s%s" % [roundi(b.boost_psi), float(b.spool_s), " (runs hot)" if b.runs_hot else ""])
@@ -238,7 +243,8 @@ static func rolling_text(spec: Spec, mods: Mods = null) -> String:
 	if float(b.brakes) > 1.0:
 		extra.append("Braking +%d%%" % roundi((float(b.brakes) - 1.0) * 100.0))
 	if not extra.is_empty():
-		lines.append("    ".join(extra))
+		lines.append("")
+		lines.append_array(extra)
 	return "\n".join(lines)
 
 
@@ -279,6 +285,7 @@ static func level_of(m: Mods, id: String) -> int:
 		"remap": return m.remap
 		"nos_bottle": return _nearest(Mods.NOS_BOTTLES, m.nos_capacity)
 		"nos_shot": return _nearest(Mods.NOS_SHOTS, m.nos_shot_kw) if m.has_nos() else 0
+		"gun": return Guns.level_in(m.weapons, id)
 	return 0
 
 
@@ -296,6 +303,7 @@ static func apply_level(m: Mods, id: String, level: int) -> void:
 			if not had:
 				m.nos_shot_kw = float(Mods.NOS_SHOTS[0])
 		"nos_shot": m.nos_shot_kw = float(Mods.NOS_SHOTS[clampi(level, 0, Mods.NOS_SHOTS.size() - 1)])
+		"gun": Guns.set_level_in(m.weapons, id, level)
 	m.sanitise()
 
 
@@ -342,7 +350,8 @@ func _owned_entry() -> Dictionary:
 		return {}
 	var d: Dictionary = g.data()
 	var list = d.get("owned")
-	var i := int(d.get("current", -1))
+	# car_entry.gd marks which of ours the car is (-1: one taken in the street, however like ours it looks)
+	var i := int(c.get_meta("lockup_i")) if c.has_meta("lockup_i") else int(d.get("current", -1))
 	if not (list is Array) or i < 0 or i >= (list as Array).size() or not (list[i] is Dictionary):
 		return {}
 	return list[i] if str(list[i].get("style", "")) == str(c.get("style")) else {}
@@ -355,23 +364,50 @@ func refit_owned() -> void:
 	var c := _car()
 	if c == null or _garage() == null:
 		return
+	# cars left in the street before now belong to another slot, or to free roam
+	var ce = game.get("car_entry")
+	if ce != null and ce.has_method("disown_shells"):
+		ce.disown_shells()
+	if c.has_meta("lockup_i"):
+		_garage().data()["current"] = int(c.get_meta("lockup_i"))
+	_fit_owned()
+
+
+## Fit what the lock-up's list says the car has (nothing, on a car that is not the player's own). The "lockup_parts"
+## mark says the parts on the car are the list's: only then does garage.sync_current() write them back to it.
+func _fit_owned() -> void:
+	var c := _car()
 	var e := _owned_entry()
 	var md = e.get("mods")
 	var have = c.get("mods")
+	var paid := bool(c.get_meta(&"lockup_parts", false))
+	_mark_owned_parts(not e.is_empty())
 	if md is Dictionary and not (md as Dictionary).is_empty():
 		var want := Mods.from_dict(md) as Mods
-		if have != null:
-			# the same parts already (a saved game put them back): the bottle stays as the car has it
+		if have != null and paid:
+			# the same parts already (a saved game put them back): the bottle stays as the car has it. Not so for free
+			# roam's parts, however alike: their gas and rounds cost nothing
 			var a: Dictionary = have.to_dict()
 			var b: Dictionary = want.to_dict()
 			a.erase("nos_left")
 			b.erase("nos_left")
+			for q in [a, b]:
+				if q.has("weapons"):
+					q.weapons.erase("ammo")
 			if a.hash() == b.hash():
 				e["mods"] = have.to_dict()
 				return
 		c.set_mods(want)
 	elif have != null:
 		c.set_mods(null)
+
+
+func _mark_owned_parts(on: bool) -> void:
+	var c := _car()
+	if on:
+		c.set_meta(&"lockup_parts", true)
+	elif c.has_meta(&"lockup_parts"):
+		c.remove_meta(&"lockup_parts")
 
 
 ## The car's mod state, or a new standard one if nothing is fitted yet (not fitted until something changes).
@@ -415,7 +451,7 @@ func _spend(n: int) -> void:
 func _driving() -> bool:
 	var ce = game.get("car_entry") if game != null else null
 	if ce != null and ce.has_method("driving"):
-		return ce.driving()
+		return ce.driving() and not (ce.has_method("in_boat") and ce.in_boat())
 	return true
 
 
@@ -453,6 +489,7 @@ func _commit(m: Mods) -> void:
 	set_physics_process(true)
 	c.set_mods(null if m.is_stock() else m)
 	# the lock-up's list is the story slot's: the free overlay never writes to it
+	_mark_owned_parts(charge)
 	var g := _garage()
 	if g != null and charge:
 		if g.has_method("sync_current"):
@@ -538,6 +575,31 @@ func refill() -> String:
 	return ""
 
 
+## What filling the belt would cost now (0 when full, unarmed or free).
+func rounds_cost() -> int:
+	return Guns.refill_cost(state().weapons) if charge else 0
+
+
+## Fill the belt. Returns "" or the reason.
+func buy_rounds() -> String:
+	var why := can_work()
+	if why != "":
+		return why
+	var m := state()
+	if m.weapons.is_empty():
+		return "No gun fitted"
+	if Guns.refill_cost(m.weapons) <= 0:
+		return "The belt is full"
+	var cost := rounds_cost()
+	if money() < cost:
+		return "Not enough money (£%d)" % cost
+	_spend(cost)
+	Guns.refill_in(m.weapons)
+	_commit(m)
+	message = "Belt filled%s" % (" for £%d" % cost if cost > 0 else "")
+	return ""
+
+
 ## Take everything off (free; nothing is refunded).
 func strip() -> String:
 	var why := can_work()
@@ -566,6 +628,15 @@ func open(charge_money := false) -> void:
 	var under: bool = charge and g != null and g.get("is_open") == true
 	if under and g.has_signal("closed") and not g.is_connected("closed", close):
 		g.connect("closed", close)
+	if under and g.has_method("menu_buttons"):
+		for b in g.menu_buttons():
+			(b as Button).focus_mode = Control.FOCUS_NONE      # keys and pad stay in this menu (close() undoes it)
+	# parts fitted for nothing in free roam cannot be kept by buying one more: the car goes back to what was paid for
+	if charge and not bool(c.get_meta(&"lockup_parts", false)) and not _owned_entry().is_empty():
+		var had: bool = c.get("mods") != null
+		_fit_owned()
+		if had:
+			message = "Free-roam parts are off. This is the car as the lock-up has it."
 	_in_car = _driving() and not under
 	if _in_car:
 		_saved_auto = bool(c.get("auto_input"))
@@ -577,6 +648,11 @@ func open(charge_money := false) -> void:
 	if DisplayServer.get_name() != "headless":
 		_saved_mouse = Input.mouse_mode
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	# the pad's arrows walk through this menu: they must not open the phone as well (it waits, as in a scene)
+	var ph = game.get("phone")
+	if ph is Node and is_instance_valid(ph) and "hold" in ph:
+		_saved_hold = bool(ph.get("hold"))
+		ph.set("hold", true)
 	_build_ui()
 	opened.emit()
 
@@ -596,13 +672,20 @@ func close() -> void:
 		if not _saved_auto:
 			c.set("brake_in", 0.0)
 			c.set("handbrake", false)
-	_in_car = false
 	if DisplayServer.get_name() != "headless" and not charge:
-		Input.mouse_mode = _saved_mouse
+		# at the wheel only the roof gun takes the mouse, and it does so itself: it may have been taken off in here
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _in_car else _saved_mouse
+	_in_car = false
+	var ph = game.get("phone") if game != null else null
+	if ph is Node and is_instance_valid(ph) and "hold" in ph:
+		ph.set("hold", _saved_hold)
 	var g := _garage()
 	if g != null and g.has_signal("closed") and g.is_connected("closed", close):
 		g.disconnect("closed", close)
 	if charge and g != null and g.get("is_open") == true and g.has_method("_refresh_ui"):
+		if g.has_method("menu_buttons"):
+			for b in g.menu_buttons():
+				(b as Button).focus_mode = Control.FOCUS_ALL
 		g._refresh_ui()             # the lock-up's menu underneath shows the money
 	closed.emit()
 
@@ -626,14 +709,21 @@ func toggle_free() -> String:
 
 func _input(e: InputEvent) -> void:
 	if is_open:
-		if e.is_action_pressed("ui_cancel") or (InputMap.has_action(&"tune") and e.is_action_pressed(&"tune")):
+		if e.is_action_pressed("ui_cancel") or (InputMap.has_action(&"tune") and e.is_action_pressed(&"tune")) \
+				or (InputMap.has_action(&"pause") and e.is_action_pressed(&"pause")):
 			_ui("back")
 			close()
 			get_viewport().set_input_as_handled()
 		return
 	if game == null or not InputMap.has_action(&"tune") or not e.is_action_pressed(&"tune") or e.is_echo():
 		return
-	if game.get("playing") == false:
+	if game.get("playing") == false or game.get("waiting_spawn") == true or game.get("aerial") == true:
+		return
+	var dr = game.get("director")
+	if dr is Node and is_instance_valid(dr) and dr.get("active") == true:
+		return              # a scene
+	var inv = game.get("inventory")
+	if inv is Node and is_instance_valid(inv) and inv.has_method("is_open") and inv.is_open():
 		return
 	for panel in ["pause_menu", "settings_panel", "big_map"]:
 		var pn = game.get(panel)
@@ -647,6 +737,13 @@ func _input(e: InputEvent) -> void:
 	if why != "" and game.has_method("_message"):
 		game.call("_message", why)
 	get_viewport().set_input_as_handled()
+
+
+## What the menu itself had no use for goes no further: no map, camera change, inventory or reset behind it.
+## (This comes after the menu's own controls and before every _unhandled_input.)
+func _shortcut_input(_e: InputEvent) -> void:
+	if is_open:
+		get_viewport().set_input_as_handled()
 
 
 func _build_ui() -> void:
@@ -669,7 +766,9 @@ func _build_ui() -> void:
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	panel.custom_minimum_size = Vector2(860, 640)
+	# all the parts fit without scrolling from 1280 x 720 up
+	var view := get_viewport().get_visible_rect().size
+	panel.custom_minimum_size = Vector2(minf(1220.0, view.x - 40.0), minf(720.0, view.y - 30.0))
 	_layer.add_child(panel)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 8)
@@ -681,10 +780,15 @@ func _build_ui() -> void:
 	_msg.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
 	_msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_msg)
+	var cols := HBoxContainer.new()
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cols.add_theme_constant_override("separation", 20)
+	vb.add_child(cols)
 	var sc := ScrollContainer.new()
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	vb.add_child(sc)
+	sc.follow_focus = true          # keys and pad: the row in use is always on the screen
+	cols.add_child(sc)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 4)
@@ -692,12 +796,18 @@ func _build_ui() -> void:
 	_road = Label.new()
 	_road.add_theme_font_size_override("font_size", 17)
 	_road.add_theme_color_override("font_color", Color(0.75, 0.92, 1.0))
-	vb.add_child(_road)
+	_road.custom_minimum_size = Vector2(310, 0)
+	_road.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_road.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_road.size_flags_vertical = Control.SIZE_FILL
+	cols.add_child(_road)
 	var shut := Button.new()
 	shut.text = "Done"
 	shut.pressed.connect(close)
 	_hook(shut, "back")
+	_dress(shut)
 	vb.add_child(shut)
+	_shut = shut
 	_refresh_ui()
 
 
@@ -716,12 +826,8 @@ func _refresh_ui() -> void:
 	_title.text = ("Tuning bay    £%d" % money()) if charge else "Tuning (free roam: everything is free)"
 	_msg.text = message if stop == "" or message != "" else stop
 	# ride height
-	_heading("Ride height")
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 8)
 	_ride_lbl = Label.new()
-	_ride_lbl.custom_minimum_size = Vector2(330, 0)
-	hb.add_child(_ride_lbl)
+	var hb := _part_row("Ride height", _ride_lbl)
 	_slider = HSlider.new()
 	_slider.min_value = Mods.RIDE_MIN
 	_slider.max_value = Mods.RIDE_MAX
@@ -731,6 +837,10 @@ func _refresh_ui() -> void:
 	_slider.custom_minimum_size = Vector2(220, 24)
 	_slider.editable = stop == ""
 	_slider.value_changed.connect(_on_slider)
+	# a slider has no focus edge of its own
+	var sl := _slider
+	sl.focus_entered.connect(func() -> void: sl.modulate = Color(1.0, 0.85, 0.4))
+	sl.focus_exited.connect(func() -> void: sl.modulate = Color.WHITE)
 	hb.add_child(_slider)
 	if charge:
 		var fitb := Button.new()
@@ -738,26 +848,25 @@ func _refresh_ui() -> void:
 		fitb.disabled = stop != "" or money() < RIDE_SETUP
 		fitb.pressed.connect(func() -> void: _act(set_ride(_slider.value)))
 		_hook(fitb)
+		_dress(fitb)
 		hb.add_child(fitb)
-	_list.add_child(hb)
 	_ride_text(m.ride_height_offset)
 	# parts
 	for p in PARTS:
 		var id := str(p.id)
 		var cur := level_of(m, id)
 		var levels: Array = p.levels
-		_heading("%s: %s" % [p.name, levels[cur]], str(p.note))
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		var row_first := false
+		var note := Label.new()
+		note.text = str(p.note)
+		var row := _part_row(str(p.name), note)
+
 		for lv in levels.size():
 			var b := Button.new()
 			var cost := price(id, lv)
 			b.text = str(levels[lv]) + (("  £%d" % cost) if cost > 0 else "")
 			b.disabled = lv == cur or stop != "" or money() < cost or (id == "nos_shot" and not m.has_nos())
 			b.toggle_mode = false
-			if lv == cur:
-				b.add_theme_color_override("font_disabled_color", Color(0.45, 0.95, 0.6))
+			_dress(b, lv == cur)
 			b.pressed.connect(func() -> void:
 				_row = id
 				_row_lv = lv
@@ -766,21 +875,38 @@ func _refresh_ui() -> void:
 					_act(fit(id, lv)))
 			_hook(b)
 			row.add_child(b)
-			# the focus goes back to the button that was last pressed, else to its row, else to the first
-			# button that can be pressed
-			if not b.disabled and (_first == null or (id == _row and (not row_first or lv == _row_lv))):
+			# the focus goes back to the button that was last pressed (greyed or not), else to the first upgrade that
+			# can be had; never to one that would take something off: a second press of A must not strip the part
+			if (id == _row and lv == _row_lv) or (_first == null and lv > cur and not b.disabled):
 				_first = b
-				row_first = id == _row
 		if id == "nos_bottle" and m.has_nos():
 			var rb := Button.new()
 			var rc := refill_cost()
 			var full := m.nos_remaining >= m.nos_capacity - 0.001
 			rb.text = "Bottle full" if full else ("Refill £%d" % rc if charge else "Refill")
 			rb.disabled = full or stop != "" or money() < rc
-			rb.pressed.connect(func() -> void: _act(refill()))
+			rb.pressed.connect(func() -> void:
+				_row = "refill"
+				_act(refill()))
+			if _row == "refill":
+				_first = rb
 			_hook(rb)
+			_dress(rb)
 			row.add_child(rb)
-		_list.add_child(row)
+		if id == "gun" and not m.weapons.is_empty():
+			var ab := Button.new()
+			var ac := rounds_cost()
+			var loaded := Guns.refill_cost(m.weapons) <= 0
+			ab.text = "Belt full" if loaded else ("Rounds £%d" % ac if charge else "Rounds")
+			ab.disabled = loaded or stop != "" or money() < ac
+			ab.pressed.connect(func() -> void:
+				_row = "rounds"
+				_act(buy_rounds()))
+			if _row == "rounds":
+				_first = ab
+			_hook(ab)
+			_dress(ab)
+			row.add_child(ab)
 	var std := Button.new()
 	std.text = "Back to standard"
 	std.disabled = stop != "" or m.is_stock()
@@ -789,11 +915,14 @@ func _refresh_ui() -> void:
 		if _sure("standard"):
 			_act(strip()))
 	_hook(std)
+	_dress(std)
 	_list.add_child(std)
 	_std = std
 	if _row == "standard" and not std.disabled:
 		_first = std
 	_road.text = rolling_text(sp, null if m.is_stock() else m)
+	if _first == null:
+		_first = _shut
 	if _first != null and DisplayServer.get_name() != "headless":
 		_first.grab_focus.call_deferred()
 
@@ -867,13 +996,63 @@ func _focus_tick() -> void:
 		_ui("select")
 
 
-func _heading(t: String, note := "") -> void:
+## One part: its name on the left; on the right a line for its buttons (returned) with a small note under it.
+func _part_row(t: String, note: Label) -> HBoxContainer:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 10)
 	var l := Label.new()
-	l.text = t if note == "" else "%s    %s" % [t, note]
+	l.text = t
+	l.custom_minimum_size = Vector2(120, 0)
+	l.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	l.add_theme_font_size_override("font_size", 16)
 	l.add_theme_color_override("font_color", Color(0.35, 0.9, 0.6))
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_list.add_child(l)
+	line.add_child(l)
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 0)
+	line.add_child(right)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	right.add_child(row)
+	note.add_theme_font_size_override("font_size", 13)
+	note.add_theme_color_override("font_color", Color(0.72, 0.75, 0.78))
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	right.add_child(note)
+	_list.add_child(line)
+	return row
+
+
+static var _boxes := {}
+
+
+## Buttons that look like buttons on the dark panel; the fitted level has a green edge.
+static func _dress(b: Button, fitted_one := false) -> void:
+	if _boxes.is_empty():
+		_boxes["normal"] = _flat(Color(0.2, 0.22, 0.25), Color(0.36, 0.39, 0.43))
+		_boxes["hover"] = _flat(Color(0.3, 0.33, 0.37), Color(0.6, 0.64, 0.7))
+		_boxes["pressed"] = _flat(Color(0.12, 0.13, 0.15), Color(0.6, 0.64, 0.7))
+		_boxes["disabled"] = _flat(Color(0.1, 0.11, 0.12), Color(0.17, 0.18, 0.2))
+		_boxes["fitted"] = _flat(Color(0.08, 0.2, 0.13), Color(0.35, 0.9, 0.6))
+		_boxes["focus"] = _flat(Color(0, 0, 0, 0), Color(1.0, 0.85, 0.4))
+	for k in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(k, _boxes[k])
+	b.add_theme_stylebox_override("disabled", _boxes["fitted" if fitted_one else "disabled"])
+	b.add_theme_stylebox_override("focus", _boxes["focus"])
+	if fitted_one:
+		b.add_theme_color_override("font_disabled_color", Color(0.55, 1.0, 0.7))
+
+
+static func _flat(bg: Color, edge: Color) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = edge
+	s.set_border_width_all(2)
+	s.set_corner_radius_all(5)
+	s.content_margin_left = 10.0
+	s.content_margin_right = 10.0
+	s.content_margin_top = 3.0
+	s.content_margin_bottom = 3.0
+	return s
 
 
 ## Buttons in the open menu (tests and automation).

@@ -39,6 +39,9 @@ const NOS_SHOTS := [35.0, 55.0, 75.0]
 @export_range(0, 3) var brakes := 0
 @export_range(0, 3) var exhaust := 0
 @export_range(0, 2) var remap := 0
+## Car weapons (scripts/car_weapons.gd, its state Dictionary); {} with none. The car's CarWeapons node uses this very
+## Dictionary while the state is fitted, so the rounds left are saved with the car.
+var weapons := {}
 
 
 ## Clamp everything into range (after loading, or after a menu changed a field).
@@ -61,17 +64,26 @@ func sanitise() -> void:
 	brakes = clampi(brakes, 0, int(MAX_LEVEL.brakes))
 	exhaust = clampi(exhaust, 0, int(MAX_LEVEL.exhaust))
 	remap = clampi(remap, 0, int(MAX_LEVEL.remap))
+	if not weapons.is_empty():
+		# loaded when needed: car_weapons.gd names Car, which preloads this script
+		var guns: GDScript = load("res://scripts/car_weapons.gd")
+		weapons = guns.sanitised(weapons)
+		if guns.is_stock_state(weapons):
+			weapons = {}
 
 
 func is_stock() -> bool:
 	return ride_height_offset == 0.0 and turbo_stage == 0 and nos_capacity == 0.0 and tyres == 0 \
-		and brakes == 0 and exhaust == 0 and remap == 0
+		and brakes == 0 and exhaust == 0 and remap == 0 and weapons.is_empty()
 
 
 ## For the save file (JSON-safe: numbers only).
 func to_dict() -> Dictionary:
-	return {"ride": ride_height_offset, "turbo": turbo_stage, "nos_cap": nos_capacity, "nos_left": nos_remaining,
+	var d := {"ride": ride_height_offset, "turbo": turbo_stage, "nos_cap": nos_capacity, "nos_left": nos_remaining,
 		"nos_shot": nos_shot_kw, "tyres": tyres, "brakes": brakes, "exhaust": exhaust, "remap": remap}
+	if not weapons.is_empty():
+		d["weapons"] = weapons.duplicate()
+	return d
 
 
 ## From a saved Dictionary (missing or wrong-typed keys give the stock value; JSON's floats are fine).
@@ -86,6 +98,8 @@ static func from_dict(d: Dictionary) -> Resource:
 	m.brakes = int(_num(d, "brakes", 0.0))
 	m.exhaust = int(_num(d, "exhaust", 0.0))
 	m.remap = int(_num(d, "remap", 0.0))
+	if d.get("weapons") is Dictionary:
+		m.weapons = (d.weapons as Dictionary).duplicate()
 	m.sanitise()
 	return m
 

@@ -1360,7 +1360,8 @@ and put
 	CarWeapons.clear_world()
 ```
 
-**34. `scripts/main.gd`**, OPTIONAL, not the roof gun's: people also run from shots fired on foot. Find
+**34. DROPPED, do not do it:** `weapons.gd frighten()` now makes people run from any shooter, once a second each. The old step was:
+in `scripts/main.gd`, find
 
 ```gdscript
 	weapons.player_down.connect(_on_player_down)
@@ -1399,11 +1400,12 @@ out (B) are untouched.
 - A shot looks for what `weapons.gd` looks for (`SHOT_RAY_MASK`). Characters with a body (crews, guards, officers)
   go through `weapons.gd _apply_hit()`: `take_hit()`, the blood setting, `"kill"` to the wanted level when downed. A shot
   is 24 health points at every level, the carbine's figure.
-- Passers-by have no body: `pedestrians.gd` keeps them as numbers, so **shots fired on foot pass through them today and
-  do not frighten them**. The roof gun looks for them along the shot and uses `pedestrians.knock()` (the usual ragdoll;
-  most get up), `weapons.add_blood()` and `wanted.report("kill")`, and calls `pedestrians.scare()` within 40 m once a
-  second while it fires. To give the weapons on foot at least the fright, see the optional step at the end.
-- The wanted level uses `wanted.report()` with its own kinds: `shots`, `hit_car`, `hit_police`, each at most every 2 s.
+- Passers-by have no body: `pedestrians.gd` keeps them as numbers. Guns on foot and the roof gun both find them along the
+  shot through one function, `weapons.gd shoot_walker()`: `pedestrians.knock()` (the usual ragdoll; most get up),
+  `weapons.add_blood()` under the blood setting and `wanted.report("kill")` once a person, for the player's own shots
+  only. `weapons.gd frighten()` makes people within 40 m run, once a second a shooter.
+- The wanted level uses `wanted.report()` with its own kinds: `shots`, `shot_car`, `shot_police`, `wreck_police` (`hit_car` and
+  `hit_police` stay for bumps by car). Gunfire alone stops at level 3, reached after about 15 s seen.
 - A wrecked police car leaves `police.gd` through `traffic.car_pooled`; the wreck stays, and another unit is sent.
 - Wrecks roll to a stand, burn 20 s, smoke 20 s more, and go after 45 s once the camera is 90 m away.
 

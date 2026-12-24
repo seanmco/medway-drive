@@ -14,6 +14,7 @@ const Garage = preload("res://scripts/garage.gd")
 const Spec = preload("res://scripts/vehicle_spec.gd")
 const Mods = preload("res://scripts/vehicle_mods.gd")
 const BoostModel = preload("res://scripts/boost.gd")
+const Guns = preload("res://scripts/car_weapons.gd")
 
 const MPH := 0.44704
 ## Measured by driving the standard cars (tools/vehicle_spec_test.gd BASELINE): [0-60 s, 30-70 s, top m/s after 100 s].
@@ -54,7 +55,14 @@ class FakeCarEntry extends Node:
 		return drive
 
 
+class FakePhone extends Node:
+	var hold := false
+
+
 class FakeGame extends Node3D:
+	var phone: Node = null
+	var aerial := false
+	var waiting_spawn := false
 	var car: Node3D
 	var car_entry: Node
 	var missions: Node
@@ -221,7 +229,10 @@ func _run() -> void:
 	check(g, "standard read-out has no arrows", not TuningUi.rolling_text(civic, null).contains("->"))
 
 	# ---------- prices ----------
-	check(g, "seven parts on sale", TuningUi.PARTS.size() == 7)
+	check(g, "eight parts on sale", TuningUi.PARTS.size() == 8)
+	var gun_prices: Array = TuningUi.part("gun").prices
+	check(g, "the roof gun's prices are data/car_weapons.json's", gun_prices.size() == Guns.max_level("gun") + 1
+		and range(gun_prices.size()).all(func(i: int) -> bool: return int(gun_prices[i]) == Guns.price("gun", i)), str(gun_prices))
 	var mono := true
 	for p in TuningUi.PARTS:
 		var pr: Array = p.prices
@@ -298,6 +309,7 @@ func _run() -> void:
 	check(g, "press Stage 2", _press(tu, "Stage 2") and car.mods != null and car.mods.turbo_stage == 2)
 	await process_frame
 	check(g, "the fitted level is marked and cannot be pressed", tu.button("Stage 2") != null and tu.button("Stage 2").disabled and not tu.button("Stage 1").disabled)
+	check(g, "the focus stays on what was pressed, not on what would strip it", tu._first == tu.button("Stage 2"), "(%s)" % tu._first.text)
 	check(g, "read-out follows the press", tu._road.text.contains("->") and tu._road.text.contains("12 psi"))
 	var sl: HSlider = tu.ride_slider()
 	sl.value = -0.04
@@ -320,6 +332,27 @@ func _run() -> void:
 	tu._input(key)
 	await process_frame
 	check(g, "and shuts it", not tu.is_open)
+	for busy in ["aerial", "waiting_spawn"]:
+		game.set(busy, true)
+		tu._input(key)
+		check(g, "the key does nothing while %s" % busy, not tu.is_open)
+		game.set(busy, false)
+	var phone := FakePhone.new()
+	game.add_child(phone)
+	game.phone = phone
+	tu._input(key)
+	check(g, "the phone waits while it is open", tu.is_open and phone.hold)
+	var had_pause := InputMap.has_action(&"pause")
+	if not had_pause:
+		InputMap.add_action(&"pause")
+	var start := InputEventAction.new()
+	start.action = &"pause"
+	start.pressed = true
+	tu._input(start)
+	await process_frame
+	check(g, "the pause button shuts it, and the phone is let go", not tu.is_open and not phone.hold)
+	if not had_pause:
+		InputMap.erase_action(&"pause")
 	car.freeze = false
 	car.linear_velocity = Vector3(0.0, 0.0, 9.0)
 	tu._input(key)
@@ -471,6 +504,68 @@ func _run() -> void:
 		and float(gar.data().owned[cur0].mods.get("nos_left", -1.0)) == 3.0)
 	car.mods.nos_remaining = full
 	tu.refit_owned()
+
+	# ---------- the roof gun ----------
+	tu.charge = true
+	ms.save.money = 5000
+	check(g, "light gun £600, belt full", tu.fit("gun", 1) == "" and ms.money() == 4400 and Guns.of(car) != null and Guns.of(car).gun == 1
+		and Guns.of(car).ammo == Guns.full_load("gun", 1))
+	check(g, "heavy gun costs the difference", tu.price("gun", 3) == 2300 and tu.fit("gun", 3) == "" and ms.money() == 2100
+		and int(gar.data().owned[cur0].mods.weapons.gun) == 3)
+	check(g, "a full belt is not sold", tu.rounds_cost() == 0 and tu.buy_rounds() == "The belt is full" and ms.money() == 2100)
+	for i in 100:
+		Guns.of(car)._take_round("gun")
+	check(g, "rounds fired come off the car's own state", int(car.mods.weapons.ammo) == Guns.full_load("gun", 3) - 100, str(car.mods.weapons))
+	live = car.mods
+	tu.refit_owned()
+	check(g, "continuing does not reload it", car.mods == live and int(gar.data().owned[cur0].mods.weapons.ammo) == Guns.full_load("gun", 3) - 100)
+	ms.save.money = 39
+	check(g, "100 rounds cost £40", tu.rounds_cost() == 40 and tu.buy_rounds() == "Not enough money (£40)" and ms.money() == 39)
+	ms.save.money = 1000
+	tu.open(true)
+	await process_frame
+	check(g, "the menu sells the rounds", _press(tu, "Rounds £40") and ms.money() == 960 and Guns.of(car).ammo == Guns.full_load("gun", 3)
+		and int(gar.data().owned[cur0].mods.weapons.ammo) == Guns.full_load("gun", 3))
+	await process_frame
+	check(g, "and then says the belt is full", tu.button("Belt full") != null and tu.button("Belt full").disabled)
+	tu.close()
+	# free roam's free parts do not get into the lock-up's list
+	var paid: Dictionary = (gar.data().owned[cur0].mods as Dictionary).duplicate(true)
+	tu.charge = false
+	check(g, "free: remap, gun off", tu.fit("remap", 2) == "" and tu.fit("gun", 0) == "" and not Guns.of(car).is_armed())
+	gar.sync_current()
+	check(g, "the lock-up looking at the car does not save free parts", (gar.data().owned[cur0].mods as Dictionary).hash() == paid.hash())
+	gar.close_menu()
+	gar.open_menu()
+	await process_frame
+	tu.open(true)
+	await process_frame
+	check(g, "the paying bay starts from what was paid for", car.mods.remap == int(paid.remap) and Guns.of(car).gun == 3 and ms.money() == 960
+		and tu._msg.text.contains("Free-roam parts are off"), "(%s)" % tu._msg.text)
+	check(g, "the menu underneath takes no keys", gar.menu_buttons().all(func(b: Button) -> bool: return b.focus_mode == Control.FOCUS_NONE))
+	tu.close()
+	await process_frame
+	check(g, "and takes them again afterwards", gar.menu_buttons().all(func(b: Button) -> bool: return b.focus_mode == Control.FOCUS_ALL))
+	gar.close_menu()
+	# free roam's gun is the same as the paid one, but its rounds were free
+	car.mods.weapons.ammo = 50
+	gar.sync_current()
+	tu.charge = false
+	check(g, "free: the belt filled for nothing", tu.buy_rounds() == "" and int(car.mods.weapons.ammo) == Guns.full_load("gun", 3))
+	tu.open(true)
+	check(g, "free rounds are not kept at the lock-up", Guns.of(car).ammo == 50 and int(gar.data().owned[cur0].mods.weapons.ammo) == 50)
+	tu.close()
+	await process_frame
+	paid = (gar.data().owned[cur0].mods as Dictionary).duplicate(true)
+	# a stolen car just like ours
+	tu.charge = true
+	car.set_meta("lockup_i", -1)
+	check(g, "a stolen lookalike is not tuned as ours", tu.fit("brakes", 3) == "Only a car from your lock-up can be tuned")
+	tu.refit_owned()
+	check(g, "nor given our parts when the story starts", car.mods == null and not Guns.of(car).is_armed() and (gar.data().owned[cur0].mods as Dictionary).hash() == paid.hash())
+	car.remove_meta("lockup_i")
+	gar.data().current = cur0
+	tu.charge = false
 
 	# ---------- the boost gauge ----------
 	g = "boost_hud"

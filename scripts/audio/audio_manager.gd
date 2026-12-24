@@ -148,6 +148,7 @@ var _pui: Array[AudioStreamPlayer] = []
 var _iui := 0
 var _ring: AudioStreamPlayer
 var _breath: AudioStreamPlayer
+var _rotor: AudioStreamPlayer3D = null
 var _breath_on := false
 var _breath_hold := 0.0           # s of breathing left from the last sprinting footstep
 var _breath_lvl := 0.0
@@ -270,6 +271,61 @@ func _hook(g: Node) -> void:
 	var ph = g.get("phone")
 	if ph != null and ph.has_signal("texted") and not ph.has_method("make_ping"):
 		ph.texted.connect(_on_texted)     # phone.gd 1.5.0 has its own ping; only hook a phone without one
+	_hook_2_1(g)
+
+
+## 2.1 (each optional): the police helicopter, roadblock cones, speed cameras, time trials, the night meet and the
+## tuning bay. The car's own new sounds are in vehicle_audio.gd.
+func _hook_2_1(g: Node) -> void:
+	var he = g.get("police_heli")
+	if he is Node3D and he.has_signal("rotor_changed"):
+		_rotor = AudioStreamPlayer3D.new()
+		_rotor.name = "Rotor"
+		_rotor.bus = BUS_SFX
+		_rotor.unit_size = 40.0         # heard well before it can be seen: the sound is the warning
+		_rotor.max_distance = 600.0
+		_rotor.stream = stream("fx_rotor")
+		he.add_child(_rotor)
+		he.rotor_changed.connect(_on_rotor)
+		if he.has_signal("rotor_load"):
+			he.rotor_load.connect(func(level: float) -> void: _rotor.pitch_scale = lerpf(0.94, 1.1, clampf(level, 0.0, 1.0)))
+	var rb = g.get("roadblocks")
+	if rb != null and rb.has_signal("cone_hit"):
+		rb.cone_hit.connect(func(pos: Vector3, speed: float) -> void:
+			play_at(_pick(WOOD), pos, lerpf(-14.0, -4.0, clampf(speed / 20.0, 0.0, 1.0)), 1.25))
+	var sc = g.get("speed_cameras")
+	if sc != null and sc.has_signal("flashed"):
+		sc.flashed.connect(func(_site: String, _mph: int, _limit: int) -> void: play_ui("metalClick", -4.0, 1.2))
+	var tt = g.get("time_trials")
+	if tt != null and tt.has_signal("trial_started"):
+		tt.trial_armed.connect(func(_id: String) -> void: ui("select"))
+		tt.trial_started.connect(func(_id: String) -> void: ui("confirm"))
+		tt.gate_passed.connect(func(_id: String, _i: int, _t: float) -> void: ui("switch"))
+		tt.trial_finished.connect(func(_id: String, _t: float, new_best: bool, _medal: String) -> void:
+			if new_best:
+				mission_passed()
+			else:
+				ui("confirm"))
+		tt.trial_abandoned.connect(func(_id: String, _why: String) -> void: ui("back"))
+	var nm = g.get("night_meet")
+	if nm != null and nm.has_signal("sprint_started"):
+		nm.sprint_started.connect(func(_rival: String) -> void: ui("confirm"))
+		nm.sprint_finished.connect(func(won: bool, _a: float, _b: float) -> void:
+			if won:
+				mission_passed()
+			else:
+				mission_failed())
+	var tu = g.get("tuning")
+	if tu != null and tu.has_signal("fitted"):
+		tu.fitted.connect(func(_part: String, _level: int, _cost: int) -> void: play_ui("metalLatch", -8.0))
+		tu.refilled.connect(func(_s: float, _cost: int) -> void: play_ui("fx_purge", -10.0))
+
+
+func _on_rotor(on: bool) -> void:
+	if on and not _rotor.playing:
+		_rotor.play()
+	elif not on:
+		_rotor.stop()
 
 
 # ------------------------------------------------------------------ streams

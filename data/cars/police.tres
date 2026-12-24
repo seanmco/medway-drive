@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="VehicleSpec" format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle_spec.gd" id="1_kodwr"]
+
+[resource]
+script = ExtResource("1_kodwr")
+style_name = "police"
+display_name = "Patrol Estate"
+car_class = "police"
+price = 1600
+body_glb = "res://assets/models/car_police.glb"
+mass = 1480.0
+power_kw = 110.0
+efficiency = 0.66
+top_speed = 58.0
+launch_a = 4.4
+engine_n = 7600.0
+engine_litres = 1.8
+gear_tops = PackedFloat32Array(0.24, 0.41, 0.59, 0.79, 1)
+wheel_z_front = 1.39
+wheel_z_rear = 1.39

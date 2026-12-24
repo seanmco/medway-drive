@@ -1782,7 +1782,7 @@ func _sync_patrols() -> void:
 		_patrol_rt[id] = {"pts": pts, "cum": cum, "hs": hs, "len": L, "speed": float(s.speed), "loop": bool(s.get("loop", false)),
 			"delay": float(s.get("delay", 0.0)), "sight": float(s.get("sight", 25.0)), "flag": str(s.get("spot_flag", "")),
 			"foot_only": bool(s.get("foot_only", false)), "text": str(s.get("fail_text", "The patrol car saw you")),
-			"node": _make_patrol_node(str(s.get("style", "estate"))), "pos": pts[0], "dir": (pts[1] - pts[0]).normalized()}
+			"node": _make_patrol_node(str(s.get("style", "police"))), "pos": pts[0], "dir": (pts[1] - pts[0]).normalized()}
 	_patrol_cache.clear()
 	for id in _patrol_rt:
 		_patrol_cache.append(_patrol_rt[id].pos)
@@ -1869,7 +1869,8 @@ func _move_patrol_nodes() -> void:
 		(nd as Node3D).rotation = Vector3(0.0, atan2(_pa_dir.x, _pa_dir.y), 0.0)
 
 
-## A patrol car to look at: a white body with a blue light bar, no physics (it follows its path exactly).
+## A patrol car to look at, its blue lights lit, no physics (it follows its path exactly). A body without modelled
+## beacons gets a blue bar on the roof.
 func _make_patrol_node(style: String) -> Node3D:
 	if game == null or not (game is Node):
 		return null
@@ -1881,8 +1882,9 @@ func _make_patrol_node(style: String) -> Node3D:
 	var st: Dictionary = CarModel.spec(style)
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
-			var w := CarModel.wheel()
-			w.position = Vector3(sx * (float(st.hw) - 0.1), float(st.wr), sz * float(st.wz))
+			var w := CarModel.wheel(style, sx)
+			w.scale = Vector3.ONE * (float(st.wr) / 0.34)
+			w.position = Vector3(sx * (float(st.hw) - 0.14), float(st.wr), float(st.wz) if sz > 0.0 else -CarModel.rear_axle(st))
 			root.add_child(w)
 	if not _patrol_mats.has("bar"):
 		var m := StandardMaterial3D.new()
@@ -1894,11 +1896,16 @@ func _make_patrol_node(style: String) -> Node3D:
 		var bm := BoxMesh.new()
 		bm.size = Vector3(1.1, 0.12, 0.25)
 		_patrol_mats["bar_mesh"] = bm
-	var bar := MeshInstance3D.new()
-	bar.mesh = _patrol_mats.bar_mesh
-	bar.material_override = _patrol_mats.bar
-	bar.position = Vector3(0.0, CarModel.roof_top(style) + 0.06, -0.3)
-	root.add_child(bar)
+	if parts.has("beacons"):
+		for side: Array in parts.beacons:
+			for b: MeshInstance3D in side:
+				b.material_override = _patrol_mats.bar
+	else:
+		var bar := MeshInstance3D.new()
+		bar.mesh = _patrol_mats.bar_mesh
+		bar.material_override = _patrol_mats.bar
+		bar.position = Vector3(0.0, CarModel.roof_top(style) + 0.06, -0.3)
+		root.add_child(bar)
 	game.add_child(root)
 	return root
 

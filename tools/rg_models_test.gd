@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless check of the weapon and arena models (assets/models/rg_*.glb, made by tools/blender/rg_build.py):
+## Headless check of the weapon models (assets/models/rg_*.glb, made by tools/blender/rg_build.py):
 ## they load, share one atlas, have the nodes car_weapons.gd needs, show no holes from outside, and the guns turn
 ## clear of the rocket launcher and stand on every style's roof.
 ##   godot --headless --path . --script res://tools/rg_models_test.gd
@@ -7,7 +7,7 @@ extends SceneTree
 const Weapons = preload("res://scripts/car_weapons.gd")
 const CarModel = preload("res://scripts/car_model.gd")
 const DIR := "res://assets/models/"
-const LAUNCHER_AT := Vector3(-0.36, 0.0, 0.0)     # docs/INTEGRATE_2_1.md, "weapon and arena models"
+const LAUNCHER_AT := Vector3(-0.36, 0.0, 0.0)     # docs/INTEGRATE_2_1.md, "weapon models"
 
 ## name -> [most triangles, most surfaces, size (m), rays from below too]
 const MODELS := {
@@ -18,11 +18,6 @@ const MODELS := {
 	"rg_launcher": [1700, 1, Vector3(0.19, 0.34, 0.66), false],
 	"rg_mine": [1300, 2, Vector3(0.70, 0.20, 0.62), false],
 	"rg_ram": [2600, 1, Vector3(1.71, 0.47, 0.61), true],
-	"rg_pickup_ammo": [2000, 2, Vector3(0.99, 1.08, 0.56), false],
-	"rg_pickup_repair": [2000, 2, Vector3(0.80, 1.26, 0.56), false],
-	"rg_pickup_nos": [2000, 2, Vector3(0.56, 1.13, 0.56), false],
-	"rg_barrier": [3200, 1, Vector3(3.00, 0.96, 0.62), false],
-	"rg_ramp": [1000, 1, Vector3(3.40, 1.18, 5.20), false],
 }
 
 var _n := 0

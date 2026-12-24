@@ -243,6 +243,7 @@ func _draw() -> void:
 		var here: Vector3 = _veh().global_position
 		taken.append(Rect2(_to_screen(Vector2(here.x,here.z))-Vector2(17,17),Vector2(34,34)))
 		if game.dest != null: taken.append(Rect2(_to_screen(game.dest)-Vector2(15,15),Vector2(30,30)))
+		_draw_events(font, taken)        # first: the place names then keep off these
 		for priority in [true,false]:
 			for p in nav.places:
 				var k: String = p[1]
@@ -282,6 +283,58 @@ func _draw() -> void:
 	var bl := metres * zoom
 	draw_line(Vector2(size.x - 40 - bl, size.y - 40), Vector2(size.x - 40, size.y - 40), Color.WHITE, 3.0)
 	draw_string(font, Vector2(size.x - 40 - bl, size.y - 48), ("%d m" % metres) if metres < 1000 else "1 km", HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
+
+
+## 2.1: where the time trials start, tonight's meet and the speed cameras (each module gives its own markers), and the
+## line of the trial being run.
+func _draw_events(font: Font, taken: Array[Rect2]) -> void:
+	var tt = game.get("time_trials")
+	if tt != null:
+		if tt.running():
+			var line: PackedVector2Array = tt.route_points(str(tt.current.id)).duplicate()
+			for i in line.size():
+				line[i] = _to_screen(line[i])
+			if line.size() > 1:
+				draw_polyline(line, Color(1.0, 0.75, 0.2, 0.9), 4.0)
+		for mk in tt.get_map_markers():
+			_marker(font, mk, 7.0, true, taken)
+	var nm = game.get("night_meet")
+	if nm != null:
+		var mk: Dictionary = nm.get_map_marker()      # {} unless a meet is on tonight
+		if not mk.is_empty():
+			_marker(font, mk, 7.0, true, taken)
+	var sc = game.get("speed_cameras")
+	if sc != null and zoom > 0.08:
+		for mk in sc.get_map_markers():
+			_marker(font, mk, 4.0, false, taken)
+
+
+func _marker(font: Font, mk: Dictionary, r: float, label: bool, taken: Array[Rect2]) -> void:
+	var p := _to_screen(mk.pos)
+	if p.x < 440.0 or p.x > size.x or p.y < 0.0 or p.y > size.y:
+		return
+	draw_circle(p, r + 2.0, Color(0.045, 0.085, 0.12, 0.9))
+	draw_circle(p, r, mk.color)
+	taken.append(Rect2(p - Vector2(r + 2.0, r + 2.0), Vector2(r + 2.0, r + 2.0) * 2.0))
+	if not label or zoom <= 0.05:
+		return
+	# the name to the right, else to the left, above or below, wherever nothing is written yet
+	var w := font.get_string_size(str(mk.label), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 12.0
+	for at: Vector2 in [Vector2(r + 4.0, -12.0), Vector2(-r - 4.0 - w, -12.0), Vector2(-w * 0.5, -r - 28.0), Vector2(-w * 0.5, r + 4.0)]:
+		var rect := Rect2(p + at, Vector2(w, 24.0))
+		if rect.position.x < 440.0 or rect.end.x > size.x - 5.0:
+			continue
+		var blocked := false
+		for box in taken:
+			if box.intersects(rect):
+				blocked = true
+				break
+		if blocked:
+			continue
+		taken.append(rect.grow(2.0))
+		draw_rect(rect, Color(0.045, 0.085, 0.12, 0.88))
+		draw_string(font, rect.position + Vector2(6.0, 17.0), str(mk.label), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, mk.color)
+		return
 
 
 ## The car, or the boat the player is driving (main.map_vehicle(), 2.0.0).

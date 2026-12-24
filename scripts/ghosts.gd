@@ -283,7 +283,7 @@ func ride_passenger(id := "hitchhiker", line := "Not the bridge.", opts := {}) -
 	if car != null and car.get("style") != null:
 		var CE = load("res://scripts/car_entry.gd")
 		var s: Vector3 = CE.seat_local(str(car.style))
-		seat = Vector3(-s.x, s.y, s.z)       # the driver sits at -X (right-hand drive); the passenger at +X
+		seat = Vector3(-s.x, s.y - CE.SEAT_SINK, s.z)       # the driver sits at -X (right-hand drive); the passenger at +X
 	var fig_h := 0.94 * float(LOOKS.hitchhiker.height) / 1.78
 	var o := opts.duplicate()
 	o["parent"] = car if car != null else self

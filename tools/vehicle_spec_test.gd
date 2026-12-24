@@ -27,6 +27,8 @@ const BASELINE := {
 	"gt": {"t60": 3.2389, "t30_70": 2.5204, "vmax": 85.2038, "brake60": 22.0044, "lat_g": 1.3133, "circle_fwd": 12.6813, "circle_rev": 12.5976, "roll": 3.3939, "rest_y": -0.0655},
 	"van": {"t60": 16.6863, "t30_70": 20.0884, "vmax": 39.9963, "brake60": 24.3750, "lat_g": 0.8348, "circle_fwd": 11.6855, "circle_rev": 11.5259, "roll": 2.1362, "rest_y": -0.0558},
 	"suv": {"t60": 10.2157, "t30_70": 10.6097, "vmax": 50.8641, "brake60": 22.2529, "lat_g": 0.9263, "circle_fwd": 11.4294, "circle_rev": 11.3403, "roll": 2.7466, "rest_y": -0.0462},
+	"executive": {"t60": 6.4944, "t30_70": 5.8082, "vmax": 64.9995, "brake60": 22.8496, "lat_g": 1.0540, "circle_fwd": 12.3326, "circle_rev": 12.2419, "roll": 2.9638, "rest_y": -0.0209},
+	"police": {"t60": 9.3667, "t30_70": 9.4823, "vmax": 54.5500, "brake60": 20.6709, "lat_g": 0.9758, "circle_fwd": 11.3932, "circle_rev": 11.3141, "roll": 3.0027, "rest_y": -0.0894},
 	"estate": {"t60": 9.3667, "t30_70": 9.4823, "vmax": 54.5500, "brake60": 20.6709, "lat_g": 0.9758, "circle_fwd": 11.4077, "circle_rev": 11.3141, "roll": 3.0028, "rest_y": -0.0894},
 	# the eight 2.1 cars (CarModel.STYLES_2_1): no 2.0.0 figures, recorded with this procedure when they were made
 	"saloon": {"t60": 11.5196, "t30_70": 12.1877, "vmax": 44.2165, "brake60": 17.4863, "lat_g": 0.8909, "circle_fwd": 11.3350, "circle_rev": 28.5755, "roll": 3.8718, "rest_y": -0.0330},

@@ -147,9 +147,20 @@ func _tile(key: String) -> bool:
 		var rd: Vector3 = HouseKit._road(segs, grid, roads, fm)
 		if rd.z >= 0.0 and Vector2(rd.x, rd.y).distance_to(fm) < rd.z * 0.5 + 1.0:
 			on_road += 1
+	# both levels of a block are measured to the same point, or neither is drawn at some distance
+	var apart := 0
+	var levels := 0
+	for c in node.get_children():
+		if c is MultiMeshInstance3D and String(c.name).contains("_far_"):
+			levels += 1
+			var nr: MultiMeshInstance3D = node.get_node(String(c.name).replace("_far_", "_"))
+			if not nr.custom_aabb.has_volume() or nr.custom_aabb != (c as MultiMeshInstance3D).custom_aabb or nr.position != (c as Node3D).position \
+					or nr.visibility_range_end != (c as MultiMeshInstance3D).visibility_range_begin:
+				apart += 1
+	print("  levels of detail: %d blocks, %d with a gap between the levels" % [levels, apart])
 	print("  gardens: %d rings (%d models - %d bare), %d reaching the carriageway" % [gardens.size(), n_models, n_bare, on_road])
 	node.free()
 	(r["node"] as Node3D).free()
-	var good: bool = place_ms < 30.0 and not dup and replaced.size() > 0 and same and on_road == 0
+	var good: bool = place_ms < 30.0 and not dup and replaced.size() > 0 and same and on_road == 0 and levels > 0 and apart == 0
 	print("TEST house_kit tile %s: %s (place %.2f ms < 30 ms, %d replaced, unique %s, counts agree %s)" % [key, "PASS" if good else "FAIL", place_ms, replaced.size(), str(not dup), str(same)])
 	return good

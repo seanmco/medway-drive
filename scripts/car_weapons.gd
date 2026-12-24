@@ -27,7 +27,7 @@ extends Node3D
 ##   people:           as the weapons on foot (scripts/weapons.gd): the gun's shots look for the same layers and hand
 ##                     a person to its _apply_hit() (take_hit, the blood setting, "kill" to the wanted level). Passers-by
 ##                     have no body to hit (scripts/pedestrians.gd keeps them as numbers), so they are looked for along
-##                     the shot and go down through pedestrians.knock(), its own ragdoll. Firing makes them run.
+##                     the shot by weapons.gd shoot_walker(), the same as for a gun on foot. Firing makes them run.
 ##                     All of it needs `game` (main.gd). apply_hit() itself is for cars only and turns people down.
 ##
 ## State Dictionary (part of the car's mods, JSON-safe): {"gun": 0..3, "ammo": n, "rocket": 0..1, "rockets": n,
@@ -59,9 +59,6 @@ const CLEAR_AFTER := 45.0          # s a wrecked traffic car stands before it ma
 const CLEAR_DIST := 90.0           # m from the camera before it goes
 const COAST_DEC := 9.0             # m/s2: how a car wrecked on the move rolls to a stand
 const SCARE_EVERY := 1.0           # s between frights given to passers-by while the gun fires
-const PERSON_R := 0.3              # m: how near a passer-by's middle line a shot counts
-const PERSON_H := 1.75
-const WALKER_DOWN := 5             # pedestrians.gd S_DOWN
 
 ## What apply_hit() did.
 const NONE := 0
@@ -78,7 +75,8 @@ signal hit_confirm(target: Node3D, amount: float, point: Vector3, kind: String) 
 signal wreck(target: Node3D, kind: String)                   ## ... and that finished it
 signal took_hit(amount: float, point: Vector3, attacker: Node, kind: String)      ## we were hit
 signal exploded(point: Vector3, kind: String)                ## one of our rockets or mines went off
-## For the wanted level, only while public_place: kind is a Wanted.HEAT key ("shots", "hit_car", "hit_police").
+## For the wanted level, only while public_place: kind is a Wanted.HEAT key ("shots", "shot_car", "shot_police",
+## "wreck_police").
 signal fired_in_public(kind: String, pos: Vector3)
 
 static var _data := {}
@@ -148,7 +146,7 @@ var _locked := false
 var _q: PhysicsRayQueryParameters3D = null
 var _rng := RandomNumberGenerator.new()
 var _scare_at := -99.0
-var _public_at := {"shots": -99.0, "hit_car": -99.0, "hit_police": -99.0}
+var _public_at := {}               # kind -> when it was last signalled
 var _clock := 0.0
 var _v_prev := Vector3.ZERO
 var _ram_t := 0.0
@@ -824,11 +822,15 @@ func _shoot() -> void:
 	var show := fx != null and fx.is_inside_tree()
 	if not r.is_empty():
 		end = r.position
-	var who := _walker_on(from, end)
-	if who[0] >= 0:
-		end = who[1]
+	var wp := _of_game("weapons")
+	var who := {}
+	if wp != null and wp.has_method("shoot_walker"):
+		who = wp.call("shoot_walker", from, end, dir, _by_player(), authority)
+	if not who.is_empty():
+		end = who.pos
 		if authority:
-			_hit_walker(who[0], end, dir)
+			people_hit += 1
+			hit_confirm.emit(null, float(_data.get("person_damage", 24.0)), end, "person")
 	elif not r.is_empty():
 		var t := resolve(r.collider)
 		if show and not _is_person(r.collider):
@@ -845,9 +847,8 @@ func _shoot() -> void:
 	_public("shots", muz)
 	if public_place and authority and _clock - _scare_at >= SCARE_EVERY:
 		_scare_at = _clock
-		var peds := _of_game("pedestrians")
-		if peds != null and peds.has_method("scare"):
-			peds.call("scare", muz, float(_data.get("scare_radius", 40.0)))
+		if wp != null and wp.has_method("frighten"):
+			wp.call("frighten", muz, float(_data.get("scare_radius", 40.0)))
 
 
 # ---------- people: scripts/weapons.gd and scripts/pedestrians.gd do the work ----------
@@ -857,54 +858,22 @@ func _of_game(what: String) -> Node:
 	return n as Node if is_instance_valid(n) else null
 
 
+## Is this the player's own car, where the police can hear it? Only then is what it shoots a crime of the player's.
+func _by_player() -> bool:
+	return public_place and is_instance_valid(game) and game.get("car") == car
+
+
 ## Something that is not a car: weapons.gd deals with it as it does with a shot fired on foot (nothing for walls).
 func _hit_other(what: Object, at: Vector3, dir: Vector3) -> void:
 	var wp := _of_game("weapons")
 	if wp == null or not wp.has_method("_apply_hit"):
 		return
 	var dmg := float(_data.get("person_damage", 24.0))
-	var by := _of_game("player")
-	var got: Variant = wp.call("_apply_hit", what, at, dir, dmg, by if by != null else car, public_place)
+	var by := _of_game("player") if is_instance_valid(game) and game.get("car") == car else null
+	var got: Variant = wp.call("_apply_hit", what, at, dir, dmg, by if by != null else car, _by_player())
 	if got is Node3D:
 		people_hit += 1
 		hit_confirm.emit(got, dmg, at, "person")
-
-
-## The nearest passer-by on the way from a to b: [index or -1, where].
-func _walker_on(a: Vector3, b: Vector3) -> Array:
-	var none := [-1, b]
-	var peds := _of_game("pedestrians")
-	if peds == null or not peds.has_method("walker_position") or not peds.has_method("knock"):
-		return none
-	var states: Variant = peds.get("_state")
-	var best := a.distance_to(b)
-	for i in int(peds.get("MAX_WALKERS")):
-		var p: Vector3 = peds.call("walker_position", i)
-		if not p.is_finite() or (states != null and int(states[i]) == WALKER_DOWN):
-			continue
-		var near := Geometry3D.get_closest_points_between_segments(a, b, p + Vector3.UP * PERSON_R, p + Vector3.UP * (PERSON_H - PERSON_R))
-		if near[0].distance_squared_to(near[1]) > PERSON_R * PERSON_R:
-			continue
-		var d := a.distance_to(near[0])
-		if d < best:
-			best = d
-			none = [i, near[0]]
-	return none
-
-
-## A passer-by goes down as from a knock (they mostly get up again), with what weapons.gd does for a person it downs.
-func _hit_walker(i: int, at: Vector3, dir: Vector3) -> void:
-	var flat := Vector3(dir.x, 0.0, dir.z).normalized()
-	if not bool(_of_game("pedestrians").call("knock", i, flat * 3.5 + Vector3.UP, at, false)):
-		return
-	people_hit += 1
-	var wp := _of_game("weapons")
-	if wp != null and wp.has_method("add_blood"):
-		wp.call("add_blood", at)             # does nothing with the blood setting off
-	var wt := _of_game("wanted")
-	if wt != null and public_place:
-		wt.call("report", "kill", at)
-	hit_confirm.emit(null, float(_data.get("person_damage", 24.0)), at, "person")
 
 
 ## Where a shot fired now, with no spread, would end.
@@ -952,7 +921,7 @@ func hit_mask() -> int:
 
 
 func _public(kind: String, pos: Vector3) -> void:
-	if not public_place or _clock - float(_public_at[kind]) < PUBLIC_GAP:
+	if not public_place or (kind != "wreck_police" and _clock - float(_public_at.get(kind, -99.0)) < PUBLIC_GAP):
 		return
 	_public_at[kind] = _clock
 	fired_in_public.emit(kind, pos)
@@ -1168,7 +1137,9 @@ static func apply_hit(target: Object, amount: float, point: Vector3, dir: Vector
 	if ours != null and attacker != t:
 		ours.hits += 1
 		ours.hit_confirm.emit(t, amount, point, kind)
-		ours._public("hit_police" if police else "hit_car", point)
+		ours._public("shot_police" if police else "shot_car", point)
+		if done and police:
+			ours._public("wreck_police", point)
 		if done:
 			ours.wreck.emit(t, kind)
 	if done:

@@ -4,6 +4,9 @@ extends Node
 ## and has no cap. While any police unit has you in its sight line the level holds; once you are out of sight
 ## for long enough (longer at higher levels) the heat drains and the level falls step by step to 0. Until a unit
 ## has seen you at all (police still on their way), the wait is longer (lose_after()).
+## Gunfire alone (GUNFIRE kinds: shots, and bullets in cars, from any of the player's guns) gives level 2 at once when a
+## unit sees it and level 3 after about FIRE_TO_3 seconds of it in sight, never more: levels 4 and 5 need people or
+## police hurt, or police cars wrecked (owner, 23 Dec 2026).
 ##
 ## The HUD indicator is five small original badge shapes (a shield outline with a notch), top right, that
 ## flash while you are seen and glow steady while the police are searching. Not copied from any game.
@@ -30,6 +33,7 @@ extends Node
 ##        game.wanted.report("assault", pos)       # melee module: the player punched someone
 ##        game.wanted.report("shots", pos)         # weapons.gd does this itself for the player's shots
 ##        game.wanted.report("hit_car" | "hit_police" | "kill", pos)
+##        game.wanted.report("shot_car" | "shot_police" | "wreck_police", pos)   # the roof gun (car_weapons.gd)
 ##    Kinds and weights: HEAT below; unknown kinds count as "hit_car".
 ## 4. On going back to the menu (_show_menu) and on every teleport/spawn (_start, _spawn_at, and the new
 ##    _start_at for Continue): `wanted.clear(); police.clear(); weapons.clear_marks()`. (If traffic.clear() runs
@@ -54,7 +58,12 @@ signal cleared
 signal crime(kind: String, pos: Vector3)
 
 ## Heat for each kind of crime (before the double-when-seen rule).
-const HEAT := {"hit_car": 6.0, "hit_police": 25.0, "hit_person": 30.0, "assault": 18.0, "shots": 35.0, "kill": 70.0}
+const HEAT := {"hit_car": 6.0, "hit_police": 25.0, "hit_person": 30.0, "assault": 18.0, "shots": 35.0, "kill": 70.0,
+	"shot_car": 35.0, "shot_police": 35.0, "wreck_police": 70.0}
+## Kinds that are only shooting: _gunfire() counts them.
+const GUNFIRE := ["shots", "shot_car", "shot_police"]
+const FIRE_TO_3 := 15.0      # s of firing in sight of a unit from level 2 to level 3
+const FIRE_GAP := 2.5        # s: the most that one report of gunfire stands for (they come every 2 s)
 ## Heat at which each level starts (index = level).
 const LEVEL_AT := [0.0, 10.0, 55.0, 120.0, 210.0, 320.0]
 const HEAT_MAX := 400.0
@@ -87,6 +96,7 @@ var engaged := false              # a police unit has seen you since you became 
 
 var _t := 0.0
 var _seen_at := -100.0
+var _fire_at := -100.0            # when gunfire was last reported
 var _bumps := {}                  # instance id -> time of last counted contact
 var _hud: Control = null
 var _layer: CanvasLayer = null
@@ -170,7 +180,9 @@ func report(kind: String, pos: Vector3) -> float:
 	var seen := is_seen()
 	var add := w * (SEEN_MULT if seen else 1.0)
 	var before := heat
-	if seen:
+	if kind in GUNFIRE:
+		_gunfire(add, seen)
+	elif seen:
 		heat = minf(heat + add, HEAT_MAX)
 	else:
 		# phoned in by people: never past the top of UNSEEN_CAP, but never lowers what you already have
@@ -182,6 +194,17 @@ func report(kind: String, pos: Vector3) -> float:
 	crime.emit(kind, pos)
 	_set_level(maxi(level, _level_for(heat)))
 	return heat - before
+
+
+## Firing: up to level 2 like any crime; past that it is the time spent firing in sight that counts, whatever the gun and
+## whatever it hits, and it stops at level 3. Never lowers the heat.
+func _gunfire(add: float, seen: bool) -> void:
+	var gap := clampf(_t - _fire_at, 0.0, FIRE_GAP)
+	_fire_at = _t
+	if heat < LEVEL_AT[2]:
+		heat = minf(heat + add, LEVEL_AT[2])
+	elif seen and heat < LEVEL_AT[3]:
+		heat = minf(heat + (LEVEL_AT[3] - LEVEL_AT[2]) / FIRE_TO_3 * gap, LEVEL_AT[3])
 
 
 ## A police unit can see the player at pos right now (police.gd calls this a few times a second).
@@ -329,8 +352,8 @@ func _build_hud() -> void:
 	b.anchor_right = 1.0
 	b.offset_left = -5 * 34 - 24
 	b.offset_right = -24
-	b.offset_top = 64
-	b.offset_bottom = 104
+	b.offset_top = 314         # under the minimap and the money (mission_ui.gd), not on the map
+	b.offset_bottom = 354
 	b.visible = false
 	_layer.add_child(b)
 	_hud = b

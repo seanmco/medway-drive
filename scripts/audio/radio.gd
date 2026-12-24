@@ -70,5 +70,14 @@ func update(dt: float) -> void:
 	_clock += dt
 	# not in main.gd's aerial view, where N means "face north"
 	var aerial: bool = mgr != null and mgr.game != null and mgr.game.get("aerial") == true
-	if in_vehicle and not aerial and InputMap.has_action(&"radio") and Input.is_action_just_pressed(&"radio"):
+	if in_vehicle and not aerial and not _menu_open() and InputMap.has_action(&"radio") and Input.is_action_just_pressed(&"radio"):
 		next_station()
+
+
+## The pad's left arrow is "radio" and also moves about the tuning and lock-up menus.
+func _menu_open() -> bool:
+	for n in ["tuning", "garage"]:
+		var m = mgr.game.get(n) if mgr != null and mgr.game != null else null
+		if m is Node and is_instance_valid(m) and m.get("is_open") == true:
+			return true
+	return false

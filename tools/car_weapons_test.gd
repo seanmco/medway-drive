@@ -247,7 +247,9 @@ func _feet(s: String, blender: bool, bad: Array) -> String:
 	if blender:
 		root = (load("res://assets/models/car_%s.glb" % s) as PackedScene).instantiate()
 	else:
+		CarModel.force_loft = true
 		root = CarModel.body(Color.RED, 1.0, false, s).root
+		CarModel.force_loft = false
 	var holder := Node3D.new()
 	holder.add_child(root)
 	if CW._blender_body(holder) != blender:
@@ -708,7 +710,7 @@ func _test_traffic() -> void:
 	var x := _strip()
 	var a := _car(Vector3(x, 0, 0), Vector3(0, 0, 1), _parts({"gun": 3}))
 	var w := CW.of(a)
-	var said := {"shots": 0, "hit_car": 0, "hit_police": 0, "pooled": 0}
+	var said := {"shots": 0, "shot_car": 0, "shot_police": 0, "wreck_police": 0, "pooled": 0}
 	w.fired_in_public.connect(func(k: String, _p: Vector3) -> void: said[k] += 1)
 	traffic.car_pooled.connect(func(_c: TrafficCar) -> void: said.pooled += 1)
 	var tc := traffic._obtain(STYLE, Color.RED, 0)
@@ -726,7 +728,7 @@ func _test_traffic() -> void:
 	_check(CW.is_wrecked(tc) and absf(t / 120.0 - 4.0) < 0.8, "a traffic car is wrecked in %.1f s by level 3" % (t / 120.0))
 	_check(int(tc.parts.dmg_stage) == 4 and tc.mode == "stop" and tc.alive and not CW.is_target(tc), "  it burns, stops and stays in the road")
 	# one report every 2 s; the first waits for the turret and the last may fall just after the wreck
-	_check(absi(said.shots - ceili(t / 240.0)) <= 1 and said.shots >= 1 and said.hit_car >= 1 and said.hit_police == 0, "  the wanted level hears: shots x%d, hit_car x%d" % [said.shots, said.hit_car])
+	_check(absi(said.shots - ceili(t / 240.0)) <= 1 and said.shots >= 1 and said.shot_car >= 1 and said.shot_police == 0, "  the wanted level hears: shots x%d, shot_car x%d" % [said.shots, said.shot_car])
 	CW._clear_wreck(tc.get_instance_id(), int(tc.get_meta(&"cw_n")))
 	_check(not tc.alive, "  with nobody near it is taken away later")
 	traffic.cars.erase(tc)
@@ -742,9 +744,9 @@ func _test_traffic() -> void:
 	await _ticks(2)
 	said.pooled = 0
 	CW.apply_hit(pc, 60.0, pc.global_position, Vector3.FORWARD, a)
-	_check(CW.damage_of(pc) == 60.0 and said.hit_police == 1 and said.pooled == 0, "a police car hit: hit_police reported")
+	_check(CW.damage_of(pc) == 60.0 and said.shot_police == 1 and said.pooled == 0, "a police car hit: shot_police reported")
 	var res := CW.apply_hit(pc, 60.0, pc.global_position, Vector3.FORWARD, a)
-	_check(res == CW.WRECKED and said.pooled == 1 and not pc.has_meta("police") and pc.is_inside_tree() and pc.visible and CW.is_wrecked(pc), "  wrecked: police.gd is told through car_pooled and the wreck stays")
+	_check(res == CW.WRECKED and said.pooled == 1 and said.wreck_police == 1 and not pc.has_meta("police") and pc.is_inside_tree() and pc.visible and CW.is_wrecked(pc), "  wrecked: police.gd is told through car_pooled and the wreck stays")
 	var bus := traffic._obtain("bus", Color.GREEN, 0)
 	bus.start_free(Vector3(x + 20, 0, 25), Vector2(1, 0))
 	CW.apply_hit(bus, 30.0, bus.global_position, Vector3.FORWARD, a)

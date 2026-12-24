@@ -52,12 +52,12 @@ const SITES := [
 	{"id": "a2_new_road_rochester", "name": "A2 New Road, Rochester", "road": "A2 New Road", "x": -1054.0, "z": 845.4, "dx": -0.982, "dz": -0.190, "cls": 1},
 	{"id": "a2_new_road_chatham", "name": "A2 New Road, Chatham", "road": "A2 New Road", "x": -111.7, "z": 1201.2, "dx": -0.988, "dz": -0.155, "cls": 1},
 	{"id": "a2_chatham_hill", "name": "A2 Chatham Hill", "road": "A2 Chatham Hill", "x": 604.3, "z": 1377.4, "dx": 0.867, "dz": 0.498, "cls": 1},
-	{"id": "a2_watling_street", "name": "A2 Watling Street, Gillingham", "road": "A2 Watling Street", "x": 2089.2, "z": 1962.6, "dx": -0.965, "dz": -0.264, "cls": 1},
+	{"id": "a2_watling_street", "name": "A2 Watling Street, Gillingham", "road": "A2 Watling Street", "x": 2127.8, "z": 1973.1, "dx": -0.969, "dz": -0.249, "cls": 1},
 	{"id": "a2_london_road_rainham", "name": "A2 London Road, Rainham", "road": "A2 London Road", "x": 4320.7, "z": 2557.7, "dx": -0.964, "dz": -0.264, "cls": 1},
 	{"id": "a2_london_road_newington", "name": "A2 London Road, Newington", "road": "A2 London Road", "x": 8475.2, "z": 3877.6, "dx": -0.956, "dz": -0.293, "cls": 1},
 	{"id": "a229_city_way", "name": "A229 City Way, Rochester", "road": "A229 City Way", "x": -1410.1, "z": 3091.4, "dx": 0.059, "dz": 0.998, "cls": 1},
 	{"id": "a229_maidstone_road", "name": "A229 Maidstone Road", "road": "A229 Maidstone Road", "x": -1530.6, "z": 4578.9, "dx": 0.048, "dz": -0.999, "cls": 1},
-	{"id": "a229_blue_bell_hill", "name": "A229 Blue Bell Hill", "road": "A229", "x": -1347.0, "z": 8216.8, "dx": 0.401, "dz": 0.916, "cls": 0},
+	{"id": "a229_blue_bell_hill", "name": "A229 Blue Bell Hill", "road": "A229", "x": -1378.9, "z": 8143.4, "dx": 0.395, "dz": 0.918, "cls": 0},
 ]
 
 var game: Node = null
@@ -320,6 +320,7 @@ func _run_flashes(dt: float) -> void:
 		if light != null and is_instance_valid(light):
 			light.visible = on
 			light.light_energy = 4.0 + 28.0 * _night()
+			(m.flare as Node3D).visible = on
 		if left <= 0.0:
 			_flash_q.remove_at(i)
 
@@ -338,6 +339,31 @@ func _mat(col: Color, glow := 0.0) -> StandardMaterial3D:
 		m.emission = col
 		m.emission_energy_multiplier = glow
 	_mats[key] = m
+	return m
+
+
+## A round white glow that always faces the viewer.
+func _flare_mat() -> StandardMaterial3D:
+	if _mats.has("flare"):
+		return _mats["flare"]
+	var gr := Gradient.new()
+	gr.offsets = PackedFloat32Array([0.0, 0.18, 1.0])
+	gr.colors = PackedColorArray([Color.WHITE, Color(1.0, 0.98, 0.9, 0.75), Color(1.0, 0.95, 0.8, 0.0)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = gr
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.width = 64
+	tex.height = 64
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.albedo_texture = tex
+	m.albedo_color = Color(3.0, 3.0, 2.8)
+	_mats["flare"] = m
 	return m
 
 
@@ -413,6 +439,16 @@ func _make_model(s: Dictionary, hint_y: float) -> Dictionary:
 	light.visible = false
 	light.position = Vector3(0.1, 3.32, 0.6)
 	root.add_child(light)
+	# the burst itself: a light alone cannot be seen, only what it falls on
+	var flare := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(2.6, 2.6)
+	flare.mesh = qm
+	flare.material_override = _flare_mat()
+	flare.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flare.position = Vector3(0.1, 3.32, 0.4)
+	flare.visible = false
+	root.add_child(flare)
 	var body := StaticBody3D.new()
 	body.collision_layer = Layers.WORLD
 	body.collision_mask = Layers.STATIC_MASK
@@ -428,7 +464,7 @@ func _make_model(s: Dictionary, hint_y: float) -> Dictionary:
 		game.add_child(root)
 	else:
 		add_child(root)
-	return {"root": root, "light": light, "road_y": road_y, "half": half}
+	return {"root": root, "light": light, "flare": flare, "road_y": road_y, "half": half}
 
 
 ## Markers for the map: [{"pos": Vector2, "label", "color", "goal": false}].

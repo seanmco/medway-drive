@@ -7,7 +7,16 @@ Medway; no real force's name or crest, no real firms.
 **Rule for all of it:** everything happens in the one open world. No separate modes or menus, and nothing added that
 the owner has not asked for without asking first.
 
-**Order:** tougher police, then the other four, then network multiplayer (now after these), motorbikes, realism.
+**Order (24 Dec 2026):** 2.1 goes out first, without the ground fix. Then the ground fix (section 0), tougher police
+with the health bar, flying (section 6), the other four with the robbery ideas (sections 2 to 5 and 7), then network
+multiplayer with playable police (section 8), motorbikes, realism.
+
+## 0. Ground fix (first job after 2.1; owner, 24 Dec 2026)
+
+Close the places where ground and road do not meet, without digging banks away under bridges or leaving pits. The
+work so far is in work/terrain_next. It must not land until: no bridge bank is lower than in the released game, no new
+pits show from the road, and two separate reviews agree. Also open: grass lips up to 40 cm at some road edges, sheer
+grass walls, and people walking in mid-air at Chatham Hill.
 
 ## 1. Tougher police (first)
 
@@ -69,3 +78,21 @@ Small planes and helicopters you can take and fly, in the open world like any ot
   roads is allowed and causes chaos.
 - **Real organisations:** the air ambulance and flying school names on nearby buildings stay as small scenery at most;
   no liveries or emergency aircraft based on them.
+
+## 7. Robberies in full (owner, 24 Dec 2026: "add all to the plan")
+
+Ideas common to cops-and-robbers games, done our own way. Nothing is taken from Rob Run or any other game: no models,
+maps, names, text, sounds, screen layouts or look. Show the owner a detailed plan before building.
+
+- **Shops:** builds on section 4. Put on a mask, empty the till or crack the safe, and get out once the alarm brings
+  the police. Without a mask you are recognised sooner. Invented shop names only.
+- **Bigger jobs:** a few harder targets with better safes, all in the open world. Invented businesses only.
+- **The fence:** stolen goods are worth nothing until driven to a dealer across town, so every robbery ends in a
+  getaway. Being caught loses the goods.
+- **Hideouts:** the flats and garages in section 3 also store goods and can be upgraded.
+- **Left out:** clans, and bases other players can raid. They need many players online and a permanent server.
+
+## 8. Playable police (needs network multiplayer first)
+
+Over local IP, each player chooses to be police or criminal, in the same open world. Police players are paid for
+arrests and use the game's own police cars. The rules for fair chases in section 1 still apply.

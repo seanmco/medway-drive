@@ -161,8 +161,8 @@ func test_wanted() -> void:
 		w.report("hit_person", at)
 	check("unseen crimes capped at level 2", w.level == 2, "level %d heat %.0f after 6 people knocked down unseen" % [w.level, w.heat])
 	w.note_seen(at)
-	w.report("shots", at)
-	w.report("shots", at)
+	w.report("kill", at)
+	w.report("kill", at)
 	check("seen crimes count double and pass the cap", w.level >= 3, "level %d heat %.0f" % [w.level, w.heat])
 	var lvl: int = w.level
 	# hold while seen: 40 s with a sighting four times a second
@@ -218,6 +218,7 @@ func test_wanted() -> void:
 		t_un += 0.1
 	check("unseen level waits for the police to arrive", t_un > Wanted.LOSE_AFTER[1] * Wanted.ENGAGE_WAIT_MULT + Wanted.ENGAGE_WAIT_ADD and w.level == 0,
 		"level 1 never seen drained after %.1f s" % t_un)
+	_gunfire(w, at)
 	# the HUD builds and shows when wanted
 	w.set_level(2)
 	w._update_hud()
@@ -226,6 +227,39 @@ func test_wanted() -> void:
 	w._update_hud()
 	check("HUD hidden at level 0", not w._hud.visible, "")
 	w.queue_free()
+
+
+## Gunfire alone: level 2 at once in sight, level 3 after about 15 s, no further; 4 and 5 for people and police cars.
+func _gunfire(w: Node, at: Vector3) -> void:
+	for kinds in [["shots"], ["shots", "shot_car"], ["shots", "shot_police"]]:
+		w.clear()
+		var at_t := {}
+		var t := 0.0
+		while t < 90.0:
+			w.note_seen(at)
+			if fmod(t + 0.001, 2.0) < 0.05:
+				for k in kinds:
+					w.report(k, at)
+				if not at_t.has(w.level):
+					at_t[w.level] = snappedf(t, 0.1)
+			w.tick(0.05)
+			t += 0.05
+		check("gunfire in sight (%s): level 3 after about 15 s, never 4" % " and ".join(kinds),
+			w.level == 3 and float(at_t.get(2, 99.0)) < 0.1 and float(at_t.get(3, 99.0)) > 12.0 and float(at_t.get(3, 99.0)) < 18.5,
+			"level at seconds %s, level %d after 90 s" % [str(at_t), w.level])
+	w.report("wreck_police", at)
+	check("a police car wrecked goes past level 3", w.level >= 4, "level %d" % w.level)
+	w.clear()
+	w._seen_at = -100.0
+	for i in 30:
+		w.report("shots", at)
+		w.tick(2.0)
+	check("gunfire nobody official sees: level 2", w.level == 2, "level %d heat %.0f" % [w.level, w.heat])
+	w.set_level(5)
+	var h: float = w.heat
+	w.report("shots", at)
+	check("gunfire never lowers the level", w.level == 5 and w.heat == h, "")
+	w.clear()
 
 
 # ---------- save and continue ----------
@@ -306,6 +340,17 @@ func test_save() -> void:
 		and int(d3.money) == 77 and typeof(d3.money) == TYPE_INT and is_equal_approx(float(d3.hour), 1.0) \
 		and typeof(d3.weapons.inv.carbine) == TYPE_INT and d3.story.slot == 0 and d3.has("play_seconds")
 	check("old save upgraded", ok3, JSON.stringify(d3))
+	# a 2.0 save holds a kerb car's paint as sRGB and any other as linear; 2.1 wants linear, and must not convert twice
+	var kerb := Color("#5a6068")
+	var lin := kerb.srgb_to_linear()
+	var paint_after := func(col: Color, mods) -> Color:
+		var c := {"style": "civic", "paint": [col.r, col.g, col.b], "damage": 0.0}
+		if mods != null:
+			c["mods"] = mods
+		var pa: Array = SaveGame.upgrade({"version": 1, "car": c}).car.paint
+		return Color(pa[0], pa[1], pa[2])
+	check("2.0 kerb paint made linear once", (paint_after.call(kerb, null) as Color).is_equal_approx(lin)
+		and (paint_after.call(lin, null) as Color).is_equal_approx(lin) and (paint_after.call(kerb, {}) as Color).is_equal_approx(kerb), "")
 	SaveGame.delete_save()
 	check("test save removed", not SaveGame.has_save(), "")
 	fg.queue_free()

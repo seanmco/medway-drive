@@ -90,6 +90,7 @@ func _run() -> void:
 	gun.fit_from({"gun": 2, "ammo": 360})
 	await _frames(60)
 	_check(hud.visible and hud.rounds == 360 and hud.capacity == 360 and hud.gun_name == "Medium roof gun" and hud.heat == 0.0, "at the wheel of an armed car: %s, %d of %d rounds" % [hud.gun_name, hud.rounds, hud.capacity])
+	_check(GunHud.PANEL_AT.y + 8.0 <= -172.0, "the rounds are drawn clear of the car's condition bar (damage_fx.gd, top at -172)")
 	await _frames(2, false)
 	_check(not hud.visible and not gun.trigger, "in a menu, on a job or on foot: hidden")
 	_check(not hud.is_processing(), "it has no _process of its own")

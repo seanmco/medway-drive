@@ -11,7 +11,7 @@ extends Control
 ## Two marks, because the gun sits on the roof and takes time to swing: a dot where the player points (the reticle of
 ## car_weapon_aim.gd), and the crosshair on the first thing the barrel would hit now. Level with each other they are
 ## one mark. The crosshair turns amber on a car or a person and red while the gun is too hot to fire.
-## The rounds and the heat bar are bottom right, above the speed. No _process: when nobody calls refresh() it costs
+## The rounds and the heat bar are bottom right, above the car's condition bar. No _process: when nobody calls refresh() it costs
 ## nothing, and refresh() on a car whose gun is not in use is one test. In use: one ray a frame.
 ## Test: tools/car_weapon_hud_test.gd
 
@@ -19,12 +19,13 @@ const HIT_T := 0.14
 const WRECK_T := 0.5
 const LOW := 0.15                    # share of the belt at which the count turns amber
 const PANEL := Vector2(210.0, 46.0)
-const PANEL_AT := Vector2(-30.0, -140.0)     # its bottom right corner from the screen's
+const PANEL_AT := Vector2(-30.0, -182.0)     # its bottom right corner from the screen's: above the "Car" bar (damage_fx.gd)
 const JOINED := 7.0                  # px between dot and crosshair under which only the crosshair is drawn
 
 const WHITE := Color(1.0, 1.0, 1.0, 0.9)
 const AMBER := Color(1.0, 0.75, 0.2, 0.95)
 const RED := Color(1.0, 0.3, 0.2, 0.95)
+const EDGE := Color(0.0, 0.0, 0.0, 0.75)
 
 ## What is drawn (read by the test).
 var dot := Vector2.ZERO              # where the player points, px
@@ -118,14 +119,17 @@ func joined() -> bool:
 
 func _draw() -> void:
 	var col := RED if hot else (AMBER if on_target else WHITE)
+	# dark edges: it has to show against a pale sky as well as against tarmac
 	if not joined():
-		draw_circle(dot, 3.0, Color(0, 0, 0, 0.5))
-		draw_circle(dot, 2.0, col)
+		draw_circle(dot, 4.0, EDGE)
+		draw_circle(dot, 2.5, col)
 	if cross_on:
-		var gap := 6.0 + 8.0 * heat
+		var gap := 7.0 + 8.0 * heat
+		draw_circle(cross, 3.5, EDGE)
 		for d: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
-			draw_line(cross + d * (gap - 1.0), cross + d * (gap + 10.0), Color(0, 0, 0, 0.45), 4.0)
-			draw_line(cross + d * gap, cross + d * (gap + 9.0), col, 2.0, true)
+			draw_line(cross + d * (gap - 1.5), cross + d * (gap + 12.5), EDGE, 6.0)
+			draw_line(cross + d * gap, cross + d * (gap + 11.0), col, 3.0)
+		draw_circle(cross, 2.0, col)
 		var at := cross
 		if hit_t > 0.0 or wreck_t > 0.0:
 			var big := wreck_t > 0.0

@@ -1,5 +1,11 @@
 # Integration steps for 2.2
 
+**State, 24 Dec 2026:** the script steps below (police.gd, car.gd, traffic.gd, garage.gd, main.gd, sound) are in the 2.1
+code but switched off: `tougher_police` in `scripts/main.gd` is false, because the plan puts the tougher police after 2.1.
+Set it to true to turn them on, and check with `tools/main_wiring_test.gd -- --tough-police`. Not done: "Police models"
+step 6 (not needed: `traffic_car.gd set_far()` leaves a car wearing an armed body alone) and step 7. `savegame.gd` does not keep the
+burst tyres of the car being driven; the lock-up's list does.
+
 ## Police models (Blender)
 
 Details: `docs/POLICE_MODELS.md`. In this order (reviewed; numbers 2 to 5 are kept because the next part refers to them):

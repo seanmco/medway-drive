@@ -35,7 +35,10 @@ extends RefCounted
 ## No input actions, no command-line flags. Headless test: godot --headless --path . --script res://tools/wanted_test.gd
 ## =========================================================================================================
 
+const Mods = preload("res://scripts/vehicle_mods.gd")
+
 const VERSION := 1
+const KERB_PAINT_2_0 := ["#3a3d42", "#101114", "#e8e8ea", "#9aa0a6", "#1f3f7a", "#8a1318", "#c8ccd0", "#2b2f36", "#5a6068", "#24452f"]   # main.gd PARK_PAINT
 ## Where the save lives. The headless test points this somewhere else so it never touches a real save.
 static var path := "user://game_save.json"
 
@@ -46,18 +49,27 @@ static func fresh() -> Dictionary:
 		"saved_at": "",
 		"place": {"x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0, "name": "Medway"},
 		"on_foot": false,
-		"car": {"style": "civic", "paint": [], "damage": 0.0},        # paint [] = the style's own colour, else [r, g, b] linear
+		# paint [] = the style's own colour, else [r, g, b] linear; mods: vehicle_mods.gd to_dict(), {} = standard;
+		# lockup_parts: those parts are the lock-up's (garage.gd); "lockup_i" (which of its cars) only when known
+		"car": {"style": "civic", "paint": [], "damage": 0.0, "mods": {}, "lockup_parts": false},
 		"hour": 13.0,
 		"money": 0,
-		"story": {"slot": 0, "mission": 0, "checkpoint": 0, "done": []},   # slot 0 = free roam
+		"story": {"slot": 0, "mission": 0, "checkpoint": 0, "done": []},   # the slot in use, in free roam too
+		"free_roam": false,               # saved in free roam (is_story())
 		"weapons": {"current": "", "inv": {}},
 		"inventory": {},                  # scripts/inventory.gd to_save(): free-roam kit and a copy of the story kit
+		"trials": {},                     # scripts/time_trials.gd to_save(): best time per trial and per car
 		"play_seconds": 0,
 	}
 
 
 static func has_save() -> bool:
 	return FileAccess.file_exists(path)
+
+
+## Was this save made in the story? (missions.gd always has a slot in use, so the slot alone cannot tell.)
+static func is_story(d: Dictionary) -> bool:
+	return int(d.story.slot) > 0 and not bool(d.get("free_roam", false))
 
 
 ## The game can be saved now (not wanted, a car exists, not between checkpoints of a running mission).
@@ -86,6 +98,8 @@ static func capture(game: Node) -> Dictionary:
 		focus = game.player
 		on_foot = true
 	d.on_foot = on_foot
+	var iv = game.get("inventory")
+	d.free_roam = iv != null and iv.get("story_mode") == false      # main.gd sets it at every start
 	if focus != null:
 		var p := focus.global_position
 		var f: Vector3 = focus.call("fwd") if focus.has_method("fwd") else focus.global_transform.basis.z
@@ -105,6 +119,14 @@ static func capture(game: Node) -> Dictionary:
 			d.car.paint = [pc.r, pc.g, pc.b]
 		if car.get("damage") != null:
 			d.car["damage"] = float(car.damage)
+		d.car["mods"] = car.mods.to_dict() if car.get("mods") != null else {}
+		d.car["lockup_parts"] = bool(car.get_meta("lockup_parts", false))
+		if car.has_meta("lockup_i"):
+			d.car["lockup_i"] = int(car.get_meta("lockup_i"))
+		# the rounds and the gas left go to the lock-up's list too; free roam's own car is not the lock-up's business
+		var gar = game.get("garage")
+		if gar != null and gar.has_method("sync_current") and (not d.free_roam or d.car.lockup_parts):
+			gar.sync_current()
 	var dn = game.get("daynight")
 	if dn != null and dn.get("hour") != null:
 		d.hour = float(dn.hour)
@@ -119,9 +141,11 @@ static func capture(game: Node) -> Dictionary:
 	var w = game.get("weapons")
 	if w != null and w.get("player_inv") != null:
 		d.weapons = {"current": String(w.player_weapon), "inv": (w.player_inv as Dictionary).duplicate()}
-	var iv = game.get("inventory")
 	if iv != null and iv.has_method("to_save"):
 		d.inventory = iv.to_save()
+	var tt = game.get("time_trials")
+	if tt != null and tt.has_method("to_save"):
+		d.trials = tt.to_save()
 	d.play_seconds = int(Time.get_ticks_msec() / 1000)
 	return d
 
@@ -186,6 +210,18 @@ static func upgrade(d: Dictionary) -> Dictionary:
 			d.car = {"style": String(d["style"]), "paint": []}
 		for k in ["x", "y", "z", "yaw", "style"]:
 			d.erase(k)
+	# 2.0 saves do not say "free_roam", but they keep a copy of the story kit only when saved in the story
+	if not d.has("free_roam") and d.get("inventory") is Dictionary:
+		var kit = d.inventory.get("story")
+		d["free_roam"] = kit is Dictionary and (kit as Dictionary).is_empty()
+	# 2.0 saves (no "mods") hold a kerb car's paint as plain sRGB, every other paint as linear: make it linear
+	if d.get("car") is Dictionary and not d.car.has("mods") and d.car.get("paint") is Array and d.car.paint.size() == 3:
+		for h in KERB_PAINT_2_0:
+			var kc := Color(h)
+			if absf(kc.r - float(d.car.paint[0])) < 0.002 and absf(kc.g - float(d.car.paint[1])) < 0.002 and absf(kc.b - float(d.car.paint[2])) < 0.002:
+				kc = kc.srgb_to_linear()
+				d.car.paint = [kc.r, kc.g, kc.b]
+				break
 	for k in fresh_d:
 		if not d.has(k) or typeof(d[k]) != typeof(fresh_d[k]) and not (_is_num(d[k]) and _is_num(fresh_d[k])):
 			d[k] = fresh_d[k]
@@ -209,6 +245,14 @@ static func upgrade(d: Dictionary) -> Dictionary:
 	if typeof(d.car.paint) != TYPE_ARRAY or not ((d.car.paint as Array).is_empty() or (d.car.paint as Array).size() == 3):
 		d.car.paint = []
 	d.car.style = String(d.car.style)
+	if typeof(d.car.get("mods")) != TYPE_DICTIONARY:
+		d.car["mods"] = {}
+	d.car["lockup_parts"] = d.car.get("lockup_parts") is bool and d.car.lockup_parts
+	if d.car.has("lockup_i"):
+		if _is_num(d.car.lockup_i):
+			d.car["lockup_i"] = int(d.car.lockup_i)
+		else:
+			d.car.erase("lockup_i")
 	if typeof(d.weapons.inv) != TYPE_DICTIONARY:
 		d.weapons.inv = {}
 	var inv := {}
@@ -243,6 +287,14 @@ static func apply(game: Node, d: Dictionary, teleport := true) -> bool:
 		var col := Color(-1, 0, 0) if pa.size() != 3 else Color(float(pa[0]), float(pa[1]), float(pa[2]))
 		if car.get("style") != d.car.style or car.get("paint") != col:
 			car.set_style(d.car.style, col)
+		if car.has_method("set_mods"):
+			var md: Dictionary = d.car.get("mods", {})
+			car.set_mods(null if md.is_empty() else Mods.from_dict(md))
+		car.set_meta("lockup_parts", bool(d.car.lockup_parts))
+		if d.car.has("lockup_i"):
+			car.set_meta("lockup_i", int(d.car.lockup_i))
+		elif car.has_meta("lockup_i"):
+			car.remove_meta("lockup_i")
 		if car.get("damage") != null:
 			car.damage = float(d.car.get("damage", 0.0))   # scripts/damage_fx.gd shows it at its next check
 	var dn = game.get("daynight")
@@ -255,6 +307,9 @@ static func apply(game: Node, d: Dictionary, teleport := true) -> bool:
 	if m != null:
 		if int(d.story.slot) > 0 and m.has_method("use_slot"):
 			m.use_slot(int(d.story.slot))       # story progress comes from the slot itself
+			var ce = game.get("car_entry")
+			if ce != null and ce.has_method("disown_shells"):
+				ce.disown_shells()              # cars left in the street were another slot's, or an earlier game's
 		# money lives in the story slot too; this file's figure wins unless the slot was written later
 		var sv = m.get("save")
 		var slot_time := ""
@@ -268,6 +323,9 @@ static func apply(game: Node, d: Dictionary, teleport := true) -> bool:
 	var iv = game.get("inventory")
 	if iv != null and iv.has_method("from_save"):
 		iv.from_save(d.get("inventory", {}))
+	var tt = game.get("time_trials")
+	if tt != null and tt.has_method("from_save"):
+		tt.from_save(d.get("trials", {}))
 	var w = game.get("weapons")
 	if w != null and w.get("player_inv") != null:
 		w.player_inv = (d.weapons.inv as Dictionary).duplicate()

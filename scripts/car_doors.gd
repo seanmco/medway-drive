@@ -9,7 +9,8 @@ extends Node
 ## Collision is unchanged (the body box); doors are looks only.
 ##
 ## Sides: "driver" (right, right-hand drive), "passenger" (left), "rear_driver", "rear_passenger".
-## Two-door styles (wedge, gt, van) have only the front pair; the bus only "passenger" (its kerb-side door).
+## Two-door styles (wedge, gt, van) have only the front pair; the bus only "passenger", its kerb-side door, whose two
+## leaves swing together (CarModel.doors_of "leaf_of": the second leaf follows and has no side name of its own).
 ##
 ## API:
 ##   CarDoors.of(node) -> CarDoors          the doors of a car / body root / shell (null if none)
@@ -85,6 +86,8 @@ var front := 1.0
 
 var _names := PackedStringArray()
 var _nodes: Array[Node3D] = []
+var _leaf := PackedInt32Array()      # the door whose swing also moves this one (the bus's second leaf), or -1
+var _sides := PackedStringArray()    # the names without the second leaves
 var _ang := PackedFloat32Array()     # signed full-open angle about the hinge's vertical axis (radians)
 var _t := PackedFloat32Array()       # 0 shut .. 1 open (linear time)
 var _dir := PackedFloat32Array()     # +1 opening, -1 closing, 0 still
@@ -105,9 +108,13 @@ func setup(st: String, fr: float, nodes: Array) -> void:
 		var d: Dictionary = doors[i]
 		var lr := float(d.lr)
 		_names.append(String(d.name))
+		_leaf.append(_index(String(d.leaf_of)) if d.has("leaf_of") else -1)
+		if not d.has("leaf_of"):
+			_sides.append(String(d.name))
 		_nodes.append(nodes[i])
 		# opening swings the back edge outwards: about +Y that is -lr whatever way the nose points
-		_ang.append(-lr * float(d.max))
+		# (a leaf hinged at its back edge turns the other way)
+		_ang.append(-lr * float(d.max) * (-1.0 if d.get("back_hinge", false) else 1.0))
 		_t.append(0.0)
 		_dir.append(0.0)
 		_dur.append(DURATION)
@@ -174,7 +181,7 @@ static func side_name(sign: float, rear := false) -> String:
 
 
 func sides() -> PackedStringArray:
-	return _names
+	return _sides
 
 
 func has_door(side: String) -> bool:
@@ -240,6 +247,8 @@ func set_open_now(side: String, on: bool) -> void:
 
 func close_all(now := false) -> void:
 	for i in _t.size():
+		if _leaf[i] >= 0:
+			continue      # follows its door
 		if now:
 			_t[i] = 0.0
 			_dir[i] = 0.0
@@ -319,6 +328,8 @@ func _process(dt: float) -> void:
 		_apply(i)
 		if (dr > 0.0 and t >= 1.0) or (dr < 0.0 and t <= 0.0):
 			_dir[i] = 0.0
+			if _leaf[i] >= 0:
+				continue
 			if dr > 0.0:
 				door_opened.emit(_names[i])
 			else:
@@ -337,3 +348,7 @@ func _apply(i: int) -> void:
 	var n := _nodes[i]
 	if is_instance_valid(n):
 		n.rotation = Vector3(0.0, _ang[i] * _ease(_t[i]), 0.0)
+	for k in _leaf.size():
+		if _leaf[k] == i:
+			_t[k] = _t[i]
+			_apply(k)

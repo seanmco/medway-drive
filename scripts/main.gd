@@ -28,6 +28,19 @@ const CrewSwitch = preload("res://scripts/crew_switch.gd")
 const Climb = preload("res://scripts/climb.gd")
 const Garage = preload("res://scripts/garage.gd")
 const DamageFx = preload("res://scripts/damage_fx.gd")
+# 2.1: tuning, gauges, street events, the roof gun, tougher police
+const TuningUi = preload("res://scripts/tuning_ui.gd")
+const BoostHud = preload("res://scripts/boost_hud.gd")
+const TimeTrials = preload("res://scripts/time_trials.gd")
+const NightMeet = preload("res://scripts/night_meet.gd")
+const SpeedCameras = preload("res://scripts/speed_cameras.gd")
+const CarWeapons = preload("res://scripts/car_weapons.gd")
+const CarAim = preload("res://scripts/car_weapon_aim.gd")
+const GunHud = preload("res://scripts/car_weapon_hud.gd")
+const PoliceArmed = preload("res://scripts/police_armed.gd")
+const PoliceHeli = preload("res://scripts/police_heli.gd")
+const PoliceRoadblocks = preload("res://scripts/police_roadblocks.gd")
+const SpeedHumps = preload("res://scripts/speed_humps.gd")
 const AudioManager = preload("res://scripts/audio/audio_manager.gd")
 const VoicePlayer = preload("res://scripts/voice_player.gd")
 const Inventory = preload("res://scripts/inventory.gd")
@@ -158,6 +171,22 @@ var crew_switch: Node = null
 var climb: Node = null
 var garage: Node = null
 var damage_fx: Node = null
+# 2.1 (the modules find each other by these names)
+var tuning: Node = null               # scripts/tuning_ui.gd
+var boost_hud: Control = null         # scripts/boost_hud.gd
+var time_trials: Node = null          # scripts/time_trials.gd
+var night_meet: Node = null           # scripts/night_meet.gd
+var speed_cameras: Node = null        # scripts/speed_cameras.gd
+var car_weapons: Node3D = null        # scripts/car_weapons.gd, on the player's car
+var car_aim: RefCounted = null        # scripts/car_weapon_aim.gd
+var gun_hud: Control = null           # scripts/car_weapon_hud.gd
+## The tougher police of docs/PLAN_2_2_OPEN_WORLD.md (roadblocks, spike strips, armed police, the helicopter) come after
+## 2.1: the owner's order. Everything is joined up; true turns it on (tools/main_wiring_test.gd -- --tough-police).
+static var tougher_police := false
+var police_armed: Node = null         # scripts/police_armed.gd: levels 4 and 5
+var police_heli: Node3D = null        # scripts/police_heli.gd: levels 4 and 5
+var roadblocks: Node = null           # scripts/police_roadblocks.gd: level 3 up
+var _nos_fov := 0.0                   # degrees the view is widened by while the nitrous flows
 # sound, voices, torch and inventory (2.0.0 owner requests 3 and 7)
 var audio: Node = null                # scripts/audio/audio_manager.gd
 var voice: Node = null                # scripts/voice_player.gd
@@ -795,6 +824,7 @@ func _job(key: String) -> void:
 	var t1 := Time.get_ticks_msec()
 	_ph(key, "build")
 	var res := TileBuilder.build(data if data is Array else [], key)
+	SpeedHumps.apply(res, data if data is Array else [], key)      # before _prebuild() makes meshes and bodies of it
 	# pavements, footways and crossings for the pedestrians (1.7.0)
 	if key != "global":
 		res["walk"] = WalkGraph.new().build(res, data if data is Array else [], key)
@@ -1474,6 +1504,9 @@ func _water_at(x: float, z: float) -> bool:
 
 func _start(i: int) -> void:
 	if inventory: inventory.set_story_mode(false)    # free roam: the torch is always there to take out
+	_story_mode_2_1(false)
+	if car.has_meta("lockup_parts"):
+		car.remove_meta("lockup_parts")       # free roam's parts cost nothing: they are never saved to a lock-up's list
 	traffic.clear()
 	_reset_world_people()
 	var s: Array = SPOTS[i]
@@ -1499,7 +1532,7 @@ func _show_menu() -> void:
 	if missions: missions.abort(false)
 	if voice: voice.stop()      # a line cut off by leaving for the menu does not play on over it
 	if wanted: wanted.clear()
-	if police: police.clear()
+	_clear_police()
 	if weapons: weapons.clear_marks()
 	_clear_story_systems()
 	_refresh_menu_saves()
@@ -1526,6 +1559,8 @@ func _input(e: InputEvent) -> void:
 		return
 	if car_entry and car_entry.camera_on_foot():
 		return   # on foot the mouse turns the player's camera (player.gd) and the right button is melee "block"
+	if car_aim != null and car_aim.handle_input(e, orbit_held):
+		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT:
 		if big_map != null and big_map.visible:
 			return
@@ -1737,12 +1772,12 @@ func _update_route(dt: float) -> void:
 		return
 	var st: Array = route_steps[0]
 	var d := _along_route_to(st[0])
-	var arrow := "â†‘"
+	var arrow := "↑"
 	var a: float = st[2]
-	if a > 35.0: arrow = "â†±"
-	elif a > 12.0: arrow = "â†—"
-	elif a < -35.0: arrow = "â†°"
-	elif a < -12.0: arrow = "â†–"
+	if a > 35.0: arrow = "↱"
+	elif a > 12.0: arrow = "↗"
+	elif a < -35.0: arrow = "↰"
+	elif a < -12.0: arrow = "↖"
 	nav_lbl.text = "%s  %s  %s\n%s · %.1f miles to go" % [arrow, _dist_text(d), st[1], dest_name, route_left / 1609.0]
 
 
@@ -2250,6 +2285,7 @@ func _process(dt: float) -> void:
 	if director == null or not director.active:
 		_update_camera(dt)
 	_lap("f: camera")
+	_aim_guns(dt)
 	var p := cam.global_position
 	var fp := _focus()
 	far_mat.set_shader_parameter("hole", Vector4(fp.x, fp.z, maxf(load_r - 700.0, 300.0), 0.0))
@@ -2287,6 +2323,38 @@ func _check_trouble(dt: float) -> void:
 		flip_t = 0.0
 
 
+## May the roof gun be used now? At the wheel, with nothing open over the game, and never on a job.
+func guns_allowed() -> bool:
+	if not playing or waiting_spawn or aerial or big_map.visible or not car_entry.driving() or car_entry.in_boat():
+		return false
+	if director != null and director.active:
+		return false
+	if missions != null and not (missions.active as Dictionary).is_empty():
+		return false
+	if inventory != null and inventory.is_open():
+		return false
+	for k in ["garage", "shop", "phone", "tuning"]:
+		var m = get(k)
+		if m != null and m.is_open:
+			return false
+	return true
+
+
+## Aim the roof gun with this frame's camera; the pointer at the edge of the screen turns the view.
+func _aim_guns(dt: float) -> void:
+	if car_aim == null or not (car_aim.active or car_weapons.is_armed()):
+		return
+	var was: bool = car_aim.active
+	car_aim.tick(dt, cam, car_weapons, guns_allowed())
+	if was and not car_aim.active and playing and car_entry.state == car_entry.FOOT:
+		player.capture_mouse(true)      # put on foot in the same frame (a scene): the gun has just let go of his mouse
+	gun_hud.refresh(dt, cam, car_aim, car_weapons)
+	if car_aim.active and not orbit_held:
+		orbit_yaw = wrapf(orbit_yaw + car_aim.look_yaw, -PI, PI)
+		# outside, looking up means bringing the camera down
+		orbit_pitch = clampf(orbit_pitch + car_aim.look_pitch * (1.0 if cam_mode == 1 else -1.0), -0.25, 1.3)
+
+
 func _snap_camera() -> void:
 	_update_camera(10.0)
 
@@ -2302,6 +2370,7 @@ func _update_camera(dt: float) -> void:
 		return
 	if car_entry and car_entry.camera_on_foot():
 		cam.global_transform = player.camera_transform()
+		_shoulder_view(dt, weapons != null and weapons.player_weapon != "" and car_entry.state == car_entry.FOOT)
 		cam.fov = 70.0
 		return
 	var veh := map_vehicle()          # the car, or the boat being driven
@@ -2313,7 +2382,7 @@ func _update_camera(dt: float) -> void:
 	f = f.normalized()
 	cam_dir = cam_dir.lerp(f, 1.0 - exp(-dt * 5.0)).normalized()
 	var spd := _vehicle_velocity().length()
-	if not orbit_held:
+	if not orbit_held and not (car_aim != null and car_aim.holding):
 		var k := 1.0 - exp(-dt * 2.5)
 		orbit_yaw = lerpf(orbit_yaw, 0.0, k)
 		orbit_pitch = lerpf(orbit_pitch, 0.0, k)
@@ -2324,7 +2393,8 @@ func _update_camera(dt: float) -> void:
 	match cam_mode:
 		0:
 			var d0 := 6.2 + spd * 0.04
-			target = cp - odir * d0 * cos(orbit_pitch * 0.8) + Vector3.UP * (2.1 + spd * 0.005 + sin(orbit_pitch * 0.8) * d0)
+			var over := 0.9 if car_aim != null and car_aim.active else 0.0      # see over the roof gun, not through it
+			target = cp - odir * d0 * cos(orbit_pitch * 0.8) + Vector3.UP * (2.1 + over + spd * 0.005 + sin(orbit_pitch * 0.8) * d0)
 			look = cp + odir * (3.0 if not orbiting else 3.0 * (1.0 - minf(absf(orbit_yaw), 1.0))) + Vector3.UP * 1.0
 		1:
 			target = veh.to_global(veh.eye_local()) if veh != car else car.to_global(Vector3(-0.35 * Car.FRONT, 1.52, 0.75 * Car.FRONT))
@@ -2347,7 +2417,34 @@ func _update_camera(dt: float) -> void:
 			if cam.global_position.y < gy:
 				cam.global_position.y = gy
 	cam.look_at(look, Vector3.UP)
-	cam.fov = 68.0 + minf(spd, 50.0) * 0.22
+	# nitrous: the view eases wider while the gas flows, and back a little slower
+	var gas := veh == car and car.nos_active
+	_nos_fov = lerpf(_nos_fov, NOS_FOV if gas else 0.0, 1.0 - exp(-dt * (5.0 if gas else 2.5)))
+	cam.fov = 68.0 + minf(spd, 50.0) * 0.22 + _nos_fov
+
+
+const NOS_FOV := 11.0
+const SHOULDER := 0.55        # m to the right with a gun out on foot
+
+
+## With a gun out on foot the camera stands a little to the right, so what the crosshair is on is not behind his own
+## head. Not through a wall: only as far as there is room (at once), and it eases out again.
+var _shoulder := 0.0
+
+func _shoulder_view(dt: float, armed: bool) -> void:
+	if not armed:
+		_shoulder = move_toward(_shoulder, 0.0, dt * 2.0)
+		if _shoulder <= 0.0:
+			return
+	var from := cam.global_position
+	var side := cam.global_transform.basis.x
+	var q := PhysicsRayQueryParameters3D.create(from, from + side * (SHOULDER + 0.25), Layers.SHOT_MASK, [player.get_rid()])
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	var room := SHOULDER if h.is_empty() else maxf(0.0, from.distance_to(h.position) - 0.25)
+	if armed:
+		_shoulder = move_toward(_shoulder, SHOULDER, dt * 2.0)
+	_shoulder = minf(_shoulder, room)
+	cam.global_position = from + side * _shoulder
 
 
 # ---------- UI ----------
@@ -2394,9 +2491,9 @@ func _setup_ui() -> void:
 	panel.add_theme_stylebox_override("panel", _box(Color(0.08, 0.09, 0.11, 0.94), Color(0.25, 0.27, 0.3), 1, 14))
 	center.add_child(panel)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 14)
+	vb.add_theme_constant_override("separation", 10)      # the Story page has to fit a 720 line window
 	panel.add_child(vb)
-	vb.add_child(_label("Medway Drive", 64, paint))
+	vb.add_child(_label("Medway Drive", 48, paint))
 	var sub := _label("The real streets of Rochester, Strood, Chatham, Gillingham, Rainham and the Hoo Peninsula. Pick where to start.", 18, Color(0.85, 0.86, 0.88))
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sub.custom_minimum_size = Vector2(760, 0)
@@ -2488,7 +2585,7 @@ func _setup_ui() -> void:
 	pick.add_theme_font_size_override("font_size", 17)
 	var keys := []
 	for k in CarModel.STYLES:
-		if k != "hatch" and not CarModel.STYLES_2_1.has(k):     # the 2.1 cars are not finished: not on offer in 2.0.1
+		if k != "hatch" and not CarModel.STYLES[k].get("unlisted", false):      # unlisted: the patrol car
 			keys.append(k)
 			pick.add_item(CarModel.STYLES[k].name)
 	cars.add_child(pick)
@@ -2505,7 +2602,10 @@ func _setup_ui() -> void:
 	var apply := func() -> void:
 		var k: String = keys[pick.selected]
 		var pc: Array = PAINTS[cpick.selected]
+		var keep = car.mods          # set_style() makes the car standard; free roam's parts go over to the new one
 		car.set_style(k, Color(-1, 0, 0) if pc[1] == "" else Color.html(pc[1]).srgb_to_linear())
+		if keep != null:
+			car.set_mods(keep)
 		Settings.set_value("car", "style", k)
 		Settings.set_value("car", "paint", cpick.selected)
 	pick.item_selected.connect(func(_i): apply.call())
@@ -2551,8 +2651,11 @@ func _setup_ui() -> void:
 	cred.add_theme_font_size_override("font_size", 17)
 	cred.pressed.connect(func() -> void: _open_credits())
 	opts.add_child(cred)
-	vb.add_child(_label("W / Up  accelerate     S / Down  brake, tap again to reverse     A D / Left Right  steer     Space  handbrake\nC  camera     R  back onto the road     F  graphics preset     Esc  menu     Gamepad: triggers and left stick\nE  get out / in     On foot: WASD walk, Shift run, Space jump, mouse punch / block     J  start a job     P  phone     Backspace  give up a job     F5  save\nI  inventory     L  torch (on foot)     H  horn     N  radio station", 15, Color(0.8, 0.82, 0.85)))
-	vb.add_child(_label("Map data © OpenStreetMap contributors, ODbL. Contains Environment Agency information © Environment Agency and/or database right, and OS data © Crown copyright and database right 2026 (Open Government Licence).", 13, Color(0.6, 0.63, 0.66)))
+	vb.add_child(_label("W / Up  accelerate     S / Down  brake, tap again to reverse     A D / Left Right  steer     Space  handbrake\nC  camera     R  back onto the road     F  graphics preset     Esc  menu     Gamepad: triggers and left stick\nE  get out / in     On foot: WASD walk, Shift run, Space jump, mouse punch / block     J  start a job     P  phone     Backspace  give up a job     F5  save\nI  inventory     L  torch (on foot)     H  horn     N  radio station     U  tuning (free roam)     Shift  nitrous     Left mouse  roof gun", 15, Color(0.8, 0.82, 0.85)))
+	var credit := _label("Map data © OpenStreetMap contributors, ODbL. Contains Environment Agency information © Environment Agency and/or database right, and OS data © Crown copyright and database right 2026 (Open Government Licence).", 13, Color(0.6, 0.63, 0.66))
+	credit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART      # one long line made the whole panel wider than a 1280 window
+	credit.custom_minimum_size = Vector2(760, 0)
+	vb.add_child(credit)
 	var ver_lbl := _label("Version " + str(ProjectSettings.get_setting("application/config/version", "")), 13, Color(0.6, 0.63, 0.66))
 	vb.add_child(ver_lbl)
 	if not autotest:
@@ -2576,6 +2679,11 @@ func _setup_ui() -> void:
 	mph.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	mph.offset_left = -200; mph.offset_top = -46; mph.offset_right = -30; mph.offset_bottom = -16
 	hud.add_child(mph)
+	# boost gauge and nitrous bar (2.1): left of the speed, shown only on a car with a turbo or a bottle
+	boost_hud = BoostHud.new()
+	boost_hud.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	boost_hud.offset_left = -560; boost_hud.offset_top = -168; boost_hud.offset_right = -320; boost_hud.offset_bottom = -18
+	hud.add_child(boost_hud)
 
 	var plate := HBoxContainer.new()
 	plate.add_theme_constant_override("separation", 6)
@@ -2620,6 +2728,7 @@ func _setup_ui() -> void:
 	hud.add_child(minimap)
 
 	msg_lbl = _label("", 30)
+	msg_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	msg_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	msg_lbl.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	msg_lbl.offset_top = 90
@@ -2719,6 +2828,11 @@ func _setup_ui() -> void:
 func _update_hud() -> void:
 	var on_foot: bool = car_entry.camera_on_foot()
 	speed_lbl.text = str(roundi((player.velocity if on_foot else _vehicle_velocity()).length() * 2.237))
+	# the boost gauge is the car's: not over the speed of a walker or a boat
+	var gauge_car: Node = null if on_foot or car_entry.in_boat() else car
+	if boost_hud.car != gauge_car:
+		boost_hud.car = gauge_car
+		if gauge_car == null: boost_hud.visible = false      # it shows itself again once it has a car
 	var p: Vector3 = car_entry.focus_position()
 	var n := nearest_road(Vector2(p.x, p.z), 1, false, p.y)
 	var road: Array = n.road if not n.is_empty() and n.d < n.road[3] * 0.5 + 6.0 else ["", "", "", 0.0]
@@ -2756,6 +2870,11 @@ var _shot_tasks: Array = []
 ## Wait for the screenshots still being written (before the next one, and before the game closes).
 func _shot_wait() -> void:
 	for id in _shot_tasks:
+		# keep running the workers' rendering commands meanwhile: tile workers wait for the main thread to do so, and if it
+		# just waited for a picture queued behind them, both waited for ever (--onfoot in a window, 24 Dec 2026)
+		while not WorkerThreadPool.is_task_completed(id):
+			_rs_flush("rs queue")
+			OS.delay_usec(500)
 		WorkerThreadPool.wait_for_task_completion(id)
 	_shot_tasks.clear()
 
@@ -2777,9 +2896,10 @@ func _shot(name: String) -> void:
 func _run_autotest() -> void:
 	# the drive suites bump into traffic: no wanted level or police during them (wanted.gd step 5)
 	wanted.enabled = false
-	police.enabled = false
-	police.clear()
+	_police_on(false)
+	_clear_police()
 	await get_tree().create_timer(0.5).timeout
+	_street_events_off()
 	var t0 := Time.get_ticks_msec()
 	_start(0)
 	while waiting_spawn:
@@ -3653,7 +3773,7 @@ func _shot_list(path: String) -> void:
 		if opt.has("police") and wanted != null and police != null:
 			# a police chase: the wanted level set, units sent at the player's car (kept in the picture)
 			wanted.enabled = true
-			police.enabled = true
+			_police_on(true)
 			wanted.set_level(int(opt.police))
 			target = car.global_position + Vector3.UP * 0.8
 		if bool(opt.get("garage_menu", false)) and garage != null:
@@ -3700,9 +3820,10 @@ func _shot_list(path: String) -> void:
 		if opt.has("police") and wanted != null and police != null:
 			print("TEST shot %s police units %d, wanted %s" % [s[0], police.units.size(), str(wanted.get("level"))])
 			wanted.clear()
-			police.clear()
+			_clear_police()
 			wanted.enabled = false
-			police.enabled = false
+			_police_on(false)
+			_street_events_off()
 		if opt.has("inside") and interiors != null and interiors.is_inside() != "":
 			interiors.exit()
 		if opt.has("settings"):
@@ -4370,15 +4491,45 @@ func _setup_story() -> void:
 	phone = Phone.new(); phone.name = "Phone"; add_child(phone); phone.setup(self)
 	wanted = Wanted.new(); wanted.name = "Wanted"; add_child(wanted); wanted.setup(self)
 	police = Police.new(); police.name = "Police"; add_child(police); police.setup(self)
+	if tougher_police:
+		roadblocks = PoliceRoadblocks.new(); roadblocks.name = "PoliceRoadblocks"; add_child(roadblocks); roadblocks.setup(self)
+		traffic.blocks = roadblocks        # traffic.gd _target_speed() queues behind them
 	weapons = Weapons.new(); weapons.name = "Weapons"; add_child(weapons); weapons.setup(self)
+	if tougher_police:
+		police_armed = PoliceArmed.new(); police_armed.name = "PoliceArmed"; add_child(police_armed); police_armed.setup(self)
+		police_heli = PoliceHeli.new(); police_heli.name = "PoliceHeli"; add_child(police_heli); police_heli.setup(self)
+		police.armed = police_armed
+		police.heli = police_heli
+		_hook_police_warnings()
 	police.busted.connect(_on_busted)
 	weapons.player_down.connect(_on_player_down)
+	weapons.player_hit.connect(func(_d: float, hp: float) -> void: _message("You're hit! Health %d" % ceili(hp)))
+	wanted.cleared.connect(func() -> void: weapons.heal_player())
 	missions = Missions.new(); missions.name = "Missions"; add_child(missions); missions.setup(self)
 	garage = Garage.new(); garage.name = "Garage"; add_child(garage); garage.setup(self)
+	if police_armed: police_armed.hook_garage(garage)
+	# after the lock-up, so that Esc reaches the tuning bay before the lock-up's menu under it
+	tuning = TuningUi.new(); tuning.name = "Tuning"; add_child(tuning); tuning.setup(self)
 	# torch and inventory (scripts/inventory.gd INTEGRATION): the hardware shop sells the story's kit
 	inventory = Inventory.new(); inventory.name = "Inventory"; add_child(inventory); inventory.setup(self)
 	shop = Shop.new(); shop.name = "Shop"; add_child(shop); shop.setup(self)
 	damage_fx = DamageFx.new(); damage_fx.name = "DamageFx"; add_child(damage_fx); damage_fx.setup(self)
+	time_trials = TimeTrials.new(); time_trials.name = "TimeTrials"; add_child(time_trials); time_trials.setup(self)
+	night_meet = NightMeet.new(); night_meet.name = "NightMeet"; add_child(night_meet); night_meet.setup(self)
+	speed_cameras = SpeedCameras.new(); speed_cameras.name = "SpeedCameras"; add_child(speed_cameras); speed_cameras.setup(self)
+	if boost_hud: boost_hud.car = car
+	# roof gun (2.1): nothing runs until one is fitted
+	car_weapons = CarWeapons.attach(car)
+	car_weapons.game = self
+	car_weapons.fire_allowed = guns_allowed
+	car_weapons.target_provider = func() -> Array: return traffic.cars
+	car_weapons.fired_in_public.connect(func(kind: String, pos: Vector3) -> void: wanted.report(kind, pos))
+	car_weapons.fired.connect(func(_kind: String, from: Vector3, _to: Vector3) -> void:
+		if audio: audio.gunshot(from, "carbine"))
+	car_aim = CarAim.new()
+	gun_hud = GunHud.new()
+	hud.add_child(gun_hud)
+	gun_hud.watch(car_weapons)
 	missions.mission_passed.connect(func(_id: String, _earned: int) -> void:
 		if not autotest and SaveGame.can_save(self):
 			SaveGame.save(self))
@@ -4396,6 +4547,7 @@ func _setup_story() -> void:
 
 var _mm_overlay: Control = null
 var _yelp: AudioStreamPlayer3D = null
+var _yelp_tw: Tween = null
 var _npc_step_ms := 0
 
 
@@ -4462,25 +4614,66 @@ func _on_pit_warning(c: Node3D, _side: int) -> void:
 	_message("Police lining up to spin you: brake or swerve!")
 	if audio == null or c == null or not is_instance_valid(c) or not c.is_inside_tree():
 		return
+	_play_yelp(c, Vector3(0, 1.6, 0), 160.0)
+
+
+## Two quick rising whoops of the wail: the "yelp" a police car gives, from a place in parent's space.
+func _play_yelp(parent: Node3D, at: Vector3, reach: float) -> void:
+	if audio == null:
+		return
 	if _yelp == null or not is_instance_valid(_yelp):
 		_yelp = AudioStreamPlayer3D.new()
 		_yelp.name = "PitYelp"
 		_yelp.bus = AudioManager.BUS_SFX
-		_yelp.unit_size = 10.0
-		_yelp.max_distance = 160.0
 		_yelp.volume_db = 2.0
 		_yelp.stream = audio.stream("siren_wail")
-		c.add_child(_yelp)
-	elif _yelp.get_parent() != c:
-		_yelp.reparent(c, false)
-	_yelp.position = Vector3(0, 1.6, 0)
-	# two quick rising whoops of the wail: the "yelp" a unit gives before it moves in
+		parent.add_child(_yelp)
+	elif _yelp.get_parent() != parent:
+		_yelp.reparent(parent, false)
+	_yelp.position = at
+	_yelp.max_distance = reach
+	_yelp.unit_size = reach / 16.0
 	_yelp.pitch_scale = 0.9
 	_yelp.play(0.0)
-	var tw := _yelp.create_tween()
+	if _yelp_tw != null: _yelp_tw.kill()      # one yelp over another (a warning, then the spikes)
+	_yelp_tw = _yelp.create_tween()
 	for i in 2:
-		tw.tween_property(_yelp, "pitch_scale", 1.7, 0.28).from(0.9)
-	tw.tween_callback(_yelp.stop)
+		_yelp_tw.tween_property(_yelp, "pitch_scale", 1.7, 0.28).from(0.9)
+	_yelp_tw.tween_callback(_yelp.stop)
+
+
+## What the player is told about the tougher police (levels 3 to 5). The warnings are part of the time to react.
+func _hook_police_warnings() -> void:
+	roadblocks.block_warning.connect(func(kind: String, _m: float, at: Vector3) -> void:
+		_message("Police spikes ahead: keep to the clear lane" if kind == "strip" else "Roadblock ahead: look for the gap")
+		_play_yelp(self, at + Vector3.UP * 1.6, 480.0))
+	roadblocks.strip_thrown.connect(func(at: Vector3) -> void: _play_yelp(self, at + Vector3.UP * 1.6, 480.0))
+	police_armed.officer_shout.connect(func(_p: Vector3, line: String) -> void:
+		if line == "armed_police": _message("Armed police! Stand still, hands empty, to give up"))
+	police_armed.cooled_down.connect(func(_how: String, _l: int) -> void: _message("They have lost track of your car"))
+
+
+## Every police unit away: patrols, armed officers, the helicopter and the roadblocks (those before police.clear()).
+func _clear_police() -> void:
+	if roadblocks: roadblocks.clear()
+	if police_armed: police_armed.clear()
+	if police_heli: police_heli.clear()
+	if police: police.clear()
+
+
+## Police on or off for the automatic tests. Set it before wanted.set_level(): the modules look when the level changes.
+func _police_on(on: bool) -> void:
+	police.enabled = on
+	if police_armed: police_armed.enabled = on
+	if police_heli: police_heli.enabled = on
+	if roadblocks: roadblocks.enabled = on
+
+
+## The drive suites and staged pictures: no camera flashes, no meet, no trial started by a stop on its line.
+func _street_events_off() -> void:
+	if speed_cameras: speed_cameras.enabled = false
+	if night_meet: night_meet.enabled = false
+	if time_trials: time_trials.enabled = false
 
 
 ## Footsteps of anyone but the player (pedestrians, guards, crews, Kit, ghosts): the characters' code calls this
@@ -4542,6 +4735,15 @@ func _draw_minimap_extras() -> void:
 		var hq: Vector2 = shop.map_pos() - c2
 		if hq.length() < 900.0:
 			ov.draw_rect(Rect2(hq - Vector2(12, 12), Vector2(24, 24)), Shop.MAP_COLOUR)
+	if time_trials != null:
+		for mk in time_trials.get_map_markers():
+			var tq: Vector2 = mk.pos - c2
+			if tq.length() < 900.0:
+				ov.draw_circle(tq, 14.0, mk.color)
+	if night_meet != null:
+		var nmk: Dictionary = night_meet.get_map_marker()      # {} unless a meet is on tonight
+		if not nmk.is_empty() and ((nmk.pos as Vector2) - c2).length() < 900.0:
+			ov.draw_circle((nmk.pos as Vector2) - c2, 16.0, nmk.color)
 	if car_entry != null and car_entry.camera_on_foot():
 		var pp := player.global_position
 		ov.draw_circle(Vector2(pp.x, pp.z) - c2, 12.0, Color.WHITE)
@@ -4608,11 +4810,18 @@ func _reset_world_people() -> void:
 	if ragdolls: ragdolls.clear_all()
 	if melee: melee.clear_all()
 	if wanted: wanted.clear()
-	if police: police.clear()
+	_clear_police()
 	if weapons: weapons.clear_marks()
 	if inventory: inventory.close_ui()
 	if shop: shop.close_menu()
 	_clear_story_systems()
+
+
+## 2.1: story mode charges for tuning (and fines for speeding, pays for a sprint); free roam does neither.
+func _story_mode_2_1(on: bool) -> void:
+	if tuning: tuning.set_story_mode(on)
+	if night_meet: night_meet.set_story_mode(on)
+	if speed_cameras: speed_cameras.set_story_mode(on)
 
 
 ## Menu return and every teleport: back outside, nobody climbing, guards, ghosts, crews and the switch gone.
@@ -4625,6 +4834,10 @@ func _clear_story_systems() -> void:
 	if crew_switch: crew_switch.clear()
 	if crews: crews.clear()
 	if garage: garage.close_menu()
+	if tuning: tuning.close()
+	if time_trials: time_trials.cancel()
+	if night_meet: night_meet.clear()
+	CarWeapons.clear_world()
 
 
 ## A walker knocked down by a car: if it was the player's car, that is a crime.
@@ -4649,6 +4862,9 @@ func _on_busted() -> void:
 
 
 func _on_player_down() -> void:
+	# he gets up on the spot, so nobody may still be shooting at him (this may be inside an officer's own shot)
+	if wanted: wanted.clear()
+	_clear_police()
 	_message("You went down.")
 	if missions != null and not (missions.active as Dictionary).is_empty():
 		missions.fail("You went down")
@@ -4689,8 +4905,11 @@ func _start_story(slot_n: int, fresh: bool) -> void:
 	load_t = 0.0
 	load_bar.value = 0.0
 	place_lbl.text = "Story"
+	if car.has_meta("lockup_i"): car.remove_meta("lockup_i")      # the slot's own lock-up says which car is out
 	var ok: bool = missions.new_story(slot_n) if fresh else missions.continue_story(slot_n)
 	if inventory: inventory.set_story_mode(ok)     # story kit is bought at the hardware shop and kept in the slot
+	_story_mode_2_1(ok)
+	if ok and tuning: tuning.refit_owned()
 	if not ok:    # the story is finished: free roam, keeping that slot's money
 		_start(0)
 
@@ -4711,8 +4930,11 @@ func _continue_game() -> void:
 	place_lbl.text = String(sp.name)
 	_spawn_yaw = float(sp.yaw)
 	_spawn_on_foot = bool(sp.on_foot)
-	if inventory: inventory.set_story_mode(int(d.story.slot) > 0)
+	var story := SaveGame.is_story(d)       # a free-roam save names a story slot too
+	if inventory: inventory.set_story_mode(story)
+	_story_mode_2_1(story)
 	SaveGame.apply(self, d, true)      # sets the car, hour, slot, money, weapons, then _spawn_at(place)
+	if story and tuning: tuning.refit_owned()
 
 
 func _save_game() -> void:

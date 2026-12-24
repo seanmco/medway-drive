@@ -18,6 +18,10 @@ extends Node
 ##   Settings.set_value("world", "blood", on) (or weapons.set_blood(on), which also clears the marks).
 ## - Muzzle flash: a pool of 4 (short omni light without shadows + a small glowing billboard), 60 ms each.
 ## - The player's shots are reported to the wanted level (wanted.report("shots"), at most once every 2 s).
+## - Passers-by (pedestrians.gd keeps them as numbers, without bodies) are looked for along every shot, up to the first
+##   solid thing: shoot_walker(), which the roof gun (car_weapons.gd) uses too. One who is hit goes down as from a
+##   knock, whoever fired; only the player's own shots are reported ("kill", once per person). Everybody near a
+##   shooter runs (frighten(), once a second a shooter).
 ##
 ## ======================================== INTEGRATION (main.gd) ========================================
 ## See scripts/wanted.gd steps 1 and 2:
@@ -64,6 +68,8 @@ const FLASHES := 4
 const FLASH_T := 0.06
 const SHOTS_REPORT_GAP := 2.0
 const PLAYER_HP := 100.0
+const SCARE_R := 40.0            # m: passers-by this near a shooter run
+const SCARE_EVERY := 1.0         # s between frights from one shooter
 ## [action, label, keys, mouse buttons, joypad buttons, joypad axis [axis, sign] or []]: melee.gd's layout; the
 ## same rows are in Controls.ACTIONS (tools/controls_test.gd checks they match).
 const ACTIONS := [
@@ -271,13 +277,22 @@ func player_fire(aiming := false) -> Dictionary:
 	var fwd := -cam.global_transform.basis.z
 	var far := eye + fwd * (float(w.range) + 6.0)
 	var aim_pt := far
+	# from level with the player on: what stands between the camera and him is not what he aims at
+	var past := eye + fwd * maxf((pl.global_position - eye).dot(fwd) + 0.5, 0.0)
 	if space != null:
-		_q.from = eye
+		_q.from = past
 		_q.to = far
 		_q.exclude = _excl(pl)
 		var r := space.intersect_ray(_q)
 		if not r.is_empty():
 			aim_pt = r.position
+	# somebody under the crosshair, past the player: aim at them, not at the wall behind them
+	var peds := _peds()
+	if peds != null:
+		if (aim_pt - past).dot(fwd) > 0.0:
+			var w_on: Dictionary = peds.walker_on_line(past, aim_pt)
+			if not w_on.is_empty():
+				aim_pt = w_on.pos
 	var chest := pl.global_position + Vector3.UP * 1.35
 	var dir := aim_pt - chest
 	if dir.length() < 0.5:
@@ -326,29 +341,71 @@ func fire(shooter: Node3D, from: Vector3, dir: Vector3, id: String, aiming := fa
 		var d := _jitter(dir, spread)
 		var to := from + d * float(w.range)
 		var end := to
+		var r := {}
 		if space != null:
 			_q.from = from
 			_q.to = to
 			_q.exclude = excl
-			var r := space.intersect_ray(_q)
+			r = space.intersect_ray(_q)
 			if not r.is_empty():
 				end = r.position
-				var fall := clampf(1.0 - (from.distance_to(end) / float(w.range) - 0.5), 0.5, 1.0)
-				var tgt := _apply_hit(r.collider, r.position, d, float(w.damage) * fall, shooter, is_player)
-				if tgt != null:
-					res.hits = int(res.hits) + 1
-					if res.target == null:
-						res.target = tgt
+		var who := shoot_walker(from, end, d, is_player)
+		if not who.is_empty():
+			end = who.pos
+			hits_landed += 1
+			res.hits = int(res.hits) + 1
+		elif not r.is_empty():
+			var fall := clampf(1.0 - (from.distance_to(end) / float(w.range) - 0.5), 0.5, 1.0)
+			var tgt := _apply_hit(r.collider, r.position, d, float(w.damage) * fall, shooter, is_player)
+			if tgt != null:
+				res.hits = int(res.hits) + 1
+				if res.target == null:
+					res.target = tgt
 		if k == 0:
 			res.end = end
 	_muzzle(from, dir)
 	shot.emit(shooter, from, res.end)
+	if _clock - float(st.get("scare", -100.0)) >= SCARE_EVERY:
+		st["scare"] = _clock
+		frighten(from)
 	if is_player and game.get("wanted") != null and _clock - _last_report > SHOTS_REPORT_GAP:
 		_last_report = _clock
 		game.wanted.report("shots", from)
 	if int(st.mag) <= 0:
 		_start_reload(st, w, is_player, id)
 	return res
+
+
+func _peds() -> Node:
+	var p: Variant = game.get("pedestrians") if is_instance_valid(game) else null
+	return p as Node if is_instance_valid(p) and (p as Node).has_method("walker_on_line") else null
+
+
+## The one place where a bullet, from any gun on foot or on a car, meets passers-by. `to` is where the shot met something
+## solid (or its range ran out). Returns {} or {"i": walker, "pos": where}: the shot ends there. They go down as from a
+## knock and mostly get up again. by_player: the player pulled this trigger, so it is a crime of his; nobody else's
+## bullets are. hurt false: only look (a copy of another PC's shot).
+func shoot_walker(from: Vector3, to: Vector3, dir: Vector3, by_player: bool, hurt := true) -> Dictionary:
+	var peds := _peds()
+	if peds == null:
+		return {}
+	var who: Dictionary = peds.walker_on_line(from, to)
+	if who.is_empty() or not hurt:
+		return who
+	var flat := Vector3(dir.x, 0.0, dir.z).normalized()
+	if not peds.knock(int(who.i), flat * 3.5 + Vector3.UP, who.pos, false):
+		return {}
+	add_blood(who.pos)             # does nothing with the blood setting off
+	if by_player and peds.first_shot(int(who.i)) and game.get("wanted") != null:
+		game.wanted.report("kill", who.pos)
+	return who
+
+
+## Passers-by near a gunshot run off.
+func frighten(at: Vector3, radius := SCARE_R) -> void:
+	var peds := _peds()
+	if peds != null:
+		peds.scare(at, radius)
 
 
 func _start_reload(st: Dictionary, w: Dictionary, is_player: bool, id: String) -> void:
@@ -594,8 +651,8 @@ func _build_hud() -> void:
 	_ammo.anchor_bottom = 1.0
 	_ammo.offset_left = -320
 	_ammo.offset_right = -24
-	_ammo.offset_top = -120
-	_ammo.offset_bottom = -90
+	_ammo.offset_top = -168         # above the speed
+	_ammo.offset_bottom = -138
 	_ammo.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_ammo.add_theme_font_size_override("font_size", 20)
 	_ammo.add_theme_color_override("font_outline_color", Color.BLACK)

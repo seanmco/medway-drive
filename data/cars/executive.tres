@@ -1,0 +1,40 @@
+[gd_resource type="Resource" script_class="VehicleSpec" format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle_spec.gd" id="1_executive"]
+
+[resource]
+script = ExtResource("1_executive")
+style_name = "executive"
+display_name = "Aldermoor Merrow"
+car_class = "executive"
+price = 5200
+body_glb = "res://assets/models/car_executive.glb"
+mass = 1780.0
+power_kw = 210.0
+efficiency = 0.64
+top_speed = 68.0
+launch_a = 5.2
+engine_n = 11500.0
+engine_litres = 3.0
+drive = 1
+gears = 6
+gear_tops = PackedFloat32Array(0.2, 0.34, 0.49, 0.65, 0.82, 1)
+redline_rpm = 6500.0
+idle_rpm = 700.0
+grip = 1.08
+front_slip = 4.6
+rear_slip = 4.3
+turn_radius = 5.7
+susp_rest = 0.2
+susp_travel = 0.2
+susp_stiffness = 44.0
+susp_max_force = 30000.0
+damp_compression = 2.4
+damp_relaxation = 3.1
+roll_influence = 0.13
+wheel_radius = 0.345
+wheel_x = 0.795
+wheel_y = 0.475
+wheel_z_front = 1.48
+wheel_z_rear = 1.48
+underside_y = 0.19

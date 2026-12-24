@@ -1,13 +1,13 @@
 extends Node
 ## Police (roadmap 2.0.0): pooled police cars that answer the wanted level (scripts/wanted.gd).
 ##
-## - Units are traffic special vehicles: traffic.spawn_special("police", ...). "police" is not a CarModel style
-##   today, so Traffic gives the estate body; the unit is painted white and gets a kit from this module's own
+## - Units are traffic special vehicles: traffic.spawn_special("police", ...). "police" is a CarModel
+##   style whose body has its own livery, lettering and beacons: _lamps() flashes those. On any other body (or
+##   while that model is missing, when it is a lofted estate) the unit is painted white and gets a kit from this module's own
 ##   pool: a roof light bar (two blue lamps that flash alternately, one shared pair of materials, so flashing
 ##   costs two material writes a frame for all units together), a battenburg-style side band (two rows of blue
 ##   and yellow squares, one shared vertex-coloured mesh per body style, one draw call) and "POLICE" on the
 ##   bonnet and tailgate (no force name or crest). Band and text are drawn within LIVERY_RANGE metres only.
-##   If CarModel ever gains a "police" style it is used.
 ## - Driving like a real car (owner request 2.0, section 1: "the police are too op"). Every physics frame a
 ##   speed governor sets each chasing unit's TrafficCar.chase_top to the lowest of:
 ##     * the road-type cap: Traffic.SPEED of the road under the unit x CAP_MARGIN[level] + CAP_ADD, never above
@@ -175,6 +175,8 @@ var pit_warns := 0
 ##   "foot": index into _foot or -1, "sub": "follow"|"box_front"|"pit_line"|"pit_warn"|"pit_go", "aim": Node3D,
 ##   "cap": float, "road": String, ...}]
 var units: Array = []
+var armed: Node = null            # scripts/police_armed.gd (levels 4 and 5), set by main.gd
+var heli: Node = null             # scripts/police_heli.gd, set by main.gd
 
 var _rng := RandomNumberGenerator.new()
 var _tick_t := 0.0
@@ -288,7 +290,7 @@ func sees_player() -> bool:
 func _on_level(level: int, _old: int) -> void:
 	if level == 0:
 		for u in units:
-			if u.state != "patrol":
+			if u.state != "patrol" and not (armed != null and armed.controls(u)):
 				_go_leave(u)
 		_set_sirens(false)
 
@@ -371,7 +373,9 @@ func _ai(dt: float) -> void:
 		var uc: TrafficCar = u.car
 		uc.avoid_mask = AVOID_MASK
 		uc.avoid_exclude = tex
-		u.cap =road_cap(_road_under(uc), level)
+		u.cap = road_cap(_road_under(uc), level)
+		if armed != null:
+			u.cap = armed.cap_for(u, u.cap)
 		_scan_path(u, level)
 	var rng_sight := SIGHT * (0.7 if game.get("daynight") != null and float(game.daynight.night) > 0.5 else 1.0)
 	for u in units:
@@ -387,6 +391,8 @@ func _ai(dt: float) -> void:
 		u.sees = _clear_line(space, c.global_position + Vector3.UP * 1.7, pp + Vector3.UP * 1.0)
 		if u.sees:
 			_seen_now = true
+	if (heli != null and heli.sees_player()) or (armed != null and armed.sees_player()):
+		_seen_now = true
 	if _seen_now:
 		_seen_vel = _pvel
 		if wanted != null:
@@ -409,6 +415,9 @@ func _ai(dt: float) -> void:
 		if d > DESPAWN or (u.state == "leave" and d > LEAVE_DIST and float(u.t) > 3.0) or not is_instance_valid(c):
 			_release_unit(u)
 			units.remove_at(i)
+			i -= 1
+			continue
+		if armed != null and armed.controls(u):
 			i -= 1
 			continue
 		if level > 0 and u.state != "leave":
@@ -707,7 +716,7 @@ func _keep_gap(u: Dictionary, level: int, on_foot: bool) -> void:
 	var pnode := _player_node()
 	c.keep_off = pnode
 	if on_foot:
-		c.keep_gap = c.half_len + GAP_FOOT
+		c.keep_gap = c.half_len + (armed.STANDOFF if armed != null and level >= armed.ARMED_LEVEL else GAP_FOOT)
 	elif sub.begins_with("pit"):
 		# lining up beside him: TrafficCar's keep-off rule would hold the unit back to a crawl next to a moving
 		# car (it adds the target's speed only when keep_off is the chase target), so it keeps off its own aim
@@ -1036,12 +1045,15 @@ func _spawn_unit(pp: Vector3, level: int) -> void:
 		var dir := back.rotated(Vector3.UP, _rng.randf_range(-spread, spread))
 		var cand := pp + dir * _rng.randf_range(SPAWN_MIN, SPAWN_MAX)
 		var to := pp - cand
+		if armed != null and armed.in_view(cand):
+			continue
 		if not traffic.seg_near(Vector2(cand.x, cand.z), Vector2(to.x, to.z).normalized(), 24.0).is_empty():
 			pos = cand
 			break
 	if pos == Vector3.INF:
 		return
-	var c: TrafficCar = traffic.spawn_special(STYLE, pos, pp - pos, LIVERY)
+	var kind: String = armed.next_kind(level) if armed != null else "patrol"
+	var c: TrafficCar = traffic.spawn_special(armed.style_for(kind) if armed != null else STYLE, pos, pp - pos, LIVERY)
 	if c == null:
 		return
 	if c.mode == "stop":
@@ -1053,6 +1065,8 @@ func _spawn_unit(pp: Vector3, level: int) -> void:
 		"jv": PackedFloat32Array(), "pkey": Vector3.INF, "touch": false, "pit_cd": 4.0, "pit_side": 1,
 		"back_t": 0.0, "vel": Vector2.ZERO, "last_q": Vector2(INF, INF)}
 	units.append(u)
+	if armed != null:
+		armed.unit_spawned(u, kind)
 	if level > 0:
 		if wanted != null and wanted.last_known != Vector3.INF and not _seen_now:
 			_go_search(u)
@@ -1116,8 +1130,20 @@ func _lights(u: Dictionary, on: bool) -> void:
 	var bar: Node3D = u.bar
 	if bar == null:
 		return
-	(bar.get_child(1) as MeshInstance3D).material_override = _mat_a if on else _mat_off
-	(bar.get_child(2) as MeshInstance3D).material_override = _mat_b if on else _mat_off
+	_lamps(bar, _mat_a if on else _mat_off, _mat_b if on else _mat_off)
+
+
+## Light the bar, and the beacons of the car it stands on when that body has its own (the bar is then hidden; it
+## still says what the lamps are doing, for police_armed.gd and the roadblocks).
+func _lamps(bar: Node3D, right: Material, left: Material) -> void:
+	(bar.get_child(1) as MeshInstance3D).material_override = right
+	(bar.get_child(2) as MeshInstance3D).material_override = left
+	var c := bar.get_parent() as TrafficCar
+	if c != null and c.parts.has("beacons"):
+		for b in c.parts.beacons[0]:
+			(b as MeshInstance3D).material_override = left
+		for b in c.parts.beacons[1]:
+			(b as MeshInstance3D).material_override = right
 
 
 ## The PIT telegraph: both lamps strobe white together.
@@ -1125,8 +1151,7 @@ func _lights_warn(u: Dictionary) -> void:
 	var bar: Node3D = u.bar
 	if bar == null:
 		return
-	(bar.get_child(1) as MeshInstance3D).material_override = _mat_w
-	(bar.get_child(2) as MeshInstance3D).material_override = _mat_w
+	_lamps(bar, _mat_w, _mat_w)
 
 
 func _set_sirens(on: bool) -> void:
@@ -1189,6 +1214,9 @@ func _take_bar(c: TrafficCar) -> Node3D:
 		bar.get_parent().remove_child(bar)
 	c.add_child(bar)
 	bar.position = Vector3(0.0, CarModel.roof_top(c.style) + 0.03, -0.15)
+	if c.parts.has("beacons"):
+		bar.visible = false        # the patrol car's body has its own light bar, livery and lettering
+		return bar
 	_fit_livery(bar, c.style)
 	bar.visible = true
 	return bar
@@ -1274,6 +1302,7 @@ func _give_bar(b: Variant) -> void:
 	if not is_instance_valid(b) or (b as Node3D).is_queued_for_deletion():
 		return
 	var bar: Node3D = b
+	_lamps(bar, _mat_off, _mat_off)
 	if bar.get_parent() != null:
 		bar.get_parent().remove_child(bar)
 	add_child(bar)
@@ -1286,6 +1315,8 @@ func _give_bar(b: Variant) -> void:
 func _check_foot(pp: Vector3, level: int) -> void:
 	if level <= 0 or not _player_on_foot():
 		return
+	if armed != null and armed.active():
+		return                    # armed officers make the arrest
 	for u in units:
 		if int(u.foot) >= 0 or u.state != "chase":
 			continue

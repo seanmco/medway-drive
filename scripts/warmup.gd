@@ -155,8 +155,6 @@ func _begin() -> void:
 	_steps = [_census_start, _census_step, _fx_step, _car_step, _boat_step, _model_step, _made_start, _census_step, _fill_tables,
 		_material_step, _sound_step]
 	_styles = CarModel.STYLES.keys() + CarModel.TRAFFIC_ONLY.keys()
-	if CarModel.has_style("police") and not _styles.has("police"):
-		_styles.append("police")
 
 
 func _finish() -> void:
@@ -250,8 +248,15 @@ func _car_step() -> bool:
 	var root: Node3D = parts.get("root")
 	if root != null:
 		CarModel.set_lights(parts, true)
-		if stats.cars == 0:
-			root.add_child(CarModel.wheel())
+		var pol = game.get("police")
+		if parts.has("beacons") and pol != null:
+			(parts.beacons[0][0] as MeshInstance3D).material_override = pol.get("_mat_a")      # a lit beacon
+		root.add_child(CarModel.wheel(style))
+		var far := MeshInstance3D.new()      # as traffic shows it far off
+		far.mesh = TrafficCar.far_mesh(style)
+		if parts.get("glb", false):
+			CarModel.dress(far, parts)
+		root.add_child(far)
 		_holder.add_child(root)
 		stats.cars += 1
 	return _styles.is_empty()
@@ -289,6 +294,8 @@ func _model_step() -> bool:
 		var seen := {}
 		for f in DirAccess.get_files_at(MODEL_DIR):
 			var n := f.trim_suffix(".import").trim_suffix(".remap")
+			if n.begins_with("car_"):
+				continue      # the game shows these through assets/cars (_car_step), never the .glb itself
 			if n.ends_with(".glb") and not seen.has(n):
 				seen[n] = true
 				_model_paths.append(MODEL_DIR + "/" + n)

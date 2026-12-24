@@ -259,7 +259,39 @@ func check_first_seconds(g: FakeGame) -> void:
 		"worst step %d us (step %d), raw worst of each run %s us, cars after 5 s %s, signals %d in 5 runs" % [best[worst], worst, raw, count, signals])
 	check("no mesh read back in a step", CarModel._parked.size() == parked and not TrafficCar._far_meshes.is_empty(),
 		"%d far meshes made, %d parked meshes made" % [TrafficCar._far_meshes.size(), CarModel._parked.size() - parked])
+	# the two ways of making the far mesh of a lofted style
+	CarModel.force_loft = true
+	CarModel._parked.clear()
+	TrafficCar._far_meshes.clear()
 	check_far_mesh()
+	CarModel.force_loft = false
+	CarModel._parked.clear()
+	TrafficCar._far_meshes.clear()
+	check_far_change()
+
+
+## A modelled car far off: one mesh in its own paint and lamps, the beacons of the patrol car still flashing, nothing
+## left on show underneath, and back again.
+func check_far_change() -> void:
+	var tr := Traffic.new()
+	root.add_child(tr)
+	tr.set_physics_process(false)
+	var bad := []
+	for st in ["civic", "police", "bus"]:
+		var c := TrafficCar.new(tr, Color(0.7, 0.1, 0.1), 0, st)
+		tr.add_child(c)
+		c.set_far(true)
+		if (c.parts.root as Node3D).visible or c.wheels[0].visible or not c._lod.visible:
+			bad.append("%s far" % st)
+		if c._lod.get_active_material(0) != c.parts.paint or c._lod.get_active_material(3) != c.parts.tail or c._lod.mesh.get_surface_count() != 4:
+			bad.append("%s materials" % st)
+		if st == "police" and (c.parts.beacons[0] as Array).size() != 4:
+			bad.append("beacons")
+		c.reuse(Color(0.1, 0.1, 0.7), 1)
+		if not (c.parts.root as Node3D).visible or not c.wheels[0].visible or c._lod.visible:
+			bad.append("%s near" % st)
+	tr.free()
+	check("far mesh of a modelled car", bad.is_empty(), str(bad))
 
 
 var _started := false
@@ -278,7 +310,8 @@ func _run() -> void:
 	for st in ["hatch", "van", "suv", "estate", "bus"]:
 		var m := CarModel.body(Color(0.5, 0.5, 0.5), 1.0, false, st)
 		var pm := CarModel.parked_mesh(st)
-		if m.root.get_child_count() > 10 and pm.get_surface_count() == 8:
+		var parts_n: int = (m.root as Node).find_children("*", "MeshInstance3D", true, false).size()
+		if parts_n >= 7 and pm.get_surface_count() == (4 if m.get("glb", false) else 8):
 			built += 1
 		m.root.free()
 	check("vehicle types build", built == 5, "%d of 5" % built)

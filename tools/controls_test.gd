@@ -131,6 +131,9 @@ func _init() -> void:
 	for a in Inventory.ACTIONS:
 		_check(_live(a[0]).keys == Controls.row(a[0])[2], "inventory.gd ensure_actions %s key matches" % a[0])
 	Controls.setup()
+	# the pad works the menus: A presses, B goes back (once, however often setup() runs)
+	for mb in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]:
+		_check((_live(mb[0]).pad as Array).count(int(mb[1])) == 1, "pad button on %s: %s" % [mb[0], _live(mb[0]).pad])
 	# the sound module reads "horn" and "radio" only from the table (no module of its own adds them)
 	_check(_live("horn").keys == [KEY_H] and _live("radio").keys == [KEY_N], "horn = H, radio = N")
 	_check(_live("interact") == _want([KEY_E], [], [JOY_BUTTON_X], []), "interact.gd defaults (E, pad X)")

@@ -786,9 +786,14 @@ static func build(p: Dictionary) -> Node3D:
 		fm.transform_format = MultiMesh.TRANSFORM_3D
 		fm.mesh = _far[model]
 		fm.instance_count = ids.size()
+		var near_box: AABB = mm.mesh.get_aabb()
+		var far_box: AABB = fm.mesh.get_aabb()
+		var box := AABB()
 		for j in ids.size():
 			var it: Array = inst[ids[j]]
 			var lx: Transform3D = to_local * (it[1] as Transform3D)
+			var one: AABB = (lx * inner * near_box).merge(lx * far_box)
+			box = one if j == 0 else box.merge(one)
 			mm.set_instance_transform(j, lx * inner)
 			mm.set_instance_custom_data(j, it[2])
 			fm.set_instance_transform(j, lx)
@@ -797,14 +802,16 @@ static func build(p: Dictionary) -> Node3D:
 		near.multimesh = mm
 		near.position = mid
 		near.visibility_range_end = NEAR_END
-		near.visibility_range_end_margin = 10.0
+		# one box for both levels: the range is measured to its middle, and with a box each the two middles lay up to 3 m
+		# apart, so there was a distance at which neither was drawn (or both)
+		near.custom_aabb = box
 		root.add_child(near)
 		var far := MultiMeshInstance3D.new()
 		far.name = "%s%s_far_%d_%d" % [model, "_bare" if bare else "", cell.x, cell.y]
 		far.multimesh = fm
 		far.position = mid
+		far.custom_aabb = box
 		far.visibility_range_begin = NEAR_END
-		far.visibility_range_begin_margin = 10.0
 		far.visibility_range_end = FAR_END
 		far.visibility_range_end_margin = 20.0
 		far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

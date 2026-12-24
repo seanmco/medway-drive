@@ -32,17 +32,17 @@ const PROFILES := {
 ## Car style (CarModel.STYLES / TRAFFIC_ONLY, boat styles) to engine profile; anything else is "petrol".
 const STYLE_PROFILE := {
 	"hatch": "petrol", "civic": "petrol", "fiesta": "petrol", "golf": "petrol", "estate": "petrol",
-	"suv": "diesel", "van": "diesel", "bus": "bus", "gt": "v8", "wedge": "v12", "launch": "outboard",
+	"suv": "diesel", "van": "diesel", "pickup": "diesel", "smallvan": "diesel", "bus": "bus", "gt": "v8", "wedge": "v12", "launch": "outboard",
 	"rib": "outboard", "dinghy": "outboard", "boat": "outboard",
 }
 
 ## Every synthesised sound. Loops end in a seamless join; the rest are one-shots.
 const LOOPS := ["tyre_asphalt", "tyre_gravel", "tyre_grass", "tyre_cobble", "skid_asphalt", "wind", "horn",
 	"siren_twotone", "siren_wail", "phone_ring", "amb_traffic", "amb_birds", "amb_gulls", "amb_pub", "amb_marsh",
-	"train", "water_slap", "breath"]
+	"train", "water_slap", "breath", "fx_whistle", "fx_nos", "fx_scrape", "fx_rotor"]
 const ONESHOTS := ["indicator_tick", "indicator_tock", "police_radio_0", "police_radio_1", "police_radio_2",
 	"police_radio_3", "busted", "text_ping", "sting_pass", "sting_fail", "radio_tune", "gear_change",
-	"gun_pistol", "gun_shotgun", "gun_carbine"]
+	"gun_pistol", "gun_shotgun", "gun_carbine", "fx_blow_off", "fx_purge", "fx_sputter", "fx_overheat", "fx_tyre_burst"]
 
 
 static func engine_names() -> PackedStringArray:
@@ -106,6 +106,15 @@ static func make(name: String) -> PackedFloat32Array:
 		"gun_pistol": return gunshot(0.35, 900.0, 1.0, 21)
 		"gun_shotgun": return gunshot(0.6, 600.0, 1.0, 22)
 		"gun_carbine": return gunshot(0.28, 1400.0, 0.85, 23)
+		"fx_whistle": return whistle(0.8)
+		"fx_nos": return nos_roar(1.2)
+		"fx_scrape": return scrape(0.9)
+		"fx_rotor": return rotor(1.0)
+		"fx_blow_off": return blow_off()
+		"fx_purge": return purge()
+		"fx_sputter": return sputter()
+		"fx_overheat": return overheat()
+		"fx_tyre_burst": return tyre_burst()
 	push_warning("AudioSynth: unknown sound " + name)
 	return PackedFloat32Array([0.0])
 
@@ -327,6 +336,108 @@ static func cobble(sec: float, seed: int) -> PackedFloat32Array:
 		t += sec / 8.0
 		i += 1
 	return normalise(out, 0.8)
+
+
+# ------------------------------------------------------------------ fitted parts and police (2.1)
+
+## Sine partials [Hz, loudness] over a loop, each a whole number of cycles so the join is silent.
+static func _partials(buf: PackedFloat32Array, list: Array) -> void:
+	var n := buf.size()
+	for p in list:
+		var w := TAU * roundf(float(p[0]) * n / SR) / n
+		for i in n:
+			buf[i] += float(p[1]) * sin(w * i)
+
+
+## Turbo whistle at full boost (played slower while it spools): a thin tone, a little beating, and rushing air.
+static func whistle(sec: float) -> PackedFloat32Array:
+	var out := noise_bed(sec, 111, 2200.0, 7000.0, 2, 0.15, 0.22)
+	_partials(out, [[3400.0, 0.3], [3412.5, 0.16], [6800.0, 0.05], [1700.0, 0.05]])
+	return normalise(out, 0.5)
+
+
+## Nitrous flowing: a hard hiss over a low roar.
+static func nos_roar(sec: float) -> PackedFloat32Array:
+	var out := noise_bed(sec, 112, 1500.0, 8000.0, 5, 0.2, 0.5)
+	var low := noise_bed(sec, 113, 60.0, 420.0, 7, 0.35, 0.6)
+	for i in out.size():
+		out[i] += low[i]
+	return normalise(out, 0.8)
+
+
+## A sill on the road: grating noise with a hard metal ring that catches and lets go.
+static func scrape(sec: float) -> PackedFloat32Array:
+	var out := noise_bed(sec, 114, 900.0, 6500.0, 6, 0.5, 0.6)
+	var ring := blank(sec)
+	_partials(ring, [[1130.0, 0.2], [1810.0, 0.18], [2660.0, 0.13], [3920.0, 0.08]])
+	var n := out.size()
+	for i in n:
+		var ph := TAU * float(i) / n
+		out[i] += ring[i] * (0.55 + 0.45 * sin(11.0 * ph) * sin(17.0 * ph + 0.7))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 115
+	var t := 0.0
+	while t < sec:
+		add_noise(out, t, 0.03, rng.randf_range(0.2, 0.6), 7000.0, 1500.0, 0.008, 0.001, rng.randi(), true)
+		t += rng.randf_range(0.03, 0.1)
+	return normalise(out, 0.8)
+
+
+## Helicopter: twelve blade slaps a second over the turbine and the downwash.
+static func rotor(sec: float) -> PackedFloat32Array:
+	var out := noise_bed(sec, 116, 40.0, 700.0, 12, 0.3, 0.3)
+	_partials(out, [[620.0, 0.05], [1240.0, 0.04], [2210.0, 0.02]])
+	var slaps := maxi(1, int(round(12.0 * sec)))
+	for i in slaps:
+		var t := sec * i / slaps
+		add_tone(out, t, 0.075, 105.0, 48.0, 0.8 if i % 2 == 0 else 0.7, 0.002, 0.06, 0, true)
+		add_noise(out, t, 0.05, 0.4, 1600.0, 150.0, 0.014, 0.001, 700 + i, true)
+	return normalise(out, 0.85)
+
+
+## The valve that dumps the boost when the driver lifts: a burst of air that falls away with a flutter.
+static func blow_off() -> PackedFloat32Array:
+	var out := blank(0.5)
+	add_noise(out, 0.0, 0.48, 1.0, 6500.0, 900.0, 0.11, 0.004, 117)
+	add_tone(out, 0.0, 0.22, 2600.0, 900.0, 0.12, 0.004, 0.18, 0)
+	for i in out.size():
+		var t := float(i) / SR
+		out[i] *= 1.0 - 0.35 * minf(1.0, t / 0.1) * (0.5 + 0.5 * sin(TAU * 26.0 * t))
+	return normalise(out, 0.75)
+
+
+static func purge() -> PackedFloat32Array:
+	var out := blank(0.75)
+	add_noise(out, 0.0, 0.7, 1.0, 9000.0, 2200.0, 0.2, 0.012, 118)
+	add_noise(out, 0.0, 0.05, 0.4, 2500.0, 300.0, 0.012, 0.001, 119)
+	return normalise(out, 0.7)
+
+
+## The bottle running out: puffs of gas, each weaker.
+static func sputter() -> PackedFloat32Array:
+	var out := blank(0.7)
+	for i in 5:
+		add_noise(out, [0.0, 0.11, 0.2, 0.34, 0.5][i], 0.09, 1.0 - 0.17 * i, 5000.0, 700.0, 0.025, 0.002, 120 + i)
+	return normalise(out, 0.6)
+
+
+## Two soft warning notes: the engine has cut its power.
+static func overheat() -> PackedFloat32Array:
+	var out := blank(0.8)
+	add_tone(out, 0.0, 0.3, 880.0, 880.0, 0.5, 0.003, 0.2, 3)
+	add_tone(out, 0.32, 0.45, 698.5, 698.5, 0.5, 0.003, 0.3, 3)
+	return normalise(out, 0.6)
+
+
+## A tyre going: a bang, then the rubber flapping round the rim.
+static func tyre_burst() -> PackedFloat32Array:
+	var out := blank(0.9)
+	add_noise(out, 0.0, 0.3, 1.0, 5000.0, 90.0, 0.05, 0.0005, 126)
+	add_tone(out, 0.0, 0.18, 130.0, 45.0, 0.8, 0.0005, 0.15, 0)
+	add_noise(out, 0.05, 0.6, 0.35, 6000.0, 1500.0, 0.16, 0.01, 127)
+	for i in 5:
+		add_noise(out, 0.3 + 0.11 * i, 0.05, 0.4 - 0.05 * i, 900.0, 80.0, 0.015, 0.001, 128 + i)
+	return normalise(out, 0.9)
 
 
 static func traffic_hum(sec: float) -> PackedFloat32Array:

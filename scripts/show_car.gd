@@ -21,7 +21,7 @@ static func make(style: String, col: Color, drop := 0.0, camber := 0.0, shiny :=
 	var origin_y := sp.rest_origin_y() - drop
 	var wheels: Array = []
 	for wd in [[-1.0, sp.wheel_z_front], [1.0, sp.wheel_z_front], [-1.0, -sp.wheel_z_rear], [1.0, -sp.wheel_z_rear]]:
-		var w: Node3D = CarModel.wheel()
+		var w: Node3D = CarModel.wheel(style, float(wd[0]))
 		w.scale = Vector3.ONE * (sp.wheel_radius / 0.34)
 		w.position = Vector3(float(wd[0]) * sp.wheel_x, sp.wheel_radius - origin_y, float(wd[1]))
 		w.rotation.z = -camber * float(wd[0])

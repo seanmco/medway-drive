@@ -1,7 +1,9 @@
 extends SceneTree
 ## Headless test for the 2.1 cars and the looks of the mods (scripts/car_model.gd, data/cars/*.tres):
 ##   godot --headless --path . --fixed-fps 120 --script res://tools/new_cars_test.gd
-## Every style in CarModel.STYLES_2_1: the body builds, has its doors, seats and a collision box, a parked
+## Every style's modelled body (_test_modelled): made from the .glb files that are there now, dressed, damaged and
+## repaired, with fewer triangles far off and fewer draw calls than the lofted body near, middling and far.
+## Every style in CarModel.STYLES_2_1: the lofted body builds, has its doors, seats and a collision box, a parked
 ## mesh and dented meshes; its data/cars/<style>.tres is a VehicleSpec with an invented name, a price and the
 ## same engine numbers as the style; and its Car (scripts/car.gd) passes the same drive as
 ## tools/vehicle_spec_test.gd (0-60, 30-70, speed after 100 s, stop from 60, steady corner, turning circles),
@@ -12,6 +14,7 @@ extends SceneTree
 ##   -- --record          print a new BASELINE table instead of comparing
 ##   -- --only=mini,tuner  drive only those styles
 ##   -- --no-drive        skip the drive (model and looks checks only)
+##   -- --bodies          only the bodies (a few seconds)
 ## Prints "TEST new_cars PASS/FAIL (n failed)".
 
 const Spec = preload("res://scripts/vehicle_spec.gd")
@@ -32,6 +35,8 @@ const BASELINE := {
 	"pickup": {"t60": 14.3132, "t30_70": 16.5349, "vmax": 42.1418, "brake60": 23.4949, "lat_g": 0.8677, "circle_fwd": 12.9939, "circle_rev": 12.9056, "roll": 2.6799, "rest_y": -0.0334},
 	"coupe": {"t60": 6.3528, "t30_70": 5.8896, "vmax": 65.7876, "brake60": 20.2363, "lat_g": 1.0913, "circle_fwd": 11.8298, "circle_rev": 11.7532, "roll": 3.0794, "rest_y": -0.0284},
 	"tuner": {"t60": 5.4645, "t30_70": 5.0060, "vmax": 68.6263, "brake60": 20.7012, "lat_g": 1.1525, "circle_fwd": 11.6013, "circle_rev": 11.5278, "roll": 3.3039, "rest_y": -0.0273},
+	"executive": {"t60": 6.4944, "t30_70": 5.8082, "vmax": 64.9995, "brake60": 22.8496, "lat_g": 1.0540, "circle_fwd": 12.3326, "circle_rev": 12.2419, "roll": 2.9638, "rest_y": -0.0209},
+	"police": {"t60": 9.3667, "t30_70": 9.4823, "vmax": 54.5500, "brake60": 20.6709, "lat_g": 0.9758, "circle_fwd": 11.3932, "circle_rev": 11.3141, "roll": 3.0027, "rest_y": -0.0894},
 }
 const KEYS := ["t60", "t30_70", "vmax", "brake60", "lat_g", "circle_fwd", "circle_rev"]
 const ABS_KEYS := {"roll": 0.15, "rest_y": 0.004}
@@ -86,10 +91,18 @@ func _run() -> void:
 	ground.add_child(cs)
 	root.add_child(ground)
 	var styles: Array = CarModel.STYLES_2_1.duplicate()
-	_check(styles.size() == 8, "eight 2.1 styles (%d)" % styles.size())
+	_check(styles.size() == 9, "nine 2.1 styles (%d)" % styles.size())
+	CarModel.force_loft = true
 	for style in styles:
 		_test_model(String(style))
 		_test_spec(String(style))
+	CarModel.force_loft = false
+	CarModel._parked.clear()
+	_test_modelled()
+	if "--bodies" in OS.get_cmdline_user_args():
+		print("TEST new_cars %s (%d failed of %d checks, bodies only)" % ["PASS" if failed == 0 else "FAIL", failed, checks])
+		quit(1 if failed > 0 else 0)
+		return
 	_test_names()
 	_test_sizes()
 	_test_old_doors()
@@ -134,13 +147,6 @@ func _count(n: Node, cls: String) -> int:
 	return c
 
 
-func _tris(m: Mesh) -> int:
-	var n := 0
-	for s in m.get_surface_count():
-		n += (m.surface_get_arrays(s)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
-	return n
-
-
 func _test_model(style: String) -> void:
 	_check(CarModel.STYLES.has(style) and CarModel.has_style(style), "%s: is a drivable style" % style)
 	if not CarModel.STYLES.has(style):
@@ -173,7 +179,7 @@ func _test_model(style: String) -> void:
 		for i in specs.size():
 			var d: Dictionary = specs[i]
 			var dlen := float(d.z1) - float(d.z0)
-			_check(dlen > 0.6 and dlen <= 1.41, "%s %s: door %.2f m long" % [style, d.name, dlen])
+			_check(dlen > 0.6 and dlen <= (1.44 if style == "executive" else 1.41), "%s %s: door %.2f m long" % [style, d.name, dlen])
 			_check(float(d.z1) < float(st.wz) - float(st.wr) + 0.2 and float(d.z0) > -CarModel.rear_axle(st) - 0.1, "%s %s: door between the axles" % [style, d.name])
 			var seat := CarModel.seat_point(style, float(d.lr), 1.0, bool(d.rear))
 			_check(float(d.z0) + 0.05 < seat.z and seat.z < float(d.z1), "%s %s: seat's hips in the doorway" % [style, d.name])
@@ -197,6 +203,196 @@ func _test_model(style: String) -> void:
 	body.queue_free()
 
 
+## Triangles and draw calls (surfaces) of what a node shows at one distance from the camera.
+func _seen(n: Node, dist: float) -> Vector2i:
+	var out := Vector2i.ZERO
+	var mi := n as MeshInstance3D
+	if mi != null and mi.mesh != null and mi.visible and dist >= mi.visibility_range_begin and (mi.visibility_range_end == 0.0 or dist < mi.visibility_range_end):
+		out += Vector2i(_tris(mi.mesh), mi.mesh.get_surface_count())
+	for ch in n.get_children():
+		out += _seen(ch, dist)
+	return out
+
+
+## True if exactly one of these meshes shows at every distance. As the renderer decides it for a mesh it has not drawn
+## before: only when it is the margins inside its range.
+func _one_level(n: Node, names: Array) -> bool:
+	for k in 481:
+		var d := k * 0.25 + 0.1
+		var on := 0
+		for nm in names:
+			var mi := n.get_node(NodePath(nm)) as MeshInstance3D
+			if d >= mi.visibility_range_begin + mi.visibility_range_begin_margin and (mi.visibility_range_end == 0.0 or d <= mi.visibility_range_end - mi.visibility_range_end_margin):
+				on += 1
+		if on != 1:
+			return false
+	return true
+
+
+## Triangles of a mesh, indexed or not.
+func _tris(m: Mesh) -> int:
+	var n := 0
+	for s in m.get_surface_count():
+		var a := m.surface_get_arrays(s)
+		var idx: Variant = a[Mesh.ARRAY_INDEX]
+		n += (idx.size() if idx != null and idx.size() > 0 else (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()) / 3
+	return n
+
+
+## A lamp surface seen from straight ahead (head) or behind (tail): x its area, y the part nothing else covers, m2.
+func _lamp_seen(m: ArrayMesh, kind: String) -> Vector2:
+	var s := CarModel.surface_of(m, kind)
+	if s < 0:
+		return Vector2.ZERO
+	var ahead := Vector3(0.0, 0.0, 1.0 if kind == "head" else -1.0)
+	var a := m.surface_get_arrays(s)
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var skin := PackedVector3Array()
+	for o in m.get_surface_count():
+		if o != s:
+			var b := m.surface_get_arrays(o)
+			for i in b[Mesh.ARRAY_INDEX]:
+				skin.append(b[Mesh.ARRAY_VERTEX][i])
+	var out := Vector2.ZERO
+	for i in range(0, ix.size(), 3):
+		var p := v[ix[i]]
+		var q := v[ix[i + 1]]
+		var r := v[ix[i + 2]]
+		var area := absf((q - p).cross(r - p).z) * 0.5
+		if area < 0.000001:
+			continue
+		out.x += area
+		var c := (p + q + r) / 3.0 + ahead * 0.0005
+		var free := true
+		for k in range(0, skin.size(), 3):
+			if Geometry3D.segment_intersects_triangle(c, c + ahead * 0.5, skin[k], skin[k + 1], skin[k + 2]) != null:
+				free = false
+				break
+		if free:
+			out.y += area
+	return out
+
+func _a_car(style: String) -> Node3D:
+	var parts := CarModel.body(Color(0.4, 0.1, 0.1), 1.0, false, style)
+	var r: Node3D = parts.root
+	for sx in [-1.0, -1.0, 1.0, 1.0]:
+		r.add_child(CarModel.wheel(style, sx))
+	return r
+
+
+func _test_modelled() -> void:
+	print("BODIES        near (0-25 m)   middle (25-80)   far             old near        old far   (triangles, draw calls)")
+	var sum := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+	for style in CarModel.STYLES.keys() + CarModel.TRAFFIC_ONLY.keys():
+		var ms := CarModel.model(style)
+		_check(ms != null, "%s: has a modelled body (tools/bake_cars.gd)" % style)
+		if ms == null:
+			continue
+		var stale := []
+		for path in ms.sources:
+			if FileAccess.file_exists(path) and FileAccess.get_md5(path) != ms.sources[path]:
+				stale.append(path)
+		_check(stale.is_empty(), "%s: made from the .glb files that are there now: run tools/bake_cars.gd again %s" % [style, stale])
+		var st := CarModel.spec(style)
+		var hw := float(st.hw)
+		var half := float(st.len) * 0.5
+		var parts: Dictionary = CarModel.body(Color(0.1, 0.3, 0.6), 1.0, true, style)
+		var body: Node3D = parts.root
+		_check(absf(ms.box.size.z - float(st.len)) < 0.25, "%s: %.2f m long (%.2f)" % [style, ms.box.size.z, float(st.len)])
+		_check(ms.shade != null and (parts.paint as StandardMaterial3D).albedo_texture == ms.shade, "%s: shade texture on the paint" % style)
+		for want in ["Body", "Glass", "Exhaust", "BodyLod1", "BodyLod2"]:
+			_check(body.get_node_or_null("Model/" + want) != null, "%s: node %s" % [style, want])
+		for mi in body.find_children("*", "MeshInstance3D", true, false):
+			for s in (mi as MeshInstance3D).mesh.get_surface_count():
+				_check((mi as MeshInstance3D).get_active_material(s) != null, "%s %s: surface %d has a material" % [style, mi.name, s])
+		for kind in ["head", "tail"]:      # not sunk in a far level's flatter skin, nor shrunk to a sliver there
+			var near := _lamp_seen(ms.body, kind)
+			_check(near.x > 0.005 and near.y > 0.5 * near.x, "%s: %s lamps to be seen (%.3f of %.3f m2)" % [style, kind, near.y, near.x])
+			for m: ArrayMesh in [ms.lod1, ms.lod2]:
+				var lit := _lamp_seen(m, kind)
+				_check(lit.x > 0.35 * near.x and lit.y > 0.85 * lit.x, "%s: %s lamps to be seen from afar (%.3f of %.3f m2, near %.3f)" % [style, kind, lit.y, lit.x, near.x])
+		for m: ArrayMesh in [ms.body, ms.lod1, ms.lod2, ms.parked, ms.far]:
+			for k in ["paint", "trim", "head", "tail"]:
+				_check(CarModel.surface_of(m, k) >= 0, "%s: %s on every level" % [style, k])
+			_check(m.get_surface_count() == 4, "%s: four draw calls a level" % style)
+		# the trim keeps its colour out of COLOR, which a MultiMesh of parked cars tints
+		var ta := ms.parked.surface_get_arrays(CarModel.surface_of(ms.parked, "trim"))
+		var tones := {}
+		for u: Vector2 in (ta[Mesh.ARRAY_TEX_UV2] as PackedVector2Array):
+			tones[int(u.x)] = true
+		_check(ta[Mesh.ARRAY_COLOR] == null and tones.size() >= 4 and tones.keys().max() < 1 << 24, "%s: trim in %d colours" % [style, tones.size()])
+		# doors on the hinges the game uses, lamps on the nose, the pipe at the tail
+		var specs := CarModel.doors_of(style)
+		_check((parts.door_mis as Array).size() == specs.size(), "%s: %d doors" % [style, specs.size()])
+		for i in specs.size():
+			var at: Vector3 = (parts.door_mis[i] as Node3D).position
+			_check(at.distance_to(CarModel.door_hinge(style, i, 1.0)) < 0.012, "%s %s: hinge %s, in the game %s" % [style, specs[i].name, at, CarModel.door_hinge(style, i, 1.0)])
+		_check(parts.lamps.size() == 2 and parts.lamps[0].x < -0.2 and parts.lamps[1].x > 0.2, "%s: head lamps %s" % [style, parts.lamps])
+		for lp: Vector3 in parts.lamps:
+			_check(lp.z > float(st.wz) and lp.z < half + 0.1 and absf(lp.x) < hw and lp.y > 0.25 and lp.y < 1.2, "%s: head lamp on the nose %s" % [style, lp])
+		var tip := CarModel.exhaust_points(style)[0]
+		_check(tip.z < -CarModel.rear_axle(st) and tip.z > -half - 0.1 and tip.x < 0.0, "%s: pipe at the tail %s" % [style, tip])
+		_check(ms.grille_z > half - 0.35 and ms.grille_z < half + 0.1, "%s: grille at %.2f" % [style, ms.grille_z])
+		_check(_one_level(body, ["Model/Body", "Model/BodyLod1", "Model/BodyLod2"]), "%s: one level of detail at every distance, on a car that has just appeared" % style)
+		var back := CarModel.body(Color.RED, -1.0, false, style)
+		_check((back.lamps[0] as Vector3).z < 0.0 and (back.root.get_node("Model") as Node3D).basis.z.z < 0.0, "%s: nose the other way" % style)
+		back.root.free()
+		# lights, paint, damage and repair
+		var pm: StandardMaterial3D = parts.paint
+		var base := pm.albedo_color
+		CarModel.set_lights(parts, true)
+		_check(parts.head.emission_energy_multiplier > 2.0 and parts.tail.emission_energy_multiplier > 0.3, "%s: lamps light" % style)
+		CarModel.set_brake(parts, true)
+		_check(parts.tail.emission_energy_multiplier >= 4.0, "%s: brake lamps" % style)
+		_check(CarModel.set_damage(parts, 50.0) == 2 and pm.albedo_color != base and pm.roughness > 0.5, "%s: damage dulls the paint" % style)
+		_check(CarModel.set_damage(parts, 80.0) == 3 and parts.glass_mi.material_override == CarModel._shared("glass_crazed") and parts.head.emission_energy_multiplier == 0.0, "%s: glass crazed, head lamps out" % style)
+		CarModel.set_damage(parts, 100.0, true)
+		_check(pm.albedo_color == CarModel.BURNT and parts.glass_mi.material_override == CarModel._shared("glass_burnt") and parts.tail.emission_energy_multiplier == 0.0, "%s: burnt out" % style)
+		CarModel.set_damage(parts, 0.0)
+		_check(pm.albedo_color == base and parts.glass_mi.material_override == null and parts.head.emission_energy_multiplier > 2.0 and parts.head.albedo_color.r > 0.8, "%s: repaired" % style)
+		CarModel.repaint(parts, Color(0.9, 0.2, 0.1))
+		_check(pm.albedo_color == (Color.WHITE if ms.livery else Color(0.9, 0.2, 0.1).linear_to_srgb()), "%s: %s" % [style, "livery is not tinted" if ms.livery else "repainted"])
+		_check(ms.livery == (style in ["bus", "police"]) and parts.has("beacons") == (style == "police"), "%s: livery and beacons" % style)
+		body.free()
+		# wheels: round, 0.34 in radius, the outer face outwards
+		for sx in [-1.0, 1.0]:
+			var w := CarModel.wheel(style, sx)
+			var tyre := w.get_child(0) as MeshInstance3D
+			var ab := tyre.transform * tyre.mesh.get_aabb()
+			_check(absf(ab.size.y - 0.68) < 0.02 and absf(ab.size.z - 0.68) < 0.02 and ab.size.x < 0.3, "%s: wheel %s" % [style, ab.size])
+			_check(_one_level(w, ["Tyre", "WheelLod1"]), "%s: one level of the wheel at every distance" % style)
+			_check((tyre.basis * Vector3.UP).x * sx > 0.99, "%s: the outer face of the wheel looks outwards" % style)
+			w.free()
+		# what it costs beside the lofted body
+		var car := _a_car(style)
+		var a := _seen(car, 5.0)
+		var b := _seen(car, 50.0)
+		car.free()
+		var c := Vector2i(_tris(ms.far), ms.far.get_surface_count())
+		CarModel.force_loft = true
+		TrafficCar._far_meshes.clear()
+		car = _a_car(style)
+		var o := _seen(car, 5.0)
+		car.free()
+		var fm := TrafficCar.far_mesh(style)
+		var of := Vector2i(_tris(fm), fm.get_surface_count())
+		CarModel.force_loft = false
+		TrafficCar._far_meshes.clear()
+		print("%-10s %8d %4d %10d %4d %10d %4d %10d %4d %10d %4d" % [style, a.x, a.y, b.x, b.y, c.x, c.y, o.x, o.y, of.x, of.y])
+		_check(a.y < o.y and b.y < o.y / 3 and c.y < of.y, "%s: fewer draw calls than the lofted body at every distance (%d %d %d, was %d %d %d)" % [style, a.y, b.y, c.y, o.y, o.y, of.y])
+		_check(b.x < 6500 and c.x < 2200, "%s: light further off (%d, %d triangles)" % [style, b.x, c.x])
+		var k := 0
+		for v in [a, b, c, o, of]:
+			sum[k] += v.x
+			sum[k + 1] += v.y
+			k += 2
+	var row := ["mean"]
+	for v in sum:
+		row.append(v / CarModel.WHEEL_OF.size())
+	print("%-10s %8d %4d %10d %4d %10d %4d %10d %4d %10d %4d" % row)
+
+
 func _test_spec(style: String) -> void:
 	var path := "res://data/cars/%s.tres" % style
 	_check(ResourceLoader.exists(path), "%s: %s exists" % [style, path])
@@ -211,7 +407,7 @@ func _test_spec(style: String) -> void:
 	_check(String(sp.style_name) == style, "%s: style_name" % style)
 	_check(int(sp.price) >= 300 and int(sp.price) <= 8000, "%s: price %d" % [style, int(sp.price)])
 	_check(String(sp.display_name) != "" and String(st.name).begins_with(String(sp.display_name)), "%s: the style's name starts with the spec's (%s / %s)" % [style, st.name, sp.display_name])
-	_check(String(sp.car_class) != "" and String(sp.body_glb) == "", "%s: class set, lofted body" % style)
+	_check(String(sp.car_class) != "" and FileAccess.file_exists(String(sp.body_glb)), "%s: class set, body file %s" % [style, sp.body_glb])
 	# the engine numbers a style still carries are the spec's
 	_check(sp.mass == float(st.mass) and sp.power_kw == float(st.kw) and sp.efficiency == float(st.get("eff", 0.62)), "%s: mass, power and efficiency match the style" % style)
 	_check(sp.top_speed == float(st.top) and sp.launch_a == float(st.launch) and sp.grip == float(st.grip) and sp.engine_n == float(st.engine), "%s: top speed, launch, grip and engine match the style" % style)
@@ -322,7 +518,7 @@ func _test_fx() -> void:
 		root.add_child(body)
 		body.global_position = Vector3(-300.0, 0.0, 50.0)
 		var base := body.get_child_count()
-		var pipes := (parts.pipe_mis as Array).size()
+		var pipes := CarModel.exhaust_points(style).size()
 		CarModel.fit_mods(parts, null)
 		_check(body.get_child_count() == base and not parts.has("fx"), "%s: fitting nothing adds nothing" % style)
 		var m: Resource = Mods.new()

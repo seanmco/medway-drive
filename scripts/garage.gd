@@ -35,11 +35,15 @@ extends Node
 ## =========================================================================================================
 
 const Layers = preload("res://scripts/layers.gd")
+const Mods = preload("res://scripts/vehicle_mods.gd")
+const TyreDamage = preload("res://scripts/tyre_damage.gd")
+const TuningUi = preload("res://scripts/tuning_ui.gd")      # the look of the buttons
 
 signal opened
 signal closed
 signal bought(style: String, price: int)
 signal repaired(cost: int)
+signal resprayed
 signal car_taken(style: String)
 
 const NAME := "Coty's Lock-up"
@@ -55,12 +59,15 @@ const STOP_SPEED := 2.0           # m/s: in a car, the menu opens once you are t
 const BAY_CLEAR := 3.5            # on foot this close to the bay when a car comes out: moved to the door
 const CHECK_DT := 0.2
 
-## Price of each drivable style in pounds. Mission payouts so far run £7 to £150 a job.
+## Price of each drivable style in pounds (as data/cars/*.tres). Mission payouts so far run £7 to £150 a job.
 const PRICES := {"hatch": 400, "fiesta": 900, "civic": 1500, "estate": 1600, "golf": 1800, "van": 2200,
-	"suv": 2600, "gt": 9000, "wedge": 18000}
+	"suv": 2600, "gt": 9000, "wedge": 18000,
+	"saloon": 550, "city": 650, "mini": 800, "smallvan": 1100, "hothatch": 2400, "pickup": 2800,
+	"coupe": 4200, "tuner": 5200, "executive": 5200}
 const START_CAR := "civic"        # main.gd's car is a civic; every story slot starts owning it
 const REPAIR_PER_POINT := 3       # £ per point of damage
 const WRECK_REPAIR := 450         # £ to rebuild a wrecked car
+const TYRE_COST := 60             # £ for a new tyre in place of a burst one
 const RESPRAY := 60
 ## Respray colours (sRGB, as CarModel styles give theirs).
 const PAINTS := ["#e8e8ea", "#1f5fbf", "#b0121b", "#2c3e50", "#3a3d42", "#e6b800", "#1d6b4f", "#6b0508", "#101012"]
@@ -69,6 +76,7 @@ var game: Node = null
 var store := {}                   # the garage data when there is no missions node (tests, free roam headless)
 var wallet := 0                   # money when there is no missions node
 var is_open := false
+var _saved_hold := false          # phone.gd hold, as it was
 var _quiet_until := 0     # no focus tick before this (ms): opening or redrawing the menu moves the focus itself
 var message := ""                 # last result line shown in the menu
 var _armed := true                # opens automatically on entering the zone; re-armed on leaving it
@@ -100,8 +108,11 @@ func setup(g: Node) -> void:
 
 # ---------- the data (inside the story save) ----------
 
-## {"owned": [{"style", "paint": [] or [r, g, b] linear, "damage"}], "current": index of the owned car being
-## driven or -1}. Lives in missions.save["garage"]; created on first use with the starting car.
+## {"owned": [{"style", "paint": [] or [r, g, b] linear, "damage", "mods": vehicle_mods.gd to_dict(), {} or missing:
+## standard}], "current": index of the owned car being driven or -1}. Lives in missions.save["garage"]; created on
+## first use with the starting car.
+## Two marks on the car itself go with it: "lockup_i", which of these it is (-1: none of them), and "lockup_parts",
+## that the parts on it are the ones in this list (not free roam's free ones).
 func data() -> Dictionary:
 	var ms = _missions()
 	var d: Dictionary
@@ -115,7 +126,7 @@ func data() -> Dictionary:
 	else:
 		d = store
 	if not d.has("owned") or typeof(d.owned) != TYPE_ARRAY:
-		d["owned"] = [{"style": START_CAR, "paint": [], "damage": 0.0}]
+		d["owned"] = [{"style": START_CAR, "paint": [], "damage": 0.0, "mods": {}}]
 		d["current"] = 0
 	if not d.has("current"):
 		d["current"] = 0
@@ -164,10 +175,10 @@ static func price(style: String) -> int:
 	return int(PRICES.get(style, -1))
 
 
-static func repair_cost(damage: float, wrecked: bool) -> int:
+static func repair_cost(damage: float, wrecked: bool, flats := 0) -> int:
 	if wrecked:
-		return WRECK_REPAIR
-	return int(ceil(clampf(damage, 0.0, 100.0) * REPAIR_PER_POINT))
+		return WRECK_REPAIR + flats * TYRE_COST
+	return int(ceil(clampf(damage, 0.0, 100.0) * REPAIR_PER_POINT)) + flats * TYRE_COST
 
 
 static func style_name(style: String) -> String:
@@ -207,7 +218,7 @@ func buy(style: String) -> String:
 	if money() < p:
 		return "Not enough money (£%d)" % p
 	_set_money(money() - p)
-	owned().append({"style": style, "paint": [], "damage": 0.0})
+	owned().append({"style": style, "paint": [], "damage": 0.0, "mods": {}})
 	_save()
 	message = "Bought the %s for £%d. It's in the lock-up." % [style_name(style), p]
 	bought.emit(style, p)
@@ -220,6 +231,8 @@ func sync_current() -> void:
 	var c := _car()
 	if c == null:
 		return
+	if c.has_meta("lockup_i"):
+		d.current = int(c.get_meta("lockup_i"))      # car_entry.gd: which of ours it is, or -1
 	var i := int(d.current)
 	if i < 0 or i >= d.owned.size() or str(d.owned[i].style) != str(c.get("style")):
 		# driving something that is not ours (taken in the street): match by style if we own one like it
@@ -227,6 +240,12 @@ func sync_current() -> void:
 		return
 	d.owned[i].damage = 100.0 if bool(c.get("wrecked")) else float(c.get("damage"))
 	d.owned[i].paint = _paint_arr(c.get("paint"))
+	d.owned[i]["tyres"] = _tyres(c).to_mask()
+	# only parts that came from this list go back to it (the nitrous and the rounds left): free roam starts in a
+	# standard car, and its free overlay fits what it likes; neither may be written over what was paid for
+	if bool(c.get_meta("lockup_parts", false)):
+		var m = c.get("mods")
+		d.owned[i]["mods"] = m.to_dict() if m != null and not m.is_stock() else {}
 
 
 ## Swap the player's car for owned car i (the one now driven goes into the lock-up). On foot the car comes out
@@ -246,6 +265,14 @@ func take_out(i: int) -> String:
 	if c != null:
 		var col := _paint_col(e.get("paint", []))
 		c.set_style(str(e.style), col)
+		c.set_meta("lockup_i", i)
+		c.set_meta("lockup_parts", true)
+		var md = e.get("mods")
+		if c.has_method("set_mods") and md is Dictionary and not (md as Dictionary).is_empty():
+			c.set_mods(Mods.from_dict(md))
+		var ce = game.get("car_entry")
+		if ce != null and ce.has_method("disown_shells"):
+			ce.disown_shells(i)       # it was left in the street: this is that car, fetched back
 		if not _driving():
 			_clear_bay()
 			var y := _ground_y(BAY)
@@ -253,6 +280,7 @@ func take_out(i: int) -> String:
 		var dm := clampf(float(e.get("damage", 0.0)), 0.0, 100.0)
 		c.set("damage", dm)
 		c.set("wrecked", dm >= 100.0)
+		_tyres(c).from_mask(int(e.get("tyres", 0)))
 	_save()
 	message = "The %s is out in the lane." % style_name(str(e.style))
 	car_taken.emit(str(e.style))
@@ -266,7 +294,7 @@ func repair() -> String:
 		return "Bring the car to the lock-up"
 	if busy():
 		return "Not during a job"
-	var cost := repair_cost(float(c.get("damage")), bool(c.get("wrecked")))
+	var cost := repair_cost(float(c.get("damage")), bool(c.get("wrecked")), _tyres(c).flat_count())
 	if cost <= 0:
 		return "Nothing to fix"
 	if money() < cost:
@@ -289,6 +317,8 @@ func respray() -> String:
 		return "Not during a job"
 	if bool(c.get("wrecked")):
 		return "Repair it first"
+	if bool(CarModel.spec(str(c.get("style"))).get("unlisted", false)):
+		return "Nobody here will paint a police car"      # its livery is fixed: the money would buy nothing
 	if money() < RESPRAY:
 		return "Not enough money (£%d)" % RESPRAY
 	_set_money(money() - RESPRAY)
@@ -301,11 +331,19 @@ func respray() -> String:
 			break
 	var col := Color.html(PAINTS[k]).srgb_to_linear()
 	var dm := float(c.get("damage"))
+	var keep = c.get("mods")
+	var ours := bool(c.get_meta("lockup_parts", false))
+	var flats: int = _tyres(c).to_mask()
 	c.set_style(str(c.get("style")), col)
+	if keep != null:
+		c.set_mods(keep)
+	c.set_meta("lockup_parts", ours)
 	c.set("damage", dm)
+	_tyres(c).from_mask(flats)      # paint does not mend a tyre
 	sync_current()
 	_save()
 	message = "Resprayed for £%d." % RESPRAY
+	resprayed.emit()
 	return ""
 
 
@@ -331,6 +369,18 @@ static func _paint_col(a) -> Color:
 	if a is Array and (a as Array).size() == 3:
 		return Color(float(a[0]), float(a[1]), float(a[2]))
 	return Color(-1, 0, 0)
+
+
+## The tuning bay (scripts/tuning_ui.gd), if the game has one.
+func _tuning() -> Node:
+	var t = game.get("tuning") if game != null else null
+	return t if t is Node and is_instance_valid(t) and t.has_method("open") else null
+
+
+## The car's burst tyres (car.gd `tyres`); a car without them has four good ones.
+func _tyres(c: Node) -> TyreDamage:
+	var t = c.get("tyres")
+	return t if t is TyreDamage else TyreDamage.new()
 
 
 func _car() -> Node:
@@ -443,6 +493,11 @@ func open_menu() -> void:
 		c.set("handbrake", true)
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	# the pad's arrows walk through this menu: they must not open the phone as well
+	var ph = game.get("phone") if game != null else null
+	if ph is Node and is_instance_valid(ph) and "hold" in ph:
+		_saved_hold = bool(ph.get("hold"))
+		ph.set("hold", true)
 	_build_ui()
 	opened.emit()
 
@@ -470,10 +525,20 @@ func close_menu() -> void:
 		c.set("handbrake", false)
 	message = ""
 	closed.emit()
+	# last: the tuning bay, which shuts on this signal, puts back what it found, which is this menu's hold
+	var ph = game.get("phone") if game != null else null
+	if ph is Node and is_instance_valid(ph) and "hold" in ph:
+		ph.set("hold", _saved_hold)
+
+
+## What the menu has no use for goes no further (as in tuning_ui.gd): no map, camera change or reset behind it.
+func _shortcut_input(_e: InputEvent) -> void:
+	if is_open:
+		get_viewport().set_input_as_handled()
 
 
 func _input(e: InputEvent) -> void:
-	if is_open and e.is_action_pressed("ui_cancel"):
+	if is_open and (e.is_action_pressed("ui_cancel") or (InputMap.has_action(&"pause") and e.is_action_pressed(&"pause"))):
 		_ui("back")
 		close_menu()
 		get_viewport().set_input_as_handled()
@@ -509,6 +574,7 @@ func _build_ui() -> void:
 		var sc := ScrollContainer.new()
 		sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		sc.follow_focus = true      # the pad and the arrow keys can reach the cars below the fold
 		vb.add_child(sc)
 		_list = VBoxContainer.new()
 		_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -518,6 +584,7 @@ func _build_ui() -> void:
 		leave.text = "Leave"
 		leave.pressed.connect(close_menu)
 		_hook(leave, "back")
+		TuningUi._dress(leave)
 		vb.add_child(leave)
 	_refresh_ui()
 
@@ -538,10 +605,13 @@ func _refresh_ui() -> void:
 		var dm := float(c.get("damage"))
 		var wr := bool(c.get("wrecked"))
 		var cond := "wrecked" if wr else "%d%%" % roundi(100.0 - dm)
-		var rc := repair_cost(dm, wr)
+		if _tyres(c).flat_count() > 0:
+			cond += ", %d flat" % _tyres(c).flat_count()
+		var rc := repair_cost(dm, wr, _tyres(c).flat_count())
 		_row("%s, condition %s" % [style_name(str(c.get("style"))), cond], [
 			["Repair £%d" % rc if rc > 0 else "No repairs needed", rc <= 0 or money() < rc or busy(), func(): _act(repair())],
-			["Respray £%d" % RESPRAY, wr or money() < RESPRAY or busy(), func(): _act(respray())]])
+			["Respray £%d" % RESPRAY, wr or money() < RESPRAY or busy(), func(): _act(respray())],
+			["Tune", wr or busy() or _tuning() == null, func(): _tuning().open(true)]])
 	else:
 		_row("Not here. Bring it to the lane to repair or respray it.", [])
 	# the lock-up
@@ -618,6 +688,7 @@ func _row(text: String, buttons: Array) -> void:
 		bt.disabled = b[1]
 		bt.pressed.connect(b[2])
 		_hook(bt)
+		TuningUi._dress(bt)
 		hb.add_child(bt)
 		if _first_button == null and not bt.disabled:
 			_first_button = bt

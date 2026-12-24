@@ -2,6 +2,8 @@ extends Node
 ## Sound of the vehicle the player drives (2.0.0, owner request 7): engine by style (EngineSound, rpm from a
 ## gearbox model), gear-change clunk, tyre roll and skid by surface, wind by speed, collisions scaled by the
 ## change of velocity, horn, indicator tick, and for boats the outboard and water slap.
+## 2.1, from the Car: turbo whistle and blow-off, nitrous, sill scrape, overheat warning, burst tyres, and an
+## exhaust that makes the engine louder and brighter.
 ## Owned by AudioManager (audio_manager.gd); attach(vehicle) when the player gets in, attach(null) when out.
 ## All players are made once in setup(); update() allocates nothing.
 
@@ -12,6 +14,8 @@ const HIT_DV := 3.0           # m/s change of velocity in one frame (beyond grav
 const HIT_COOLDOWN := 0.25
 const SURFACE_EVERY := 0.25   # s between surface probes
 const INDICATOR_HALF := 0.37  # s between tick and tock
+const EXHAUST_DB := 4.5       # a straight-through exhaust over the standard one (at 6 the whole mix clipped)
+const EXHAUST_HZ := Vector2(6000.0, 16000.0)   # the engine's far-off dullness (players' filter), by exhaust_tone
 
 var mgr: Node = null
 var vehicle: Node3D = null
@@ -22,6 +26,9 @@ var skid: AudioStreamPlayer3D
 var horn: AudioStreamPlayer3D
 var slap: AudioStreamPlayer3D
 var wind: AudioStreamPlayer
+var whistle: AudioStreamPlayer3D
+var gas: AudioStreamPlayer3D
+var scrape: AudioStreamPlayer3D
 ## Callable(pos: Vector3) -> String: "asphalt" | "gravel" | "grass" | "cobble" (anything else counts as asphalt).
 var surface_probe: Callable = Callable()
 var surface := "asphalt"
@@ -37,6 +44,12 @@ var _ind_t := 0.0
 var _ind_tock := false
 var _boat_rpm := 900.0
 var _have_prev := false
+var _whistle_to := 0.0        # what car.turbo_whistle last said
+var _whistle_l := 0.0
+var _gas_l := 0.0
+var _scrape_l := 0.0
+var _tone := -1.0
+var _style := ""             # the car style the engine sounds like now
 
 
 func setup(manager: Node) -> void:
@@ -50,6 +63,9 @@ func setup(manager: Node) -> void:
 	skid = _p3(engine, "skid_asphalt")
 	horn = _p3(engine, "horn")
 	slap = _p3(engine, "water_slap")
+	whistle = _p3(engine, "fx_whistle")
+	gas = _p3(engine, "fx_nos")
+	scrape = _p3(engine, "fx_scrape")
 	wind = AudioStreamPlayer.new()
 	wind.bus = mgr.BUS_SFX
 	wind.stream = mgr.stream("wind")
@@ -70,18 +86,95 @@ func _p3(parent: Node, sound: String) -> AudioStreamPlayer3D:
 func attach(v: Node3D) -> void:
 	if v == vehicle:
 		return
+	if vehicle != null and is_instance_valid(vehicle):
+		_listen(vehicle, false)
 	vehicle = v
 	_have_prev = false
+	_whistle_to = 0.0
+	_whistle_l = 0.0
+	_gas_l = 0.0
+	_scrape_l = 0.0
 	if v == null or not is_instance_valid(v):
 		vehicle = null
 		_silence()
 		return
 	is_boat = v.get("in_water") != null
-	var style := str(v.get("style")) if v.get("style") != null else "civic"
-	var prof := "outboard" if is_boat else Synth.profile_for(style)
-	engine.set_profile(prof, mgr.engine_streams(prof))
+	_fit_engine(v)
 	engine.global_position = v.global_position
+	_listen(v, true)
+
+
+## The engine loops of this vehicle's style: on getting in, and when the lock-up swaps the car round the player.
+func _fit_engine(v: Node3D) -> void:
+	var st = v.get("style")
+	_style = str(st) if st != null else "civic"
+	var prof := "outboard" if is_boat else Synth.profile_for(_style)
+	engine.set_profile(prof, mgr.engine_streams(prof))
 	_boat_rpm = float(Synth.PROFILES[prof].idle)
+
+
+## Hear (or stop hearing) the 2.1 signals of a Car; a boat has none of them.
+func _listen(v: Node3D, on: bool) -> void:
+	for pair in [["turbo_whistle", _on_whistle], ["turbo_blow_off", _on_blow_off], ["nos_purge", _on_purge],
+			["nos_empty", _on_nos_empty], ["overheated", _on_overheated]]:
+		_link(v, pair[0], pair[1], on)
+	var ty = v.get("tyres")          # scripts/tyre_damage.gd
+	if ty is Object:
+		_link(ty, "burst_tyre", _on_burst, on)
+
+
+static func _link(o: Object, sig: String, to: Callable, on: bool) -> void:
+	if not o.has_signal(sig) or o.is_connected(sig, to) == on:
+		return
+	if on:
+		o.connect(sig, to)
+	else:
+		o.disconnect(sig, to)
+
+
+func _on_whistle(level: float) -> void:
+	_whistle_to = clampf(level, 0.0, 1.0)
+
+
+func _on_blow_off(strength: float) -> void:
+	var s := clampf(strength, 0.0, 1.0)
+	mgr.play_at("fx_blow_off", engine.global_position, lerpf(-14.0, 0.0, s), lerpf(1.15, 0.9, s))
+
+
+func _on_purge() -> void:
+	mgr.play_at("fx_purge", engine.global_position, -4.0)
+
+
+func _on_nos_empty() -> void:
+	mgr.play_at("fx_sputter", engine.global_position, -6.0)
+
+
+func _on_overheated(on: bool) -> void:
+	if on:
+		mgr.play_ui("fx_overheat", -8.0)
+
+
+func _on_burst(_wheel: int, pos: Vector3) -> void:
+	mgr.play_at("fx_tyre_burst", pos if pos != Vector3.ZERO else engine.global_position, 2.0)
+
+
+## Exhaust, turbo, nitrous and scrape, each frame. A standard car: four property reads, nothing playing.
+func _parts(v: Node3D, running: bool, spd: float, dt: float) -> void:
+	var loud = v.get("exhaust_loudness")
+	engine.volume_db = EXHAUST_DB * float(loud) if loud != null else 0.0
+	var tone := float(v.get("exhaust_tone")) if loud != null else 0.0
+	if tone != _tone:
+		_tone = tone
+		for p in engine.players:
+			p.attenuation_filter_cutoff_hz = lerpf(EXHAUST_HZ.x, EXHAUST_HZ.y, tone)
+	_whistle_l = move_toward(_whistle_l, _whistle_to if running else 0.0, dt * 4.0)
+	_loop(whistle, 0.45 * _whistle_l, 0.55 + 0.55 * _whistle_l)
+	_gas_l = move_toward(_gas_l, 1.0 if running and v.get("nos_active") == true else 0.0, dt * 8.0)
+	_loop(gas, 0.8 * _gas_l, 0.85 + 0.15 * _gas_l)
+	# the car says so a few times a second at most over a bumpy road: rise at once, fall away over a fifth of a second
+	var sc := clampf(spd / 14.0, 0.25, 1.0) if v.get("scraping") == true else 0.0
+	_scrape_l = maxf(sc, _scrape_l - dt * 5.0)
+	_loop(scrape, _scrape_l, clampf(0.75 + spd / 45.0, 0.75, 1.4))
 
 
 func set_indicator(dir: int) -> void:
@@ -109,6 +202,8 @@ func update(dt: float) -> void:
 	var brk := float(v.get("brake_in"))
 	if fs < 1.0 and brk > 0.0:
 		thr = maxf(thr, brk)     # reversing
+	if not is_boat and v.get("style") is String and v.get("style") != _style:
+		_fit_engine(v)
 	engine.set_running(running)
 	if running:
 		if is_boat:
@@ -119,6 +214,7 @@ func update(dt: float) -> void:
 		else:
 			var top := float(v.get("top_speed")) if v.get("top_speed") != null else 50.0
 			engine.drive(fs, top, thr, dt)
+	_parts(v, running, spd, dt)
 	# surface
 	_surf_t -= dt
 	if _surf_t <= 0.0:
@@ -201,7 +297,7 @@ func _loop(p: Node, vol: float, pitch: float) -> void:
 
 
 func _silence() -> void:
-	for p in [tyre, skid, horn, slap, wind]:
+	for p in [tyre, skid, horn, slap, wind, whistle, gas, scrape]:
 		p.stop()
 	engine.set_running(false)
 

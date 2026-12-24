@@ -58,6 +58,7 @@ extends Node3D
 
 var game: Node = null
 var max_cars := 60
+var blocks: Node = null           # scripts/police_roadblocks.gd: where traffic must queue
 var cars: Array[TrafficCar] = []
 var _spawn_t := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -81,6 +82,15 @@ const COLOURS := ["#e8e8e8", "#1b1c1e", "#5d6166", "#a8adb3", "#1d3b6e", "#7a121
 const VAN_COLOURS := ["#f2f2f0", "#f2f2f0", "#e8e8e8", "#a8adb3", "#1d3b6e", "#3a3d42"]
 const BUS_COLOURS := ["#1d6b4f", "#c8a43a", "#24476b", "#7a1215"]
 const CAR_STYLES := ["hatch", "civic", "fiesta", "golf"]
+## Shares of all traffic but buses (docs/INTEGRATE_2_1.md, new cars step 4); the rest is CAR_STYLES in equal parts.
+const STYLE_WEIGHTS := [["van", 0.09], ["smallvan", 0.05], ["pickup", 0.03], ["suv", 0.12], ["estate", 0.10],
+	["saloon", 0.04], ["city", 0.07], ["hothatch", 0.03], ["coupe", 0.02], ["mini", 0.01], ["tuner", 0.007],
+	["wedge", 0.006], ["gt", 0.007], ["executive", 0.02]]
+
+# one far mesh instead of the body and wheels: from FAR_OUT m, until back within FAR_IN (the body's own far level of
+# detail starts at CarModel.LOD_MID, so the change of node does not change the picture)
+const FAR_OUT := 95.0
+const FAR_IN := 84.0
 
 # pool of vehicles out of use, by style
 const POOL_MAX := 90
@@ -141,8 +151,11 @@ func _ready() -> void:
 	# the far meshes' materials, made before main.gd starts any tile worker: the workers fill the same table
 	# (CarModel.parked_mesh, under main.build_lock, which a physics step must not wait for), so from here on
 	# TrafficCar.far_mesh() only reads it
-	for m in TrafficCar.FAR_MATS:
+	for m in TrafficCar.FAR_MATS + ["car_trim", "glass_clear"]:
 		CarModel._shared(m)
+	# the same for the door table, which a worker loading a parked car's body reads (CarModel._load_set)
+	for st in CarModel.STYLES.keys() + CarModel.TRAFFIC_ONLY.keys():
+		CarModel.doors_of(st)
 
 
 func setup(g: Node) -> void:
@@ -382,6 +395,8 @@ func _target_speed(c: TrafficCar, ci: int, pp: Vector3) -> float:
 			c.urgent = true
 			if c.speed > vp + 0.5:
 				people_brakes += 1
+	if blocks != null:
+		v = minf(v, blocks.hold_speed(c))
 	return v
 
 
@@ -512,14 +527,14 @@ func _lod_pass(pp: Vector3) -> bool:
 	for k in cars.size():
 		var c := cars[k]
 		var d := Vector3(_cp[k].x, _cy[k], _cp[k].y).distance_squared_to(eye) if k < _cp.size() else c.position.distance_squared_to(eye)
-		if d > 120.0 * 120.0:
+		if d > FAR_OUT * FAR_OUT:
 			if not TrafficCar.has_far_mesh(c.style):
 				if made:
 					more = true
 					continue
 				made = true
 			c.set_far(true)
-		elif d < 100.0 * 100.0:
+		elif d < FAR_IN * FAR_IN:
 			c.set_far(false)
 	return more
 
@@ -529,14 +544,10 @@ func _pick_style(road: Array) -> String:
 	if hw in ["trunk", "primary", "secondary", "tertiary"] and _rng.randf() < 0.04:
 		return "bus"
 	var r := _rng.randf()
-	if r < 0.11:
-		return "van"
-	if r < 0.24:
-		return "suv"
-	if r < 0.36:
-		return "estate"
-	if r < 0.375:
-		return "wedge" if _rng.randf() < 0.5 else "gt"
+	for w in STYLE_WEIGHTS:
+		r -= float(w[1])
+		if r < 0.0:
+			return String(w[0])
 	return CAR_STYLES[_rng.randi() % CAR_STYLES.size()]
 
 
@@ -544,7 +555,7 @@ func _colour_for(style: String) -> Color:
 	var list: Array = COLOURS
 	if style == "bus":
 		list = BUS_COLOURS
-	elif style == "van":
+	elif style == "van" or style == "smallvan":
 		list = VAN_COLOURS
 	return Color.html(list[_rng.randi() % list.size()]).srgb_to_linear()
 

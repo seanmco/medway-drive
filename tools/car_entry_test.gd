@@ -28,7 +28,21 @@ class FakeTraffic extends Node:
 	var cars: Array = []
 
 
+class FakeGarage extends Node:
+	var synced := 0
+	func data() -> Dictionary:
+		return {"current": 0}
+	func sync_current() -> void:
+		synced += 1
+
+
+class FakeMenu extends Node:
+	var is_open := false
+
+
 class FakeGame extends Node3D:
+	var garage: Node = null
+	var tuning: Node = null
 	var car: VehicleBody3D
 	var player: CharacterBody3D
 	var interact: Node = null
@@ -112,11 +126,13 @@ func press_key(k: int) -> void:
 	ev.physical_keycode = k
 	ev.pressed = true
 	Input.parse_input_event(ev)
-	await frames(2)
+	Input.flush_buffered_events()      # events wait for the next drawn frame: on a busy machine that is several physics
+	await frames(2)                    # ticks away, so press and release arrived together and the press was lost
 	var up := InputEventKey.new()
 	up.physical_keycode = k
 	up.pressed = false
 	Input.parse_input_event(up)
+	Input.flush_buffered_events()
 	await frames(1)
 
 
@@ -174,6 +190,19 @@ func _run() -> void:
 	check("driving", ce.driving() and not ce.camera_on_foot())
 	var seat_off: float = (p.global_position - car.global_position).length()
 	check("seated_in_car", seat_off < 1.5, "%.2f m from the car's origin" % seat_off)
+
+	# with a menu open the key is the menu's, and so is the press that shuts it (pad B is "back" and "get out")
+	var menu := FakeMenu.new()
+	game.add_child(menu)
+	game.tuning = menu
+	menu.is_open = true
+	await press("enter_car")
+	await frames(5)
+	check("menu_keeps_the_key", ce.state == CarEntry.DRIVE, "state %d" % ce.state)
+	menu.is_open = false
+	await press("enter_car")
+	await frames(5)
+	check("closing_press_is_not_getting_out", ce.state == CarEntry.DRIVE, "state %d" % ce.state)
 
 	# get out: the driver's side has no room, so the passenger side. The on-foot camera pivot is made stale
 	# (as after a long drive): during the climb out the camera must already follow the body, by the car.
@@ -242,9 +271,91 @@ func _run() -> void:
 	await _blocked_exit_with_passenger(car, p)
 	await _drag_tests(car, p, tr)
 	await _torch_tests(car, p)
+	_lockup_tests(car, tr)
+	_kerb_tests()
 
 	print("TEST car_entry_test %s (%d failed)" % ["PASS" if fails == 0 else "FAIL", fails])
 	quit(0 if fails == 0 else 1)
+
+
+## Taking one kerb car: its paint comes as linear, and it goes without stretching the batch's box. The box's middle
+## decides whether the whole batch is drawn, so a stretched one hid every other parked car of the model near by.
+## Needs a real renderer: headless, a MultiMesh gives nothing back. Run this file once without --headless
+## as well (with --fixed-fps 120 --disable-vsync, or it runs into its own time limit).
+func _kerb_tests() -> void:
+	if DisplayServer.get_name() == "headless":
+		print("TEST info: kerb car checks skipped, they need a window")
+		return
+	var tile := Node3D.new()
+	game.add_child(tile)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = CarModel.parked_mesh("civic")
+	mm.instance_count = 3
+	for i in 3:
+		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(i * 8.0, 0, 0)))
+		mm.set_instance_color(i, Color("#5a6068"))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.position = Vector3(200, 0, 200)
+	tile.add_child(mmi)
+	ce.register_parked_tile("kerb", tile)
+	var got: bool = ce.parked_tiles.has("kerb") and ce.parked_tiles.kerb.cars.size() == 3
+	check("kerb_cars_known", got)
+	if got:
+		var t: Dictionary = ce.parked_tiles.kerb
+		check("kerb_paint_is_linear", (t.cars[1][4] as Color).is_equal_approx(Color("#5a6068").srgb_to_linear()), str(t.cars[1][4]))
+		ce._take_parked({"entry": t.cars[1], "tile": t})
+		var x := mm.get_instance_transform(1)
+		check("taken_kerb_car_shrinks_where_it_stood", x.origin.distance_to(Vector3(8, 0, 0)) < 0.01 and x.basis.x.length() < 0.01, str(x))
+		var box := mm.get_aabb()
+		check("batch_box_stays_put", box.position.y > -2.0 and box.size.y < 4.0, str(box))
+	ce.forget_tile("kerb")
+	tile.queue_free()
+
+
+## 2.1: a car left in the street keeps its parts, its roof gun and whose it is; one taken there has none of them.
+func _lockup_tests(car, tr) -> void:
+	var guns: GDScript = load("res://scripts/car_weapons.gd")
+	car.set_style("civic")
+	car.set_mods(load("res://scripts/vehicle_mods.gd").from_dict({"turbo": 2, "weapons": {"gun": 1, "ammo": 77}}))
+	car.set_meta("lockup_i", 3)
+	car.set_meta("lockup_parts", true)
+	var other: StaticBody3D = ce._make_shell("civic", Color(0.2, 0.3, 0.6), Transform3D(Basis(), Vector3(30, 0, 0)))
+	var before: Array = ce.shells.duplicate()
+	ce._take_over({"kind": "shell", "node": other, "style": "civic", "paint": Color(0.2, 0.3, 0.6)})
+	check("stolen_lookalike_is_bare", car.mods == null and not guns.of(car).is_armed() and int(car.get_meta("lockup_i")) == -1 and not car.get_meta("lockup_parts"))
+	var left: StaticBody3D = null
+	for s in ce.shells:
+		if not s in before:
+			left = s
+	check("left_car_shows_its_gun", left != null and guns.of(left) != null and guns.of(left).gun == 1 and not guns.of(left).is_physics_processing()
+		and int(left.get_meta("lockup_i")) == 3)
+	if left == null:
+		return
+	ce._take_over({"kind": "shell", "node": left, "style": "civic", "paint": left.get_meta("paint")})
+	check("own_car_taken_back", car.mods != null and car.mods.turbo_stage == 2 and guns.of(car).gun == 1 and guns.of(car).ammo == 77
+		and int(car.get_meta("lockup_i")) == 3 and car.get_meta("lockup_parts"))
+	game.garage = FakeGarage.new()
+	game.add_child(game.garage)
+	ce._shell_from_car()
+	check("left_car_is_written_to_the_lock_ups_list", game.garage.synced == 1)
+	game.garage = null
+	left = ce.shells.back()
+	ce.disown_shells(2)
+	var kept: bool = int(left.get_meta("lockup_i")) == 3
+	ce.disown_shells(3)
+	check("fetched_car_is_no_longer_in_the_street", kept and int(left.get_meta("lockup_i")) == -1)
+	var wreck := FakeTrafficCar.new()
+	wreck.style = "hatch"
+	game.add_child(wreck)
+	wreck.global_position = Vector3(-30, 0, -30)
+	tr.cars.append(wreck)
+	var at := Vector3(-28.4, 0.05, -30)
+	var whole: Dictionary = ce.find_car(at)
+	wreck.set_meta("cw_wrecked", true)
+	check("burnt_out_car_not_enterable", whole.get("node") == wreck and ce.find_car(at).is_empty())
 
 
 ## Doors (owner request 6): the driver's door opens, the figure climbs in, the door shuts, then driving
@@ -334,7 +445,7 @@ func _passenger_tests(car, p) -> void:
 			break
 		await process_frame
 	await frames(60)
-	var seat: Vector3 = cd.seat_world_point("passenger")
+	var seat: Vector3 = cd.seat_world_point("passenger") - car.global_transform.basis.y.normalized() * CarEntry.SEAT_SINK
 	var hips: Vector3 = kit.global_position + car.global_transform.basis.y.normalized() * kit.hip_height()
 	check("passenger_seated", ce.passenger_seated() and kit.get_parent() == car and kit.visible and hips.distance_to(seat) < 0.1,
 		"seated %s parent %s hips %.2f m from the seat" % [ce.passenger_seated(), kit.get_parent().name if kit.get_parent() else "-", hips.distance_to(seat)])

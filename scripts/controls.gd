@@ -35,6 +35,12 @@ const ACTIONS := [
 	# car sound (scripts/audio/vehicle_audio.gd reads "horn", scripts/audio/radio.gd reads "radio")
 	["horn", "Horn", [KEY_H], [], [JOY_BUTTON_LEFT_STICK], [], "drive"],
 	["radio", "Next radio station", [KEY_N], [], [JOY_BUTTON_DPAD_LEFT], [], "drive"],
+	# roof gun (2.1, scripts/car_weapon_aim.gd); the mouse or the right stick aims, through the look_* actions
+	["gun_fire", "Roof gun", [], [MOUSE_BUTTON_LEFT], [JOY_BUTTON_RIGHT_SHOULDER], [], "drive"],
+	# nitrous (2.1, scripts/car.gd _read_input)
+	["nos", "Nitrous", [KEY_SHIFT], [], [JOY_BUTTON_X], [], "drive"],
+	# tuning overlay in free roam (2.1, scripts/tuning_ui.gd _input)
+	["tune", "Tuning (free roam)", [KEY_U], [], [JOY_BUTTON_RIGHT_STICK], [], "drive"],
 	# on foot (player.gd ACTIONS, interact.gd)
 	["move_forward", "Walk forward", [KEY_W, KEY_UP], [], [], [JOY_AXIS_LEFT_Y, -1.0], "foot"],
 	["move_back", "Walk back", [KEY_S, KEY_DOWN], [], [], [JOY_AXIS_LEFT_Y, 1.0], "foot"],
@@ -146,6 +152,21 @@ static func setup() -> void:
 			jm.axis = a[5][0]
 			jm.axis_value = a[5][1]
 			InputMap.action_add_event(name, jm)
+	# Godot gives the menus' arrows to the pad but neither button: A presses, B goes back
+	_menu_button(&"ui_accept", JOY_BUTTON_A)
+	_menu_button(&"ui_cancel", JOY_BUTTON_B)
+
+
+static func _menu_button(action: StringName, button: int) -> void:
+	if not InputMap.has_action(action):
+		return
+	for ev in InputMap.action_get_events(action):
+		if ev is InputEventJoypadButton and (ev as InputEventJoypadButton).button_index == button:
+			return
+	var jb := InputEventJoypadButton.new()
+	jb.device = -1
+	jb.button_index = button
+	InputMap.action_add_event(action, jb)
 
 
 ## The key currently bound to an action, for the settings screen (the mouse button when it has no key).

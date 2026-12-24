@@ -11,8 +11,7 @@ extends SceneTree
 ##   - the strip is down in time, bursts the wheels that cross it and no others, and the gap is safe;
 ##   - clean-up when passed, when the level drops, on clear(), and no tick at level 0;
 ##   - a real Car on a flat plane with 0, 1, 2 and 4 flat tyres, then repaired.
-## `traffic.gd` and `car.gd` do not have the 2.2 hooks yet, so HookTraffic and HookCar add exactly the lines of
-## docs/INTEGRATE_2_2.md. Prints "TEST <name> PASS/FAIL ..." and "TEST police_roadblocks PASS/FAIL (n failed)".
+## Prints "TEST <name> PASS/FAIL ..." and "TEST police_roadblocks PASS/FAIL (n failed)".
 
 const Blocks = preload("res://scripts/police_roadblocks.gd")
 const TyreDamage = preload("res://scripts/tyre_damage.gd")
@@ -43,14 +42,10 @@ class FakeGame extends Node3D:
 
 
 class HookTraffic extends Traffic:
-	var blocks: Node = null
 	var hump := Vector2.INF        # a made-up crest for the test: 3 m of extra road height within 12 m
 
 	func ground_at(p: Vector2, y_hint: float) -> float:
 		return super(p, y_hint) + (3.0 if hump != Vector2.INF and p.distance_to(hump) < 12.0 else 0.0)
-
-	func _target_speed(c: TrafficCar, ci: int, pp: Vector3) -> float:
-		return minf(super(c, ci, pp), blocks.hold_speed(c) if blocks != null else INF)
 
 
 class PlayerCar extends RigidBody3D:
@@ -62,15 +57,6 @@ class PlayerCar extends RigidBody3D:
 		return global_transform.basis.z
 
 
-class HookCar extends Car:
-	var tyres := TyreDamage.new()
-
-	func _physics_process(delta: float) -> void:
-		super(delta)
-		if tyres.needs_apply() and not freeze:
-			tyres.apply(self, delta)
-
-
 var fails := 0
 var frame := 0
 var g: FakeGame
@@ -80,7 +66,7 @@ var w: Node
 var car: PlayerCar
 var rng := RandomNumberGenerator.new()
 var pvel := Vector2.ZERO
-var bench: HookCar
+var bench: Car
 var bench_i := -1
 var bench_f := 0
 var bench_top: Array[float] = []
@@ -788,7 +774,7 @@ func start_bench() -> void:
 	cs.shape = WorldBoundaryShape3D.new()
 	floor_b.add_child(cs)
 	root.add_child(floor_b)
-	bench = HookCar.new()
+	bench = Car.new()
 	bench.auto_input = true
 	bench.collision_mask = Layers.CAR_MASK
 	root.add_child(bench)

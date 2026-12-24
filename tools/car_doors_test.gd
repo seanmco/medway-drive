@@ -25,9 +25,13 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var styles: Array = CarModel.STYLES.keys() + CarModel.TRAFFIC_ONLY.keys()
-	for style in styles:
-		_test_style(style)
+	# the lofted bodies, then the modelled ones (a style without one is lofted again: new_cars_test.gd says so)
+	for loft in [true, false]:
+		CarModel.force_loft = loft
+		for style in styles:
+			_test_style(style)
 	_test_no_alloc()
+	CarModel.force_loft = true
 	_test_cut()
 	print("TEST car_doors %s (%d failed of %d checks)" % ["PASS" if failed == 0 else "FAIL", failed, checks])
 	quit(1 if failed > 0 else 0)
@@ -68,9 +72,12 @@ func _test_style(style: String) -> void:
 		var d: Dictionary = CarModel.doors_of(style)[i]
 		var sx := signf(float(d.lr))
 		var mesh: ArrayMesh = node.mesh
-		_check(mesh.get_surface_count() == 2, "%s %s: panel and glass surfaces" % [style, side])
-		var glass_v: PackedVector3Array = mesh.surface_get_arrays(1)[Mesh.ARRAY_VERTEX]
-		var paint_v: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var glb: bool = parts.get("glb", false)
+		var gi := CarModel.surface_of(mesh, "glass") if glb else 1
+		_check(gi >= 0 and (mesh.get_surface_count() == 2 or glb), "%s %s: panel and glass surfaces" % [style, side])
+		var glass_v: PackedVector3Array = mesh.surface_get_arrays(gi)[Mesh.ARRAY_VERTEX]
+		var paint_v: PackedVector3Array = mesh.surface_get_arrays(1 if gi == 0 else 0)[Mesh.ARRAY_VERTEX]
+		_check(style == "bus" or not glb or gi == 1, "%s %s: window on surface 1, where car_entry.gd looks" % [style, side])
 		_check(glass_v.size() >= 6 and paint_v.size() >= 12, "%s %s: door has a panel and a window" % [style, side])
 		_check(paint_v.size() / 3 < 8000, "%s %s: under 8000 triangles" % [style, side])
 		# hinge on the outer skin at the door's front edge, by the pillar
@@ -78,7 +85,7 @@ func _test_style(style: String) -> void:
 		_check(absf(hinge_l.z - float(d.z1)) < 0.01, "%s %s: hinge at the front edge (z %.3f vs %.3f)" % [style, side, hinge_l.z, float(d.z1)])
 		_check(absf(absf(hinge_l.x) - float(st.hw)) < 0.25 and signf(hinge_l.x) == sx, "%s %s: hinge on its own side at the skin" % [style, side])
 		var aabb := mesh.get_aabb()
-		_check(aabb.end.z <= 0.01 and aabb.position.z < -0.5, "%s %s: the door lies behind its hinge" % [style, side])
+		_check(aabb.end.z <= (0.12 if glb else 0.01) and aabb.position.z < -0.5, "%s %s: the door lies behind its hinge" % [style, side])
 		# shut
 		_check(cd.is_closed(side) and not cd.is_open(side), "%s %s: starts shut" % [style, side])
 		var pos0 := node.global_position
@@ -174,6 +181,27 @@ func _test_style(style: String) -> void:
 	for side in sides:
 		all_shut = all_shut and cd.is_closed(side)
 	_check(all_shut, "%s: close_all(true)" % style)
+	if style == "bus":
+		# both leaves, opening away from each other
+		var a: Node3D = parts.door_mis[0]
+		var b: Node3D = parts.door_mis[1]
+		cd.open("passenger")
+		_step(cd, 0.7)
+		_check(a.rotation.y < -1.3 and b.rotation.y > 1.3 and a.position.z > b.position.z + 1.3, "bus: two leaves open away from each other (%.2f, %.2f)" % [a.rotation.y, b.rotation.y])
+		cd.close("passenger")
+		_step(cd, 0.7)
+		_check(a.rotation.y == 0.0 and b.rotation.y == 0.0, "bus: both leaves shut")
+		_check(CarModel.seat_point("bus", -1.0).z > float(st.wz) + float(st.wr) and CarModel.seat_point("bus", -1.0).x < 0.0, "bus: the driver sits ahead of the front wheel, on the right")
+	if parts.get("glb", false):
+		# a modelled door keeps its shape; its window crazes with the rest
+		var dm: MeshInstance3D = cd.door_node(sides[0])
+		var gs := CarModel.surface_of(dm.mesh, "glass")
+		CarModel.set_damage(parts, 80.0)
+		_check(dm.get_surface_override_material(gs) == CarModel._shared("glass_crazed"), "%s: door window crazed" % style)
+		CarModel.set_damage(parts, 0.0)
+		_check(dm.get_surface_override_material(gs) == CarModel._shared("glass_clear"), "%s: door window whole again" % style)
+		root.queue_free()
+		return
 	# damage: doors dent with the body and come back clean
 	var clean: Mesh = cd.door_node(sides[0]).mesh
 	CarModel.set_damage(parts, 50.0)

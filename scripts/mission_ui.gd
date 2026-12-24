@@ -36,7 +36,7 @@ var _heights := {}                  # marker key -> ground height, so terrain is
 
 func setup(engine: Node) -> void:
 	eng = engine
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_font = get_theme_default_font()
 
@@ -73,7 +73,8 @@ func setup(engine: Node) -> void:
 	sub_lbl.scroll_active = false
 	sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sub_lbl.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	sub_lbl.offset_left = -480; sub_lbl.offset_right = 480; sub_lbl.offset_top = -170; sub_lbl.offset_bottom = -92
+	# above the "press E" prompt (interact.gd) and the boost gauge, and left of the roof gun's panel in a 1280 window
+	sub_lbl.offset_left = -390; sub_lbl.offset_right = 390; sub_lbl.offset_top = -262; sub_lbl.offset_bottom = -172
 	sub_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	sub_lbl.add_theme_constant_override("shadow_offset_x", 2)
 	sub_lbl.add_theme_constant_override("shadow_offset_y", 2)

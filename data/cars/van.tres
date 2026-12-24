@@ -8,6 +8,7 @@ style_name = "van"
 display_name = "Stroudley Hauler"
 car_class = "van"
 price = 2200
+body_glb = "res://assets/models/car_van.glb"
 mass = 2050.0
 power_kw = 96.0
 top_speed = 43.0

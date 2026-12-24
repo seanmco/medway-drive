@@ -487,6 +487,27 @@ func _run() -> void:
 		tt.step(_xf(sp + sg[1] * 1.0, sg[1]), 0.0, DT)
 	check("it does not start again until you leave the box", tt.state == "idle")
 
+	# a jump on the map or a saved game: main.gd cancels, then puts the car down in the box
+	for i in 30:
+		tt.step(_xf(sp + Vector2(40.0, 0.0), sg[1]), 0.0, DT)
+	tt._armed = false
+	tt.cancel()
+	ticks = 0
+	while tt.state == "idle" and ticks < 600:
+		tt.step(_xf(sp + sg[1] * 1.0, sg[1]), 0.0, DT)
+		ticks += 1
+	check("put down in the box from elsewhere, it is offered", tt.state == "countdown")
+	while tt.state == "countdown" and ticks < 2000:
+		tt.step(_xf(sp + sg[1] * 1.0, sg[1]), 0.0, DT)
+		ticks += 1
+	game.missions.active = {"id": "job"}
+	for i in int(1.0 / DT):
+		tt.step(_xf(sp + sg[1] * 1.0, sg[1]), 0.0, DT)
+	game.missions.active = {}
+	check("a job that starts calls the run off", tt.state == "idle" and tt.message == "Trial called off", tt.message)
+	tt.from_save({"straight": {"civic": {"t": 9.0, "splits": [1.0, null, {}, "x", 3]}}})
+	check("a damaged save's gate times are left out", tt.best.straight.civic.splits == [1.0, 3.0], str(tt.best))
+
 	# ---- through the node: a body in the box, physics frames ----
 	_settle(tt)
 	tt._armed = true
@@ -505,6 +526,7 @@ func _run() -> void:
 	tt._near_check()
 	await process_frame
 	check("start board goes when you are far away", not tt._boards.has("blue_bell_hill") and not tt._any_near)
+	check("well away from every start, the boxes are ready again", tt._armed)
 
 	if FileAccess.file_exists(Trials.ghost_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(Trials.ghost_path))

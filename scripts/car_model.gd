@@ -14,8 +14,33 @@ class_name CarModel
 ## tailpipe and a front-mounted intercooler from turbo stage 2), and the exhaust flame, sill sparks and nitrous
 ## purge (set_flame, pop_flame, sparks, purge), which are GPUParticles3D made the first time one is asked
 ## for. body() and wheel() make none of it, so traffic and parked cars carry no mod nodes and pay nothing.
+## 2.1 bodies: every style has a body made in Blender (docs/CAR_BODIES*.md), joined into a few draw calls by
+## tools/bake_cars.gd as assets/cars/car_<style>.res (scripts/car_mesh_set.gd). body(), wheel(), parked_mesh() and
+## TrafficCar.far_mesh() use it; a style without the file (or force_loft) gets the lofted body described above.
+## Three levels of detail switch by distance (LOD_NEAR, LOD_MID). The lofted profiles still give every size, door
+## edge and seat. A modelled body does not dent: damage darkens and dulls its paint, crazes and burns its windows and
+## puts its lamps out (_damage_glb).
 
 const DoorsScript = preload("res://scripts/car_doors.gd")
+const MeshSet = preload("res://scripts/car_mesh_set.gd")
+
+const LOD_NEAR := 25.0        # m: the full body up to here
+const LOD_MID := 80.0         # m: the middle one up to here, then the far one
+# No visibility range margins: with one, a mesh that has just been made or shown counts as hidden until it is the margin
+# inside its range, so a car that appeared near 25 m or 80 m had no body at all until it moved away from there.
+## Each style's wheel: [file in assets/models, design]. Also the list of styles tools/bake_cars.gd makes.
+const WHEEL_OF := {
+	"hatch": ["car_wheels", "Wheel_Steel"], "civic": ["car_wheels", "Wheel_Multi"], "fiesta": ["car_wheels", "Wheel_Alloy5"],
+	"golf": ["car_wheels", "Wheel_Steel"], "wedge": ["car_wheels", "Wheel_Dish"], "gt": ["car_wheels", "Wheel_Alloy5"],
+	"van": ["car_wheels", "Wheel_Bus"], "suv": ["car_wheels", "Wheel_Multi"], "estate": ["car_wheels_d", "Wheel_Vee7"],
+	"hothatch": ["car_wheels_a", "Wheel_Vane"], "coupe": ["car_wheels_a", "Wheel_Turbine"], "tuner": ["car_wheels_a", "Wheel_Mesh"],
+	"saloon": ["car_wheels_b", "Wheel_Aldwick"], "city": ["car_wheels_b", "Wheel_Dot"], "mini": ["car_wheels_b", "Wheel_Pip"],
+	"pickup": ["car_wheels", "Wheel_Alloy5"], "smallvan": ["car_wheels", "Wheel_Steel"],
+	"executive": ["car_wheels_d", "Wheel_Fan12"], "police": ["car_wheels_d", "Wheel_Patrol"], "bus": ["car_wheels", "Wheel_Bus"],
+}
+## doors_of() names -> the .glb's door nodes.
+const DOOR_NODES := {"driver": "Door_FR", "passenger": "Door_FL", "rear_driver": "Door_RR", "rear_passenger": "Door_RL",
+	"passenger_leaf": "Door_FL2"}
 
 ## Cars the player can pick. Shapes are original and unbranded; profiles are side views
 ## [(z forward, y up), ...] in metres, wheel positions and handling to match. The names are invented
@@ -133,10 +158,25 @@ const STYLES := {
 		"sec_shell": [[0.04, 0.0], [0.0, 0.35], [0.01, 0.85], [0.06, 1.0]], "sec_glass": [[0.05, 0.0], [0.12, 1.0]], "sec_roof": [[0.12, 0.0], [0.14, 1.0]],
 		"engine": 6400.0, "kw": 66.0, "launch": 3.4, "top": 44.0, "grip": 0.9, "mass": 1380.0, "colour": "#f4f4f2",
 		"t_acc": 2.1, "t_dec": 5.8, "t_top": 32.0},
+	"executive": {"name": "Aldermoor Merrow (executive saloon)", "hw": 0.935, "wz": 1.48, "wr": 0.345, "len": 4.96, "pipes": 2,
+		"shell": [[2.46, 0.31], [2.51, 0.55], [2.34, 0.8], [1.06, 0.94], [-1.86, 1.0], [-2.42, 0.95], [-2.47, 0.34]],
+		"glass": [[1.09, 0.93], [0.17, 1.37], [-1.12, 1.38], [-1.98, 1.0]],
+		"roof": [[0.22, 1.36], [-1.1, 1.37], [-1.06, 1.44], [0.14, 1.43]],
+		"sec_shell": [[0.04, 0.0], [0.0, 0.4], [0.02, 0.86], [0.1, 1.0]],
+		"engine": 11500.0, "kw": 210.0, "eff": 0.64, "launch": 5.2, "top": 68.0, "grip": 1.08, "mass": 1780.0, "colour": "#23262b",
+		"t_acc": 2.8, "t_dec": 6.8, "t_top": 40.0},
+	# the patrol car: the estate's shape and numbers in a fixed livery with its own light bar. A stolen one drives like
+	# any car, but "unlisted" keeps it out of the menus that offer cars.
+	"police": {"name": "Patrol Estate (police)", "hw": 0.9, "wz": 1.39, "wr": 0.325, "len": 4.68, "unlisted": true,
+		"shell": [[2.3, 0.32], [2.36, 0.56], [2.2, 0.8], [1.05, 0.93], [-2.0, 0.99], [-2.33, 0.92], [-2.36, 0.34]],
+		"glass": [[1.08, 0.92], [0.24, 1.39], [-2.02, 1.41], [-2.28, 0.99]],
+		"roof": [[0.28, 1.38], [-2.0, 1.4], [-1.98, 1.47], [0.22, 1.45]],
+		"engine": 7600.0, "kw": 110.0, "eff": 0.66, "launch": 4.4, "top": 58.0, "grip": 1.0, "mass": 1480.0, "colour": "#f2f2ee",
+		"t_acc": 2.6, "t_dec": 6.5, "t_top": 38.0},
 }
 
 ## The 2.1 styles, in the order the lock-up would list them by price.
-const STYLES_2_1 := ["saloon", "city", "mini", "smallvan", "hothatch", "pickup", "coupe", "tuner"]
+const STYLES_2_1 := ["saloon", "city", "mini", "smallvan", "hothatch", "pickup", "coupe", "tuner", "executive"]
 
 ## Vehicles that only the traffic uses: too heavy for the player's car physics (car.gd's suspension).
 ## They are not in STYLES, so the car picker never lists them; spec() finds both.
@@ -192,6 +232,16 @@ static func _shared(name: String) -> Material:
 	if not _mats.has(name):
 		match name:
 			"glass": _mats[name] = paint(Color(0.035, 0.05, 0.06), 0.35, 0.05)
+			# the modelled bodies: windows with a cabin behind them, and everything opaque that is not paint
+			"glass_clear":
+				var g := paint(Color(0.19, 0.23, 0.245, 0.55), 0.3, 0.05)
+				g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				g.cull_mode = BaseMaterial3D.CULL_DISABLED
+				_mats[name] = g
+			"car_trim":
+				var sm := ShaderMaterial.new()
+				sm.shader = load("res://shaders/car_trim.gdshader")
+				_mats[name] = sm
 			"trim": _mats[name] = paint(Color(0.04, 0.04, 0.045), 0.0, 0.6)
 			"plate_f": _mats[name] = paint(Color(0.95, 0.95, 0.92), 0, 0.5)
 			"plate_r": _mats[name] = paint(Color(0.95, 0.75, 0.1), 0, 0.5)
@@ -491,9 +541,178 @@ static func _box(root: Node3D, size: Vector3, mat: Material, pos: Vector3) -> Me
 	return _add(root, b, mat, pos)
 
 
+# ---------- modelled bodies (2.1) ----------
+
+## True: every style is lofted, as if no Blender body were there (tests and comparisons).
+static var force_loft := false
+static var _sets := {}                 # style -> MeshSet or null
+static var _sets_lock := Mutex.new()   # tile workers make parked cars while the main thread makes bodies
+
+
+## The style's modelled body, or null (it is then lofted).
+static func model(style: String) -> MeshSet:
+	if force_loft:
+		return null
+	_sets_lock.lock()
+	if not _sets.has(style):
+		_sets[style] = _load_set(style)
+	var ms: MeshSet = _sets[style]
+	_sets_lock.unlock()
+	return ms
+
+
+static func _load_set(style: String) -> MeshSet:
+	var path := "res://assets/cars/car_%s.res" % style
+	if not has_style(style) or not ResourceLoader.exists(path):
+		return null
+	var ms := load(path) as MeshSet
+	if ms == null or ms.body == null or ms.lod1 == null or ms.lod2 == null or ms.parked == null or ms.far == null:
+		return null
+	for d in doors_of(style):
+		if not ms.doors.has(DOOR_NODES[d.name]):
+			return null
+	var tex := "res://assets/textures/car/car_%s_ao.png" % style
+	if ResourceLoader.exists(tex):
+		ms.shade = load(tex)
+	var pp := (_shared("parked_paint") as StandardMaterial3D).duplicate() as StandardMaterial3D
+	pp.albedo_texture = ms.shade
+	pp.cull_mode = BaseMaterial3D.CULL_DISABLED
+	ms.parked_paint = pp
+	var mats := {"paint": pp, "trim": _shared("car_trim"), "head": _shared("head_off"), "tail": _shared("tail_off")}
+	for m: ArrayMesh in [ms.parked, ms.far]:
+		for s in m.get_surface_count():
+			m.surface_set_material(s, mats[m.surface_get_name(s)])
+	return ms
+
+
+## A surface's index by name in a mesh set's mesh, -1 if it has none.
+static func surface_of(mesh: Mesh, name: String) -> int:
+	if mesh is ArrayMesh:
+		for s in mesh.get_surface_count():
+			if (mesh as ArrayMesh).surface_get_name(s) == name:
+				return s
+	return -1
+
+
+## Put a car's own materials on a mesh set's mesh.
+static func dress(mi: MeshInstance3D, parts: Dictionary) -> void:
+	var m := mi.mesh as ArrayMesh
+	for s in m.get_surface_count():
+		match m.surface_get_name(s):
+			"paint": mi.set_surface_override_material(s, parts.paint)
+			"head": mi.set_surface_override_material(s, parts.head)
+			"tail": mi.set_surface_override_material(s, parts.tail)
+			"trim": mi.set_surface_override_material(s, _shared("car_trim"))
+			"glass": mi.set_surface_override_material(s, _shared("glass_clear"))
+
+
+## One mesh of a level of detail. All of a car's share one box, so all of them switch at the same distance.
+static func _lod_part(parent: Node3D, nm: String, mesh: Mesh, lod: int, box: AABB, parts: Dictionary, at := Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = nm
+	mi.mesh = mesh
+	mi.position = at
+	mi.custom_aabb = AABB(box.position - at, box.size)
+	if lod > 0:
+		mi.visibility_range_begin = LOD_NEAR if lod == 1 else LOD_MID
+	if lod < 2:
+		mi.visibility_range_end = LOD_NEAR if lod == 0 else LOD_MID
+	dress(mi, parts)
+	parent.add_child(mi)
+	return mi
+
+
+## body() for a style with a modelled body.
+static func _body_glb(ms: MeshSet, pm: StandardMaterial3D, tail: StandardMaterial3D, head: StandardMaterial3D, front: float, shiny: bool, style: String, col: Color) -> Dictionary:
+	var root := Node3D.new()
+	var hold := Node3D.new()
+	hold.name = "Model"
+	if front < 0.0:
+		hold.rotation.y = PI
+	root.add_child(hold)
+	pm.albedo_texture = ms.shade
+	# daylight passes through the shut lines and door gaps of a one-sided skin
+	for m: StandardMaterial3D in [pm, tail, head]:
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if ms.livery:
+		pm.albedo_color = Color.WHITE
+		pm.metallic = 0.1
+		pm.vertex_color_use_as_albedo = true
+		pm.vertex_color_is_srgb = true
+	var parts := {"root": root, "tail": tail, "head": head, "lit": false, "paint": pm, "glb": true, "livery": ms.livery}
+	var shell := _lod_part(hold, "Body", ms.body, 0, ms.box, parts)
+	var glass := _lod_part(hold, "Glass", ms.glass, 0, ms.box, parts)
+	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var pipe := _lod_part(hold, "Exhaust", ms.exhaust, 0, ms.box, parts)
+	pipe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_lod_part(hold, "BodyLod1", ms.lod1, 1, ms.box, parts)
+	_lod_part(hold, "BodyLod2", ms.lod2, 2, ms.box, parts)
+	var door_mis: Array = []
+	for d in doors_of(style):
+		var dm: Array = ms.doors[DOOR_NODES[d.name]]
+		door_mis.append(_lod_part(hold, DOOR_NODES[d.name], dm[0], 0, ms.box, parts, dm[1]))
+	if not ms.beacons.is_empty():
+		# blue lamps that police.gd flashes by their material_override: [left, right], unlit until then
+		var bl := [[], []]
+		for lod in 3:
+			for side in 2:
+				var b := _lod_part(hold, "Beacon_%s%s" % ["L" if side == 0 else "R", ["", "Lod1", "Lod2"][lod]], ms.beacons[lod][side], lod, ms.box, parts)
+				b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				bl[side].append(b)
+		parts["beacons"] = bl
+	if shiny and not ms.livery:
+		for e in 2:
+			var lab := Label3D.new()
+			lab.text = "MD26 WAY"
+			lab.font_size = 56
+			lab.pixel_size = 0.0014
+			lab.modulate = Color(0.04, 0.04, 0.04)
+			lab.outline_size = 0
+			lab.position = (ms.plate_f if e == 0 else ms.plate_r) + Vector3(0, 0, 0.004 if e == 0 else -0.004)
+			lab.rotation.y = 0.0 if e == 0 else PI
+			lab.visibility_range_end = LOD_NEAR
+			hold.add_child(lab)
+	var lamps := PackedVector3Array()
+	for l in ms.lamps:
+		lamps.append(hold.transform * l)
+	var cd: Node = DoorsScript.new()
+	cd.name = "CarDoors"
+	cd.call("setup", style, front, door_mis)
+	root.add_child(cd)
+	parts.merge({"lamps": lamps, "doors": cd, "door_mis": door_mis, "pipe_mis": [pipe], "shell_mi": shell, "glass_mi": glass,
+		"roof_mi": null, "head_mis": [], "tail_mis": [], "style": style, "front": front, "base_col": Color.WHITE if ms.livery else col, "base_alb": pm.albedo_color, "base_metal": pm.metallic,
+		"base_cc_rough": pm.clearcoat_roughness, "dmg_stage": 0, "dmg": 0.0, "broken": false, "burnt": false})
+	return parts
+
+
+## set_damage() on a modelled body when the stage changes: the windows craze, then blacken; the lamps break, then
+## burn out. The panels keep their shape. Both head lamps are one surface, and so are both tail lamps, so they go dark
+## or dim together where the lofted body loses one of each. Only the nearest level of detail shows broken windows.
+static func _damage_glb(parts: Dictionary, stage: int) -> void:
+	var over: Material = null
+	if stage >= 3:
+		over = _shared("glass_burnt" if stage == 4 else "glass_crazed")
+	var gl: MeshInstance3D = parts.glass_mi
+	if is_instance_valid(gl):
+		gl.material_override = over
+	for dm in parts.door_mis:
+		if is_instance_valid(dm):
+			var s := surface_of((dm as MeshInstance3D).mesh, "glass")
+			if s >= 0:
+				(dm as MeshInstance3D).set_surface_override_material(s, over if over != null else _shared("glass_clear"))
+	parts["broken"] = stage >= 3
+	(parts.head as StandardMaterial3D).albedo_color = Color(0.07, 0.065, 0.06) if stage == 4 else (Color(0.3, 0.3, 0.29) if stage == 3 else Color(0.9, 0.9, 0.86))
+	(parts.tail as StandardMaterial3D).albedo_color = Color(0.07, 0.065, 0.06) if stage == 4 else (Color(0.25, 0.03, 0.03) if stage == 3 else Color(0.5, 0.02, 0.02))
+
+
 ## Body without wheels. Returns {root, tail, head, lamps, lit}: tail and head are this car's own lamp
 ## materials (see set_lights / set_brake), lamps the two head-lamp positions in the body's space.
+## `col` is a linear colour (Color.html(...).srgb_to_linear()), as every caller and the saved games have it; a material's
+## albedo_color is sRGB, so it is turned back here. Handed on as it is, it was darkened twice: a grey car came out black, a
+## yellow one orange, and none matched the same paint on a parked car. parts.base_col stays linear, base_alb is the albedo.
 static func body(col: Color, front: float, shiny := true, style := "hatch") -> Dictionary:
+	if not has_style(style):
+		style = "hatch"
 	var root := Node3D.new()
 	var st: Dictionary = spec(style)
 	var shell := _profile(style, "shell")
@@ -501,13 +720,10 @@ static func body(col: Color, front: float, shiny := true, style := "hatch") -> D
 	var sporty: bool = style in ["wedge", "gt"]
 	# solid colours are not metallic; every car gets a lacquer coat
 	var grey: bool = absf(col.r - col.g) < 0.06 and absf(col.g - col.b) < 0.06
-	var pm := paint(col, 0.45 if grey and col.r < 0.8 else 0.15, 0.38)
+	var pm := paint(col.linear_to_srgb(), 0.45 if grey and col.r < 0.8 else 0.15, 0.38)
 	pm.clearcoat_enabled = true
 	pm.clearcoat = 1.0
 	pm.clearcoat_roughness = 0.04 if shiny else 0.1
-	var mis := {}
-	for part in ["shell", "glass", "roof"]:
-		mis[part] = _add(root, _mesh(part, front, style), _shared("glass") if part == "glass" else pm)
 	# each car has its own lamp materials; both are dark until set_lights() / set_brake() light them
 	var tail := StandardMaterial3D.new()
 	tail.albedo_color = Color(0.5, 0.02, 0.02)
@@ -522,6 +738,13 @@ static func body(col: Color, front: float, shiny := true, style := "hatch") -> D
 	head.emission_enabled = true
 	head.emission = Color(1, 0.97, 0.88)
 	head.emission_energy_multiplier = 0.0
+	var ms := model(style)
+	if ms != null:
+		root.free()
+		return _body_glb(ms, pm, tail, head, front, shiny, style, col)
+	var mis := {}
+	for part in ["shell", "glass", "roof"]:
+		mis[part] = _add(root, _mesh(part, front, style), _shared("glass") if part == "glass" else pm)
 	var fit := _fittings(style, front)
 	var lamps := PackedVector3Array()
 	var head_mis: Array = []
@@ -647,20 +870,21 @@ static func body(col: Color, front: float, shiny := true, style := "hatch") -> D
 	return {"root": root, "tail": tail, "head": head, "lamps": lamps, "lit": false, "paint": pm,
 		"doors": cd, "door_mis": door_mis, "pipe_mis": pipe_mis,
 		"shell_mi": mis.shell, "glass_mi": mis.glass, "roof_mi": mis.roof, "head_mis": head_mis, "tail_mis": tail_mis,
-		"style": style, "front": front, "base_col": col, "base_metal": pm.metallic,
+		"style": style, "front": front, "base_col": col, "base_alb": pm.albedo_color, "base_metal": pm.metallic,
 		"base_cc_rough": pm.clearcoat_roughness, "dmg_stage": 0, "dmg": 0.0, "broken": false, "burnt": false}
 
 
-## Give a body (what body() returned) a new paint colour, as body() would have painted it.
+## Give a body (what body() returned) a new paint colour (linear), as body() would have painted it.
 static func repaint(parts: Dictionary, col: Color) -> void:
 	var pm: StandardMaterial3D = parts.get("paint")
-	if pm == null:
+	if pm == null or parts.get("livery", false):
 		return
 	var grey: bool = absf(col.r - col.g) < 0.06 and absf(col.g - col.b) < 0.06
-	pm.albedo_color = col
+	pm.albedo_color = col.linear_to_srgb()
 	pm.metallic = 0.45 if grey and col.r < 0.8 else 0.15
 	if parts.has("base_col"):
 		parts["base_col"] = col
+		parts["base_alb"] = pm.albedo_color
 		parts["base_metal"] = pm.metallic
 		if float(parts.get("dmg", 0.0)) > 0.0 or bool(parts.get("burnt", false)):
 			_damage_paint(parts, float(parts.dmg), bool(parts.burnt))
@@ -733,6 +957,10 @@ static func set_damage(parts: Dictionary, dmg: float, wrecked := false) -> int:
 	if stage != int(parts.get("dmg_stage", 0)) or not parts.has("_dmg_set"):
 		parts["_dmg_set"] = true
 		parts["dmg_stage"] = stage
+		if parts.get("glb", false):
+			_damage_glb(parts, stage)
+			set_lights(parts, bool(parts.get("lit", false)))
+			return stage
 		for part in ["shell", "roof"]:
 			var mi: MeshInstance3D = parts.get(part + "_mi")
 			if mi != null and is_instance_valid(mi):
@@ -787,7 +1015,7 @@ static func _damage_paint(parts: Dictionary, dmg: float, burnt: bool) -> void:
 	var pm: StandardMaterial3D = parts.get("paint")
 	if pm == null:
 		return
-	var base: Color = parts.get("base_col", pm.albedo_color)
+	var base: Color = parts.get("base_alb", pm.albedo_color)
 	if burnt:
 		pm.albedo_color = BURNT
 		pm.metallic = 0.05
@@ -959,9 +1187,14 @@ static func doors_of(style: String) -> Array:
 	var st := spec(style)
 	var out: Array = []
 	if st.get("door", false):
-		# the bus: one glazed door on the kerb side, just behind the front wheel
-		var dz := float(st.wz) - float(st.wr) - 0.75
-		out.append({"name": "passenger", "lr": 1.0, "z0": dz - 0.55, "z1": dz + 0.55, "rear": false, "glazed": true, "max": deg_to_rad(80.0)})
+		# the bus: a glazed door of two leaves on the kerb side, ahead of the front wheel. They open away from each
+		# other: "passenger" is the front leaf, hinged at its front edge, and works the back one (leaf_of), hinged at
+		# its back edge. hx: the modelled body's flat side; stand: [out from the middle, z] clear of both leaves
+		var out_x := float(st.hw) + 0.95
+		out.append({"name": "passenger", "lr": 1.0, "z0": 4.175, "z1": 4.85, "rear": false, "glazed": true, "max": deg_to_rad(80.0),
+			"hx": 1.27, "stand": [out_x, 4.1]})
+		out.append({"name": "passenger_leaf", "lr": 1.0, "z0": 3.5, "z1": 4.175, "rear": false, "glazed": true, "max": deg_to_rad(80.0),
+			"hx": 1.27, "stand": [out_x, 4.1], "leaf_of": "passenger", "back_hinge": true})
 	else:
 		var g := _profile(style, "glass")
 		var zf := g[0].x - 0.06
@@ -1024,7 +1257,11 @@ static func _in_door(doors: Array, z: float, sx: float) -> bool:
 ## The hinge of door i in the body's space: on the outer skin at the door's front edge, on the ground.
 static func door_hinge(style: String, i: int, front: float) -> Vector3:
 	var d: Dictionary = doors_of(style)[i]
-	return Vector3(float(d.lr) * front * _half(spec(style), float(d.z1)), 0.0, float(d.z1) * front)
+	var z := float(d.z0) if d.get("back_hinge", false) else float(d.z1)
+	var x := _half(spec(style), z)
+	if d.has("hx") and model(style) != null:
+		x = float(d.hx)
+	return Vector3(float(d.lr) * front * x, 0.0, z * front)
 
 
 ## Hips of someone sitting in a seat, body space: lr -1 the right (driver's) side, rear the back row.
@@ -1034,10 +1271,10 @@ static func seat_point(style: String, lr: float, front := 1.0, rear := false) ->
 	var g := _profile(style, "glass")
 	var z := g[1].x - 0.47 - (0.8 if rear else 0.0)
 	if TRAFFIC_ONLY.has(style):
-		# the bus: just inside its door
-		var d: Dictionary = doors_of(style)[0]
-		z = (float(d.z0) + float(d.z1)) * 0.5
-		return Vector3(lr * front * (float(st.hw) - 0.6), 0.9, z * front)
+		# the bus: the driver in the cab on the right, opposite the door; the other side is just inside the door
+		if lr < 0.0:
+			return Vector3(-0.74 * front, 1.08, 4.2 * front)
+		return Vector3(lr * front * (float(st.hw) - 0.6), 0.9, 4.2 * front)
 	return Vector3(lr * front * 0.42 * float(st.hw), roof_top(style) - 0.84, z * front)
 
 
@@ -1047,6 +1284,8 @@ static func seat_point(style: String, lr: float, front := 1.0, rear := false) ->
 static func door_stand(style: String, i: int, front: float) -> Vector3:
 	var st := spec(style)
 	var d: Dictionary = doors_of(style)[i]
+	if d.has("stand"):
+		return Vector3(float(d.lr) * front * float(d.stand[0]), 0.0, float(d.stand[1]) * front)
 	var z := float(d.z0) - STAND_BACK
 	return Vector3(float(d.lr) * front * (_half(st, z) + STAND_OUT), 0.0, z * front)
 
@@ -1261,6 +1500,10 @@ static var _parked := {}   # style -> ArrayMesh
 static func parked_mesh(style: String) -> ArrayMesh:
 	if not has_style(style):
 		style = "hatch"
+	var ms := model(style)
+	if ms != null:
+		_parked[style] = ms.parked       # the middle level of detail on its wheels; its paint is white, to be tinted
+		return ms.parked
 	if _parked.has(style):
 		return _parked[style]
 	var st: Dictionary = spec(style)
@@ -1307,8 +1550,22 @@ static func parked_mesh(style: String) -> ArrayMesh:
 	return am
 
 
-static func wheel() -> Node3D:
+## A wheel of radius 0.34 (scale it by wr / 0.34), axle along X. Give the style, and which side of the car it goes
+## on (the sign of its x), for the style's modelled wheel; the first child is always the tyre, its axle along its own
+## Y (tyre_damage.gd squashes it).
+static func wheel(style := "", side := 1.0) -> Node3D:
 	var root := Node3D.new()
+	var ms: MeshSet = model(style) if style != "" else null
+	if ms != null:
+		for part in [["Tyre", ms.tyre], ["Rim", ms.rim], ["WheelLod1", ms.wheel_far]]:
+			var mi := _add(root, part[1], _shared("car_trim"))
+			mi.name = part[0]
+			mi.rotation.z = -PI / 2.0 if side >= 0.0 else PI / 2.0
+			if part[0] == "WheelLod1":
+				mi.visibility_range_begin = LOD_NEAR
+			else:
+				mi.visibility_range_end = LOD_NEAR
+		return root
 	for part in ["tyre", "rim", "disc"]:
 		var mi := _add(root, _mesh(part, 1.0), _shared("hub" if part == "disc" else part))
 		mi.rotation.z = PI / 2.0
@@ -1333,6 +1590,14 @@ static var _fx_res := {}   # name -> Resource shared by every emitter (main thre
 ## (driver's side); styles with "pipes": 2 have a second on the other side.
 static func exhaust_points(style: String, front := 1.0) -> PackedVector3Array:
 	var st := spec(style)
+	var ms := model(style)
+	if ms != null:
+		# the mouth of the modelled pipe
+		var tip := ms.exhaust_tip * Vector3(front, 1.0, front)
+		var both := PackedVector3Array([tip])
+		if int(st.get("pipes", 1)) >= 2:
+			both.append(tip * Vector3(-1.0, 1.0, 1.0))
+		return both
 	var z := (_reach(_profile(style, "shell"), 0.24, -1.0) - 0.03) * front
 	var x := float(st.hw) - 0.3
 	var out := PackedVector3Array([Vector3(-x, 0.21, z)])
@@ -1474,6 +1739,11 @@ static func fit_parts(parts: Dictionary, turbo_stage: int, exhaust_level := 0) -
 		var low := 0.34 if style in ["wedge", "gt"] else 0.4
 		var w := _half(st, _reach(shell, low, 1.0)) * 1.05
 		var cz := (_reach(shell, low - 0.11, 1.0) + 0.012) * front
+		var ms := model(style)
+		if ms != null:
+			w *= 0.8                  # the modelled nose is bowed: a wider core would stand clear of its corners
+			cz = (ms.grille_z + 0.012) * front
+			low = ms.grille_y + 0.11
 		nodes.append(_box(root, Vector3(w, 0.1, 0.03), _shared("rim"), Vector3(0.0, low - 0.11, cz)))
 		for k in 4:
 			nodes.append(_box(root, Vector3(w, 0.006, 0.004), _shared("trim"), Vector3(0.0, low - 0.11 + (k - 1.5) * 0.022, cz + 0.016 * front)))
@@ -1662,10 +1932,10 @@ static func _emitter(kind: String) -> GPUParticles3D:
 			e.local_coords = false
 			e.visibility_aabb = AABB(Vector3(-8.0, -1.0, -8.0), Vector3(16.0, 4.0, 16.0))
 		_:
-			e.amount = 18
+			e.amount = 64
 			e.lifetime = 0.6
 			e.one_shot = true
-			e.explosiveness = 0.3
+			e.explosiveness = 0.15
 			e.local_coords = false
 			e.visibility_aabb = AABB(Vector3(-8.0, -1.0, -8.0), Vector3(16.0, 6.0, 16.0))
 	return e
@@ -1703,14 +1973,16 @@ static func _fx_process(kind: String) -> ParticleProcessMaterial:
 				[1.0, Color(0.6, 0.1, 0.0, 0.0)]])
 		_:
 			pm.direction = Vector3(0.0, 1.0, 0.0)
-			pm.spread = 12.0
-			pm.initial_velocity_min = 5.0
-			pm.initial_velocity_max = 8.0
+			pm.spread = 7.0
+			pm.initial_velocity_min = 3.5
+			pm.initial_velocity_max = 6.5
 			pm.gravity = Vector3(0.0, -1.0, 0.0)
 			pm.damping_min = 3.0
 			pm.damping_max = 4.0
-			pm.scale_curve = _fx_curve(0.4, 1.6)
-			pm.color_ramp = _fx_ramp([[0.0, Color(1.0, 1.0, 1.0, 0.55)], [1.0, Color(1.0, 1.0, 1.0, 0.0)]])
+			pm.scale_min = 0.8
+			pm.scale_max = 1.2
+			pm.scale_curve = _fx_curve(0.3, 2.2)
+			pm.color_ramp = _fx_ramp([[0.0, Color(1, 1, 1, 0.5)], [0.4, Color(1, 1, 1, 0.25)], [1.0, Color(1, 1, 1, 0.0)]])
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
 	pm.emission_sphere_radius = 0.02 if kind != "purge" else 0.04
 	_fx_res[key] = pm

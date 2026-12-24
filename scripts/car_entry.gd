@@ -72,6 +72,8 @@ const DOOR_OUT := 0.55        # how far out from the side a person stands at the
 const MAX_SHELLS := 8
 const WALK_TIMEOUT := 3.0
 const EXIT_SPEED := 1.6       # m/s: the driver gets out once the car is down to this
+const SEAT_SINK := 0.1         # a seated body is this far below the seat point, or its hair comes through the roof
+const CLIP_RISE := 0.44        # the hips at the start of car_get_in, above the seat (docs/CHARACTERS.md)
 const SHOW_DRIVER := true     # the cabin has seats and a floor (car doors chain); the glass is made see-through
 const DOOR_OPEN := 0.3        # s for a door to swing open before the clip
 const DOOR_CLOSE := 0.25      # s for it to shut, started this long before the get-in clip ends
@@ -134,6 +136,7 @@ var _pas_auto := false        # seated by a mission step (so the steps also take
 var _pas_aside := false       # stepping out by the door the player is also using: stand clear of it
 var _dir_hooked := false
 var _tick := 0.0
+var _menu_key := false        # see _menu_has_key()
 ## Screenshot staging (main.gd --shotlist), from the environment variable MD_CAR_ENTRY_DEMO: "enter" (each
 ## on-foot start walks Sam to the driver's door and gets in), "kit" (each start in the car seats Kit in the
 ## passenger seat), "torch" (each on-foot start takes the torch out, lit). Unset in normal play.
@@ -292,6 +295,21 @@ func _playing() -> bool:
 	return p == null or bool(p)
 
 
+## A menu is open over the game, or the press that shut it (pad B is "back" and "get out") has not been let go yet.
+func _menu_has_key() -> bool:
+	for n in ["tuning", "garage", "shop", "inventory"]:
+		var m = game.get(n) if game else null
+		if m is Node and is_instance_valid(m):
+			var on = m.is_open() if m.has_method("is_open") else m.get("is_open")
+			if on is bool and on:
+				_menu_key = true
+				return true
+	var was := _menu_key
+	if was and not Input.is_action_pressed("enter_car"):
+		_menu_key = false
+	return was
+
+
 func _interact_busy() -> bool:
 	return interact != null and interact.has_method("has_focus") and interact.has_focus()
 
@@ -302,7 +320,7 @@ func _physics_process(dt: float) -> void:
 	if _auto_set and not car.auto_input:
 		_hold_empty()
 	# no getting in or out in cut-scenes or while knocked down (player.control_enabled false)
-	var pressed: bool = _playing() and player.control_enabled and Input.is_action_just_pressed("enter_car")
+	var pressed: bool = not _menu_has_key() and _playing() and player.control_enabled and Input.is_action_just_pressed("enter_car")
 	match state:
 		FOOT:
 			if pressed and not _interact_busy():
@@ -452,7 +470,7 @@ func find_car(p: Vector3) -> Dictionary:
 	var tr = game.get("traffic") if game else null
 	if tr != null and "cars" in tr:
 		for c in tr.cars:
-			if not is_instance_valid(c) or not c.alive or c.global_position.distance_squared_to(p) > 64.0:
+			if not is_instance_valid(c) or not c.alive or c.has_meta("cw_wrecked") or c.global_position.distance_squared_to(p) > 64.0:
 				continue
 			# a police unit mid-chase is not taken
 			if c.get("special") == true and str(c.get("mode")) == "chase":
@@ -511,6 +529,8 @@ static func _traffic_style(c: Node) -> String:
 
 static func _traffic_paint(c: Node) -> Color:
 	var parts = c.get("parts")
+	if parts is Dictionary and parts.get("base_col") is Color:
+		return parts.base_col
 	if parts is Dictionary and parts.has("root"):
 		for ch in (parts.root as Node).get_children():
 			var mi := ch as MeshInstance3D
@@ -560,7 +580,7 @@ func register_parked_tile(key: String, node: Node3D) -> void:
 			var owner := body.create_shape_owner(body)
 			body.shape_owner_add_shape(owner, _box_shape(style))
 			body.shape_owner_set_transform(owner, lx * lift)
-			cars.append([mmi, i, lx, style, mm.get_instance_color(i), owner, false])
+			cars.append([mmi, i, lx, style, mm.get_instance_color(i).srgb_to_linear(), owner, false])
 	if body:
 		parked_tiles[key] = {"node": node, "body": body, "cars": cars}
 
@@ -586,7 +606,9 @@ func _take_parked(target: Dictionary) -> void:
 	e[6] = true
 	var mmi := e[0] as MultiMeshInstance3D
 	if is_instance_valid(mmi):
-		mmi.multimesh.set_instance_transform(e[1], Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -1000, 0)))
+		# shrunk where it stands: moved 1000 m down, it stretched the batch's box, whose middle was then beyond the
+		# batch's visibility range, and every parked car of the model within 250 m vanished with its collision left
+		mmi.multimesh.set_instance_transform(e[1], Transform3D(Basis.from_scale(Vector3.ONE * 0.001), (mmi.transform.affine_inverse() * (e[2] as Transform3D)).origin))
 	if is_instance_valid(t.body):
 		(t.body as StaticBody3D).shape_owner_set_disabled(e[5], true)
 
@@ -607,8 +629,9 @@ func _make_shell(style: String, paint: Color, xf: Transform3D) -> StaticBody3D:
 	var st: Dictionary = CarModel.STYLES[style]
 	var wx: float = float(st.hw) - 0.14
 	var wz: float = st.wz
-	for spec in [[-wx, wz], [wx, wz], [-wx, -wz], [wx, -wz]]:
-		var w := CarModel.wheel()
+	var wzr := CarModel.rear_axle(st)
+	for spec in [[-wx, wz], [wx, wz], [-wx, -wzr], [wx, -wzr]]:
+		var w := CarModel.wheel(style, spec[0])
 		w.scale = Vector3.ONE * (float(st.wr) / 0.34)
 		w.position = Vector3(spec[0], st.wr, spec[1])
 		sb.add_child(w)
@@ -644,7 +667,27 @@ func _shell_from_car() -> void:
 	var hit := car.get_world_3d().direct_space_state.intersect_ray(_ray)
 	if not hit.is_empty():
 		xf.origin = xf.origin + up * up.dot((hit.position as Vector3) - xf.origin)
-	_make_shell(car.style, paint, Transform3D(xf.basis.orthonormalized(), xf.origin))
+	var sb := _make_shell(car.style, paint, Transform3D(xf.basis.orthonormalized(), xf.origin))
+	var had = car.get("mods")
+	var gar = game.get("garage") if game else null
+	# the damage, and the gas and rounds used: the lock-up can hand this car out again while it stands here
+	if gar != null and gar.has_method("sync_current") and bool(car.get_meta("lockup_parts", false)):
+		gar.sync_current()
+	sb.set_meta("lockup_i", int(car.get_meta("lockup_i", int(gar.data().current) if gar != null else -1)))
+	sb.set_meta("lockup_parts", bool(car.get_meta("lockup_parts", false)))
+	if had != null:
+		sb.set_meta("mods", had)
+		if not (had.weapons as Dictionary).is_empty():
+			(load("res://scripts/car_weapons.gd") as GDScript).attach(sb).fit_from((had.weapons as Dictionary).duplicate())
+
+
+## Cars left in the street stop being the lock-up's: number i (it has just come out of the lock-up again), or all of
+## them (another story slot's list is in use now). They stay where they are, as anybody's.
+func disown_shells(i := -1) -> void:
+	for s in shells:
+		if is_instance_valid(s) and (i < 0 or int(s.get_meta("lockup_i", -1)) == i):
+			s.set_meta("lockup_i", -1)
+			s.set_meta("lockup_parts", false)
 
 
 ## A traffic car pulls up where it is: it leaves the traffic and a shell takes its place.
@@ -679,8 +722,19 @@ func _take_over(t: Dictionary) -> void:
 	else:
 		xf = t.xf
 		_take_parked(t)
+	var kept = null
+	var whose := -1          # which of the lock-up's cars this is; -1: none, taken in the street
+	var ours := false        # its parts are the ones in the lock-up's list (garage.gd sync_current)
+	if t.kind == "shell":
+		kept = t.node.get_meta("mods") if t.node.has_meta("mods") else null      # (a null default is an error)
+		whose = int((t.node as Node).get_meta("lockup_i", -1))
+		ours = bool((t.node as Node).get_meta("lockup_parts", false))
 	if style != car.style or paint != car.paint:
 		car.set_style(style, paint)
+	if car.has_method("set_mods") and (kept != null or car.get("mods") != null):
+		car.set_mods(kept)
+	car.set_meta("lockup_i", whose)
+	car.set_meta("lockup_parts", ours)
 	car.place(xf.origin + xf.basis.y * 0.08, xf.basis.z)
 	car.freeze = false
 	_target = {"kind": "car", "node": car, "style": car.style}
@@ -808,14 +862,17 @@ func _seat_at(side: String, hip: float) -> Transform3D:
 	var b := (cx.basis * Basis(Vector3.UP, PI)).orthonormalized()
 	var cd := CarDoors.of(car)
 	var s: Vector3 = cd.seat_world_point(side) if cd != null else cx * seat_local(car.style)
-	return Transform3D(b, s - cx.basis.y.normalized() * hip)
+	return Transform3D(b, s - cx.basis.y.normalized() * (hip + SEAT_SINK))
 
 
 ## Where a body is u (0 in the doorway .. 1 seated) through getting in at `side`.
 func _clip_xf(side: String, u: float, fig: Node3D, hip: float) -> Transform3D:
 	var seat := _seat_at(side, hip)
 	if _seat_frame(fig):
-		return seat
+		# the clip starts standing on the ground beside a seat 0.49 m up: for any other seat start from this car's ground
+		var up := car.global_transform.basis.y.normalized()
+		var feet: float = (seat.origin - car.global_position).dot(up) + CLIP_RISE * hip / 0.93
+		return Transform3D(seat.basis, seat.origin - up * feet * (1.0 - smoothstep(0.1, 0.7, u)))
 	var cd := CarDoors.of(car)
 	var entry: Vector3 = cd.entry_world_point(side) if cd != null else seat.origin
 	return Transform3D(seat.basis, entry.lerp(seat.origin, smoothstep(0.15, 0.85, u)))
@@ -1035,7 +1092,7 @@ func _seat_xf() -> Transform3D:
 	var cx := v.global_transform
 	var b := (cx.basis * Basis(Vector3.UP, PI)).orthonormalized()
 	var hip: float = player.figure.hip_height()
-	var sl: Vector3 = v.seat_local() if v != car else seat_local(car.style)
+	var sl: Vector3 = v.seat_local() if v != car else seat_local(car.style) - Vector3(0.0, SEAT_SINK, 0.0)
 	var o: Vector3 = cx * sl - cx.basis.y.normalized() * hip
 	return Transform3D(b, o)
 

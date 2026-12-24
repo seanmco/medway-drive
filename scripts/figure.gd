@@ -51,6 +51,9 @@ signal footstep(side: int)
 const LOD_DIST := 40.0
 const LOD0_DIST := 12.0
 const FAR_END := 220.0
+## The box of every body part and of the far stand-in, in the model's own metres. Visibility ranges are measured to its
+## middle, so with one box for all the whole figure changes level at once (else feet and head change at different places).
+const BODY_BOX := AABB(Vector3(-1.6, -0.7, -1.6), Vector3(3.2, 3.2, 3.2))
 ## Seconds for each one-shot action (enter / exit car match the 1.5 s door clips, docs/CHARACTERS.md).
 const DUR := {"enter_car": 1.5, "exit_car": 1.5, "punch": 0.45, "get_up": 1.2}
 ## Actions that hold until play() is called with something else.
@@ -442,7 +445,6 @@ func _part(parent: Node3D, kind: String, col: Color, size: Vector3, pos: Vector3
 	mi.position = pos
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.visibility_range_end = LOD_DIST
-	mi.visibility_range_end_margin = 3.0
 	parent.add_child(mi)
 	return mi
 
@@ -533,7 +535,6 @@ func _build_legacy() -> void:
 	_far.set_surface_override_material(2, _mat(skin))
 	_far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_far.visibility_range_begin = LOD_DIST
-	_far.visibility_range_begin_margin = 3.0
 	_far.visibility_range_end = FAR_END
 	_far.visibility_range_end_margin = 10.0
 	add_child(_far)
@@ -1347,10 +1348,10 @@ func _add_far() -> void:
 	_far.mesh = fm
 	_far.rotation.y = PI
 	_far.scale = Vector3(b * k, k, b * k)
+	_far.custom_aabb = BODY_BOX
 	_tint_mesh(_far, _todo_cols)
 	_far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_far.visibility_range_begin = LOD_DIST
-	_far.visibility_range_begin_margin = 3.0
 	_far.visibility_range_end = FAR_END
 	_far.visibility_range_end_margin = 10.0
 	add_child(_far)
@@ -1367,14 +1368,12 @@ func _add_mesh(n: String, lod: int, cols: Dictionary) -> void:
 	mi.skin = e[1]
 	_skel.add_child(mi)
 	mi.skeleton = NodePath("..")
+	mi.custom_aabb = BODY_BOX
 	if lod == 0:
 		mi.visibility_range_end = LOD0_DIST
-		mi.visibility_range_end_margin = 1.0
 	else:
 		mi.visibility_range_begin = LOD0_DIST
-		mi.visibility_range_begin_margin = 1.0
 		mi.visibility_range_end = LOD_DIST
-		mi.visibility_range_end_margin = 3.0
 	_tint_mesh(mi, cols)
 	_parts.append(mi)
 
@@ -1391,7 +1390,6 @@ func _add_prop() -> void:
 	mi.mesh = _prop_lib[pn]
 	_tint_mesh(mi, {"accessory": _gain(_col("prop_colour", "#3a3c40"))})
 	mi.visibility_range_end = LOD_DIST
-	mi.visibility_range_end_margin = 3.0
 	if pn == "pushchair":
 		# handlebar (1.0 m, origin under its middle) at the push_pushchair grips: 0.50 m ahead, 0.96 m up
 		_model.add_child(mi)

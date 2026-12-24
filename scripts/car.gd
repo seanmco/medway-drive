@@ -13,6 +13,7 @@ extends VehicleBody3D
 const Spec = preload("res://scripts/vehicle_spec.gd")
 const Mods = preload("res://scripts/vehicle_mods.gd")
 const BoostModel = preload("res://scripts/boost.gd")
+const TyreDamage = preload("res://scripts/tyre_damage.gd")
 
 ## A sill or valance is touching the road: where (world), how fast the car is going (m/s), how deep (m).
 ## Sent at most every SCRAPE_EVERY s while it scrapes, for sparks and the scrape sound.
@@ -72,6 +73,8 @@ var damage := 0.0
 var wrecked := false
 var _speeds := PackedFloat32Array()   # speed along the ground over the last DENT_WINDOW s, newest last
 var _upset_t := 0.0
+var _good_xf := Transform3D.IDENTITY    # where the car last was with finite numbers (_keep_finite)
+var tyres := TyreDamage.new()       # burst tyres (2.2): burst(i), repair(), to_mask(); nothing bursts one in 2.1
 
 ## 2.1: the car's numbers, and what is fitted (null: standard).
 var spec: Spec = null
@@ -140,6 +143,7 @@ func _ready() -> void:
 			CarModel.pop_flame(_parts, strength))
 	scraped.connect(func(pos: Vector3, speed: float, depth: float) -> void: CarModel.sparks(_parts, pos, speed, depth))
 	nos_purge.connect(func() -> void: CarModel.purge(_parts))
+	tyres.rim_sparks.connect(func(pos: Vector3, speed: float) -> void: CarModel.sparks(_parts, pos, speed, 0.02))
 
 
 ## Godot's vehicle can leave a wheel's spin as NaN after the frozen car is moved a long way
@@ -152,6 +156,10 @@ func set_style(s: String, col := Color(-1, 0, 0)) -> void:
 	style = s
 	paint = col
 	mods = null
+	tyres.repair()
+	if has_meta(&"lockup_parts"):
+		remove_meta(&"lockup_parts")     # garage.gd: the parts on this car are no longer the lock-up's
+	_fit_weapons()
 	_apply_stats()
 	_fit_box()
 	if _body_root:
@@ -171,6 +179,7 @@ func set_mods(m: Mods) -> void:
 	mods = m
 	if mods != null:
 		mods.sanitise()
+	_fit_weapons()
 	_apply_stats()
 	if not is_inside_tree():
 		return          # _ready() builds the rest
@@ -178,6 +187,19 @@ func set_mods(m: Mods) -> void:
 	_make_scrape()
 	_make_boost()
 	CarModel.fit_mods(_parts, mods)
+
+
+## The roof gun (scripts/car_weapons.gd): what the mod state says, or nothing. A car that has never been armed has no
+## weapons node and is not given one here.
+func _fit_weapons() -> void:
+	var guns: GDScript = load("res://scripts/car_weapons.gd")
+	var want: Dictionary = mods.weapons if mods != null else {}
+	var w: Node = guns.of(self)
+	if w == null and want.is_empty():
+		return
+	if w == null:
+		w = guns.attach(self)
+	w.call("fit_from", want)
 
 
 ## Fill the nitrous bottle; returns the seconds of gas added (the lock-up charges by it). 0 with no bottle.
@@ -401,7 +423,7 @@ func _make_wheels() -> void:
 		w.wheel_friction_slip = (spec.front_slip if wd[2] else spec.rear_slip) * grip
 		w.wheel_roll_influence = spec.roll_influence
 		add_child(w)
-		var wm := _wheel_mesh()
+		var wm := _wheel_mesh(float(wd[0]))
 		wm.scale = Vector3.ONE * (wr / 0.34)
 		w.add_child(wm)
 		CarModel.set_camber(wm, camber, signf(float(wd[0])))   # nothing added at zero camber
@@ -429,6 +451,7 @@ func repair() -> void:
 	wrecked = false
 	_speeds.clear()
 	_upset_t = 0.0
+	tyres.repair()
 	if boost != null:
 		boost.reset()       # cold and off boost; the nitrous left in the bottle is kept
 
@@ -462,7 +485,27 @@ func _read_input() -> void:
 	nos_in = boost != null and InputMap.has_action(&"nos") and Input.is_action_pressed(&"nos")
 
 
+## Godot 4.8 leaves NaN velocities in this body when it is frozen between physics ticks (a key, a button, a timer): the
+## vehicle's wheel step still runs once more, with the body's mass already 0. The frozen car does not move, but let go
+## without its speeds being set again it is thrown to a NaN place, and every physics step then takes seconds. This runs
+## before the physics step of the same tick, so the NaN never gets that far.
+func _keep_finite() -> void:
+	var st := PhysicsServer3D.body_get_direct_state(get_rid())
+	if st == null:
+		return
+	var here := global_transform.is_finite() and st.transform.is_finite()
+	if here:
+		_good_xf = global_transform
+		if st.linear_velocity.is_finite() and st.angular_velocity.is_finite():
+			return
+	else:
+		global_transform = _good_xf
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+
+
 func _physics_process(delta: float) -> void:
+	_keep_finite()
 	if freeze:
 		_speeds.clear()
 		if boost != null and (boost.nos_active or boost.psi > 0.0):
@@ -514,7 +557,9 @@ func _physics_process(delta: float) -> void:
 	if brake_in > 0.01:
 		eng = 0.0
 		if v > 0.8 or brake_hold: reverse_ready = false
-		if not reverse_ready:
+		# a menu or a scene holds the car with the brake and the handbrake: that must not back it away. Only from a
+		# standstill, and only while the handbrake is on: a dab of it while backing up does not take reverse out
+		if not reverse_ready or (handbrake and v > -1.0):
 			brk = maxf(brk, 30.0 * brake_in)
 			braking = maxf(braking, brake_in)
 		elif v > -8.0:
@@ -571,6 +616,8 @@ func _physics_process(delta: float) -> void:
 		apply_torque(-up * angular_velocity.dot(up) * inertia.y * 2.2 * clampf((spd - 12.0) / 25.0, 0.0, 1.0))
 	apply_central_force(Vector3.DOWN * spd * spd * 1.0)          # a little downforce
 	CarModel.set_brake(_parts, brk > 1.0 or handbrake, 4.0)
+	if tyres.needs_apply():
+		tyres.apply(self, delta)      # after the wheels are set for the tick
 
 
 ## One tick of the turbo and nitrous model, and its read-outs for the HUD; the bottle level goes back into
@@ -621,5 +668,6 @@ func _build_body() -> void:
 	CarModel.set_lights(_parts, lights_on)
 
 
-func _wheel_mesh() -> Node3D:
-	return CarModel.wheel()
+## The style's own wheel; side: the sign of its x (which way its outer face looks).
+func _wheel_mesh(side: float) -> Node3D:
+	return CarModel.wheel(style, side)

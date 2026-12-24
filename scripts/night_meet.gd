@@ -145,7 +145,8 @@ var _prev := Vector3.INF
 var _after_t := 0.0
 var _idle_t := 0.0
 var _last_digit := -1
-var _mats := {}
+var _unsettled: Array = []        # parked cars not yet stood on the loaded ground
+var _glow_tex: Texture2D = null
 
 
 func setup(g: Node) -> void:
@@ -397,7 +398,7 @@ func _idle_step(xf: Transform3D, speed: float, dt: float, driving: bool) -> void
 		return
 	if speed > STILL:
 		_hold = 0.0
-		_say("Sprint against the %s: hold still on the line" % rival_name(_rival_def))
+		_say("Sprint against the %s\nHold still on the line" % rival_name(_rival_def))     # in one line it ran under the minimap
 		return
 	_hold += dt
 	if _hold >= HOLD:
@@ -469,7 +470,7 @@ func _result() -> void:
 				_paid = 0
 			var ms = game.get("missions") if game != null else null
 			if _paid >= PAID_WINS:
-				line += ". Nobody is putting money up any more tonight"
+				line += "\nNobody is putting money up any more tonight"
 			elif ms is Node and ms.has_method("_set_money") and ms.has_method("money"):
 				_paid += 1
 				ms._set_money(int(ms.money()) + PRIZE)
@@ -595,8 +596,8 @@ func _say(t: String) -> void:
 
 
 func _physics_process(dt: float) -> void:
-	if not spawned or game == null or game.get("playing") == false:
-		return
+	if not spawned or game == null or game.get("playing") == false or game.get("waiting_spawn") == true:
+		return          # (or the loading screen is still up: put down on the slot, the countdown would run behind it)
 	var c := _car()
 	if c == null:
 		return
@@ -616,6 +617,7 @@ func _process(dt: float) -> void:
 		var c := _car()
 		if c != null and game.get("playing") != false:
 			update(c.global_position)
+			_settle()
 	if spawned:
 		_noise_t += dt
 		if _noise_t >= 0.25:
@@ -648,6 +650,7 @@ func clear() -> void:
 		if is_instance_valid(n):
 			(n as Node).queue_free()
 	_cars.clear()
+	_unsettled.clear()
 	if _rival != null and is_instance_valid(_rival):
 		_rival.queue_free()
 	_rival = null
@@ -684,6 +687,7 @@ func _spawn(_hint_y: float) -> void:
 		var p: Vector2 = spot[0]
 		var d: Vector2 = spot[1]
 		_cars.append(_make_car(cars[i], Vector3(p.x, Terrain.height(p.x, p.y), p.y), d, false))
+	_unsettled = _cars.duplicate()
 	_rival_def = rival_for(night)
 	var at := line_at(START_S)
 	var rp: Vector2 = (at[0] as Vector2) + left_of(at[1]) * LANE
@@ -695,8 +699,45 @@ func _spawn(_hint_y: float) -> void:
 	_reset_rival()
 	state = "idle"
 	_armed = true
-	_say("Night meet on Medway City Estate. The sprint lines up on Sir Thomas Longley Road")
+	_say("Night meet tonight. Sprint start: Sir Thomas Longley Road")
 	meet_started.emit()
+
+
+## The meet is set out from a long way off, when its ground may not be loaded, and the car park's lanes lie above the bare
+## ground: each parked car is stood on what is really under its wheels, tilted with it, as soon as that is there.
+func _settle() -> void:
+	if _unsettled.is_empty() or not (game is Node3D):
+		return
+	# roads are only found on a tile whose every piece of ground is in
+	if game.has_method("nearest_road") and (game.nearest_road(park_centre(), 2) as Dictionary).is_empty():
+		return
+	var space := (game as Node3D).get_world_3d().direct_space_state
+	var skip: Array[RID] = []
+	for n in _cars:
+		skip.append((n as CollisionObject3D).get_rid())
+	for i in range(_unsettled.size() - 1, -1, -1):
+		var car: Node3D = _unsettled[i]
+		var half: Vector2 = car.get_meta(&"stance")
+		var pts: Array[Vector3] = []
+		for c: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			var f := car.global_basis.z
+			var flat := Vector3(f.x, 0.0, f.z).normalized()
+			var p := car.global_position + Vector3(flat.z, 0.0, -flat.x) * half.x * c.x + flat * half.y * c.y
+			var ground := Terrain.height(p.x, p.z)
+			var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, ground + 0.8, p.z), Vector3(p.x, ground - 0.8, p.z), Layers.SOLID)
+			q.exclude = skip
+			var hit := space.intersect_ray(q)
+			if hit.is_empty():
+				break
+			pts.append(hit.position)
+		if pts.size() < 4:
+			continue
+		var fwd := (pts[0] + pts[1] - pts[2] - pts[3]).normalized()
+		var side := (pts[0] + pts[2] - pts[1] - pts[3]).normalized()
+		var up := fwd.cross(side).normalized()
+		var mid := (pts[0] + pts[1] + pts[2] + pts[3]) * 0.25
+		car.global_transform = Transform3D(Basis(up.cross(fwd).normalized(), up, fwd), mid + up * float(car.get_meta(&"origin_y")))
+		_unsettled.remove_at(i)
 
 
 func _road_y(p: Vector2, hint_y: float) -> float:
@@ -741,29 +782,36 @@ func _make_car(def: Dictionary, at: Vector3, dir: Vector2, moving: bool) -> Node
 	holder.add_child(body)
 	var glow := str(def.get("glow", ""))
 	if glow != "":
-		var under := MeshInstance3D.new()
-		var pm := PlaneMesh.new()
-		pm.size = Vector2(half.x * 2.0 + 0.9, half.z * 2.0 + 0.7)
-		under.mesh = pm
-		under.material_override = _glow_mat(Color.html(glow))
-		under.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		under.position.y = 0.03 - float(made.origin_y)
+		# light thrown on the ground whatever its shape (a flat sheet cut in and out of the bumps)
+		var under := Decal.new()
+		under.size = Vector3(half.x * 2.0 + 1.6, 0.5, half.z * 2.0 + 1.4)
+		under.texture_emission = _glow_texture()
+		under.modulate = Color.html(glow)
+		under.emission_energy = 1.6
+		under.albedo_mix = 0.0
+		under.upper_fade = 0.05
+		under.lower_fade = 0.05
+		under.distance_fade_enabled = true
+		under.distance_fade_begin = 90.0
+		under.distance_fade_length = 30.0
+		under.position.y = -0.1 - float(made.origin_y)
 		holder.add_child(under)
+	holder.set_meta(&"stance", Vector2(sp.wheel_x, (sp.wheel_z_front + sp.wheel_z_rear) * 0.5))
+	holder.set_meta(&"origin_y", float(made.origin_y))
 	_world().add_child(holder)
 	var f := Vector3(dir.x, 0.0, dir.y)
 	holder.global_transform = Transform3D(Basis.looking_at(-f, Vector3.UP), at + Vector3(0.0, float(made.origin_y), 0.0))
 	return holder
 
 
-func _glow_mat(col: Color) -> StandardMaterial3D:
-	if _mats.has(col):
-		return _mats[col]
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(col, 0.42)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.emission_enabled = true
-	mat.emission = col
-	mat.emission_energy_multiplier = 1.6
-	_mats[col] = mat
-	return mat
+## A soft-edged block of light: full under the car, nothing at the rim.
+func _glow_texture() -> Texture2D:
+	if _glow_tex == null:
+		var img := Image.create(32, 64, false, Image.FORMAT_RGBA8)
+		for y in 64:
+			for x in 32:
+				var d := Vector2(maxf(absf(x - 15.5) / 16.0 - 0.45, 0.0) / 0.55, maxf(absf(y - 31.5) / 32.0 - 0.65, 0.0) / 0.35).length()
+				var v := pow(clampf(1.0 - d, 0.0, 1.0), 1.6)
+				img.set_pixel(x, y, Color(v, v, v, v))
+		_glow_tex = ImageTexture.create_from_image(img)
+	return _glow_tex

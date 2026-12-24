@@ -16,6 +16,7 @@ extends AnimatableBody3D
 ## Traffic.release(car).
 
 const Layers = preload("res://scripts/layers.gd")
+const SpeedHumps = preload("res://scripts/speed_humps.gd")
 
 static var made := 0     # bodies ever built (the pool test checks reuse)
 
@@ -140,7 +141,7 @@ func _init(owner_sys: Traffic, col: Color, lane: int, st_name := "") -> void:
 	var wz: float = st.wz
 	var wzr := CarModel.rear_axle(st)
 	for w_spec in [[-wx, wz], [wx, wz], [-wx, -wzr], [wx, -wzr]]:
-		var w := CarModel.wheel()
+		var w := CarModel.wheel(style, w_spec[0])
 		w.scale = Vector3.ONE * ((st.wr as float) / 0.34)
 		w.position = Vector3(w_spec[0], st.wr, w_spec[1])
 		add_child(w)
@@ -369,8 +370,12 @@ func _place(dt: float) -> void:
 	f2 = dir
 	var off := _lane_offset(road)
 	var c: Vector2 = here[0] + Vector2(dir.y, -dir.x) * off
-	var pos := Vector3(c.x, (here[1] as float) + ROAD_LIFT, c.y)
-	var f3 := Vector3(dir.x, ((p1[1] as float) - (p0[1] as float)) / 8.0, dir.y).normalized()
+	# speed humps: slow down for one and ride over it
+	limit = minf(limit, SpeedHumps.limit(road, c, dir))
+	var up_f := SpeedHumps.lift(road, c + dir * 1.3)
+	var up_r := SpeedHumps.lift(road, c - dir * 1.3)
+	var pos := Vector3(c.x, (here[1] as float) + ROAD_LIFT + (up_f + up_r) * 0.5, c.y)
+	var f3 := Vector3(dir.x, ((p1[1] as float) - (p0[1] as float)) / 8.0 + (up_f - up_r) / 2.6, dir.y).normalized()
 	global_transform = Transform3D(Basis.looking_at(-f3, Vector3.UP), pos)
 	if not _far:
 		for w in wheels:
@@ -610,6 +615,10 @@ static func has_far_mesh(st_name: String) -> bool:
 static func far_mesh(st_name: String) -> ArrayMesh:
 	if _far_meshes.has(st_name):
 		return _far_meshes[st_name]
+	var ms := CarModel.model(st_name)
+	if ms != null:
+		_far_meshes[st_name] = ms.far      # a modelled body: its far level of detail on its wheels, 4 draw calls
+		return ms.far
 	var st: Dictionary = CarModel.spec(st_name)
 	var shell := CarModel._loft_solid(st_name, CarModel._profile(st_name, "shell"), st.get("sec_shell", CarModel.SEC_SHELL), true, 1.0, 8, 5)
 	var glass := CarModel._loft_solid(st_name, CarModel._profile(st_name, "glass"), st.get("sec_glass", CarModel.SEC_GLASS), false, 1.0, 6, 5)
@@ -742,18 +751,33 @@ static func join_arrays(list: Array) -> Array:
 	arr[Mesh.ARRAY_INDEX] = idx
 	return arr
 
-## Far off, show one low-poly mesh (far_mesh, 8 draw calls) instead of the full body and
-## wheels (about 40). The lamps keep this car's own materials, so lights and brakes still show.
+
+## Far off, show one low-poly mesh (far_mesh, 4 draw calls; 8 when lofted) instead of the body and its wheels. The
+## lamps keep this car's own materials, so lights and brakes still show, and a patrol car's beacons go on flashing.
 func set_far(far: bool) -> void:
 	if far == _far:
 		return
+	if far and (parts.root as Node).has_node(^"ArmedBody"):
+		return      # police_armed.gd has dressed it in another body, which has its own levels of detail
 	_far = far
 	if far and _lod == null:
 		_lod = MeshInstance3D.new()
 		_lod.mesh = far_mesh(style)
 		_lod.set_surface_override_material(0, parts.paint)
-		_lod.set_surface_override_material(4, parts.head)
-		_lod.set_surface_override_material(5, parts.tail)
+		if parts.get("glb", false):
+			CarModel.dress(_lod, parts)
+			if parts.has("beacons"):
+				for side in 2:
+					var b := MeshInstance3D.new()
+					b.mesh = CarModel.model(style).beacons[2][side]
+					b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					b.material_override = (parts.beacons[side][0] as MeshInstance3D).material_override
+					b.set_surface_override_material(0, CarModel._shared("car_trim"))
+					_lod.add_child(b)
+					(parts.beacons[side] as Array).append(b)
+		else:
+			_lod.set_surface_override_material(4, parts.head)
+			_lod.set_surface_override_material(5, parts.tail)
 		add_child(_lod)
 	if _lod:
 		_lod.visible = far

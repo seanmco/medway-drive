@@ -81,8 +81,46 @@ func _run() -> void:
 	while pending > 0:
 		await physics_frame
 	_report()
+	await _held(float(lane) * LANE)
 	print("TEST mods %s (%d failed of %d checks)" % ["PASS" if failed == 0 else "FAIL", failed, checks])
 	quit(1 if failed > 0 else 0)
+
+
+# ---------- held still behind a menu ----------
+
+## The tuning menu, the lock-up and the scenes hold the car with the brake and the handbrake both on. Full brake at
+## a standstill also means "reverse", which used to back the car away behind the open menu.
+func _held(x: float) -> void:
+	print("-- held on the brake and handbrake")
+	var c := Car.new()
+	c.auto_input = true
+	c.set_style(STYLE)
+	root.add_child(c)
+	c.place(Vector3(x, 0.4, 0.0), Vector3(0, 0, -1))
+	c.brake_in = 1.0
+	c.handbrake = true
+	for i in 120:
+		await physics_frame
+	var from := c.global_position
+	for i in 360:
+		await physics_frame
+	_check(c.global_position.distance_to(from) < 0.05, "it stays put for 3 s (moved %.3f m)" % c.global_position.distance_to(from))
+	c.handbrake = false
+	c.brake_in = 0.0
+	for i in 12:
+		await physics_frame
+	c.brake_in = 1.0
+	for i in 240:
+		await physics_frame
+	_check(c.linear_velocity.dot(c.fwd()) < -1.0, "handbrake off, pedal lifted and pressed again: it backs up (%.1f m/s)" % c.linear_velocity.dot(c.fwd()))
+	c.handbrake = true
+	for i in 30:
+		await physics_frame
+	c.handbrake = false
+	for i in 150:
+		await physics_frame
+	_check(c.linear_velocity.dot(c.fwd()) < -1.0, "a dab of the handbrake while backing up: it goes on backing up (%.1f m/s)" % c.linear_velocity.dot(c.fwd()))
+	c.queue_free()
 
 
 # ---------- the mod Dictionary ----------

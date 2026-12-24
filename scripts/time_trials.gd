@@ -79,6 +79,8 @@ var _best_sp: Array = []          # gate times of the run being chased (best_spl
 var _has_delta := false           # last_delta was worked out at the last gate
 var _hold := 0.0
 var _armed := true
+var _last := Vector3.INF         # where the car was at the last tick
+var _off_at := Vector3.INF       # where it was when the boxes were last disarmed
 var _count_pos := Vector3.ZERO
 var _done_t := 0.0
 var _line_i := 0
@@ -258,7 +260,8 @@ func from_save(d) -> void:
 				var sp: Array = []
 				if e.get("splits") is Array:
 					for x in e.splits:
-						sp.append(float(x))
+						if x is float or x is int:
+							sp.append(float(x))
 				per[str(s)] = {"t": float(e.t), "splits": sp}
 		if not per.is_empty():
 			best[str(id)] = per
@@ -386,7 +389,12 @@ func busy() -> bool:
 	var nm = game.get("night_meet")
 	if nm is Node and is_instance_valid(nm) and nm.has_method("racing") and nm.racing():
 		return true
-	var ms = game.get("missions")
+	return _job_on()
+
+
+## A mission or side job is on.
+func _job_on() -> bool:
+	var ms = game.get("missions") if game != null else null
 	if ms == null:
 		return false
 	var a = ms.get("active")
@@ -444,6 +452,7 @@ func _end() -> void:
 	current = {}
 	_hold = 0.0
 	_armed = false
+	_off_at = _last
 	_prev = Vector3.INF
 	_free_ghost()
 	_hide_gates()
@@ -456,6 +465,7 @@ func _end() -> void:
 ## One physics tick: xf is the car's transform, speed in m/s, driving false when nobody is at the wheel.
 func step(xf: Transform3D, speed: float, dt: float, driving := true) -> void:
 	var pos := xf.origin
+	_last = pos
 	match state:
 		"idle":
 			_idle_t -= dt
@@ -501,7 +511,8 @@ func _idle_step(xf: Transform3D, speed: float, dt: float, driving: bool) -> void
 		nearest = minf(nearest, d)
 		if d <= START_R and facing.dot(sg[1]) >= START_FACING:
 			found = t
-	if nearest > REARM:
+	# away from every box, or put down in this one from somewhere else (a jump on the map, a saved game: both cancel() first)
+	if nearest > REARM or not _off_at.is_finite() or xf.origin.distance_to(_off_at) > REARM:
 		_armed = true
 	if found.is_empty() or not _armed or speed > STILL:
 		if _hold > 0.0 and not found.is_empty() and _armed:
@@ -553,6 +564,9 @@ func _run_step(xf: Transform3D, dt: float, driving: bool) -> void:
 		_route_t = 0.5
 		if _off_route(b) > OFF_ROUTE:
 			cancel("Left the route")
+			return
+		if _job_on():
+			cancel("Trial called off")      # a job has started meanwhile (a call, a marker driven through)
 			return
 		# the gates were stood up from a gate back, perhaps before their road had loaded: set them on the
 		# road again now the car is nearer and its own height is a better guide (bridge decks, the tunnel)
@@ -638,8 +652,8 @@ func _driving() -> bool:
 func _physics_process(dt: float) -> void:
 	if game == null or not enabled or game.get("playing") == false:
 		return
-	if state == "idle" and not _any_near:
-		return
+	if state == "idle" and (not _any_near or game.get("waiting_spawn") == true):
+		return          # (put down in a start box, the countdown would run behind the loading screen)
 	var c := _car()
 	if c == null:
 		return
@@ -653,6 +667,8 @@ func _process(dt: float) -> void:
 	if _layer != null:
 		var h = game.get("hud")
 		_layer.visible = not (h is CanvasItem) or (h as CanvasItem).visible
+	for id in _boards:
+		(_boards[id] as Node3D).visible = not running()      # its name hung behind the countdown figures
 	_near_t -= dt
 	if _near_t <= 0.0:
 		_near_t = 0.5
@@ -703,6 +719,8 @@ func _near_check() -> void:
 		elif d > FAR_BOARD and _boards.has(id):
 			(_boards[id] as Node).queue_free()
 			_boards.erase(id)
+	if not _any_near:
+		_armed = true      # well away from every start box: coming back to one by any means (a jump on the map) offers it
 
 
 ## Markers for the map: one per trial at its start.
@@ -803,6 +821,7 @@ func _make_board(t: Dictionary, hint_y: float) -> Node3D:
 	lab.outline_modulate = Color(0.08, 0.08, 0.08)
 	lab.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	lab.position = Vector3(0.0, 4.2, 0.0)
+	lab.visibility_range_begin = 24.0        # close to, the box's own words are on the screen and this would lie behind them
 	root.add_child(lab)
 	_world().add_child(root)
 	return root

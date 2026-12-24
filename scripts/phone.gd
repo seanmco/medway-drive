@@ -584,8 +584,8 @@ func _build_ui() -> void:
 	_badge.anchor_right = 1.0
 	_badge.anchor_top = 1.0
 	_badge.anchor_bottom = 1.0
-	_badge.offset_left = -150.0
-	_badge.offset_right = -24.0
+	_badge.offset_left = -302.0      # left of the speed and its "mph", right of the boost gauge (main.gd)
+	_badge.offset_right = -176.0
 	_badge.offset_top = -60.0
 	_badge.offset_bottom = -24.0
 	_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

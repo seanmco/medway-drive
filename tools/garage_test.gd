@@ -9,6 +9,10 @@ const Garage = preload("res://scripts/garage.gd")
 const DamageFx = preload("res://scripts/damage_fx.gd")
 const Player = preload("res://scripts/player.gd")
 const Settings = preload("res://scripts/settings.gd")
+const SaveGame = preload("res://scripts/savegame.gd")
+const Spec = preload("res://scripts/vehicle_spec.gd")
+const Mods = preload("res://scripts/vehicle_mods.gd")
+const Guns = preload("res://scripts/car_weapons.gd")
 
 
 class FakeMissions extends Node:
@@ -25,8 +29,29 @@ class FakeMissions extends Node:
 
 class FakeCarEntry extends Node:
 	var drive := false
+	var disowned := []
 	func driving() -> bool:
 		return drive
+	func disown_shells(i := -1) -> void:
+		disowned.append(i)
+
+
+class FakeInventory extends Node:
+	var story_mode := true
+
+
+class FakeTrials extends Node:
+	var best := {}
+	func to_save() -> Dictionary:
+		return best.duplicate(true)
+	func from_save(d) -> void:
+		best = d
+
+
+class FakeTuning extends Node:
+	var opened := []
+	func open(charge: bool) -> void:
+		opened.append(charge)
 
 
 class FakeGame extends Node3D:
@@ -35,6 +60,10 @@ class FakeGame extends Node3D:
 	var car_entry: Node
 	var missions: Node
 	var hud: Control
+	var garage: Node
+	var tuning: Node
+	var inventory: Node
+	var time_trials: Node
 	var playing := true
 
 
@@ -104,6 +133,7 @@ func _run() -> void:
 	gar.setup(game)
 	await frames(2)
 	await _garage_tests(car, player)
+	await _mods_tests(car)
 	await _damage_tests()
 	for g in ["garage", "damage_fx"]:
 		print("TEST %s %s (%d failed of %d)" % [g, "PASS" if fails[g] == 0 else "FAIL", fails[g], counts[g]])
@@ -244,8 +274,109 @@ func _garage_tests(car: Node, player: CharacterBody3D) -> void:
 	ce.drive = false
 
 
+## 2.1: parts kept with each owned car, the save, and a car that only looks like ours.
+func _mods_tests(car: Node) -> void:
+	var G := "garage"
+	var same := true
+	for s in Garage.PRICES:
+		same = same and Garage.price(s) == int(Spec.for_style(s).price)
+	var listed := 0
+	for s in CarModel.STYLES:
+		listed += 0 if CarModel.STYLES[s].get("unlisted", false) else 1
+	check(G, "every listed style is sold at the spec's price", same and Garage.for_sale().size() == listed, str(Garage.for_sale().size()))
+	var d: Dictionary = gar.data()
+	ms.save.money = 1000
+	check(G, "a bought car starts with no parts", d.owned[1].mods == {} and d.owned[0].mods == {})
+	if int(d.current) != 0:
+		gar.take_out(0)
+	# parts nobody paid for (free roam) are not written into the list
+	d.owned[0]["mods"] = Mods.from_dict({"turbo": 1}).to_dict()
+	car.set_mods(null)
+	car.remove_meta("lockup_parts")
+	gar.sync_current()
+	check(G, "a standard free-roam car does not wipe paid parts", int(d.owned[0].mods.get("turbo", 0)) == 1)
+	# fitted from the list: swapped out and back
+	gar.take_out(1)
+	check(G, "the other car is standard", car.style == "hatch" and car.mods == null and int(car.get_meta("lockup_i")) == 1 and ce.disowned.back() == 1)
+	gar.take_out(0)
+	check(G, "back in the first car with its parts", car.mods != null and car.mods.turbo_stage == 1)
+	var m: Mods = Mods.from_dict({"turbo": 2, "nos_cap": 14.0, "nos_left": 14.0, "weapons": {"gun": 2, "ammo": 200}})
+	car.set_mods(m)
+	car.mods.nos_remaining = 6.0
+	Guns.of(car)._take_round("gun")
+	gar.take_out(1)
+	check(G, "the hatch has no gun", car.mods == null and not Guns.of(car).is_armed())
+	gar.take_out(0)
+	check(G, "bottle and belt come back as they were left", is_equal_approx(car.mods.nos_remaining, 6.0) and Guns.of(car).gun == 2 and Guns.of(car).ammo == 199,
+		str(d.owned[0].mods))
+	check(G, "a respray keeps the parts", gar.respray() == "" and car.mods != null and car.mods.turbo_stage == 2 and Guns.of(car).gun == 2
+		and bool(car.get_meta("lockup_parts")))
+	# the whole-game save
+	SaveGame.path = "user://garage_test_game_save.json"
+	SaveGame.delete_save()
+	game.garage = gar
+	game.inventory = FakeInventory.new()
+	game.add_child(game.inventory)
+	game.time_trials = FakeTrials.new()
+	game.add_child(game.time_trials)
+	game.time_trials.best = {"bluebell": {"civic": {"t": 71.5, "splits": [20.0, 40.0]}}}
+	car.mods.nos_remaining = 5.0
+	check(G, "game saved", SaveGame.save(game))
+	check(G, "saving brings the lock-up's list up to date", is_equal_approx(float(d.owned[0].mods.nos_left), 5.0))
+	car.set_style("golf")
+	game.time_trials.best = {}
+	var sd := SaveGame.load_data()
+	SaveGame.apply(game, sd, false)
+	check(G, "continue: parts, gun, bottle", car.style == "civic" and car.mods != null and car.mods.turbo_stage == 2 and is_equal_approx(car.mods.nos_remaining, 5.0)
+		and Guns.of(car).gun == 2 and Guns.of(car).ammo == 199 and int(car.get_meta("lockup_i")) == 0 and bool(car.get_meta("lockup_parts")))
+	check(G, "continue: best times", is_equal_approx(float(game.time_trials.best.get("bluebell", {}).get("civic", {}).get("t", 0.0)), 71.5))
+	check(G, "a story save", SaveGame.is_story({"story": {"slot": 1}, "free_roam": false}) and not bool(sd.free_roam))
+	game.inventory.story_mode = false
+	var paid: int = (d.owned[0].mods as Dictionary).hash()
+	car.set_mods(Mods.from_dict({"turbo": 3}))
+	car.remove_meta("lockup_parts")
+	var fd := SaveGame.capture(game)
+	check(G, "a free-roam save says so, keeps its car and leaves the list alone", bool(fd.free_roam) and not SaveGame.is_story(fd) and int(fd.car.mods.turbo) == 3
+		and (d.owned[0].mods as Dictionary).hash() == paid)
+	var old := SaveGame.upgrade({"version": 1, "car": {"style": "golf", "paint": []}, "trials": 4})
+	check(G, "a 2.0 save gets the new keys", old.car.mods == {} and not old.car.lockup_parts and old.trials == {} and not old.free_roam)
+	var old_free := SaveGame.upgrade({"version": 1, "story": {"slot": 1}, "inventory": {"free": {}, "story": {}}})
+	var old_story := SaveGame.upgrade({"version": 1, "story": {"slot": 1}, "inventory": {"free": {}, "story": {"owned": {}}}})
+	check(G, "a 2.0 free-roam save is not taken for a story save", not SaveGame.is_story(old_free) and SaveGame.is_story(old_story))
+	SaveGame.apply(game, old, false)
+	check(G, "and loads as a standard car", car.style == "golf" and car.mods == null and not car.has_meta("lockup_i"))
+	SaveGame.delete_save()
+	game.garage = null
+	# a car like ours, taken in the street
+	d.current = 0
+	car.set_style("civic")
+	car.set_meta("lockup_i", -1)
+	gar.sync_current()
+	check(G, "a stolen lookalike is not ours: nothing is saved over", int(d.current) == -1 and (d.owned[0].mods as Dictionary).hash() == paid)
+	gar.take_out(0)
+	check(G, "ours is still in the lock-up, with its gun", int(d.current) == 0 and Guns.of(car).gun == 2)
+	# a police car's livery cannot be painted over
+	car.set_style("police")
+	var had := ms.money()
+	check(G, "no money taken to paint a police car", gar.respray() != "" and ms.money() == had)
+	gar.take_out(1)
+	gar.take_out(0)
+	# the Tune button
+	game.tuning = FakeTuning.new()
+	game.add_child(game.tuning)
+	gar.close_menu()
+	gar.open_menu()
+	await frames(2)
+	for b in gar.menu_buttons():
+		if b.text == "Tune" and not b.disabled:
+			b.pressed.emit()
+	check(G, "Tune opens the paying bay", game.tuning.opened == [true])
+	gar.close_menu()
+
+
 func _damage_tests() -> void:
 	var D := "damage_fx"
+	CarModel.force_loft = true       # the dents are the lofted body's; the modelled one is looked at below (the van)
 	var c2 := Car.new()
 	c2.freeze = true
 	game.add_child(c2)
@@ -256,7 +387,7 @@ func _damage_tests() -> void:
 	await frames(2)
 	var parts: Dictionary = c2._parts
 	var base_mesh: Mesh = parts.shell_mi.mesh
-	var base_col: Color = parts.base_col
+	var base_col: Color = parts.base_alb      # the clean paint as the material has it (sRGB); base_col is linear
 	check(D, "clean car shows stage 0", fx.stage == 0 and base_mesh == CarModel._mesh("shell", 1.0, c2.style))
 	check(D, "stage thresholds", CarModel.damage_stage(0) == 0 and CarModel.damage_stage(20) == 1 and CarModel.damage_stage(50) == 2 and CarModel.damage_stage(80) == 3 and CarModel.damage_stage(10, true) == 4)
 
@@ -309,11 +440,14 @@ func _damage_tests() -> void:
 	# a new body (another style) picks up the damage
 	c2.damage = 75.0
 	fx.refresh()
+	CarModel.force_loft = false
 	c2.set_style("van")
 	await frames(1)
 	fx.refresh()
 	var np: Dictionary = c2._parts
 	check(D, "new body gets the damage at once", np != parts and int(np.dmg_stage) == 3 and np.broken and fx.smoke.emitting)
+	if np.get("glb", false):
+		check(D, "modelled body: glass crazed", np.glass_mi.material_override == CarModel._shared("glass_crazed"))
 	check(D, "smoke moved to the van's bonnet", fx.smoke.position.z > 1.5, "z %.2f" % fx.smoke.position.z)
 	CarModel.repaint(np, Color(0.1, 0.3, 0.9))
 	check(D, "repaint of a damaged body stays damaged", (np.paint as StandardMaterial3D).albedo_color != Color(0.1, 0.3, 0.9) and np.base_col == Color(0.1, 0.3, 0.9))

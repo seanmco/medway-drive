@@ -130,6 +130,43 @@ func _run() -> void:
 
 # =============================== speed cameras ===============================
 
+## Metres from a camera's pole to the nearest kerb (negative: in the road) and to the nearest building, from the map data
+## and the widths the builder draws.
+func _pole_room(s: Dictionary) -> Vector2:
+	var p := Vector2(float(s.x), float(s.z))
+	var feats: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/tiles/t_%d_%d.json" % [floori(p.x / 1000.0), floori(p.y / 1000.0)]))
+	var roads: Array = []      # [points, half width]
+	var walls: Array = []
+	for ft in feats:
+		var tags: Dictionary = ft["t"]
+		if tags.has("building"):
+			if (ft["p"] as Array).size() >= 6:
+				walls.append(TileBuilder._pts(ft["p"]))
+		elif TileBuilder.ROAD.has(tags.get("highway", "")) and not tags["highway"] in ["footway", "path", "steps", "cycleway", "pedestrian", "bridleway", "track"]:
+			roads.append([TileBuilder._pts(ft["p"]), TileBuilder.road_width(tags, tags.has("bridge")) * 0.5])
+	var half := 0.0
+	var nearest := INF
+	for r in roads:
+		var d := _line_distance(p, r[0])
+		if d < nearest:
+			nearest = d
+			half = r[1]
+	var at: Vector2 = SpeedCameras.pole_xz(s, half)
+	var kerb := INF
+	for r in roads:
+		kerb = minf(kerb, _line_distance(at, r[0]) - float(r[1]))
+	var wall := INF
+	for ring: PackedVector2Array in walls:
+		wall = minf(wall, 0.0 if Geometry2D.is_point_in_polygon(at, ring) else _line_distance(at, ring))
+	return Vector2(kerb, wall)
+
+
+func _line_distance(q: Vector2, pts: PackedVector2Array) -> float:
+	var d := INF
+	for i in pts.size() - 1:
+		d = minf(d, q.distance_to(Geometry2D.get_closest_point_to_segment(q, pts[i], pts[i + 1])))
+	return d
+
 func _cameras(game: FakeGame, car: FakeCar, wanted: Node) -> void:
 	var g := "speed_cameras"
 	var sites: Array = SpeedCameras.SITES
@@ -162,6 +199,10 @@ func _cameras(game: FakeGame, car: FakeCar, wanted: Node) -> void:
 			bend = maxf(bend, pq.distance_to(sq.point))
 		check(g, "%s: on the mapped road, facing the traffic's way" % s.id, off < 1.5 and nm == str(s.road) and int(nav.e_cls[sn.e]) == int(s.cls) and legal and bend < 3.0,
 			"(%s, %.2f m from the centre line, class %d: %d mph limit, bend within 40 m %.1f m)" % [nm, off, int(nav.e_cls[sn.e]), SpeedCameras.limit_for(int(s.cls)), bend])
+		# and the pole beside it is in no carriageway (a slip road joining, say) and no building
+		var room := _pole_room(s)
+		await process_frame
+		check(g, "%s: the pole is off every road and clear of buildings" % s.id, room.x > 0.8 and room.y > 3.0, "(%.2f m from the nearest kerb, %.1f m from a building)" % [room.x, room.y])
 	# the rules
 	check(g, "limits by road class", SpeedCameras.limit_for(0) == 70 and SpeedCameras.limit_for(1) == 40 and SpeedCameras.limit_for(2) == 30
 		and SpeedCameras.limit_for(3) == 30 and SpeedCameras.limit_for(4) == 20 and SpeedCameras.limit_for(9) == 20)

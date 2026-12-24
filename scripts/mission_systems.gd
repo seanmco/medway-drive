@@ -1678,15 +1678,16 @@ func _chase_begin(s: Dictionary) -> void:
 func _chase_car(style: String, paint: String) -> Node3D:
 	if not CarModel.has_style(style):
 		style = "estate"
-	var col := Color.html(paint).srgb_to_linear() if Color.html_is_valid(paint) else Color(0.12, 0.12, 0.13)
+	var col := Color.html(paint).srgb_to_linear() if Color.html_is_valid(paint) else Color(0.12, 0.12, 0.13).srgb_to_linear()
 	var parts: Dictionary = CarModel.body(col, 1.0, false, style)
 	var root: Node3D = parts.root
 	root.name = "ChaseCar"
 	var spec: Dictionary = CarModel.spec(style)
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
-			var w := CarModel.wheel()
-			w.position = Vector3(sx * (float(spec.hw) - 0.1), float(spec.wr), sz * float(spec.wz))
+			var w := CarModel.wheel(style, sx)
+			w.scale = Vector3.ONE * (float(spec.wr) / 0.34)
+			w.position = Vector3(sx * (float(spec.hw) - 0.14), float(spec.wr), float(spec.wz) if sz > 0.0 else -CarModel.rear_axle(spec))
 			root.add_child(w)
 	_game().add_child(root)
 	return root

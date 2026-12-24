@@ -7,6 +7,7 @@ script = ExtResource("1_he7jv")
 style_name = "golf"
 display_name = "Kessler Tor"
 price = 1800
+body_glb = "res://assets/models/car_golf.glb"
 power_kw = 110.0
 efficiency = 0.68
 top_speed = 62.1

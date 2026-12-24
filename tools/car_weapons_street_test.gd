@@ -33,6 +33,10 @@ class Fake extends Node3D:
 	var weapons: Node
 	var pedestrians: Node3D
 	var ragdolls: Node = null
+	var missions: Jobs = null
+
+class Jobs extends Node:
+	var active := {}
 
 ## A character with health, as crews.gd and guards.gd make them.
 class Person extends CharacterBody3D:
@@ -161,6 +165,113 @@ func _walker(i: int, at: Vector3) -> void:
 	p._dir[i] = Vector2(1, 0)
 	p._a[i] = -1
 	p._flee[i] = 0.0
+	p._shot[i] = 0
+
+
+func _kills(said: Array) -> int:
+	return said.count("kill")
+
+
+## Shots fired on foot, and other people's, among passers-by.
+func _on_foot() -> void:
+	print("-- passers-by and guns on foot")
+	var w := g.weapons
+	var p := g.pedestrians
+	for i in p.MAX_WALKERS:
+		p._free(i)
+	g.missions = Jobs.new()
+	g.add_child(g.missions)
+	g.wanted.clear()
+	var said: Array = []
+	var hear := func(k: String, _at: Vector3) -> void: said.append(k)
+	g.wanted.crime.connect(hear)
+	g.car.global_position = Vector3(60, 0.5, 0)
+	g.player.global_position = Vector3(2, 0, 0)
+	var from := Vector3(2, 1.35, 1)
+	var fwd := Vector3(0, 0, 1)
+	w.blood_override = 1
+	w.clear_marks()
+	_walker(0, Vector3(2, 0, 10))
+	_walker(1, Vector3(14, 0, 10))
+	_walker(2, Vector3(2, 0, 90))
+	var r: Dictionary = w.fire(g.player, from, fwd, "carbine", true)
+	_check(int(r.hits) == 1 and p._state[0] == 5 and absf(r.end.z - 10.0) < 0.5, "hit: he goes down and the shot ends there")
+	_check(w.blood_count() == 1 and _kills(said) == 1 and said.has("shots"), "  one mark, one kill and the shots reported: %s" % [said])
+	_check(p._flee[1] > 0.0 and p._flee[2] == 0.0, "  the people near run, one 90 m off does not")
+	# up again and shot again: the same person is not reported twice
+	p._free(0)
+	_walker(0, Vector3(2, 0, 10))
+	p._shot[0] = 1
+	await _ticks(60)
+	w.fire(g.player, from, fwd, "carbine", true)
+	_check(p._state[0] == 5 and _kills(said) == 1, "the same person again: down, not a second crime")
+	p._free(0)
+	_walker(0, Vector3(4, 0, 10))
+	await _ticks(60)
+	r = w.fire(g.player, from, fwd, "carbine", true)
+	_check(int(r.hits) == 0 and p._state[0] == 1 and _kills(said) == 1, "miss: 2 m to the side, still walking")
+	var wall := StaticBody3D.new()
+	wall.collision_layer = Layers.WORLD
+	var cs := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = Vector3(6, 4, 0.3)
+	cs.shape = b
+	wall.add_child(cs)
+	g.add_child(wall)
+	wall.global_position = Vector3(2, 2, 6)
+	_walker(0, Vector3(2, 0, 10))
+	await _ticks(60)
+	r = w.fire(g.player, from, fwd, "carbine", true)
+	_check(int(r.hits) == 0 and r.end.z < 6.1 and p._state[0] == 1, "behind a wall: safe")
+	wall.global_position = Vector3(2, 2, 40)
+	# through the camera, over the shoulder: the wall is far behind him
+	g.cam.look_at_from_position(Vector3(2.8, 1.9, -3.5), Vector3(2, 1.2, 10))
+	w.player_weapon = "carbine"
+	w.blood_override = 0
+	w.clear_marks()
+	var hits := 0
+	for i in 6:
+		p._free(0)
+		_walker(0, Vector3(2, 0, 10))
+		await _ticks(20)
+		hits += int(w.player_fire(true).get("hits", 0))
+	_check(hits >= 5, "under the crosshair with a wall 30 m behind him: %d of 6 hit" % hits)
+	_check(w.blood_count() == 0, "  blood off: no mark")
+	w.player_weapon = ""
+	wall.free()
+	# somebody else's bullets
+	said.clear()
+	var thug := Node3D.new()
+	g.add_child(thug)
+	thug.global_position = Vector3(2, 0, 0)
+	p._free(0)
+	_walker(0, Vector3(2, 0, 10))
+	_walker(1, Vector3(14, 0, 10))
+	w.fire(thug, from, fwd, "carbine", true)
+	_check(p._state[0] == 5 and p._flee[1] > 0.0 and said.is_empty(), "a gang's or an officer's stray shot: he goes down, people run, no crime of the player's %s" % [said])
+	g.missions.active = {"id": "test"}
+	p._free(0)
+	_walker(0, Vector3(2, 0, 10))
+	_walker(1, Vector3(14, 0, 10))
+	await _ticks(130)
+	r = w.fire(thug, from, fwd, "carbine", true)
+	_check(not r.is_empty() and p._state[0] == 5 and p._flee[1] > 0.0 and said.is_empty(), "the same on a mission")
+	g.missions.active = {}
+	# the cost of one look, only when a shot is fired
+	for i in p.MAX_WALKERS:
+		_walker(i, Vector3(-60.0 + i, 0, 30))
+	var t0 := Time.get_ticks_usec()
+	for i in 200:
+		p.walker_on_line(from, from + fwd * 110.0)
+	print("     one look along a shot among %d people: %.0f us (nothing while nobody shoots)" % [p.MAX_WALKERS, (Time.get_ticks_usec() - t0) / 200.0])
+	for i in p.MAX_WALKERS:
+		p._free(i)
+	g.wanted.crime.disconnect(hear)
+	thug.free()
+	g.wanted.clear()
+	_place(0.0)
+	gun.refill()
+	await _ticks(10)
 
 
 func _run() -> void:
@@ -214,7 +325,7 @@ func _run() -> void:
 		g.police.clear()
 		g.wanted.clear()
 		g.wanted._seen_at = -100.0
-		gun._public_at = {"shots": -99.0, "hit_car": -99.0, "hit_police": -99.0}
+		gun._public_at = {}
 		gun.refill()
 		var at_t := {}
 		for i in 2400:
@@ -226,7 +337,7 @@ func _run() -> void:
 				at_t[g.wanted.level] = snappedf(i / 120.0, 0.1)
 		gun.trigger = false
 		print("     bursts into the air, %s: level at seconds %s" % ["a police car watching" if watched else "nobody official about", at_t])
-		_check((g.wanted.level >= 4) if watched else (g.wanted.level == 2 and float(at_t[2]) < 5.0), "  level %d" % g.wanted.level)
+		_check((g.wanted.level == 3 and float(at_t[2]) < 2.0 and float(at_t[3]) > 12.0) if watched else (g.wanted.level == 2 and float(at_t[2]) < 5.0), "  level %d" % g.wanted.level)
 	print("-- shooting a police car")
 	g.police.enabled = true
 	g.wanted.clear()
@@ -296,7 +407,7 @@ func _run() -> void:
 	gun.trigger = false
 	_check(g.pedestrians._state[0] == 5 and int(g.pedestrians._rd[0]) >= 0 and gun.people_hit == 1, "a passer-by who is hit goes down as the usual ragdoll")
 	_check(g.weapons.blood_count() == marks + 1, "  one blood mark, from weapons.gd")
-	_check(g.wanted.heat >= 100.0 and g.wanted.level == 2, "  the wanted level hears shots and a kill (heat %.0f, level %d)" % [g.wanted.heat, g.wanted.level])
+	_check(g.wanted.heat >= 70.0 and g.wanted.level == 2, "  the wanted level hears shots and a kill (heat %.0f, level %d)" % [g.wanted.heat, g.wanted.level])
 	_check(g.pedestrians._flee[1] > 0.0 and g.pedestrians._flee[2] == 0.0, "  people near run, one 90 m off does not")
 	_walker(0, Vector3(2, 0, 20))
 	g.weapons.blood_override = 0
@@ -327,7 +438,7 @@ func _run() -> void:
 		who.position = Vector3(2, 0, 25)
 		g.add_child(who)
 		await _ticks(3)
-		gun._public_at.shots = -99.0
+		gun._public_at = {}
 		g.weapons._last_report = -99.0
 		t = 0
 		while who.hp > 0.0 and t < 600:
@@ -343,6 +454,7 @@ func _run() -> void:
 		await _ticks(2)
 	print("     a character with 100 health [hits, seconds, heat]: carbine on foot %s, roof gun %s" % heats)
 	_check(heats[1][0] == 5 and heats[1][2] >= heats[0][2] and heats[1][1] <= heats[0][1] + 0.2, "take_hit() as on foot, and as wanted for it")
+	await _on_foot()
 	print("-- where it may not fire")
 	before = gun.shots
 	allowed = false
