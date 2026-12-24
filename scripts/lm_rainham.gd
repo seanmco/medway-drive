@@ -233,8 +233,8 @@ static func _slope(k: Landmarks.Kit, u0: float, u1: float, va: float, ha: float,
 ## Solid cylinder (Kit.cyl has no collision).
 static func _scyl(k: Landmarks.Kit, u: float, h: float, v: float, r: float, sh: float, m: String, sides := 24) -> void:
 	k.cyl(u, h, v, r, r, sh, m, sides)
-	var mi := k.root.get_child(-1) as MeshInstance3D
-	var f := Landmarks.faces_of(mi.mesh)
+	var mi := k.root.get_child(-1) as Landmarks.Part
+	var f := Landmarks.part_faces(mi)
 	for i in f.size():
 		k.shapes.append(mi.transform * f[i])
 
@@ -363,23 +363,20 @@ static func _fascia(nm: String, ring: Array, ground: float, y: float, h: float, 
 
 ## Double-sided triangles from world points (three per triangle).
 static func _tris(k: Landmarks.Kit, pts: Array, m: String) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var vs := PackedVector3Array()
+	var ns := PackedVector3Array()
 	for i in range(0, pts.size(), 3):
 		var a: Vector3 = pts[i]
 		var b: Vector3 = pts[i + 1]
 		var c: Vector3 = pts[i + 2]
 		var n := (c - a).cross(b - a).normalized()
 		for p in [a, b, c]:
-			st.set_normal(n)
-			st.set_uv(Vector2.ZERO)
-			st.add_vertex(p)
+			ns.append(n)
+			vs.append(p)
 		for p in [a, c, b]:
-			st.set_normal(-n)
-			st.set_uv(Vector2.ZERO)
-			st.add_vertex(p)
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
+			ns.append(-n)
+			vs.append(p)
+	var mi := Landmarks.raw_part(vs, ns)
 	mi.material_override = Landmarks.mat(m)
 	k.root.add_child(mi)
 

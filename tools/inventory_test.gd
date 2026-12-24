@@ -153,7 +153,7 @@ func _run() -> void:
 	var keys_ok := InputMap.has_action("inventory") and InputMap.has_action("torch")
 	var free_ok := true
 	for row in Controls.ACTIONS:
-		if KEY_I in row[2] or KEY_L in row[2]:
+		if row[0] not in ["inventory", "torch"] and (KEY_I in row[2] or KEY_L in row[2]):
 			free_ok = false
 	check("inventory (I) and torch (L) actions made", keys_ok)
 	check("I and L clash with no controls.gd row", free_ok)

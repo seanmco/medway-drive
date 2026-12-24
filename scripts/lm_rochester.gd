@@ -120,6 +120,7 @@ static func factories(key: String) -> Array:
 			for hm: Array in HS_MODELS:
 				out.append(func(): return LmChatham._blender(hm[0], hm[1], hm[2], 0.0, hm[3], hm[6], hm[5], hm[4]))
 			out.append(func(): return _hs_bridge())
+			out.append(func(): return _castle_curtain())
 		"-3_0":
 			out.append(func(): return _st_margarets())
 			out.append(func(): return LmChatham._blender("fort_clarence.glb", "Fort Clarence", -2248.99, 43.5, 932.62,
@@ -823,6 +824,521 @@ static func _esplanade_wall() -> Node3D:
 				k.box(p.x, y - 0.6, p.y, 0.6, 1.85, 0.6, "rx_stone", false)
 				_rot(k, turn)
 	return Landmarks._batch(k, "Esplanade River Wall")
+
+# ---------------------------------------------------------------------------------------- Rochester Castle
+
+## Rochester Castle's curtain wall: the OSM "Rochester Castle" outline (tile -2_0), which traces both faces of
+## the surviving masonry, in decimetres. TileBuilder._curtain builds the plain wall from the same
+## outline. _castle_curtain dresses it in Kentish ragstone (the keep's "rag" photo texture) a few centimetres
+## proud of the plain faces, puts a crenellated parapet on the outer face, and carries the wall's collision (the
+## plain wall is in the tile's "detail" mesh, which has none): one shape for the wall, one for the parapet, both the
+## very triangles you see. The wall walk stays at the height TileBuilder._curtain gives it; curtain_walk_y() says
+## what that is, and the four climbs (climb.gd), the Lady's route (ghosts.gd) and mission 8's dead-drop "behind the
+## third merlon from the river" stand on it. The parapet is open (no merlon, no breast)
+## for 1.2 m either side of each climb, so the climber goes over through an embrasure.
+const CASTLE_RING: Array[int] = [
+	-19251, 377, -19225, 385, -19222, 375, -19184, 386, -19156, 313, -19194, 300, -19211, 285, -19194, 241, -19171, 153, -19141, 42,
+	-19151, 38, -19223, 282, -19263, 371, -19336, 455, -19364, 483, -19382, 502, -19423, 532, -19432, 521, -19521, 597, -19512, 608,
+	-19827, 885, -19831, 899, -19820, 915, -19820, 930, -19830, 945, -19844, 951, -19858, 949, -19871, 940, -19877, 921, -19873, 908,
+	-19880, 897, -19975, 828, -19997, 821, -20235, 653, -20278, 600, -20320, 526, -20359, 443, -20367, 324, -20367, 284, -20364, 279,
+	-20362, 235, -20359, 232, -20358, 180, -20356, 120, -20354, 77, -20350, 51, -20347, 33, -20344, 19, -20342, 10, -20337, -8,
+	-20319, -67, -20296, -139, -20277, -194, -20299, -202, -20213, -442, -20177, -548, -20136, -668, -20118, -720, -20116, -728, -20095, -722,
+	-20093, -727, -20082, -753, -20079, -761, -20077, -765, -20076, -771, -20073, -782, -20077, -783, -20076, -790, -20076, -793, -20075, -796,
+	-20074, -798, -20072, -799, -20071, -801, -20070, -804, -20085, -832, -20054, -847, -20051, -849, -20049, -850, -20048, -852, -20047, -857,
+	-20047, -865, -20046, -868, -20046, -871, -20045, -877, -20044, -887, -20043, -890, -20041, -893, -20039, -895, -20037, -897, -20034, -898,
+	-20031, -900, -20028, -903, -20026, -904, -20024, -906, -20021, -908, -20017, -909, -20010, -911, -19992, -914, -19988, -914, -19985, -913,
+	-19978, -910, -19966, -902, -19962, -898, -19959, -895, -19958, -891, -19956, -883, -19955, -882, -19954, -881, -19952, -880, -19950, -880,
+	-19949, -878, -19948, -877, -19947, -874, -19945, -865, -19945, -862, -19945, -860, -19944, -857, -19943, -855, -19942, -854, -19940, -852,
+	-19939, -850, -19938, -848, -19937, -847, -19934, -844, -19932, -842, -19931, -840, -19930, -838, -19930, -835, -19928, -814, -19927, -812,
+	-19926, -810, -19924, -807, -19919, -801, -19901, -784, -19875, -808, -19901, -834, -19907, -842, -19912, -849, -19915, -854, -19919, -860,
+	-19921, -865, -19924, -870, -19926, -876, -19928, -882, -19931, -895, -19933, -904, -19936, -915, -19939, -930, -19941, -934, -19942, -936,
+	-19944, -937, -19947, -937, -20008, -929, -20073, -919, -20096, -888, -20103, -879, -20107, -874, -20109, -871, -20111, -869, -20112, -866,
+	-20113, -864, -20114, -859, -20115, -855, -20115, -849, -20115, -844, -20115, -834, -20116, -805, -20117, -782, -20117, -776, -20118, -770,
+	-20118, -764, -20119, -756, -20121, -747, -20122, -739, -20125, -728, -20128, -718, -20129, -712, -20226, -433, -20343, -104, -20336, -101,
+	-20317, -95, -20332, -48, -20343, -14, -20349, 4, -20351, 15, -20353, 28, -20358, 57, -20361, 78, -20363, 105, -20366, 145,
+	-20370, 192, -20377, 341, -20403, 340, -20399, 383, -20397, 427, -20408, 434, -20400, 452, -20382, 488, -20379, 493, -20377, 496,
+	-20375, 501, -20348, 549, -20345, 572, -20325, 593, -20299, 619, -20267, 645, -20242, 665, -20212, 687, -20195, 699, -19999, 835,
+	-19982, 840, -19890, 907, -19893, 923, -19888, 941, -19878, 958, -19863, 968, -19841, 969, -19824, 963, -19810, 949, -19804, 932,
+	-19805, 913, -19816, 894, -19503, 619, -19493, 630, -19478, 618, -19466, 631, -19407, 581, -19422, 564, -19406, 551, -19364, 517,
+	-19353, 505,
+]
+const CASTLE_MID := Vector2(-1998.8, -23.5)   # middle of the bailey (climb.gd CASTLE_C)
+## Outer face points of the four climbable sections (climb.gd CASTLE_WALLS), where the parapet stays open.
+const CASTLE_CLIMBS: Array[Vector2] = [Vector2(-1930.2, 44.1), Vector2(-1970.0, 80.1), Vector2(-2022.6, -43.3), Vector2(-2012.2, -73.9)]
+const CURTAIN_SKIN := 0.05    # the dressed faces stand this far off the plain ones
+const CURTAIN_LIFT := 0.03    # the dressed wall walk lies this far over the plain one
+const CURTAIN_BREAST := 1.0   # parapet above the wall walk, to the embrasure sills
+const MERLON_H := 0.95
+const MERLON_L := 1.5
+const CRENEL_L := 0.8
+const CLIMB_GAP := 1.2
+const PARAPET_THICK := 4.5    # a wall up to this thick has a parapet on its outer face
+const BASTION_THICK := 8.0    # and so has the long face of a tower or bastion up to this deep
+const Layers = preload("res://scripts/layers.gd")
+
+
+## Top of the plain curtain wall at a ring point (TileBuilder._curtain's formula).
+static func _curtain_top(p: Vector2) -> float:
+	return Terrain.height(p.x, p.y) + 3.5 + sin(p.x * 0.3 + p.y * 0.22) * 0.55 + TileBuilder.hs(p.x + p.y) * 0.4
+
+
+## The outline in metres, to the last bit as TileBuilder._pts makes it (each coordinate times 0.1 before it is
+## rounded into the vector). Scaling the vector instead moves points by a tenth of a millimetre, which is enough
+## for Geometry2D.triangulate_polygon to cut the tilted top differently from the plain wall: the two tops then
+## cross, up to 13 cm apart, and the plain one shows through.
+static func _castle_ring() -> PackedVector2Array:
+	var ring := PackedVector2Array()
+	for i in range(0, CASTLE_RING.size() - 1, 2):
+		ring.append(Vector2(float(CASTLE_RING[i]) * 0.1, float(CASTLE_RING[i + 1]) * 0.1))
+	return ring
+
+
+static var _walk_lock := Mutex.new()
+static var _walk_made := false
+static var _walk_ring := PackedVector2Array()
+static var _walk_top := PackedFloat32Array()
+static var _walk_tris := PackedInt32Array()
+static var _walk_box := Rect2()
+static var _landings: Array = []     # [middle of the outer edge, along, inward, depth, height] (_make_landings)
+
+## Height of the curtain's wall walk at (x, z) as built (the ring triangulated between its corner heights, which
+## is what TileBuilder._curtain's top and the collision follow, plus CURTAIN_LIFT, or the stone landing at a climb);
+## NAN off the wall. Climb tops and mission markers on the wall should use this rather than the formula at their own
+## point: on the steep river side the two differ by up to 2 m.
+static func curtain_walk_y(x: float, z: float) -> float:
+	_walk_ready()
+	var p := Vector2(x, z)
+	if not _walk_box.has_point(p):
+		return NAN
+	for l: Array in _landings:
+		var r: Vector2 = p - (l[0] as Vector2)
+		var back := r.dot(l[2])
+		if absf(r.dot(l[1])) <= CLIMB_GAP and back >= 0.0 and back <= float(l[3]):
+			return l[4]
+	return _walk_raw(p)
+
+
+## p moved onto the wall walk: straight up or down if it is over the wall, or sideways to the nearest part of the
+## walk (0.35 m in from its edge) if that is within `reach`. p itself if the wall is not there or its walk is more
+## than 3.5 m above or below. `inset`: a point on the wall but nearer than this to its edge is moved in to it, out of
+## the parapet (0 leaves it, which is cheaper).
+static func curtain_snap(p: Vector3, reach := 1.5, inset := 0.35) -> Vector3:
+	_walk_ready()
+	var q := Vector2(p.x, p.z)
+	if not _walk_box.grow(reach).has_point(q):
+		return p
+	var y := curtain_walk_y(q.x, q.y)
+	if is_nan(y):
+		var best := reach
+		var n := _walk_ring.size()
+		for i in n:
+			var c := Geometry2D.get_closest_point_to_segment(q, _walk_ring[i], _walk_ring[(i + 1) % n])
+			var d := c.distance_to(q)
+			if d >= best or d < 0.001:
+				continue
+			var s := c + (c - q) / d * 0.35
+			var sy := curtain_walk_y(s.x, s.y)
+			if not is_nan(sy):
+				best = d
+				y = sy
+				p = Vector3(s.x, p.y, s.y)
+	elif inset > 0.0:
+		var near := inset
+		var n := _walk_ring.size()
+		for i in n:
+			var c := Geometry2D.get_closest_point_to_segment(q, _walk_ring[i], _walk_ring[(i + 1) % n])
+			var d := c.distance_to(q)
+			if d >= near or d < 0.001:
+				continue
+			var s := c + (q - c) / d * inset
+			var sy := curtain_walk_y(s.x, s.y)
+			if not is_nan(sy):
+				near = d
+				y = sy
+				p = Vector3(s.x, p.y, s.y)
+	return Vector3(p.x, y, p.z) if not is_nan(y) and absf(y - p.y) < 3.5 else p
+
+
+static func _walk_ready() -> void:
+	if _walk_made:
+		return
+	# the model worker and the main thread may both ask first: one makes it, the other waits (it never changes after)
+	_walk_lock.lock()
+	if not _walk_made:
+		_walk_make()
+		_walk_made = true
+	_walk_lock.unlock()
+
+
+static func _walk_make() -> void:
+	var ring := _castle_ring()
+	var top := PackedFloat32Array()
+	var box := Rect2(ring[0], Vector2.ZERO)
+	for p in ring:
+		top.append(_curtain_top(p))
+		box = box.expand(p)
+	var tris := Geometry2D.triangulate_polygon(ring)
+	var lands := _make_landings(ring, top, tris)
+	_walk_top = top
+	_walk_tris = tris
+	_walk_box = box.grow(0.2)
+	_landings = lands
+	_walk_ring = ring
+
+
+static func _walk_raw(p: Vector2) -> float:
+	var y := _walk_at(p, _walk_ring, _walk_top, _walk_tris)
+	# a point exactly on the seam of two triangles counts as inside neither: ask again a millimetre away
+	return y if not is_nan(y) else _walk_at(p + Vector2(0.001, 0.0006), _walk_ring, _walk_top, _walk_tris)
+
+
+static func _walk_at(p: Vector2, ring: PackedVector2Array, top: PackedFloat32Array, tris: PackedInt32Array) -> float:
+	for k in range(0, tris.size(), 3):
+		var a := ring[tris[k]]
+		var b := ring[tris[k + 1]]
+		var c := ring[tris[k + 2]]
+		if not Geometry2D.point_is_inside_triangle(p, a, b, c):
+			continue
+		var den := (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y)
+		if absf(den) < 1e-9:
+			continue
+		var wa := ((b.y - c.y) * (p.x - c.x) + (c.x - b.x) * (p.y - c.y)) / den
+		var wb := ((c.y - a.y) * (p.x - c.x) + (a.x - c.x) * (p.y - c.y)) / den
+		return wa * top[tris[k]] + wb * top[tris[k + 1]] + (1.0 - wa - wb) * top[tris[k + 2]] + CURTAIN_LIFT
+	return NAN
+
+
+## Where the wall walk at a climb is a ridge too steep to stand on (castle_west: 3.4 m up in 0.6 m), a level stone
+## landing fills the open embrasure, no higher than the ridge it covers.
+static func _make_landings(ring: PackedVector2Array, top: PackedFloat32Array, tris: PackedInt32Array) -> Array:
+	var out: Array = []
+	var n := ring.size()
+	for c in CASTLE_CLIMBS:
+		var at := Vector2.INF
+		var along := Vector2.RIGHT
+		for i in n:
+			var j := (i + 1) % n
+			if ring[i].distance_to(ring[j]) < CLIMB_GAP * 2.0:
+				continue
+			var q := Geometry2D.get_closest_point_to_segment(c, ring[i], ring[j])
+			if q.distance_to(c) < at.distance_to(c):
+				at = q
+				along = (ring[j] - ring[i]).normalized()
+		var inward := Vector2(-along.y, along.x)
+		if not Geometry2D.is_point_in_polygon(at + inward * 0.1, ring):
+			inward = -inward
+		var lo := INF
+		var hi := -INF
+		var depth := 0.0
+		for s: float in [-CLIMB_GAP, -CLIMB_GAP * 0.5, 0.0, CLIMB_GAP * 0.5, CLIMB_GAP]:
+			for k in range(1, 100):
+				var d := 0.05 * k
+				var y := _walk_at(at + along * s + inward * d, ring, top, tris)
+				if is_nan(y):
+					break
+				lo = minf(lo, y)
+				hi = maxf(hi, y)
+				depth = maxf(depth, d)
+		if depth > 0.3 and (hi - lo) / depth > 1.5:
+			out.append([at, along, inward, depth + 0.05, hi + 0.02])
+	return out
+
+## One triangle into [vertices, normals] (plain Arrays, appended in place), wound so its front faces along n
+## (Godot: clockwise seen from the front).
+static func _ctri(acc: Array, a: Vector3, b: Vector3, c: Vector3, n: Vector3) -> void:
+	var vs: Array = acc[0]
+	var ns: Array = acc[1]
+	if (b - a).cross(c - a).dot(n) > 0.0:
+		vs.append_array([a, c, b])
+	else:
+		vs.append_array([a, b, c])
+	ns.append_array([n, n, n])
+
+
+static func _cquad(acc: Array, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3) -> void:
+	_ctri(acc, a, b, c, n)
+	_ctri(acc, a, c, d, n)
+
+
+## A sloping slab standing on a wall walk: outer face from p0 to p1 (bottoms y0, y1), `th` thick towards `inward`,
+## h0 high at p0 and h1 at p1. No underside (it sits on the walk); the end faces only where asked for.
+static func _cslab(acc: Array, p0: Vector2, p1: Vector2, y0: float, y1: float, h0: float, h1: float, inward: Vector2, th: float,
+		cap0 := true, cap1 := true) -> void:
+	var i0 := p0 + inward * th
+	var i1 := p1 + inward * th
+	var o0 := Vector3(p0.x, y0, p0.y)
+	var o1 := Vector3(p1.x, y1, p1.y)
+	var n0 := Vector3(i0.x, y0, i0.y)
+	var n1 := Vector3(i1.x, y1, i1.y)
+	var up0 := Vector3(0, h0, 0)
+	var up1 := Vector3(0, h1, 0)
+	var nin := Vector3(inward.x, 0, inward.y)
+	var along := (p1 - p0).normalized()
+	var nal := Vector3(along.x, 0, along.y)
+	_cquad(acc, o0, o1, o1 + up1, o0 + up0, -nin)
+	_cquad(acc, n0, n1, n1 + up1, n0 + up0, nin)
+	_cquad(acc, o0 + up0, o1 + up1, n1 + up1, n0 + up0, Vector3.UP)
+	if cap0:
+		_cquad(acc, o0, n0, n0 + up0, o0 + up0, -nal)
+	if cap1:
+		_cquad(acc, o1, n1, n1 + up1, o1 + up1, nal)
+
+
+static func _castle_curtain() -> Node3D:
+	var ring := _castle_ring()
+	var n := ring.size()
+	var top := PackedFloat32Array()
+	for p in ring:
+		top.append(_curtain_top(p))
+	# outward normal of every edge (ring[i] to ring[i + 1]); the ring's turn is read once off its longest edge
+	var longest := 0
+	for i in n:
+		if ring[i].distance_squared_to(ring[(i + 1) % n]) > ring[longest].distance_squared_to(ring[(longest + 1) % n]):
+			longest = i
+	var dl := ring[(longest + 1) % n] - ring[longest]
+	var sgn := -1.0 if Geometry2D.is_point_in_polygon((ring[longest] + ring[(longest + 1) % n]) * 0.5 + Vector2(dl.y, -dl.x).normalized() * 0.1, ring) else 1.0
+	var nrm := PackedVector2Array()
+	for i in n:
+		var d := ring[(i + 1) % n] - ring[i]
+		nrm.append(Vector2(d.y, -d.x).normalized() * sgn if d.length() > 0.001 else Vector2.ZERO)
+	# the dressed outline: every corner pushed out along its mitre
+	var off := PackedVector2Array()
+	for i in n:
+		var m := nrm[i - 1] + nrm[i]
+		if m.length() < 0.01:
+			m = nrm[i] if nrm[i] != Vector2.ZERO else nrm[i - 1]
+		m = m.normalized()
+		off.append(ring[i] + m * CURTAIN_SKIN / maxf(m.dot(nrm[i] if nrm[i] != Vector2.ZERO else m), 0.4))
+	var wall := [[], []]
+	# faces, from the walk to well below the ground (as deep as the plain wall's, 7.5 m)
+	for i in n:
+		if nrm[i] == Vector2.ZERO:
+			continue
+		var j := (i + 1) % n
+		var a := Vector3(off[i].x, top[i] + CURTAIN_LIFT, off[i].y)
+		var b := Vector3(off[j].x, top[j] + CURTAIN_LIFT, off[j].y)
+		_cquad(wall, a, b, b + Vector3.DOWN * 7.8, a + Vector3.DOWN * 7.8, Vector3(nrm[i].x, 0, nrm[i].y))
+	# the wall walk: straight over the plain one (the same corners, CURTAIN_LIFT higher), so it covers it however
+	# steeply the top tilts between a low outer face and a high inner one (the river side); each triangle carries its
+	# own normal, so a steep one is textured from the side and not smeared. A rim joins it to the dressed faces.
+	var tris := Geometry2D.triangulate_polygon(ring)
+	for k in range(0, tris.size(), 3):
+		var wa := Vector3(ring[tris[k]].x, top[tris[k]] + CURTAIN_LIFT, ring[tris[k]].y)
+		var wb := Vector3(ring[tris[k + 1]].x, top[tris[k + 1]] + CURTAIN_LIFT, ring[tris[k + 1]].y)
+		var wc := Vector3(ring[tris[k + 2]].x, top[tris[k + 2]] + CURTAIN_LIFT, ring[tris[k + 2]].y)
+		var wn := (wb - wa).cross(wc - wa)
+		if wn.length() < 1e-6:
+			continue
+		wn = wn.normalized()
+		_ctri(wall, wa, wb, wc, wn if wn.y > 0.0 else -wn)
+	for i in n:
+		if nrm[i] == Vector2.ZERO:
+			continue
+		var j := (i + 1) % n
+		_cquad(wall, Vector3(ring[i].x, top[i] + CURTAIN_LIFT, ring[i].y), Vector3(ring[j].x, top[j] + CURTAIN_LIFT, ring[j].y),
+			Vector3(off[j].x, top[j] + CURTAIN_LIFT, off[j].y), Vector3(off[i].x, top[i] + CURTAIN_LIFT, off[i].y), Vector3.UP)
+	# outer faces: facing away from the bailey, with the wall's other face 0.8-4.5 m behind (not a broken end), or up
+	# to 8 m behind a face of 2 m or more (the bastion beside the Lady's walk, the corner towers)
+	var thick := PackedFloat32Array()
+	thick.resize(n)
+	var deep := PackedByteArray()   # faces left out only because nothing is near enough behind them
+	deep.resize(n)
+	for i in n:
+		thick[i] = 0.0
+		var d := ring[(i + 1) % n] - ring[i]
+		if nrm[i] == Vector2.ZERO or d.length() < 0.15:
+			continue
+		var mid := ring[i] + d * 0.5
+		if nrm[i].dot(mid - CASTLE_MID) <= 0.0:
+			continue
+		var from := mid - nrm[i] * 0.02
+		var to := mid - nrm[i] * BASTION_THICK
+		var best := INF
+		for j in n:
+			if j == i or nrm[j].dot(nrm[i]) > -0.5:
+				continue
+			var a := ring[j]
+			var b := ring[(j + 1) % n]
+			if a.distance_squared_to(mid) > 64.0 and b.distance_squared_to(mid) > 64.0 and a.distance_squared_to(b) < 64.0:
+				continue
+			var hit = Geometry2D.segment_intersects_segment(from, to, a, b)
+			if hit != null:
+				best = minf(best, mid.distance_to(hit))
+		if best >= 0.8 and best <= (BASTION_THICK if d.length() >= 2.0 else PARAPET_THICK):
+			thick[i] = best
+		elif best > PARAPET_THICK:
+			deep[i] = 1
+	# the short returns of a bastion, between two faces that have a parapet
+	for i in n:
+		var pv := thick[i - 1]
+		var nx := thick[(i + 1) % n]
+		if thick[i] == 0.0 and pv > 0.0 and nx > 0.0 and ring[i].distance_to(ring[(i + 1) % n]) < 2.5 and nrm[i] != Vector2.ZERO \
+				and (deep[i] == 1 or maxf(pv, nx) > PARAPET_THICK):
+			thick[i] = minf(pv, nx)
+	# runs of consecutive outer edges, each walked as one line so the merlons keep their rhythm round bends
+	var runs: Array = []
+	var cur: Array = []
+	for i in n:
+		if thick[i] > 0.0:
+			cur.append(i)
+		elif not cur.is_empty():
+			runs.append(cur)
+			cur = []
+	if not cur.is_empty():
+		if not runs.is_empty() and thick[0] > 0.0 and runs[0][0] == 0:
+			runs[0] = cur + runs[0]
+		else:
+			runs.append(cur)
+	var par := [[], []]
+	var gaps := 0
+	for run: Array in runs:
+		var s0 := PackedFloat32Array()   # where each edge starts along the run
+		var total := 0.0
+		for e: int in run:
+			s0.append(total)
+			total += off[e].distance_to(off[(e + 1) % n])
+		if total < 1.0:
+			continue
+		# embrasures left open at the climbs
+		var shut: Array = []
+		for c in CASTLE_CLIMBS:
+			for k in run.size():
+				var e: int = run[k]
+				var a := off[e]
+				var b := off[(e + 1) % n]
+				var q := Geometry2D.get_closest_point_to_segment(c, a, b)
+				if q.distance_to(c) < 2.0:
+					var s := s0[k] + a.distance_to(q)
+					shut.append(Vector2(s - CLIMB_GAP, s + CLIMB_GAP))
+					gaps += 1
+					break
+		# breast: the whole run but the embrasures at the climbs
+		var open := [Vector2(0.0, total)]
+		for g: Vector2 in shut:
+			var next := []
+			for iv: Vector2 in open:
+				if g.y <= iv.x or g.x >= iv.y:
+					next.append(iv)
+					continue
+				if g.x > iv.x:
+					next.append(Vector2(iv.x, g.x))
+				if g.y < iv.y:
+					next.append(Vector2(g.y, iv.y))
+			open = next
+		for iv: Vector2 in open:
+			_curtain_piece(par, run, s0, off, top, nrm, thick, iv.x, iv.y, CURTAIN_LIFT, CURTAIN_BREAST)
+		# merlons, centred on the run
+		var pitch := MERLON_L + CRENEL_L
+		var count := int((total + CRENEL_L) / pitch)
+		var start := (total - (count * pitch - CRENEL_L)) * 0.5
+		for m in count:
+			var a := start + m * pitch
+			var b := a + MERLON_L
+			var clear := true
+			for g: Vector2 in shut:
+				if b > g.x and a < g.y:
+					clear = false
+			if clear:
+				_curtain_piece(par, run, s0, off, top, nrm, thick, a, b, CURTAIN_LIFT + CURTAIN_BREAST, MERLON_H, true)
+	# the level landing in the open embrasure where the walk is too steep to stand on
+	_walk_ready()
+	for l: Array in _landings:
+		var inw: Vector2 = l[2]
+		var p0: Vector2 = (l[0] as Vector2) - (l[1] as Vector2) * CLIMB_GAP - inw * CURTAIN_SKIN
+		var p1: Vector2 = (l[0] as Vector2) + (l[1] as Vector2) * CLIMB_GAP - inw * CURTAIN_SKIN
+		var y0 := _walk_raw(p0 + inw * (CURTAIN_SKIN + 0.01))
+		var y1 := _walk_raw(p1 + inw * (CURTAIN_SKIN + 0.01))
+		_cslab(par, p0, p1, y0, y1, float(l[4]) - y0, float(l[4]) - y1, inw, float(l[3]) + CURTAIN_SKIN * 2.0 + 0.01)
+	var root := Node3D.new()
+	root.name = "Rochester Castle Curtain Wall"
+	var body := StaticBody3D.new()
+	body.name = "CurtainBody"
+	body.collision_layer = Layers.WORLD
+	body.collision_mask = Layers.STATIC_MASK
+	root.add_child(body)
+	var rag: Material = Landmarks.mat("rag")
+	for acc: Array in [wall, par]:
+		if (acc[0] as Array).is_empty():
+			continue
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array(acc[0])
+		arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array(acc[1])
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var mi := MeshInstance3D.new()
+		mi.mesh = am
+		mi.material_override = rag
+		mi.visibility_range_end = 1800.0
+		mi.visibility_range_end_margin = 70.0
+		root.add_child(mi)
+		var cs := CollisionShape3D.new()
+		var sh := ConcavePolygonShape3D.new()
+		sh.backface_collision = true
+		sh.set_faces(arrays[Mesh.ARRAY_VERTEX])
+		cs.shape = sh
+		body.add_child(cs)
+	root.set_meta("climb_gaps", gaps)
+	root.set_meta("runs", runs.size())
+	return root
+
+
+## How far the wall walk's inner edge stands over its outer edge at an outer-face point p (edge normal nr, wall
+## thickness th there). TileBuilder._curtain gives every corner its own ground height, so where the wall holds
+## back the bailey (the river side) the top tilts up towards the inside by up to 4 m. The parapet is raised by
+## this much, so its breast is CURTAIN_BREAST over the highest part of the walk behind it and the merlons never
+## stand lower than the walk.
+static func _curtain_rise(p: Vector2, nr: Vector2, th: float, outer_top: float) -> float:
+	var best := 0.0
+	_walk_ready()
+	if th > PARAPET_THICK:
+		th = 2.0                   # a bastion: only the walk just behind the parapet counts
+	for back: float in [th - 0.1, th * 0.5]:
+		var q := p - nr * (CURTAIN_SKIN + back)
+		var wy := _walk_raw(q)
+		if not is_nan(wy):
+			best = maxf(best, wy - CURTAIN_LIFT - outer_top)
+	return minf(best, 4.5)
+
+
+## The stretch [a, b] metres along a run of outer edges, as slabs `h` high standing `y` over the wall walk (and over
+## its inner edge where that is the higher: _curtain_rise; `raise_base` lifts the slabs' feet by it, as for the
+## merlons, otherwise their tops, as for the breast), as thick as a third of the wall (0.3-0.55 m), set back from
+## the dressed outer face. Cut every 2 m at most so the top follows the walk.
+static func _curtain_piece(acc: Array, run: Array, s0: PackedFloat32Array, off: PackedVector2Array, top: PackedFloat32Array,
+		nrm: PackedVector2Array, thick: PackedFloat32Array, a: float, b: float, y: float, h: float, raise_base := false) -> void:
+	var n := off.size()
+	for k in run.size():
+		var e: int = run[k]
+		var f := (e + 1) % n
+		var L := off[e].distance_to(off[f])
+		if L < 0.001:
+			continue
+		var lo := maxf(a, s0[k])
+		var hi := minf(b, s0[k] + L)
+		if hi - lo < 0.02:
+			continue
+		var along := (off[f] - off[e]) / L
+		var th := clampf(thick[e] * 0.3, 0.3, 0.55)
+		var cuts := maxi(1, ceili((hi - lo) / 2.0))
+		var pt := PackedVector2Array()
+		var py := PackedFloat32Array()
+		var pr := PackedFloat32Array()
+		for c in cuts + 1:
+			var t := (lerpf(lo, hi, float(c) / cuts) - s0[k]) / L
+			var q := off[e].lerp(off[f], t)
+			var ty := lerpf(top[e], top[f], t)
+			pt.append(q)
+			py.append(ty)
+			pr.append(_curtain_rise(q, nrm[e], thick[e], ty))
+		# a hair longer than the edge so neighbouring slabs close round a bend
+		pt[0] -= along * (0.04 if lo > a else 0.0)
+		pt[cuts] += along * (0.04 if hi < b else 0.0)
+		for c in cuts:
+			var b0 := py[c] + y + (pr[c] if raise_base else 0.0)
+			var b1 := py[c + 1] + y + (pr[c + 1] if raise_base else 0.0)
+			_cslab(acc, pt[c], pt[c + 1], b0, b1, h + (0.0 if raise_base else pr[c]), h + (0.0 if raise_base else pr[c + 1]),
+				-nrm[e], th, c == 0, c == cuts - 1)
 
 # ---------------------------------------------------------------------------------------- Eastgate House
 

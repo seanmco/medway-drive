@@ -382,6 +382,81 @@ static func _rect(ring: PackedVector2Array) -> Array:
 	return out
 
 
+## What plan() asks of the roads, worked out once a tile: [segs, grid, width of each road, 1 for each road no
+## house fronts onto, answers already given by point].
+static func _road_ctx(segs: PackedFloat32Array, grid: Dictionary, roads: Array) -> Array:
+	var rw := PackedFloat32Array()
+	var skip := PackedByteArray()
+	rw.resize(roads.size())
+	skip.resize(roads.size())
+	for ri in roads.size():
+		rw[ri] = 6.0
+		if roads[ri] is Array and (roads[ri] as Array).size() > 3:
+			# houses front onto streets, not the back alleys, drives, tracks and motorways behind them
+			if String(roads[ri][2]) in ["service", "track", "motorway", "motorway_link"]:
+				skip[ri] = 1
+			rw[ri] = float(roads[ri][3])
+	return [segs, grid, rw, skip, {}]
+
+
+## _road() for plan(): the same answer from the context of _road_ctx(), with plain floats in the loop over the
+## segments, the road-type test done once a road instead of on every segment (a string looked up in a new Array),
+## and each point's answer kept (a model's front is asked about two or three times). 2.0.1: with this plan() gives
+## the same plan in a little over half the time (tools/house_kit_test.gd).
+static func _road_rc(rc: Array, q: Vector2) -> Vector3:
+	var cache: Dictionary = rc[4]
+	var got = cache.get(q)
+	if got != null:
+		return got
+	var segs: PackedFloat32Array = rc[0]
+	var grid: Dictionary = rc[1]
+	var rw: PackedFloat32Array = rc[2]
+	var skip: PackedByteArray = rc[3]
+	var nseg := segs.size()
+	var nr := rw.size()
+	var best := INF
+	var out := Vector3(0, 0, -1)
+	var qx := q.x
+	var qz := q.y
+	var cx := floori(qx / GRID)
+	var cz := floori(qz / GRID)
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			var cell = grid.get(Vector2i(cx + dx, cz + dz))
+			if cell == null:
+				continue
+			for si in cell:
+				var o := int(si) * SEG
+				if o + SEG > nseg:
+					continue
+				var w := 6.0
+				var ri := int(segs[o + 4])
+				if ri >= 0 and ri < nr:
+					if skip[ri] != 0:
+						continue
+					w = rw[ri]
+				var ax := segs[o]
+				var az := segs[o + 1]
+				var bx := segs[o + 2] - ax
+				var bz := segs[o + 3] - az
+				var l2 := bx * bx + bz * bz
+				var t := 0.0
+				if l2 > 1e-12:
+					t = clampf(((qx - ax) * bx + (qz - az) * bz) / l2, 0.0, 1.0)
+				var px := ax + bx * t
+				var pz := az + bz * t
+				var dd := (px - qx) * (px - qx) + (pz - qz) * (pz - qz)
+				if dd < best:
+					# a road more than 3 m above or below the ground there (a bridge, flyover or cutting; TileBuilder
+					# keeps road heights at [5] and [6]) is not a street a house fronts onto
+					if absf((segs[o + 5] + segs[o + 6]) * 0.5 - Terrain.height(px, pz)) > 3.0:
+						continue
+					best = dd
+					out = Vector3(px, pz, w)
+	cache[q] = out
+	return out
+
+
 ## Nearest point on a car road to q within about 40 m: Vector3(x, z, carriageway width); width < 0 if none.
 static func _road(segs: PackedFloat32Array, grid: Dictionary, roads: Array, q: Vector2) -> Vector3:
 	var best := INF
@@ -424,6 +499,7 @@ static func plan(tile_res: Dictionary, footprints: Array) -> Dictionary:
 	var segs: PackedFloat32Array = tile_res.get("segs", PackedFloat32Array())
 	var grid: Dictionary = tile_res.get("grid", {})
 	var roads: Array = tile_res.get("roads", [])
+	var rc := _road_ctx(segs, grid, roads)
 	# plain Arrays while planning (a packed array taken out of a Dictionary is a copy); packed at the end
 	var res := {"inst": [], "replaced": [], "col": [], "gardens": [], "counts": {}, "why": {}}
 	for nm in MODELS:
@@ -452,7 +528,7 @@ static func plan(tile_res: Dictionary, footprints: Array) -> Dictionary:
 			_why(res, "not rectangular")
 			continue
 		var c: Vector2 = r[0]
-		var road := _road(segs, grid, roads, c)
+		var road := _road_rc(rc, c)
 		if road.z < 0.0:
 			_why(res, "no street within 40 m")
 			continue
@@ -469,17 +545,17 @@ static func plan(tile_res: Dictionary, footprints: Array) -> Dictionary:
 		var g := float(t["_g"]) * 0.1 if t.has("_g") else NAN
 		var info := [i, c, n, w, d, g]
 		if bt == "terrace" and w >= 8.6 and d >= 6.5 and d <= 14.5:
-			_row(res, info, segs, grid, roads)
+			_row(res, info, rc)
 		elif bt != "semidetached_house" and w >= 3.9 and w <= 6.0 and d >= 7.0 and d <= 14.5:
 			singles.append(info)
 		elif bt in ["semidetached_house", "house"] and w >= 5.6 and w <= 8.6 and d >= 6.5 and d <= 12.0:
 			halves.append(info)
 		elif bt in ["semidetached_house", "house"] and w >= 11.5 and w <= 16.5 and d >= 6.5 and d <= 11.5:
-			_emit(res, "semi_pair", c + n * d * 0.5, n, w, d, g, [i], segs, grid, roads)
+			_emit(res, "semi_pair", c + n * d * 0.5, n, w, d, g, [i], rc)
 		else:
 			_why(res, "size fits no model")
-	_pairs(res, singles, "terrace_pair", "victorian_house", segs, grid, roads)
-	_pairs(res, halves, "semi_pair", "", segs, grid, roads)
+	_pairs(res, singles, "terrace_pair", "victorian_house", rc)
+	_pairs(res, halves, "semi_pair", "", rc)
 	var col := PackedVector3Array()
 	for piece: PackedVector3Array in res["col"]:
 		col.append_array(piece)
@@ -493,7 +569,7 @@ static func _why(res: Dictionary, k: String) -> void:
 
 
 ## A building=terrace row: split into units of about 4.8 m, pairs first, one end house if the count is odd.
-static func _row(res: Dictionary, info: Array, segs: PackedFloat32Array, grid: Dictionary, roads: Array) -> void:
+static func _row(res: Dictionary, info: Array, rc: Array) -> void:
 	var c: Vector2 = info[1]
 	var n: Vector2 = info[2]
 	var w: float = info[3]
@@ -522,18 +598,18 @@ static func _row(res: Dictionary, info: Array, segs: PackedFloat32Array, grid: D
 		if _warm and not _mesh.has(pu[0]):
 			_why(res, "model missing (" + String(pu[0]) + ")")
 			return
-		fit = mini(fit, _fits(pu[0], pu[1], n, pu[2], d, segs, grid, roads))
+		fit = mini(fit, _fits(pu[0], pu[1], n, pu[2], d, rc))
 	if fit == FIT_NONE:
 		_why(res, "terrace row: no room")
 		return
 	for pu in plan_units:
-		_emit(res, pu[0], pu[1], n, pu[2], d, info[5], [], segs, grid, roads, fit)
+		_emit(res, pu[0], pu[1], n, pu[2], d, info[5], [], rc, fit)
 	(res["replaced"] as Array).append(info[0])
 
 
 ## Joins neighbouring footprints of one row (same facing, side by side) two by two into `pair_model`;
 ## the rest become `single_model` (or keep their generic block if that is "").
-static func _pairs(res: Dictionary, list: Array, pair_model: String, single_model: String, segs: PackedFloat32Array, grid: Dictionary, roads: Array) -> void:
+static func _pairs(res: Dictionary, list: Array, pair_model: String, single_model: String, rc: Array) -> void:
 	var cells := {}
 	for li in list.size():
 		var c: Vector2 = list[li][1]
@@ -579,12 +655,12 @@ static func _pairs(res: Dictionary, list: Array, pair_model: String, single_mode
 			var ga: float = a[5]
 			var gb: float = b[5]
 			var g := ga if is_nan(gb) else (gb if is_nan(ga) else minf(ga, gb))
-			if _emit(res, pair_model, (fa + fb) * 0.5, na, float(a[3]) + float(b[3]), (float(a[4]) + float(b[4])) * 0.5, g, [a[0], b[0]], segs, grid, roads):
+			if _emit(res, pair_model, (fa + fb) * 0.5, na, float(a[3]) + float(b[3]), (float(a[4]) + float(b[4])) * 0.5, g, [a[0], b[0]], rc):
 				used[li] = true
 				used[best] = true
 				continue
 		if single_model != "":
-			if _emit(res, single_model, ca + na * float(a[4]) * 0.5, na, a[3], a[4], a[5], [a[0]], segs, grid, roads):
+			if _emit(res, single_model, ca + na * float(a[4]) * 0.5, na, a[3], a[4], a[5], [a[0]], rc):
 				used[li] = true
 
 
@@ -601,11 +677,11 @@ static func _scale(model: String, w: float, d: float) -> Vector2:
 ## How a model fits at front-wall midpoint f: FIT_NONE (wrong size, or the house front is on the pavement),
 ## FIT_BARE (no room for its front garden: drawn without it, the street's own garden fronts take over),
 ## FIT_GARDEN (its front garden ends behind the pavement).
-static func _fits(model: String, f: Vector2, n: Vector2, w: float, d: float, segs: PackedFloat32Array, grid: Dictionary, roads: Array) -> int:
+static func _fits(model: String, f: Vector2, n: Vector2, w: float, d: float, rc: Array) -> int:
 	var s := _scale(model, w, d)
 	if s == Vector2.ZERO:
 		return FIT_NONE
-	var road := _road(segs, grid, roads, f)
+	var road := _road_rc(rc, f)
 	if road.z < 0.0:
 		return FIT_NONE
 	var gap := Vector2(road.x, road.y).distance_to(f) - road.z * 0.5 - PAVE
@@ -616,13 +692,13 @@ static func _fits(model: String, f: Vector2, n: Vector2, w: float, d: float, seg
 
 ## Adds one model at front-wall midpoint f facing n; replaces footprints `idx`. False if it does not fit.
 ## `fit` < 0: work it out here; otherwise FIT_GARDEN or FIT_BARE as already decided by the caller.
-static func _emit(res: Dictionary, model: String, f: Vector2, n: Vector2, w: float, d: float, g: float, idx: Array, segs: PackedFloat32Array, grid: Dictionary, roads: Array, fit := -1) -> bool:
+static func _emit(res: Dictionary, model: String, f: Vector2, n: Vector2, w: float, d: float, g: float, idx: Array, rc: Array, fit := -1) -> bool:
 	if _warm and not _mesh.has(model):
 		# the .glb did not load: keep the generic box rather than leave a hole
 		_why(res, "model missing (" + model + ")")
 		return false
 	if fit < 0:
-		fit = _fits(model, f, n, w, d, segs, grid, roads)
+		fit = _fits(model, f, n, w, d, rc)
 	if fit == FIT_NONE:
 		_why(res, "no room / scale (" + model + ")")
 		return false
@@ -661,7 +737,7 @@ static func _emit(res: Dictionary, model: String, f: Vector2, n: Vector2, w: flo
 	if fit == FIT_GARDEN:
 		# the model brings its own front garden and wall: note the plot from the house front to just past the back
 		# of the pavement, so TileBuilder (through bgrid) puts no second hedge or wall, tree or paving on it
-		var road := _road(segs, grid, roads, f)
+		var road := _road_rc(rc, f)
 		var reach := float(md["garden"]) * s.y
 		if road.z >= 0.0:
 			reach = maxf(reach, Vector2(road.x, road.y).distance_to(f) - road.z * 0.5 - PAVE + 0.3)

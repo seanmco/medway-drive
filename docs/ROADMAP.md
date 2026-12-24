@@ -131,6 +131,16 @@ Agreed with Gemini's review on 20 Dec 2026 (`docs/gemini/plan_2_0_0.md`). Each s
 | Police and combat | 1.5 ms CPU | Pooled police cars, at most 30 blood marks, reused ray queries |
 | Missions | 0.5 ms CPU | Steps and triggers checked a few times a second, mission characters from the pedestrian pool, at most 12 fighters at once in a brawl |
 | Menus | negligible | Hidden when not open |
+| Sound | 0.3 ms CPU | All players pooled and made at start; 8 traffic engine voices within 70 m, 3 sirens, 6 ambience beds, loops stopped when silent (`audio_test`: about 25 to 45 us a frame) |
+
+Measured in 2.0.1 (24 Dec 2026) on this laptop's RTX PRO 2000, not a 3050. Frame times are held at 60 fps by v-sync, and the time on the graphics card was not measured per system, so this does not show that the 3050 budget is met.
+
+| System | Ceiling | Measured in 2.0.1 |
+|---|---|---|
+| World | under 2,000 draw calls | Peak 1,561 on High, 1,095 on Low (whole scene); 1,458 MB of video memory on High, 978 MB on Low |
+| Traffic | 2 ms CPU | 1.0 to 3.0 ms a step in the windowed autotest with 39 to 60 cars; single steps of 4 to 8 ms seen by the traffic testers. **Not reliably inside the ceiling** |
+| Pedestrians | 2 ms CPU | Crowd tick 0.09 to 0.17 ms on average, worst 1.2 ms, in the windowed autotest with 80 walkers on Low. A worse tick of 4.5 ms was seen in a tester's run on a busy machine |
+| Everything else | see above | Not measured again in 2.0.1 |
 
 ### 1.2.0: roads right
 
@@ -251,16 +261,16 @@ and [DEV_1_4_0.md, 2.0.0 story completion](DEV_1_4_0.md#200-story-completion-21-
 The exit test is **not** met yet (no hand play-through on the three benchmark machines, no 3050 measurement), so
 2.0.0 is not ready to publish.
 
-| "What 2.0.0 means" | Status |
+| "What 2.0.0 means" | Status (2.0.1 final test, 24 Dec 2026; log: [DEV_1_4_0.md, 2.0.1](DEV_1_4_0.md#201-24-dec-2026-not-built-or-published)) |
 |---|---|
-| On foot, getting in and out of cars, pedestrians, traffic | Done: automatic tests pass (`car_entry_test`, `crowd_test`, `traffic_test`, `--onfoot`) |
+| On foot, getting in and out of cars, pedestrians, traffic | Done in the automatic tests and in pictures: Blender characters for Sam, pedestrians, crews, police on foot, ghosts and ragdolls (`figure_test`, `crowd_test`); doors open and shut round a 1.5 s get-in clip, Kit rides in the passenger seat (`car_entry_test`, `car_doors_test`); `traffic_test`, `--onfoot` pass. Not yet played by hand. Ragdoll shoulders and knees are approximate, hand props do not swing |
 | Day and night cycle | Done |
-| New menu with a settings screen | Done: rebindable actions with a clash check (`controls_test`), settings survive a restart (6 of 6) |
-| Correct landmarks, bridges and street detail in every town | Partial. The Alexandra and Railway Street junction is clean in the 21 Dec shots apart from a few small grey slivers at the kerb edges. Rochester Castle's curtain wall is still a plain untextured wall. The warehouse, Dorne House and Brice's store doors are door panels on generic mapped buildings (four-storey blocks with house windows), not their own frontages. The Wickes fascia colour and the Chatham station front still need the owner's eye |
-| Every road built and visible | Done on the drive tests (seed 1502: 64 of 64) |
-| Story mode, all fifteen missions | **Built and passing headless, not yet played by hand.** Missions 1 to 15, the epilogue and 34 side jobs (15 taxi, 7 parcel, 5 marsh, 5 ghost hunts, 2 turf runs) all pass the mission play-tester; a headless whole-story play-through from a fresh save (`story_full_test`) passes. About 350 of the new lines are still being voiced (`voice_test` fails until that run ends; subtitles show either way). Nothing has been played through in the windowed game |
-| Police, wanted level, ranged combat, blood setting, save and continue | Done headless (police chase and bust, wanted level, weapons, save and continue); car damage now shows (smoke, broken lamps, condition bar). Police look-ahead steering is untested in real streets; `police_feel_test` failed once in three runs on a 5 m/s over-cap sample |
-| Smooth play on an RTX 3050 at 1080p, 45 fps | **Not measured on a 3050.** On this laptop Low and midnight pass (60 fps, worst frame 39 and 66 ms); High passed once and failed twice with one or two frames over 100 ms (worst 161 ms) while Voice Studio was rendering on the same graphics card. Re-run with the card free before publishing |
+| New menu with a settings screen | Done: rebindable actions with a clash check (`controls_test`), settings survive a restart (8 of 8, upgrade 6 of 6), Sound tab with five sliders, credits screen |
+| Correct landmarks, bridges and street detail in every town | Partial. Fixed in 2.0.1: Rochester Castle's curtain wall (solid, with its parapet), the paving shards on the Old High Street, Railway Street's ground, two interior fronts. `road_terrain_check` lists 25 spots over 5 cm without a written reason (2,738 in 2.0.0; owner's target: zero). Still wrong: a trench inside the castle's west wall, a few pavement slivers at the Alexandra junction, scalloped grass edges by some roads, railway parapets crossing the tracks on the Strood side. The interior doors are panels on generic buildings |
+| Every road built and visible | Done on the drive tests (seed 1504: 64 of 64; the one failure in the first run was the test's own loading limit) |
+| Story mode, all fifteen missions | **Built and passing headless, not yet played by hand.** All missions and side jobs pass the mission play-tester (64 of 64); a headless whole-story play-through from a fresh save passes (180 checks); every line is voiced (529 of 529, `voice_test` passes); nobody speaks who is not there (`talk_presence_test`, 123 lines). Nothing has been played through in the windowed game |
+| Police, wanted level, ranged combat, blood setting, save and continue | Done headless; `police_feel_test` passed 5 of 5 runs (its police generator is now seeded). A police chase is seen in pictures. Police look-ahead steering is still untested by hand |
+| Smooth play on an RTX 3050 at 1080p, 45 fps | **Not measured on a 3050.** On this laptop all five 2.0.1 benchmark runs pass the 100 ms gate: 60 fps (the v-sync limit) on Low and High, worst frame 30 ms on High in three runs and 38 ms at midnight on Low, none over 50 ms |
 
 ## How the work runs from 20 Dec 2026
 

@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="VehicleSpec" format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle_spec.gd" id="1_erbgs"]
+
+[resource]
+script = ExtResource("1_erbgs")
+style_name = "fiesta"
+display_name = "Wexley Mote"
+car_class = "supermini"
+price = 900
+mass = 1150.0
+power_kw = 92.0
+efficiency = 0.72
+top_speed = 55.4
+launch_a = 4.6
+engine_n = 6200.0
+engine_litres = 1.4
+gear_tops = PackedFloat32Array(0.24, 0.41, 0.59, 0.79, 1)
+wheel_radius = 0.31
+wheel_x = 0.725
+wheel_z_front = 1.245
+wheel_z_rear = 1.245

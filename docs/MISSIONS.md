@@ -243,6 +243,17 @@ bystanders only, as in STORY_MODE).
 | `chase` | `mode`: `follow` / `catch` with `target` {`style` (a car style, or "launch" / "rib" for a boat), `paint`, `path` [[x, z] ...], `speed` m/s}, `max_dist=120`, `lose_time=8`, `lost_text`, `catch_dist=8`, `fail_text`; `escape` with `by` police \| crew \| boat, `level=2`, `crew`, `count`, `from` [x, z], `style="rib"`, `ai="ram"`, `skill`, `lose_dist=150`, `hold=5`, `catch_dist=7`, `caught_time=4`, `fail_text`, optional `x, z, radius` (a place to reach); `label`, `vehicle` | follow: stay within `max_dist` until the target reaches the end (it eases off if the player falls behind). catch: get within `catch_dist` before it gets there. escape: get `lose_dist` away from every pursuer for `hold` s (or to `x, z`; by police: until the wanted level is 0) |
 | `wanted` | `level` 0..5, `police` (true / false: police on or off for the rest of the mission) | Instant |
 | `lose_police` | `label` | Waits until the wanted level is 0 |
+
+#### Who is present when someone speaks (2.0.0)
+
+Keys any step may carry. `tools/talk_presence_test.gd` fails a `say` from anyone who is not placed, in a crew,
+switched to, the step's `passenger` or marked as a phone line.
+
+| key | on | what it does |
+|---|---|---|
+| `passenger` | any step | A cast id (e.g. `"kit"`). While the steps ask for it, that director figure rides in the player's passenger seat: it walks round and gets in when the player gets in (or is put straight into the seat if it is missing or far off, e.g. after a checkpoint restart), and gets out with the player (`car_entry.gd`) |
+| `waits_in_car` | a step with `passenger` | The passenger stays in the seat when the player gets out (story_04: Kit waits in the van) |
+| `phone` | `say` | The speaker is not there but on the phone: the line plays through the phone filter (`voice_player.gd` kind "call") |
 | `challenge` | `kind`: `no_alarms`, `not_wanted`, `take_over` (`flag`, `value`), `under_time` (`value` s), `no_damage` (`value`=35: car damage at most); `reward`, `label` | Instant. Arms an optional challenge (also as the mission's `"challenge"`). At the end each is shown as done or missed; each one met pays its `reward` as a bonus (in `last_result.bonus`, the mission's earned money and `save.side[id].challenges`) |
 ## The save (settings.gd, story save version 2)
 

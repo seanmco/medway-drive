@@ -1244,6 +1244,7 @@ func board_passenger(fig: Node3D, id := "", instant := false) -> bool:
 		return true
 	passenger = fig
 	passenger_id = id
+	fig.set("passenger_pose", true)     # figure.gd: seated with hands in the lap, not on the wheel
 	_pas_parent = fig.get_parent()
 	_pas_veh = vehicle if boat else car
 	_pas_closing = false
@@ -1321,6 +1322,8 @@ func passenger_seated() -> bool:
 
 
 func _pas_clear() -> void:
+	if passenger != null and is_instance_valid(passenger):
+		passenger.set("passenger_pose", false)
 	passenger = null
 	passenger_id = ""
 	_pas = P_NONE

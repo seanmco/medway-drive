@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="VehicleSpec" format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle_spec.gd" id="1_knf4e"]
+
+[resource]
+script = ExtResource("1_knf4e")
+style_name = "wedge"
+display_name = "Castellan V12"
+car_class = "supercar"
+price = 18000
+mass = 1600.0
+power_kw = 566.0
+top_speed = 97.0
+launch_a = 10.5
+engine_n = 15000.0
+engine_litres = 6.2
+gear_tops = PackedFloat32Array(0.24, 0.41, 0.59, 0.79, 1)
+redline_rpm = 8200.0
+idle_rpm = 1000.0
+grip = 1.45
+turn_radius = 5.9
+wheel_radius = 0.35
+wheel_x = 0.8749999999999999
+wheel_z_front = 1.35
+wheel_z_rear = 1.35

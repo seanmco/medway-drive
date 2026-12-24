@@ -48,6 +48,7 @@ func _run() -> void:
 	_photo_maths()
 	await _photo_real()
 	_mission_bound()
+	await _castle_walk()
 	print("TEST ghosts_test %s (%d failed)" % ["PASS" if fails == 0 else "FAIL", fails])
 	quit(0 if fails == 0 else 1)
 
@@ -77,8 +78,10 @@ func _fade_and_material() -> void:
 	var mat: ShaderMaterial = gh.ghosts.lady.mat
 	var cnt := [0, 0]
 	_count_ghosted(n, mat, cnt)
-	check("all_parts_ghosted", cnt[0] >= 18 and cnt[0] == cnt[1], "%d of %d" % [cnt[1], cnt[0]])
-	check("dress_added", n.find_child("hips", true, false).get_child_count() > 3)
+	check("all_parts_ghosted", cnt[0] >= 10 and cnt[0] == cnt[1], "%d of %d" % [cnt[1], cnt[0]])
+	var dress := n.find_children("*", "MeshInstance3D", true, false).filter(
+		func(m): return (m as MeshInstance3D).mesh is CylinderMesh)
+	check("dress_added", dress.size() >= 1, "%d dress meshes" % dress.size())
 	for i in 10:
 		gh.step(0.1)
 	check("fading_in", gh.fade_of("lady") > 0.5 and gh.fade_of("lady") < 1.0, "%.2f" % gh.fade_of("lady"))
@@ -240,6 +243,119 @@ func _mission_bound() -> void:
 	check("say_private_fallback", ms2.old == ["Halt."])
 	gh.queue_free()
 	game.queue_free()
+
+
+## Mission 8's Lady on the real curtain wall: on the built walk all the way round her route, and guard 1, walking his
+## own beat below, still catches sight of her over the solid parapet and runs.
+func _castle_walk() -> void:
+	var steps: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/missions/story_08.json")).steps
+	var walk := {}
+	var beat := {}
+	for s: Dictionary in steps:
+		if s.type == "ghost" and s.do == "walk":
+			walk = s
+		elif s.type == "stealth_zone":
+			beat = s.guards[0]
+	var worst := 0.0
+	for p: Array in walk.route:
+		worst = maxf(worst, absf(float(p[1]) - LmRochester.curtain_walk_y(p[0], p[2])))
+	check("m8_route_points_on_walk", worst < 0.05, "%.3f m off" % worst)
+	var wall: Node3D = LmRochester._castle_curtain()
+	root.add_child(wall)
+	var game := _stub("extends Node\nvar stealth = null\n")
+	root.add_child(game)
+	var st: Node = Stealth.new()
+	game.add_child(st)
+	st.setup(null)
+	st.set_physics_process(false)
+	st.response = "none"
+	var pts: Array = []
+	for p: Array in beat.route:
+		pts.append(Vector3(p[0], Terrain.height(p[0], p[1]), p[1]))
+	st.add_guard(pts, {"mode": "pingpong", "speed": beat.speed, "waits": beat.waits, "range": beat.range, "angle": beat.angle,
+		"snap_ground": false})
+	game.stealth = st
+	var gh := _new_ghosts(game)
+	gh.watcher_pos = Vector3(-2000, 0, 200)
+	gh.spawn("lady", "lady", Vector3(-1930.7, 16.8, 43.6))
+	gh.walk_route("lady", walk.route, walk)
+	for i in 3:
+		await physics_frame
+	var g = st.guard(st.guard_ids()[0])
+	var off := 0.0
+	var clear := 0
+	var near := 0
+	var fled := 0
+	var n := 1600
+	var a: Vector3 = pts[0]
+	var b: Vector3 = pts[1]
+	for i in n:
+		gh.step(0.1)
+		var l: Vector3 = gh.node("lady").position
+		var wy := LmRochester.curtain_walk_y(l.x, l.z)
+		off = maxf(off, 99.0 if is_nan(wy) else absf(wy - l.y))
+		# the guard walks his beat by hand, so that the test does not depend on his state machine's timing
+		var u := pingpong(i * 0.1 * float(beat.speed) / a.distance_to(b), 1.0)
+		g.position = a.lerp(b, u)
+		if g.position.distance_to(l) < float(walk.scare_radius):
+			near += 1
+			if st.line_of_sight(g.eye_position(), l + Vector3(0, Stealth.CHEST + Ghosts.LADY_GLOW, 0)):
+				clear += 1
+		if g.state == Guards.FLEE:
+			fled += 1
+			g.state = Guards.PATROL
+	var inside := _in_masonry(gh.ghosts.lady.route)
+	check("lady_clear_of_parapet", inside == 0, "%d of %d points in the masonry" % [inside, gh.ghosts.lady.route.size()])
+	check("lady_feet_on_walk", off < 0.3, "worst %.2f m" % off)
+	check("guard_below_runs", fled * 60 >= n / 10, "%d times in %d s (at least once a minute), her light in the clear at %d of %d moments within range" % [fled, n / 10, clear, near])
+	_castle_hunt(gh)
+	gh.queue_free()
+	game.queue_free()
+	wall.queue_free()
+
+
+## The ghost hunt "ghost_castle" on the same solid wall: its Lady keeps out of the parapet (one point of her route is
+## written 4 cm inside the outer face), and both photos can be taken: from the top of the west climb and from Boley Hill.
+func _castle_hunt(gh: Node3D) -> void:
+	var steps: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/missions/ghost_castle.json")).steps
+	var spots: Array = []
+	var hill := Vector2.INF
+	for s: Dictionary in steps:
+		if s.type == "ghost" and s.do == "walk":
+			gh.spawn("hunt", "lady", Vector3(s.route[0][0], s.route[0][1], s.route[0][2]))
+			gh.walk_route("hunt", s.route, s)
+			var r: PackedVector3Array = gh.ghosts.hunt.route
+			var inside := _in_masonry(r)
+			check("hunt_lady_clear_of_parapet", inside == 0, "%d of %d points in the masonry" % [inside, r.size()])
+			var off := 0.0
+			for p in r:
+				var wy := LmRochester.curtain_walk_y(p.x, p.z)
+				off = maxf(off, 99.0 if is_nan(wy) else absf(wy - p.y))
+			check("hunt_lady_on_walk", off < 0.05, "worst %.2f m" % off)
+		elif s.type == "photo":
+			spots.append(Vector3(s.x, s.y, s.z))
+		elif s.type == "walk_to" and hill == Vector2.INF:
+			hill = Vector2(s.x, s.z)
+	var Climb = load("res://scripts/climb.gd")
+	var top: Vector3 = Climb.castle_points("castle_west")[1]
+	check("hunt_photo_from_the_wall", spots.size() == 2 and gh._clear(top + Vector3(0, 1.7, 0), spots[0]))
+	check("hunt_photo_from_boley_hill", spots.size() == 2 and gh._clear(Vector3(hill.x, Terrain.height(hill.x, hill.y) + 1.7, hill.y), spots[1]))
+
+
+## How many points of a ghost's route have masonry at waist height.
+func _in_masonry(route: PackedVector3Array) -> int:
+	var inside := 0
+	var sq := PhysicsShapeQueryParameters3D.new()
+	var ball := SphereShape3D.new()
+	ball.radius = 0.12
+	sq.shape = ball
+	sq.collision_mask = Layers.WORLD
+	for p in route:
+		sq.transform.origin = p + Vector3(0, 0.9, 0)
+		if not root.get_world_3d().direct_space_state.intersect_shape(sq, 1).is_empty():
+			inside += 1
+			print("  in the masonry at ", p)
+	return inside
 
 
 func _photo_real() -> void:

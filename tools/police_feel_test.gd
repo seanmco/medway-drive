@@ -187,6 +187,9 @@ func setup_world() -> void:
 	g.add_child(pol)
 	pol.set_physics_process(false)
 	pol.setup(g)
+	# deterministic: police.gd randomizes its own generator in setup(); the test fixes it (and the global one)
+	pol._rng.seed = 20261221
+	seed(20261221)
 	pol.patrol = false
 	pol.pit_warning.connect(func(c, _s): warn_at[c.get_instance_id()] = sim_t)
 	pol.pit_struck.connect(_on_pit)

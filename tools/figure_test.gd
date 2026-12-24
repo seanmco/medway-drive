@@ -218,6 +218,8 @@ func _skinned_checks() -> void:
 	var ok_sam: bool = Figure.outfit_for({}).model == "sam"
 	var ok_lantern: bool = (Figure.outfit_for({"top": "#c8282d", "hair_style": "long"}).parts as Array).has("tracksuit_top")
 	check("cast_outfits", ok_kit and ok_sam and ok_lantern, "kit %s sam %s lantern %s" % [ok_kit, ok_sam, ok_lantern])
+	var cop: Dictionary = Figure.outfit_for({"top": "#1a2230", "legs": "#141922", "shoes": "#0b0b0c", "hair": "#2a2018", "height": 1.8})
+	check("police_outfit", (cop.parts as Array).has("hivis") and cop.model == "base", str(cop.parts))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	var lk := Figure.random_look(rng)
@@ -297,6 +299,22 @@ func _skinned_checks() -> void:
 	w.set_external_pose(false)
 	w.play("")
 	check("external_pose_channels", hy > head_y, "hand %.2f head %.2f" % [hy, head_y])
+	# the same on a figure with no prop / crouch / carry overlay running (Sam climbing, as climb.gd drives it)
+	var sam: Node3D = Figure.new()
+	world.add_child(sam)
+	sam.position = Vector3(6, 0, 8)
+	await frames(30)
+	sam.set_external_pose(true)
+	sam._c = c
+	sam._apply(0.0)
+	await frames(10)
+	var shy: float = sam.attach("hand_l").global_position.y
+	var shead: float = sam.attach("head").global_position.y
+	sam.set_external_pose(false)
+	await frames(30)
+	var shy2: float = sam.attach("hand_l").global_position.y
+	check("external_pose_no_overlay", shy > shead and shy2 < shead, "hand %.2f head %.2f, after %.2f" % [shy, shead, shy2])
+	sam.queue_free()
 	# the crowd's far stand-in mesh
 	var fk := Figure.far_key_mesh("Far_mum")
 	check("far_key_mesh", fk != null and fk.get_surface_count() == 1 and Figure.far_texture("Far_mum") != null)
@@ -304,4 +322,50 @@ func _skinned_checks() -> void:
 	w.configure(Figure.REF_LOOKS.teen)
 	await frames(5)
 	check("reconfigure_reuses_skeleton", w.skinned and _mesh_named(w, "tracksuit_top") != null and _mesh_named(w, "quilted_coat") == null)
+	# dressed a piece a frame (dress_begin / dress_step, the crowd's pool): the same figure as configure() makes
+	var same := true
+	var most := 0
+	for name in ["stocky_man", "older_woman", "mum", "worker"]:
+		var whole: Node3D = Figure.new()
+		whole.configure(Figure.REF_LOOKS[name])
+		world.add_child(whole)
+		w.dress_begin(Figure.REF_LOOKS[name])
+		var n := 1
+		while not w.dress_step():
+			n += 1
+			await process_frame
+		most = maxi(most, n)
+		if _describe(w) != _describe(whole):
+			same = false
+			print("  %s:\n    %s\n    %s" % [name, _describe(w), _describe(whole)])
+		whole.queue_free()
+	check("dressed_in_steps_same", same and most > 5, "%d steps at most" % most)
+	# a configure() that interrupts a half-done dressing leaves nothing of either look behind
+	w.dress_begin(Figure.REF_LOOKS.worker)
+	w.dress_step()
+	w.configure(Figure.REF_LOOKS.teen)
+	var teen: Node3D = Figure.new()
+	teen.configure(Figure.REF_LOOKS.teen)
+	world.add_child(teen)
+	check("dressing_interrupted", _describe(w) == _describe(teen) and w.dress_step())
+	if _describe(w) != _describe(teen): print(_describe(w), "\n---\n", _describe(teen))
+	teen.queue_free()
 	print("skinned figure: k %.3f" % hk)
+
+
+## Every mesh of a figure with its place, range and materials, as text (a held prop's scale follows the hand from
+## the first skeleton update on, so it is left out).
+func _describe(f: Node3D) -> String:
+	var out := PackedStringArray()
+	for mi in f.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m == f._bag:
+			continue
+		var mats := PackedStringArray()
+		for s in m.mesh.get_surface_count():
+			var ov := m.get_surface_override_material(s)
+			mats.append(str(ov.get_instance_id()) if ov else "-")
+		out.append("%s|%s|%s|%s|%.1f-%.1f|%s|%s" % [m.name, "figure" if m.get_parent() == f else str(m.get_parent().name), m.mesh.get_rid().get_id(), m.scale if m != f._prop else Vector3.ZERO,
+			m.visibility_range_begin, m.visibility_range_end, m.visible, ",".join(mats)])
+	out.sort()
+	return "%.3f %.3f %s\n%s" % [f.height, f.build, f.outfit, "\n".join(out)]

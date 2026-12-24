@@ -95,15 +95,12 @@ static func _c(k: Landmarks.Kit, u: float, h: float, v: float, r_top: float, r_b
 
 ## Pitched roof: ridge along u, or along v.
 static func _gable(k: Landmarks.Kit, u: float, h: float, v: float, su: float, rise: float, sv: float, col: String, along_v := false) -> void:
-	var mi := MeshInstance3D.new()
-	var pm := PrismMesh.new()
-	mi.mesh = pm
+	# shared by size: Landmarks keeps the triangles of every mesh it is given, so a new one per roof was never freed
+	var mi := Landmarks.mesh_part(Landmarks._prism_mesh(Vector3(su, rise, sv) if along_v else Vector3(sv, rise, su)))
 	mi.material_override = _m(col)
 	if along_v:
-		pm.size = Vector3(su, rise, sv)
 		mi.transform = Transform3D(k.basis(), k.at(u, h + rise * 0.5, v))
 	else:
-		pm.size = Vector3(sv, rise, su)
 		mi.transform = Transform3D(k.basis() * Basis(Vector3.UP, PI * 0.5), k.at(u, h + rise * 0.5, v))
 	k.root.add_child(mi)
 
@@ -543,6 +540,7 @@ class Quick:
 			arr[Mesh.ARRAY_NORMAL] = f.nrm
 			arr[Mesh.ARRAY_COLOR] = f.col
 			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			Landmarks.pace(Landmarks.PACE_SURFACE_US + Landmarks.PACE_VERTEX_US * f.v.size())
 			am.surface_set_material(am.get_surface_count() - 1, LmGillingham._surf_mat(i))
 		if am.get_surface_count() == 0:
 			return root
@@ -930,7 +928,7 @@ static func _me7_wall(key: String) -> Node3D:
 		wall.basis = turn
 		# the collision faces were taken before the turn: rebuild them for the turned box
 		k.shapes.resize(before)
-		var faces := Landmarks.faces_of(wall.mesh)
+		var faces := Landmarks.part_faces(wall as Landmarks.Part)
 		for f in faces.size():
 			k.shapes.append(wall.transform * faces[f])
 		var cope := _b(k, mid.x, hi, mid.y, L + 0.24, 0.12, 0.46, "gl_brick_dark")

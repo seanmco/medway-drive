@@ -987,12 +987,17 @@ static func prepare(key:String) -> Array:
 		_dress(k, hero, b, int(rec[0]), int(rec[1]), float(rec[6]) if rec.size() > 6 else -1.0)
 	return [k.groups,hero.groups]
 
+static var _unit_box:BoxMesh=null
+
+## Each batch goes to the renderer as one block of transforms: setting them one by one queued a rendering command
+## per post, beam and girder (thousands for the M2), all of which the main thread then ran in a single frame.
 static func build(key:String, prepared:Array) -> Array:
 	if prepared.is_empty(): return []
 	_materials()
 	var out:=[]
-	var box:=BoxMesh.new()
-	box.size=Vector3.ONE
+	if _unit_box==null:
+		_unit_box=BoxMesh.new()
+		_unit_box.size=Vector3.ONE
 	for i in prepared.size():
 		var groups:Dictionary=prepared[i]
 		if groups.is_empty(): continue
@@ -1002,10 +1007,20 @@ static func build(key:String, prepared:Array) -> Array:
 			var transforms:Array=groups[material]
 			var batch:=MultiMesh.new()
 			batch.transform_format=MultiMesh.TRANSFORM_3D
-			batch.mesh=box
+			batch.mesh=_unit_box
 			batch.instance_count=transforms.size()
-			for j in transforms.size():
-				batch.set_instance_transform(j,transforms[j])
+			var buf:=PackedFloat32Array()
+			buf.resize(transforms.size()*12)
+			var at:=0
+			for t:Transform3D in transforms:
+				var b:=t.basis
+				var o:=t.origin
+				buf[at]=b.x.x; buf[at+1]=b.y.x; buf[at+2]=b.z.x; buf[at+3]=o.x
+				buf[at+4]=b.x.y; buf[at+5]=b.y.y; buf[at+6]=b.z.y; buf[at+7]=o.y
+				buf[at+8]=b.x.z; buf[at+9]=b.y.z; buf[at+10]=b.z.z; buf[at+11]=o.z
+				at+=12
+			batch.buffer=buf
+			Landmarks.pace(Landmarks.PACE_SURFACE_US+0.1*transforms.size())
 			var child:=MultiMeshInstance3D.new()
 			child.multimesh=batch
 			child.material_override=Landmarks.mat(material)

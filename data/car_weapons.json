@@ -1,0 +1,37 @@
+{
+	"version": 1,
+	"_doc": "Numbers for scripts/car_weapons.gd. gun: index = fitted level (0 = none). rate shots a second, damage in car damage points (a car is wrecked at 100), heat added a shot (1.0 = overheated), cool heat lost a second once cool_wait s have passed since the last shot, reopen the heat at which an overheated gun fires again, spread in degrees (spread_hot is added at full heat), yaw_rate and pitch_rate in degrees a second, ammo the full belt. price is the whole price of that level in pounds (going up costs the difference, as scripts/tuning_ui.gd does). toughness: how many times more damage a style takes to wreck (missing = 1).",
+	"offered": ["gun"],
+	"_offered": "The parts the game has for now. Rockets, mines and the ram plate are finished but switched off: put \"rocket\", \"mine\", \"ram\" back in this list to have them again.",
+	"person_damage": 24.0,
+	"scare_radius": 40.0,
+	"_people": "person_damage: health points a shot takes from a person (the carbine's figure in scripts/weapons.gd). scare_radius: m round the car in which passers-by run from the shots.",
+	"gun": [
+		{"name": "None", "price": 0},
+		{"name": "Light roof gun", "price": 600, "model": "res://assets/models/rg_gun_1.glb", "rate": 8.0, "damage": 1.4, "heat": 0.022, "cool": 0.28, "cool_wait": 0.35, "reopen": 0.3, "spread": 0.7, "spread_hot": 0.8, "range": 120.0, "yaw_rate": 150.0, "pitch_rate": 90.0, "ammo": 300, "barrels": 1},
+		{"name": "Medium roof gun", "price": 1400, "model": "res://assets/models/rg_gun_2.glb", "rate": 10.0, "damage": 1.65, "heat": 0.018, "cool": 0.3, "cool_wait": 0.35, "reopen": 0.3, "spread": 0.6, "spread_hot": 0.7, "range": 130.0, "yaw_rate": 180.0, "pitch_rate": 110.0, "ammo": 360, "barrels": 2},
+		{"name": "Heavy roof gun", "price": 2900, "model": "res://assets/models/rg_gun_3.glb", "rate": 12.0, "damage": 2.1, "heat": 0.0155, "cool": 0.32, "cool_wait": 0.35, "reopen": 0.3, "spread": 0.55, "spread_hot": 0.6, "range": 140.0, "yaw_rate": 210.0, "pitch_rate": 130.0, "ammo": 420, "barrels": 3}
+	],
+	"pitch_min": -12.0,
+	"pitch_max": 40.0,
+	"rocket": {
+		"name": "Rocket rack", "price": 900, "model": "res://assets/models/rg_rocket.glb",
+		"ammo": 4, "cooldown": 1.6, "damage": 42.0, "splash": 24.0, "radius": 5.0,
+		"speed": 26.0, "kick": 10.0, "accel": 22.0, "top": 46.0, "turn_rate": 14.0, "seeker": 55.0, "life": 5.0,
+		"lock_range": 95.0, "lock_cone": 11.0, "lock_time": 0.7, "push": 3.5
+	},
+	"mine": {
+		"name": "Mine dropper", "price": 500, "model": "res://assets/models/rg_mine.glb",
+		"ammo": 5, "cooldown": 0.8, "damage": 48.0, "splash": 22.0, "radius": 4.5,
+		"arm": 0.9, "life": 30.0, "trigger": 1.7, "push": 3.0
+	},
+	"ram": {
+		"name": "Ram plate", "price": 350, "model": "res://assets/models/rg_ram.glb",
+		"min_speed": 4.0, "per_ms": 1.2, "deal": 2.2, "take": 0.35, "take_shots": 0.7
+	},
+	"self_share": 0.5,
+	"_roof": "Where the gun stands: style: [z, y on the body car_model.gd makes, y on the Blender body assets/models/car_<style>.glb].",
+	"roof": {"hatch": [-0.69, 1.464, 1.446], "civic": [-0.47, 1.449, 1.421], "fiesta": [-0.63, 1.503, 1.484], "golf": [-0.69, 1.513, 1.505], "wedge": [-0.61, 1.179, 1.165], "gt": [-0.57, 1.310, 1.291], "van": [-0.95, 2.148, 2.146], "suv": [-0.75, 1.703, 1.684], "estate": [-0.88, 1.494, 1.471], "hothatch": [-0.58, 1.463, 1.436], "coupe": [-0.51, 1.348, 1.317], "saloon": [-0.22, 1.459, 1.431], "pickup": [0.01, 1.781, 1.751], "city": [-0.40, 1.533, 1.504], "tuner": [-0.43, 1.328, 1.296], "mini": [-0.18, 1.359, 1.313], "smallvan": [-1.15, 1.763, 1.759]},
+	"ammo_price": {"gun": 0.4, "rocket": 40.0, "mine": 25.0},
+	"toughness": {"bus": 3.0, "van": 1.25, "suv": 1.2, "pickup": 1.2, "smallvan": 1.1, "mini": 0.85, "city": 0.9}
+}

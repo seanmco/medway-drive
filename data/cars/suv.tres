@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="VehicleSpec" format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle_spec.gd" id="1_ykdir"]
+
+[resource]
+script = ExtResource("1_ykdir")
+style_name = "suv"
+display_name = "Garrow Ridge"
+car_class = "suv"
+price = 2600
+mass = 1700.0
+power_kw = 120.0
+efficiency = 0.64
+top_speed = 54.0
+launch_a = 4.2
+engine_n = 7400.0
+engine_litres = 2.0
+gear_tops = PackedFloat32Array(0.24, 0.41, 0.59, 0.79, 1)
+redline_rpm = 4400.0
+idle_rpm = 750.0
+grip = 0.95
+wheel_radius = 0.37
+wheel_x = 0.79
+wheel_z_front = 1.37
+wheel_z_rear = 1.37
+underside_y = 0.32499999999999996

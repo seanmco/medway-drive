@@ -69,6 +69,7 @@ var game: Node = null
 var store := {}                   # the garage data when there is no missions node (tests, free roam headless)
 var wallet := 0                   # money when there is no missions node
 var is_open := false
+var _quiet_until := 0     # no focus tick before this (ms): opening or redrawing the menu moves the focus itself
 var message := ""                 # last result line shown in the menu
 var _armed := true                # opens automatically on entering the zone; re-armed on leaving it
 var _check_t := 0.0
@@ -473,6 +474,7 @@ func close_menu() -> void:
 
 func _input(e: InputEvent) -> void:
 	if is_open and e.is_action_pressed("ui_cancel"):
+		_ui("back")
 		close_menu()
 		get_viewport().set_input_as_handled()
 
@@ -515,6 +517,7 @@ func _build_ui() -> void:
 		var leave := Button.new()
 		leave.text = "Leave"
 		leave.pressed.connect(close_menu)
+		_hook(leave, "back")
 		vb.add_child(leave)
 	_refresh_ui()
 
@@ -522,6 +525,7 @@ func _build_ui() -> void:
 func _refresh_ui() -> void:
 	if _list == null:
 		return
+	_quiet_until = Time.get_ticks_msec() + 250
 	for ch in _list.get_children():
 		ch.queue_free()
 	_first_button = null
@@ -564,7 +568,31 @@ func _refresh_ui() -> void:
 func _act(err: String) -> void:
 	if err != "":
 		message = err
+		_ui("error")
 	_refresh_ui()
+
+
+## A menu sound through the game's audio manager (scripts/audio/audio_manager.gd ui(): "click", "back", "select",
+## "error"). Silent when the game has none (tests).
+func _ui(kind: String) -> void:
+	var a = game.get("audio") if game != null else null
+	if a != null and is_instance_valid(a) and a.has_method("ui"):
+		a.ui(kind)
+
+
+## Sounds for one button: kind when pressed, a tick when keyboard or pad focus moves to it. The "ui_sound" mark
+## is the one main.gd's _hook_ui_sounds leaves, so a button is never given two clicks.
+func _hook(b: BaseButton, kind := "click") -> void:
+	if b.has_meta(&"ui_sound"):
+		return
+	b.set_meta(&"ui_sound", true)
+	b.pressed.connect(_ui.bind(kind))
+	b.focus_entered.connect(_focus_tick)
+
+
+func _focus_tick() -> void:
+	if Time.get_ticks_msec() >= _quiet_until and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_ui("select")
 
 
 func _heading(t: String) -> void:
@@ -589,6 +617,7 @@ func _row(text: String, buttons: Array) -> void:
 		bt.text = b[0]
 		bt.disabled = b[1]
 		bt.pressed.connect(b[2])
+		_hook(bt)
 		hb.add_child(bt)
 		if _first_button == null and not bt.disabled:
 			_first_button = bt

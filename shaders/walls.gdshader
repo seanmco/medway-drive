@@ -6,6 +6,7 @@ shader_type spatial;
 #include "res://shaders/noise.gdshaderinc"
 
 uniform vec3 frame : source_color = vec3(0.92, 0.91, 0.88);
+global uniform float night;
 
 varying vec3 wpos;
 
@@ -51,6 +52,24 @@ void fragment() {
 	float shade=step(.20,g.x)*step(g.x,.80)*smoothstep(.14,.22,g.y)*step(g.y,.22);
 	col*=1.-.33*shade*closeup;
 	col = mix(col, frame, max(sill, bars));
+	// at night a bit under half the windows are lit, each by its own room: tungsten, warm white, through
+	// orange curtains, or the blue of a television. Kept well under 1 so a close window never clips to white;
+	// brighter near the ceiling lamp, dimmer at the sill and the reveals, and some with curtains half drawn.
+	float on = step(0.56, hash12(cell * 1.37 + floor(wpos.xz * 0.05) * 7.1 + 3.3));
+	float tone = hash12(cell + 9.1);
+	// (linear colours: a pale linear value shows as near-white on screen)
+	vec3 room = vec3(1.0, 0.4, 0.11);
+	room = mix(room, vec3(1.0, 0.56, 0.24), step(0.42, tone));
+	room = mix(room, vec3(0.9, 0.28, 0.07), step(0.74, tone));
+	room = mix(room, vec3(0.22, 0.32, 0.72), step(0.92, tone));
+	float level = mix(0.3, 0.78, fract(tone * 7.0));
+	vec2 wl = vec2((g.x - 0.24) / 0.52, (g.y - 0.28) / 0.54);
+	float fall = 0.55 + 0.45 * smoothstep(0.05, 0.95, wl.y);
+	float reveal_dim = mix(0.6, 1.0, smoothstep(0.0, 0.14, wl.x) * smoothstep(0.0, 0.14, 1.0 - wl.x));
+	float drawn = step(0.55, fract(tone * 13.0)) * (1.0 - smoothstep(0.16, 0.24, min(wl.x, 1.0 - wl.x)));
+	vec3 night_glow = room * level * fall * reveal_dim * (1.0 - 0.65 * drawn) * win * (1.0 - bars) * on * night;
+	// a window filling the view blooms paler than a far one: a little less light close to the camera
+	night_glow *= mix(1.0, 0.72, closeup);
 	float rough = mix(0.9, 0.05, win * (1.0 - bars));
 	float metal = mix(0.0, 0.2, win);
 	if (shop) {
@@ -75,10 +94,12 @@ void fragment() {
 		col=mix(col,sign*1.7,step(.91,g.y));
 		rough=mix(.86,.14,pane*(1.-frame_mask));
 		metal=.06;
-		EMISSION=interior*pane*.055;
+		EMISSION=interior*pane*.055+(vec3(1.,.62,.32)*(.12+.3*goods)+interior*1.2)*pane*(1.-frame_mask)*night*mix(.25,1.,step(.4,sr))+sign*fascia*night*2.;
+		night_glow=vec3(0.);
 	}
 	// darker at street level, like grime and shade
 	col *= mix(0.75, 1.0, smoothstep(0.0, 0.8, UV.y));
+	EMISSION += night_glow;
 	ALBEDO = col;
 	ROUGHNESS = rough;
 	METALLIC = metal;

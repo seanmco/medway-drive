@@ -457,6 +457,8 @@ func held_torch() -> Node3D:
 ## way the body faces, not the swinging arm. Runs before the torch's own _process each frame (parent first).
 func _aim_torch() -> void:
 	var t := held_torch()
+	if figure != null:
+		figure.hold_l = t != null      # the left arm comes up to hold the torch out
 	if t == null:
 		return
 	var d := clampf(wrapf(yaw - face_yaw, -PI, PI), -TORCH_SWING, TORCH_SWING)

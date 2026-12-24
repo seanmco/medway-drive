@@ -1,6 +1,28 @@
 class_name Car
 extends VehicleBody3D
 ## A hatchback on raycast suspension. Keyboard: WASD / arrows, Space handbrake. Gamepad: triggers + left stick.
+## 2.1: the handling numbers come from the style's VehicleSpec (scripts/vehicle_spec.gd, data/cars/<style>.tres)
+## and nothing else; with no mods fitted the car drives exactly as 2.0.0 (tools/vehicle_spec_test.gd).
+## Mods (scripts/vehicle_mods.gd): set_mods(state) fits an owned car's parts to this car, set_mods(null) or
+## set_style() makes it standard again. Ride height changes the suspension and adds the sill-scrape check
+## (signal scraped); turbo and nitrous run in scripts/boost.gd (signals turbo_whistle, turbo_blow_off,
+## overheated, nos_flame, nos_purge, nos_empty). For a HUD: rpm, gear, boost_psi, heat, nos_fraction,
+## nos_active, wheelspin. For the model and audio: camber, exhaust_loudness, exhaust_tone, scraping.
+## Only this class (the player's car) carries any of it: traffic cars are TrafficCar and have no mod state.
+
+const Spec = preload("res://scripts/vehicle_spec.gd")
+const Mods = preload("res://scripts/vehicle_mods.gd")
+const BoostModel = preload("res://scripts/boost.gd")
+
+## A sill or valance is touching the road: where (world), how fast the car is going (m/s), how deep (m).
+## Sent at most every SCRAPE_EVERY s while it scrapes, for sparks and the scrape sound.
+signal scraped(pos: Vector3, speed: float, depth: float)
+signal turbo_whistle(level: float)       ## 0..1, when it changes
+signal turbo_blow_off(strength: float)   ## 0..1, on lifting off with boost up
+signal overheated(on: bool)              ## stage 3 on a small engine: power cut until it cools
+signal nos_flame(on: bool)               ## nitrous flowing / stopped
+signal nos_purge()
+signal nos_empty()
 
 ## +1 when the nose points along local +Z.
 const FRONT := 1.0
@@ -51,6 +73,45 @@ var wrecked := false
 var _speeds := PackedFloat32Array()   # speed along the ground over the last DENT_WINDOW s, newest last
 var _upset_t := 0.0
 
+## 2.1: the car's numbers, and what is fitted (null: standard).
+var spec: Spec = null
+var mods: Mods = null
+var boost: BoostModel = null        # only with a turbo or a nitrous bottle fitted
+var nos_in := false                 # the "nos" action (tests set it with auto_input)
+var brake_mul := 1.0
+## For the HUD.
+var rpm := 850.0
+var gear := 0                       # 0 = first
+var boost_psi := 0.0
+var heat := 0.0                     # 0..1; at 1 the engine cuts power
+var nos_fraction := 0.0             # 0..1 of the bottle left
+var nos_active := false
+var wheelspin := 0.0                # 0..1: the driven tyres are being overpowered (nitrous at low speed)
+## For the model and the audio.
+var camber := 0.0                   # radians, negative: wheel tops lean in (lowered cars)
+var ride_drop := 0.0                # m the body sits below standard (negative: raised)
+var exhaust_loudness := 0.0         # 0 standard .. 1 straight-through
+var exhaust_tone := 0.0
+var scraping := false
+var scrape_count := 0               # scraped signals sent (tests)
+## Nitrous pushes through the driven wheels: at most NOS_LAUNCH_A m/s2 on top of the engine, and what the engine
+## and the gas ask for beyond TRACTION times the car's launch grip spins the tyres (less drive, a loose tail).
+const NOS_LAUNCH_A := 4.0
+const NOS_V_MIN := 6.0
+const TRACTION := 1.25
+const SPIN_SLIP := 0.6              # share of the driven tyres' grip lost at full wheelspin
+const SPIN_LOSS := 0.25             # share of the drive lost at full wheelspin
+## Sill scrape (lowered cars only): rays down from the underside at the sills, the floor and both valances.
+const SCRAPE_RAY := 0.3             # m: the rays start this far above the underside
+const SCRAPE_EVERY := 0.08          # s between scraped signals
+const SCRAPE_SPRING := 120.0        # m/s2 of lift per metre the body is pushed into the road
+const SCRAPE_DRAG := 2.5            # m/s2 of drag at SCRAPE_FULL depth
+const SCRAPE_FULL := 0.02           # m
+const SCRAPE_DAMAGE := 0.35         # damage points per metre scraped at SCRAPE_FULL depth
+const MIN_REST := 0.06              # m: the suspension's rest length is never set shorter (the mounts move up instead)
+var _scrape_rays: Array[RayCast3D] = []
+var _scrape_t := 0.0
+
 
 func _ready() -> void:
 	# no engine-default damping: it braked the car in proportion to speed and capped a hatchback near 40 mph.
@@ -68,16 +129,29 @@ func _ready() -> void:
 	_fit_box()
 	_build_body()
 	_make_wheels()
+	_make_scrape()
+	_make_boost()
+	# the looks of the mods (CarModel's last section): fitted parts, flame, sparks and purge. _parts is read
+	# when the signal arrives, so a new body (set_style) is followed without reconnecting.
+	CarModel.fit_mods(_parts, mods)
+	nos_flame.connect(func(on: bool) -> void: CarModel.set_flame(_parts, on))
+	turbo_blow_off.connect(func(strength: float) -> void:
+		if mods != null and (mods.turbo_stage >= 2 or mods.exhaust >= 2):
+			CarModel.pop_flame(_parts, strength))
+	scraped.connect(func(pos: Vector3, speed: float, depth: float) -> void: CarModel.sparks(_parts, pos, speed, depth))
+	nos_purge.connect(func() -> void: CarModel.purge(_parts))
 
 
 ## Godot's vehicle can leave a wheel's spin as NaN after the frozen car is moved a long way
 ## (new start, reset); a NaN wheel never recovers, so it is replaced.
-## Switch to another car from the menu.
+## Switch to another car from the menu. The new car is standard: mods belong to an owned car, so whoever
+## knows which car this is (the lock-up, the save) calls set_mods() afterwards.
 func set_style(s: String, col := Color(-1, 0, 0)) -> void:
 	if not CarModel.STYLES.has(s):
 		return
 	style = s
 	paint = col
+	mods = null
 	_apply_stats()
 	_fit_box()
 	if _body_root:
@@ -86,19 +160,170 @@ func set_style(s: String, col := Color(-1, 0, 0)) -> void:
 		_body_root = null
 	_build_body()
 	_make_wheels()
+	_make_scrape()
+	_make_boost()
+
+
+## Fit an owned car's mods to this car (null: standard again). The state is used live, not copied: the
+## nitrous left in the bottle is written back to it as it drains, so saving state.to_dict() saves the bottle.
+## After changing a field of the fitted state (the tuning menu), call set_mods(state) again.
+func set_mods(m: Mods) -> void:
+	mods = m
+	if mods != null:
+		mods.sanitise()
+	_apply_stats()
+	if not is_inside_tree():
+		return          # _ready() builds the rest
+	_make_wheels()
+	_make_scrape()
+	_make_boost()
+	CarModel.fit_mods(_parts, mods)
+
+
+## Fill the nitrous bottle; returns the seconds of gas added (the lock-up charges by it). 0 with no bottle.
+func nos_refill() -> float:
+	if mods == null:
+		return 0.0
+	var added := mods.nos_refill()
+	if boost != null:
+		boost.nos_remaining = mods.nos_remaining
+	nos_fraction = mods.nos_fraction()
+	return added
 
 
 func _apply_stats() -> void:
-	var st: Dictionary = CarModel.STYLES[style]
-	mass = st.mass
-	engine_n = st.engine
-	top_speed = st.top
+	spec = Spec.for_style(style) as Spec
+	mass = spec.mass
+	engine_n = spec.engine_n
+	top_speed = spec.top_speed
 	# real engines give roughly constant power once rolling: push = power / speed, capped at launch by
 	# what the tyres can put down. Air drag is sized so the car tops out at its real top speed.
-	power_w = float(st.get("kw", 80.0)) * 1000.0 * float(st.get("eff", 0.62))
-	launch_a = st.get("launch", 4.5)
-	drag_c = power_w / pow(top_speed, 3.0)
-	grip = st.grip
+	power_w = spec.power_w()
+	launch_a = spec.launch_a
+	drag_c = spec.drag_c()
+	grip = spec.grip
+	brake_mul = 1.0
+	camber = 0.0
+	ride_drop = 0.0
+	exhaust_loudness = 0.0
+	exhaust_tone = 0.0
+	if mods != null:
+		# the drag stays the standard car's, so more power gives more top speed; top_speed is what the
+		# gearing (rpm here and in the engine sound) and the police work to
+		power_w *= mods.base_power_mul()
+		top_speed = mods.top_speed(spec)
+		grip *= mods.grip_mul()
+		brake_mul = mods.brake_mul()
+		ride_drop = mods.drop(spec)
+		camber = deg_to_rad(mods.camber_deg(spec))
+		exhaust_loudness = mods.exhaust_loudness()
+		exhaust_tone = mods.exhaust_tone()
+	rpm = spec.idle_rpm
+	gear = 0
+
+
+## The turbo and nitrous model, only when one is fitted.
+func _make_boost() -> void:
+	if boost != null:
+		# the model being replaced says "flame off, whistle off, no longer overheated" before it goes, so
+		# nothing that listens (the flame, the sounds, the HUD) is left on by a refit in mid-flow
+		boost.reset()
+	boost = null
+	boost_psi = 0.0
+	heat = 0.0
+	nos_active = false
+	wheelspin = 0.0
+	nos_fraction = mods.nos_fraction() if mods != null else 0.0
+	if mods == null or (mods.turbo_stage <= 0 and not mods.has_nos()):
+		return
+	boost = BoostModel.new()
+	boost.setup(mods.turbo_stage, spec.is_small_engine(), mods.nos_capacity, mods.nos_remaining, mods.nos_shot_kw)
+	boost.whistle.connect(turbo_whistle.emit)
+	boost.blow_off.connect(turbo_blow_off.emit)
+	boost.overheated.connect(overheated.emit)
+	boost.nos_flame.connect(nos_flame.emit)
+	boost.nos_purge.connect(nos_purge.emit)
+	boost.nos_empty.connect(nos_empty.emit)
+
+
+## Rays under a lowered car that find the road touching its sills, floor or valances. A standard or raised
+## car has none (nothing to check, nothing to pay).
+func _make_scrape() -> void:
+	for r in _scrape_rays:
+		remove_child(r)
+		r.queue_free()
+	_scrape_rays.clear()
+	scraping = false
+	if mods == null or ride_drop <= 0.005:
+		return
+	var sx := spec.wheel_x + 0.09           # the sills, just outboard of the tyres' middles
+	var zf := spec.wheel_z_front + spec.wheel_radius + 0.25
+	var zr := spec.wheel_z_rear + spec.wheel_radius + 0.25
+	var lip := spec.underside_y + 0.05      # the valances sit a little higher than the sills
+	for p in [Vector3(-sx, spec.underside_y, 0.0), Vector3(sx, spec.underside_y, 0.0), Vector3(0.0, spec.underside_y, 0.0),
+			Vector3(0.0, lip, zf * FRONT), Vector3(0.0, lip, -zr * FRONT)]:
+		var r := RayCast3D.new()
+		r.position = (p as Vector3) + Vector3(0.0, SCRAPE_RAY, 0.0)
+		r.target_position = Vector3(0.0, -SCRAPE_RAY, 0.0)
+		r.collision_mask = collision_mask
+		r.hit_from_inside = false
+		add_child(r)
+		_scrape_rays.append(r)
+
+
+## The deepest ray that has the road inside the body: lift and drag there, damage by the metre, and the
+## scraped signal for sparks and sound.
+func _check_scrape(delta: float, spd: float) -> void:
+	var deep := 0.0
+	var at: RayCast3D = null
+	for r in _scrape_rays:
+		r.collision_mask = collision_mask     # main.gd changes the car's mask under bridges
+		if r.is_colliding():
+			var d := SCRAPE_RAY - r.global_position.distance_to(r.get_collision_point())
+			if d > deep:
+				deep = d
+				at = r
+	_scrape_t = maxf(0.0, _scrape_t - delta)
+	if at == null:
+		scraping = false
+		return
+	# scraping is sliding along the road: speed across the car's floor, so a body that only drops onto its
+	# sills (a lowered ride fitted to a standing car) is pushed back up but not damaged
+	var up := global_transform.basis.y
+	spd = (linear_velocity - up * linear_velocity.dot(up)).length()
+	scraping = spd > 0.5
+	var hit := at.get_collision_point()
+	var k := minf(1.0, deep / SCRAPE_FULL)
+	apply_force(at.get_collision_normal() * mass * SCRAPE_SPRING * deep, hit - global_position)
+	if spd > 0.5:
+		apply_central_force(-(linear_velocity - up * linear_velocity.dot(up)) / spd * mass * SCRAPE_DRAG * k)
+		damage = minf(100.0, damage + spd * delta * SCRAPE_DAMAGE * k)
+		if _scrape_t <= 0.0:
+			_scrape_t = SCRAPE_EVERY
+			scrape_count += 1
+			scraped.emit(hit, spd, deep)
+
+
+## Engine speed and gear for the HUD and the turbo: the same five-speed box as the engine sound
+## (share of top speed at the top of each gear, up at 90% of the redline, down at 38%).
+func _update_rpm(v: float, delta: float) -> void:
+	var av := absf(v)
+	var top := maxf(top_speed, 5.0)
+	var red := spec.redline_rpm
+	var last := spec.gear_tops.size() - 1
+	gear = clampi(gear, 0, last)
+	var wheel_rpm := av / (top * spec.gear_tops[gear]) * red
+	if gear < last and wheel_rpm > red * 0.9 and throttle_in > 0.05:
+		gear += 1
+	elif gear > 0 and wheel_rpm < red * 0.38:
+		gear -= 1
+	wheel_rpm = av / (top * spec.gear_tops[gear]) * red
+	var target := wheel_rpm
+	if gear == 0 and av < 3.0:
+		# the clutch slips below walking pace: the engine revs with the throttle
+		target = lerpf(wheel_rpm, maxf(wheel_rpm, spec.idle_rpm + throttle_in * (red * 0.55 - spec.idle_rpm)), 1.0 - av / 3.0)
+	target = clampf(target, spec.idle_rpm, red)
+	rpm += (target - rpm) * minf(1.0, delta * (10.0 if target > rpm else 7.0))
 
 
 ## The collision box follows the car's width, length and roof. Its underside stays 0.475 m above the
@@ -141,28 +366,45 @@ func _make_wheels() -> void:
 		remove_child(w)
 		w.queue_free()
 	wheels.clear()
-	var st: Dictionary = CarModel.STYLES[style]
-	var wz: float = st.wz
-	var wx: float = st.hw - 0.14
-	var wr: float = st.wr
-	for spec in [[-wx, wz, true], [wx, wz, true], [-wx, -wz, false], [wx, -wz, false]]:
+	var wx := spec.wheel_x
+	var wr := spec.wheel_radius
+	var mount := spec.wheel_y
+	var rest := spec.susp_rest
+	var travel := spec.susp_travel
+	var stiff := spec.susp_stiffness
+	var damp := 1.0
+	if mods != null and ride_drop != 0.0:
+		# lowered: stiffer and shorter. The body comes down by ride_drop; stiffer springs sag less, so that is
+		# taken out as well. The rest length carries what it can and the top mounts move up for the remainder
+		# (a very short rest length makes the raycast suspension unstable).
+		stiff *= mods.stiffness_mul(spec)
+		damp = mods.damping_mul(spec)
+		var cut := ride_drop + Spec.sag(spec.susp_stiffness) - Spec.sag(stiff)
+		var new_rest := maxf(MIN_REST, rest - cut)
+		mount += cut - (rest - new_rest)
+		rest = new_rest
+		travel = maxf(0.08, travel - 0.5 * maxf(ride_drop, 0.0))
+	var front_drive := spec.drive != Spec.Drive.RWD
+	var rear_drive := spec.drive != Spec.Drive.FWD
+	for wd in [[-wx, spec.wheel_z_front, true], [wx, spec.wheel_z_front, true], [-wx, -spec.wheel_z_rear, false], [wx, -spec.wheel_z_rear, false]]:
 		var w := VehicleWheel3D.new()
-		w.position = Vector3(spec[0], 0.52, spec[1] * FRONT)
-		w.use_as_steering = spec[2]
-		w.use_as_traction = not spec[2]
+		w.position = Vector3(wd[0], mount, wd[1] * FRONT)
+		w.use_as_steering = wd[2]
+		w.use_as_traction = front_drive if wd[2] else rear_drive
 		w.wheel_radius = wr
-		w.wheel_rest_length = 0.2
-		w.suspension_travel = 0.2
-		w.suspension_stiffness = 42.0
-		w.suspension_max_force = 25000.0
-		w.damping_compression = 2.2
-		w.damping_relaxation = 2.8
-		w.wheel_friction_slip = (4.6 if spec[2] else 4.2) * grip
-		w.wheel_roll_influence = 0.12
+		w.wheel_rest_length = rest
+		w.suspension_travel = travel
+		w.suspension_stiffness = stiff
+		w.suspension_max_force = spec.susp_max_force
+		w.damping_compression = spec.damp_compression * damp
+		w.damping_relaxation = spec.damp_relaxation * damp
+		w.wheel_friction_slip = (spec.front_slip if wd[2] else spec.rear_slip) * grip
+		w.wheel_roll_influence = spec.roll_influence
 		add_child(w)
 		var wm := _wheel_mesh()
 		wm.scale = Vector3.ONE * (wr / 0.34)
 		w.add_child(wm)
+		CarModel.set_camber(wm, camber, signf(float(wd[0])))   # nothing added at zero camber
 		wheels.append(w)
 
 
@@ -187,6 +429,8 @@ func repair() -> void:
 	wrecked = false
 	_speeds.clear()
 	_upset_t = 0.0
+	if boost != null:
+		boost.reset()       # cold and off boost; the nitrous left in the bottle is kept
 
 
 func _track_damage(delta: float) -> void:
@@ -214,11 +458,17 @@ func _read_input() -> void:
 	brake_in = Input.get_action_strength("brake")
 	steer_in = clampf(Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right"), -1.0, 1.0)
 	handbrake = Input.is_action_pressed("handbrake")
+	# nitrous (2.1): the action is in scripts/controls.gd once the integrator has added its row
+	nos_in = boost != null and InputMap.has_action(&"nos") and Input.is_action_pressed(&"nos")
 
 
 func _physics_process(delta: float) -> void:
 	if freeze:
 		_speeds.clear()
+		if boost != null and (boost.nos_active or boost.psi > 0.0):
+			# held still (a menu, a cutscene, a new start): the gas stops and the boost falls away
+			_step_boost(0.0, false, delta)
+			wheelspin = 0.0
 		return
 	_track_damage(delta)
 	for w in wheels:
@@ -231,6 +481,7 @@ func _physics_process(delta: float) -> void:
 		brake_in = 1.0
 		brake_hold = true
 		handbrake = true
+		nos_in = false
 	elif not auto_input:
 		_read_input()
 	var v := linear_velocity.dot(fwd())
@@ -238,12 +489,26 @@ func _physics_process(delta: float) -> void:
 	var eng := 0.0
 	var brk := 0.0
 	var braking := 0.0   # 0..1, how hard the driver is braking (for the brake assist below)
+	_update_rpm(v, delta)
+	var push := 0.0      # extra drive from the nitrous, N
+	var pmul := 1.0      # power multiplier from the turbo
+	wheelspin = 0.0
+	if boost != null:
+		_step_boost(throttle_in if (v >= -0.5 and brake_in <= 0.01) else 0.0, nos_in, delta)
+		pmul = boost.mul
+		if boost.nos_w > 0.0:
+			push = minf(boost.nos_w / maxf(v, NOS_V_MIN), mass * NOS_LAUNCH_A)
 	if throttle_in > 0.01:
 		if v < -0.5:
 			brk = 30.0 * throttle_in
 			braking = throttle_in
 		else:
-			eng = minf(mass * launch_a, power_w / maxf(v, 1.0)) * throttle_in
+			eng = minf(mass * launch_a, power_w * pmul / maxf(v, 1.0)) * throttle_in
+			if push > 0.0:
+				# the gas goes through the driven tyres: past what they can put down they spin
+				var grip_n := mass * launch_a * TRACTION
+				wheelspin = clampf((eng + push - grip_n) / grip_n, 0.0, 1.0)
+				eng = (eng + push) * (1.0 - SPIN_LOSS * wheelspin)
 	# Keep the brake applied through a stop. Release and press again to reverse.
 	if brake_in <= 0.01: reverse_ready = true
 	if brake_in > 0.01:
@@ -260,9 +525,8 @@ func _physics_process(delta: float) -> void:
 	# wide sports cars). Above walking pace the wheels turn only as far as the tyres can hold: the angle
 	# that would pull more sideways g than the grip allows is never asked for, so the car stays planted
 	# on a motorway and does not snap round. Backwards it is held to a gentler turn still.
-	var st: Dictionary = CarModel.STYLES[style]
-	var base: float = 2.0 * float(st.wz)
-	var lock := atan(base / (5.9 if style in ["wedge", "gt"] else 5.25))
+	var base := spec.wheelbase()
+	var lock := atan(base / spec.turn_radius)
 	var hold := (4.0 if v < -0.3 else 8.5 * grip)
 	var max_steer := minf(lock, atan(base * hold / maxf(spd * spd, 1.0)) * 1.15)
 	var goal := steer_in * max_steer
@@ -272,21 +536,29 @@ func _physics_process(delta: float) -> void:
 		rate *= 0.6
 	steer_angle = move_toward(steer_angle, goal, delta * rate)
 	steer_angle = clampf(steer_angle, -max_steer - 0.02, max_steer + 0.02)
+	# the drive goes to the driven wheels in equal shares (every 2.0.0 car: the rear pair)
+	var share := 0.25 if spec.drive == Spec.Drive.AWD else 0.5
+	var spin_grip := 1.0 - SPIN_SLIP * wheelspin
 	for w in wheels:
 		if w.use_as_steering:
 			w.steering = steer_angle * STEER_SIGN
 			w.brake = brk
+			if w.use_as_traction:
+				w.engine_force = eng * share
+				w.wheel_friction_slip = spec.front_slip * grip * spin_grip
 		else:
-			w.engine_force = eng * 0.5
+			w.engine_force = eng * share if w.use_as_traction else 0.0
 			w.brake = 9.0 if handbrake else brk
-			w.wheel_friction_slip = 1.3 if handbrake else 4.2 * grip
+			w.wheel_friction_slip = 1.3 if handbrake else spec.rear_slip * grip * (spin_grip if w.use_as_traction else 1.0)
+	if not _scrape_rays.is_empty():
+		_check_scrape(delta, spd)
 	apply_central_force(-linear_velocity * spd * drag_c)         # air resistance
 	if spd > 0.3 and _on_ground():
 		apply_central_force(-linear_velocity / spd * mass * 0.13)   # tyre rolling resistance, about 1.3% of weight
 	# brake assist: real cars stop at about 8 m/s2; the raycast wheels alone lock up and slide
 	if braking > 0.01 and _on_ground() and spd > 0.3:
 		var flat := linear_velocity - global_transform.basis.y * linear_velocity.dot(global_transform.basis.y)
-		apply_central_force(-flat.normalized() * mass * 7.5 * braking * clampf(spd / 2.0, 0.0, 1.0))
+		apply_central_force(-flat.normalized() * mass * 7.5 * brake_mul * braking * clampf(spd / 2.0, 0.0, 1.0))
 	elif throttle_in <= 0.01 and brake_in <= 0.01 and spd > 0.3 and spd < 1.5:
 		apply_central_force(-linear_velocity * mass * 1.5)          # roll to a stop instead of creeping
 	# keep the car from sliding sideways too freely (tyre grip the raycast model lacks)
@@ -299,6 +571,18 @@ func _physics_process(delta: float) -> void:
 		apply_torque(-up * angular_velocity.dot(up) * inertia.y * 2.2 * clampf((spd - 12.0) / 25.0, 0.0, 1.0))
 	apply_central_force(Vector3.DOWN * spd * spd * 1.0)          # a little downforce
 	CarModel.set_brake(_parts, brk > 1.0 or handbrake, 4.0)
+
+
+## One tick of the turbo and nitrous model, and its read-outs for the HUD; the bottle level goes back into
+## the mod state so a save has it.
+func _step_boost(on: float, nos: bool, delta: float) -> void:
+	boost.step(rpm / spec.redline_rpm, on, nos, delta)
+	boost_psi = boost.psi
+	heat = boost.heat
+	nos_active = boost.nos_active
+	if mods != null and mods.nos_remaining != boost.nos_remaining:
+		mods.nos_remaining = boost.nos_remaining
+		nos_fraction = boost.nos_fraction()
 
 
 func _on_ground() -> bool:

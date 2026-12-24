@@ -23,6 +23,7 @@ var sys: Traffic
 var style := "hatch"
 var route := []          # directed segments; route[0] may already be behind the car
 var s := 0.0             # distance travelled along route[0] onwards
+var _rlen := 0.0         # length of the whole route (kept by start(), _extend() and drive())
 var speed := 0.0
 var target_speed := 0.0
 var limit := 12.0
@@ -89,7 +90,13 @@ var _avoid_slow := 99.0       # speed cap from an obstacle dead ahead
 var _av_t := 0
 var _aq: PhysicsRayQueryParameters3D = null
 
+# what _brake() last set: [braking, lights on, broken, burnt, the tail material's glow afterwards]
+var _brk := []
+
 # distance level of detail: one low-poly mesh far off instead of ~40 parts
+static var _far_meshes := {}      # style -> ArrayMesh (main thread only)
+## far_mesh()'s materials (CarModel._shared names), one per surface
+const FAR_MATS := ["parked_paint", "glass", "tyre", "rim", "head_off", "tail_off", "plate_f", "plate_r"]
 var _lod: MeshInstance3D = null
 var _far := false
 
@@ -144,6 +151,9 @@ func _init(owner_sys: Traffic, col: Color, lane: int, st_name := "") -> void:
 ## Make a pooled car ready to drive again with a new colour and lane.
 func reuse(col: Color, lane: int) -> void:
 	CarModel.repaint(parts, col)
+	var cd := CarDoors.of(self)
+	if cd != null:
+		cd.close_all(true)      # car doors chain step 7: a reused car never keeps a door open
 	if _lod:
 		_lod.set_surface_override_material(0, parts.paint)
 	lane_pick = lane
@@ -195,7 +205,8 @@ static func _len(seg: Dictionary) -> float:
 
 func start(seg: Dictionary, frac: float) -> bool:
 	route = [seg]
-	s = _len(seg) * frac
+	_rlen = _len(seg)
+	s = _rlen * frac
 	if not _extend():
 		return false
 	limit = minf(sys.SPEED.get(seg.road[2], 11.0), vmax)
@@ -219,9 +230,7 @@ func start_free(pos: Vector3, dir: Vector2) -> void:
 
 ## Keep at least ~120 m of road ahead.
 func _extend() -> bool:
-	var ahead := -s
-	for seg in route:
-		ahead += _len(seg)
+	var ahead := _rlen - s
 	var guard := 0
 	while ahead < 120.0 and guard < 40:
 		guard += 1
@@ -229,7 +238,9 @@ func _extend() -> bool:
 		if n.is_empty():
 			return ahead > 8.0
 		route.append(n)
-		ahead += _len(n)
+		var L := _len(n)
+		_rlen += L
+		ahead += L
 	return true
 
 
@@ -321,19 +332,18 @@ func drive(dt: float) -> void:
 	var was := speed
 	speed = move_toward(speed, target_speed, acc * dt)
 	s += speed * dt
-	CarModel.set_brake(parts, speed < was - 0.01 or speed < 0.3, 3.5)
+	_brake(speed < was - 0.01 or speed < 0.3)
 	# drop segments well behind, add more ahead
 	while route.size() > 2 and s > _len(route[0]) + 12.0:
-		s -= _len(route[0])
+		var L0 := _len(route[0])
+		s -= L0
+		_rlen -= L0
 		var was_rb := Traffic.is_rb(route[0].road)
 		route.pop_front()
 		if was_rb and not Traffic.is_rb(route[0].road):
 			sys.rb_done += 1
 	if not _extend():
-		var left := -s
-		for seg in route:
-			left += _len(seg)
-		if left < 3.0:
+		if _rlen - s < 3.0:
 			if special:
 				mode = "stop"   # a special vehicle stays where its road ran out
 				_yaw = atan2(f2.x, f2.y)
@@ -367,10 +377,23 @@ func _place(dt: float) -> void:
 			w.rotation.x += speed * dt / wheel_r
 
 
+## Brake lights, touching the lamp material only when something changed: setting it for every car on every
+## step was 60 needless calls into the renderer.
+func _brake(on: bool) -> void:
+	var lit: bool = parts.get("lit", false)
+	var broken: bool = parts.get("broken", false)
+	var burnt: bool = parts.get("burnt", false)
+	if not _brk.is_empty() and _brk[0] == on and _brk[1] == lit and _brk[2] == broken and _brk[3] == burnt \
+			and (tail == null or tail.emission_energy_multiplier == _brk[4]):
+		return
+	CarModel.set_brake(parts, on, 3.5)
+	_brk = [on, lit, broken, burnt, tail.emission_energy_multiplier if tail else 0.0]
+
+
 func _drive_stop(dt: float) -> void:
 	var was := speed
 	speed = move_toward(speed, 0.0, acc_dn * dt)
-	CarModel.set_brake(parts, true, 3.5)
+	_brake(true)
 	if speed > 0.01 or was > 0.01:
 		_free_move(dt)
 
@@ -486,7 +509,7 @@ func _drive_chase(dt: float) -> void:
 	v = minf(v, chase_top)
 	var was := speed
 	speed = move_toward(speed, v, (acc_up * 1.8 if v > speed else 8.0) * dt)
-	CarModel.set_brake(parts, speed < was - 0.01 or speed < 0.3, 3.5)
+	_brake(speed < was - 0.01 or speed < 0.3)
 	_free_move(dt)
 
 
@@ -575,7 +598,151 @@ func _free_move(dt: float) -> void:
 
 # ---------- level of detail ----------
 
-## Far off, show one low-poly mesh (CarModel.parked_mesh, 8 draw calls) instead of the full body and
+static func has_far_mesh(st_name: String) -> bool:
+	return _far_meshes.has(st_name)
+
+
+## The same mesh as CarModel.parked_mesh(st_name), put together from arrays on the CPU (about 1 ms).
+## parked_mesh() joins its parts with SurfaceTool.append_from(), which reads each part back from the graphics
+## card (as does PrimitiveMesh.get_mesh_arrays(), hence box_arrays() and tube_arrays() here): a wait of about
+## 30 ms for each style, in the middle of a physics step. Same surfaces, vertex formats
+## and materials, so the pipelines the warm-up compiled for parked cars fit (tools/traffic_test.gd compares them).
+static func far_mesh(st_name: String) -> ArrayMesh:
+	if _far_meshes.has(st_name):
+		return _far_meshes[st_name]
+	var st: Dictionary = CarModel.spec(st_name)
+	var shell := CarModel._loft_solid(st_name, CarModel._profile(st_name, "shell"), st.get("sec_shell", CarModel.SEC_SHELL), true, 1.0, 8, 5)
+	var glass := CarModel._loft_solid(st_name, CarModel._profile(st_name, "glass"), st.get("sec_glass", CarModel.SEC_GLASS), false, 1.0, 6, 5)
+	var roof := CarModel._loft_solid(st_name, CarModel._profile(st_name, "roof"), st.get("sec_roof", CarModel.SEC_ROOF), false, 1.0, 4, 5)
+	var fit := CarModel._fittings(st_name, 1.0)
+	var tyre := tube_arrays(0.34, 0.23, 12)
+	var rim := tube_arrays(0.22, 0.235, 10)
+	var lamp := box_arrays(Vector3(0.4, 0.12, 0.06))
+	var plate := box_arrays(Vector3(0.52, 0.11, 0.02))
+	var axles: Array = []
+	var k := float(st.wr) / 0.34
+	var wx := float(st.hw) - 0.14
+	var wzr := CarModel.rear_axle(st)
+	for w in [[-wx, st.wz], [wx, st.wz], [-wx, -wzr], [wx, -wzr]]:
+		axles.append(Transform3D(Basis(Vector3.BACK, PI / 2.0).scaled(Vector3.ONE * k), Vector3(w[0], st.wr, w[1])))
+	var am := ArrayMesh.new()
+	for g in [
+		["parked_paint", _join_solids([shell, roof])],
+		["glass", _join_solids([glass])],
+		["tyre", join_arrays([[tyre, axles]])],
+		["rim", join_arrays([[rim, axles]])],
+		["head_off", join_arrays([[lamp, fit.head]])],
+		["tail_off", join_arrays([[lamp, fit.tail]])],
+		["plate_f", join_arrays([[plate, [Transform3D(Basis(), fit.plate_f)]]])],
+		["plate_r", join_arrays([[plate, [Transform3D(Basis(), fit.plate_r)]]])],
+	]:
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, g[1])
+		am.surface_set_material(am.get_surface_count() - 1, CarModel._shared(g[0]))
+	_far_meshes[st_name] = am
+	return am
+
+
+## TileBuilder.Solids as one surface's arrays. The tangents are there only to keep parked_mesh()'s vertex format.
+static func _join_solids(list: Array) -> Array:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	for s in list:
+		v.append_array(s.v)
+		n.append_array(s.n)
+		c.append_array(s.c)
+	var tg := PackedFloat32Array()
+	tg.resize(v.size() * 4)
+	tg.fill(1.0)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_NORMAL] = n
+	arr[Mesh.ARRAY_TANGENT] = tg
+	arr[Mesh.ARRAY_COLOR] = c
+	return arr
+
+
+## A BoxMesh's triangles, as [vertices, normals, indices].
+static func box_arrays(size: Vector3) -> Array:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var idx := PackedInt32Array()
+	var h := size * 0.5
+	for face in [
+		[Vector3(0, 0, 1), Vector3(-1, 1, 1), Vector3(1, 1, 1), Vector3(-1, -1, 1), Vector3(1, -1, 1)],
+		[Vector3(0, 0, -1), Vector3(1, 1, -1), Vector3(-1, 1, -1), Vector3(1, -1, -1), Vector3(-1, -1, -1)],
+		[Vector3(1, 0, 0), Vector3(1, 1, 1), Vector3(1, 1, -1), Vector3(1, -1, 1), Vector3(1, -1, -1)],
+		[Vector3(-1, 0, 0), Vector3(-1, 1, -1), Vector3(-1, 1, 1), Vector3(-1, -1, -1), Vector3(-1, -1, 1)],
+		[Vector3(0, 1, 0), Vector3(1, 1, 1), Vector3(-1, 1, 1), Vector3(1, 1, -1), Vector3(-1, 1, -1)],
+		[Vector3(0, -1, 0), Vector3(-1, -1, 1), Vector3(1, -1, 1), Vector3(-1, -1, -1), Vector3(1, -1, -1)],
+	]:
+		var b := v.size()
+		for k in 4:
+			v.append((face[k + 1] as Vector3) * h)
+			n.append(face[0])
+		idx.append_array(PackedInt32Array([b, b + 1, b + 2, b + 1, b + 3, b + 2]))
+	return [v, n, idx]
+
+
+## A CylinderMesh's triangles (radius the same all along, no rings), as [vertices, normals, indices].
+static func tube_arrays(radius: float, height: float, segs: int) -> Array:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var idx := PackedInt32Array()
+	var rim: Array[Vector3] = []
+	for i in segs + 1:
+		var a := TAU * float(i % segs) / segs
+		rim.append(Vector3(sin(a), 0.0, cos(a)))
+	for y in [height * 0.5, height * -0.5]:
+		for r in rim:
+			v.append(r * radius + Vector3(0.0, y, 0.0))
+			n.append(r)
+	for i in range(1, segs + 1):
+		var j := i + segs + 1
+		idx.append_array(PackedInt32Array([i - 1, i, j - 1, i, j, j - 1]))
+	for up in [1.0, -1.0]:
+		var c := v.size()
+		v.append(Vector3(0.0, up * height * 0.5, 0.0))
+		n.append(Vector3(0.0, up, 0.0))
+		for r in rim:
+			v.append(r * radius + v[c])
+			n.append(n[c])
+		for i in range(1, segs + 1):
+			idx.append_array(PackedInt32Array([c, c + i + 1, c + i] if up > 0.0 else [c, c + i, c + i + 1]))
+	return [v, n, idx]
+
+
+## Box and tube arrays at several places as one surface's arrays:
+## [[[vertices, normals, indices], [Transform3D (rotation and even scale), ...]], ...]. No material here has a
+## texture or a normal map: the texture places and tangents only keep parked_mesh()'s vertex format.
+static func join_arrays(list: Array) -> Array:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for part in list:
+		var a: Array = part[0]
+		for xf: Transform3D in part[1]:
+			var base := v.size()
+			v.append_array(xf * (a[0] as PackedVector3Array))
+			n.append_array(Transform3D(xf.basis.orthonormalized(), Vector3.ZERO) * (a[1] as PackedVector3Array))
+			for i in (a[2] as PackedInt32Array):
+				idx.append(base + i)
+	var tg := PackedFloat32Array()
+	tg.resize(v.size() * 4)
+	tg.fill(1.0)
+	var uv := PackedVector2Array()
+	uv.resize(v.size())
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_NORMAL] = n
+	arr[Mesh.ARRAY_TANGENT] = tg
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_INDEX] = idx
+	return arr
+
+## Far off, show one low-poly mesh (far_mesh, 8 draw calls) instead of the full body and
 ## wheels (about 40). The lamps keep this car's own materials, so lights and brakes still show.
 func set_far(far: bool) -> void:
 	if far == _far:
@@ -583,7 +750,7 @@ func set_far(far: bool) -> void:
 	_far = far
 	if far and _lod == null:
 		_lod = MeshInstance3D.new()
-		_lod.mesh = CarModel.parked_mesh(style)
+		_lod.mesh = far_mesh(style)
 		_lod.set_surface_override_material(0, parts.paint)
 		_lod.set_surface_override_material(4, parts.head)
 		_lod.set_surface_override_material(5, parts.tail)

@@ -1,0 +1,40 @@
+[gd_resource type="Resource" script_class="VehicleSpec" format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle_spec.gd" id="1_pickup"]
+
+[resource]
+script = ExtResource("1_pickup")
+style_name = "pickup"
+display_name = "Stroudley Oast"
+car_class = "pickup"
+price = 2800
+body_glb = ""
+mass = 1900.0
+power_kw = 105.0
+efficiency = 0.6
+top_speed = 45.0
+launch_a = 3.6
+engine_n = 8000.0
+engine_litres = 2.5
+drive = 2
+gears = 5
+gear_tops = PackedFloat32Array(0.24, 0.41, 0.59, 0.79, 1)
+redline_rpm = 4400.0
+idle_rpm = 750.0
+grip = 0.88
+front_slip = 4.6
+rear_slip = 4.2
+turn_radius = 6.1
+susp_rest = 0.2
+susp_travel = 0.2
+susp_stiffness = 40.0
+susp_max_force = 25000.0
+damp_compression = 2.2
+damp_relaxation = 2.8
+roll_influence = 0.14
+wheel_radius = 0.38
+wheel_x = 0.8
+wheel_y = 0.512
+wheel_z_front = 1.6
+wheel_z_rear = 1.55
+underside_y = 0.365

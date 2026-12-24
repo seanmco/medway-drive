@@ -145,9 +145,28 @@ class Flat:
 			last=nrm
 
 	## hts: optional height of each point (bridges, ramps, tunnels)
-	func ribbon(p: PackedVector2Array, w: float, col: Color, joints: bool, hts := PackedFloat32Array()) -> void:
+	## wedges (with no joints): one triangle outside each bend, from the point to the two square ends beside it,
+	## so a curved footway's outer edge is not a row of notches (2.0.1)
+	func ribbon(p: PackedVector2Array, w: float, col: Color, joints: bool, hts := PackedFloat32Array(), wedges := false) -> void:
 		var h := w * 0.5
 		var has := hts.size() == p.size()
+		if wedges and not joints:
+			# (a closed ring has a bend where its last point meets its first, too)
+			var np := p.size()
+			var ring := np > 3 and p[0].distance_to(p[np - 1]) < 0.01
+			for i in range(0 if ring else 1, np - 1):
+				var d0 := p[i] - (p[i - 1] if i > 0 else p[np - 2])
+				var d1 := p[i + 1] - p[i]
+				if d0.length() < 0.01 or d1.length() < 0.01:
+					continue
+				d0 = d0.normalized()
+				d1 = d1.normalized()
+				var cr := d0.cross(d1)
+				if absf(cr) < 0.02 or d0.dot(d1) < -0.2:
+					continue   # straight on, or doubling back
+				var sgn := -h if cr > 0.0 else h
+				var hv := hts[i] if has else 0.0
+				tri(p[i].x, p[i].y, p[i].x - d0.y * sgn, p[i].y + d0.x * sgn, p[i].x - d1.y * sgn, p[i].y + d1.x * sgn, col, hv, hv, hv)
 		for i in p.size() - 1:
 			var a := p[i]
 			var b := p[i + 1]
@@ -352,6 +371,8 @@ class Works:
 	var colli_car := PackedInt32Array()  # per collision triangle: road id + 1 if it is a car road's own driving surface, else 0
 	var car_segs := PackedFloat32Array()   # ax az bx bz ha hb half id: lanes that must stay clear
 	var car_grid := {}                     # 20 m cells -> segment indices
+	var walk_own := {}                     # owner ids of streets for walkers (highway=pedestrian)
+	var soft_own := {}                     # owner ids whose lanes leave a walkers' street whole: other walkers' streets, service roads, block paving
 	# the same lanes precomputed for the hot lookups (in_lane, merged_height), SP floats each:
 	# ax az dx dz 1/len² ha hb half id hmin hmax
 	const SP := 11
@@ -589,9 +610,40 @@ class Works:
 		var oc := PackedColorArray()
 		for ti in fl.v.size() / 3:
 			var owner: int = fl.own[ti] if ti < fl.own.size() else -1
+			if walk_own.has(owner):
+				_fit_walk(fl.v[ti * 3], fl.v[ti * 3 + 1], fl.v[ti * 3 + 2], fl.c[ti * 3], owner, fl.y, ov, oc)
+				continue
 			_fit(fl.v[ti * 3], fl.v[ti * 3 + 1], fl.v[ti * 3 + 2], fl.c[ti * 3], owner, cut, fl.y, ov, oc, 0)
 		fl.v = ov
 		fl.c = oc
+
+	## A walkers' street runs on to the middle of the road it meets, in the same layer as that road, and its
+	## paving came up through the tarmac in shards (the Old High Street by the railway bridge, 2.0.1). Where it lies
+	## in a tarmac road's lane it is cut away like a pavement; elsewhere it is only eased to the roads around it.
+	func _fit_walk(a: Vector3, b: Vector3, c: Vector3, col: Color, owner: int, ly: float, ov: PackedVector3Array, oc: PackedColorArray, depth := 0) -> void:
+		var all := cands(a, b, c, -ly, owner, BLEND)
+		var hard := PackedInt32Array()
+		for si in all:
+			if not soft_own.has(int(sp[si * SP + 8])):
+				hard.append(si)
+		if hard.is_empty():
+			_fit(a, b, c, col, owner, false, ly, ov, oc, 0)
+			return
+		if depth < 5 and maxf(a.distance_to(b), maxf(b.distance_to(c), c.distance_to(a))) > 8.0:
+			var ab := (a + b) * 0.5
+			var bc := (b + c) * 0.5
+			var ca := (c + a) * 0.5
+			_fit_walk(a, ab, ca, col, owner, ly, ov, oc, depth + 1)
+			_fit_walk(ab, b, bc, col, owner, ly, ov, oc, depth + 1)
+			_fit_walk(ca, bc, c, col, owner, ly, ov, oc, depth + 1)
+			_fit_walk(ab, bc, ca, col, owner, ly, ov, oc, depth + 1)
+			return
+		# cut first, with only the tarmac roads in the list, then ease the pieces that are left
+		var cv := PackedVector3Array()
+		var cc := PackedColorArray()
+		_fit_fine(a, b, c, _samp(a, owner, true, ly, hard), _samp(b, owner, true, ly, hard), _samp(c, owner, true, ly, hard), col, owner, true, ly, cv, cc, 0, hard)
+		for k in range(0, cv.size(), 3):
+			_fit(cv[k], cv[k + 1], cv[k + 2], col, owner, false, ly, ov, oc, 0)
 
 	func _fit(a: Vector3, b: Vector3, c: Vector3, col: Color, owner: int, cut: bool, ly: float, ov: PackedVector3Array, oc: PackedColorArray, depth: int) -> void:
 		var longest := maxf(a.distance_to(b), maxf(b.distance_to(c), c.distance_to(a)))
@@ -652,11 +704,60 @@ class Works:
 			_fit_fine(ca, bc, c, rca, rbc, rc, col, owner, cut, ly, ov, oc, depth + 1, cl)
 			_fit_fine(ab, bc, ca, rab, rbc, rca, col, owner, cut, ly, ov, oc, depth + 1, cl)
 			return
+		if cut:
+			# a piece with one or two corners in another road's lane is cut along the lane's edge (2.0.1: it
+			# used to stay or go whole by its centre, which left pavements and footways with a saw-tooth edge
+			# of 1 m triangles at every junction, and odd triangles of pavement out on the tarmac)
+			var n_in := int(ra.y + rb.y + rc.y)
+			if n_in == 1 or n_in == 2:
+				_fit_clip([a, b, c], [ra, rb, rc], n_in == 1, col, owner, ly, ov, oc, cl)
+				return
 		var m := (a + b + c) / 3.0
 		if cut and in_lane(Vector2(m.x, m.z), m.y - ly, 3.0, 3.0, 0.0, owner, cl):
 			return
 		ov.append(Vector3(a.x, ra.x, a.z)); ov.append(Vector3(b.x, rb.x, b.z)); ov.append(Vector3(c.x, rc.x, c.z))
 		oc.append(col); oc.append(col); oc.append(col)
+
+	## The part of a small triangle (corners p, sampled r) outside other roads' lanes. odd_in: one corner lies in
+	## a lane (the rest is kept, as two triangles); otherwise two do (the third corner's tip is kept).
+	func _fit_clip(p: Array, r: Array, odd_in: bool, col: Color, owner: int, ly: float, ov: PackedVector3Array, oc: PackedColorArray, cl) -> void:
+		var k := 0
+		for i in 3:
+			if ((r[i] as Vector2).y > 0.5) == odd_in:
+				k = i
+		var p0: Vector3 = p[k]
+		var p1: Vector3 = p[(k + 1) % 3]
+		var p2: Vector3 = p[(k + 2) % 3]
+		var x1 := _lane_edge(p0, p1, odd_in, owner, ly, cl)
+		var x2 := _lane_edge(p0, p2, odd_in, owner, ly, cl)
+		x1.y = _samp(x1, owner, false, ly, cl).x
+		x2.y = _samp(x2, owner, false, ly, cl).x
+		var q0 := Vector3(p0.x, (r[k] as Vector2).x, p0.z)
+		var q1 := Vector3(p1.x, (r[(k + 1) % 3] as Vector2).x, p1.z)
+		var q2 := Vector3(p2.x, (r[(k + 2) % 3] as Vector2).x, p2.z)
+		var tris: Array = [x1, q1, q2, x1, q2, x2] if odd_in else [q0, x1, x2]
+		for t in range(0, tris.size(), 3):
+			var ta: Vector3 = tris[t]
+			var tb: Vector3 = tris[t + 1]
+			var tc: Vector3 = tris[t + 2]
+			if (tb - ta).cross(tc - ta).length_squared() < 1e-8:
+				continue
+			ov.append(ta); ov.append(tb); ov.append(tc)
+			oc.append(col); oc.append(col); oc.append(col)
+
+	## Where the edge from pa to pb crosses a lane's edge (one end is in a lane, a_in says which), closed in on from
+	## the outside: the point returned lies just clear of the lane.
+	func _lane_edge(pa: Vector3, pb: Vector3, a_in: bool, owner: int, ly: float, cl) -> Vector3:
+		var t_out := 1.0 if a_in else 0.0
+		var t_in := 0.0 if a_in else 1.0
+		for it in 5:
+			var tm := (t_out + t_in) * 0.5
+			var m := pa.lerp(pb, tm)
+			if in_lane(Vector2(m.x, m.z), m.y - ly, 3.0, 3.0, 0.0, owner, cl):
+				t_in = tm
+			else:
+				t_out = tm
+		return pa.lerp(pb, t_out)
 
 	func overlaps_lower(a: Vector3, b: Vector3, c: Vector3, owner: int, cl = null) -> bool:
 		for v in [a, b, c, (a + b + c) / 3.0, (a + b) * 0.5, (b + c) * 0.5, (c + a) * 0.5]:
@@ -2228,7 +2329,7 @@ static func build(feats: Array, key := "") -> Dictionary:
 				continue
 			if not ROAD.has(hw):
 				if FOOT.has(hw):
-					flats[L_FOOT].ribbon(p, FOOT[hw], foot, false, hts)
+					flats[L_FOOT].ribbon(p, FOOT[hw], foot, false, hts, true)
 					if not is_bridge and not is_tunnel:
 						verge_lines.append(VergeLine.make(p, hts, FOOT[hw] * 0.5, FOOT[hw] * 0.5, FOOT[hw] * 0.5, LAYER_Y[L_FOOT], LAYER_Y[L_FOOT], false, true, t.get("name", hw)))
 					# a footway belongs to no car road: its decks, slopes and walls give way to every carriageway
@@ -2244,6 +2345,10 @@ static func build(feats: Array, key := "") -> Dictionary:
 				hts = lift
 			var st: Array = ROAD[hw]
 			works.owner_id += 1
+			if hw == "pedestrian" and not is_bridge and not is_tunnel:
+				works.walk_own[works.owner_id] = true
+			if hw in ["pedestrian", "service", "track", "busway"] or SURFACE.has(t.get("surface", "")):
+				works.soft_own[works.owner_id] = true
 			for li in [L_PAVE, L_MINOR, L_MAJOR, L_MARK]:
 				flats[li].owner = works.owner_id
 			var w: float = st[0]
@@ -2626,8 +2731,8 @@ static func build(feats: Array, key := "") -> Dictionary:
 		ground = _ground(int(ij[0]), int(ij[1]), verge_lines)
 		tm["ground"] = Time.get_ticks_msec() - tl
 		tl = Time.get_ticks_msec()
-		if not ground.is_empty() and not road_mask.is_empty():
-			ground["asphalt"]=_asphalt_mask(road_mask,Vector2(int(ij[0]),int(ij[1]))*1000.0)
+		if not ground.is_empty() and not (road_mask.is_empty() and (ground["paved"] as PackedInt32Array).is_empty()):
+			ground["asphalt"]=_asphalt_mask(road_mask,Vector2(int(ij[0]),int(ij[1]))*1000.0,ground["paved"])
 	tm["asphalt mask"] = Time.get_ticks_msec() - tl
 	return {"build_ms": tm, "detail":[detail.v,detail.n,detail.c],"ground": ground,"layers": layers, "walls": [walls.v, walls.n, walls.c, walls.uv], "roofs": [roofs.v, roofs.n, roofs.c], "bspans": bspans,
 		"trees": trees, "segs": segs, "roads": roads, "grid": grid, "signs": signs, "landmarks": landmarks,
@@ -3449,8 +3554,16 @@ static func _road_dist(grid: Dictionary, segs: PackedFloat32Array, q: Vector2) -
 # Exclude bridge spans so their lower roads and riverbanks remain visible.
 ## Where the tile's ground is not drawn: under tarmac at ground level. Two pixels per metre.
 ## Each road is stamped along its line with a disc of its half width (native image blits, not per-pixel script).
-static func _asphalt_mask(lines:Array,origin:Vector2) -> Image:
+## paved: runs of land-map cells [row, first column, column past the last] that are block paving (_paved_centres).
+## With any, the image keeps a second channel, read by shaders/terrain.gdshader as alpha: 0 where the ground is
+## paved, 1 elsewhere (as a one-channel image reads), so the paving needs no texture or uniform of its own.
+static func _asphalt_mask(lines:Array,origin:Vector2,paved:=PackedInt32Array()) -> Image:
 	var img:=Image.create(2000,2000,false,Image.FORMAT_LA8)
+	if not paved.is_empty():
+		var px:=2000/int(Terrain.info.get("land_n",500))
+		img.fill(Color(0,0,0,1))
+		for k in range(0,paved.size(),3):
+			img.fill_rect(Rect2i(paved[k+1]*px,paved[k]*px,(paved[k+2]-paved[k+1])*px,px),Color(0,0,0,0))
 	var stamps:={}
 	for line in lines:
 		var points:PackedVector2Array=line[0]
@@ -3479,7 +3592,8 @@ static func _asphalt_mask(lines:Array,origin:Vector2) -> Image:
 				var c:=a.lerp(b,float(k)/n)
 				if c.x< -ri or c.y< -ri or c.x>2000+ri or c.y>2000+ri: continue
 				img.blend_rect(stamp,rect,Vector2i(roundi(c.x)-ri,roundi(c.y)-ri))
-	img.convert(Image.FORMAT_R8)
+	if paved.is_empty():
+		img.convert(Image.FORMAT_R8)
 	return img
 ## Town centres where the map leaves the ground blank (no land use) are paved, not grass: Rochester High Street
 ## (Street View, Oct 2026) and Strood's High Street, North Street and Commercial Road (Street View and the
@@ -3488,20 +3602,26 @@ const PAVED_CENTRES := [[Vector2(-1908, -148), Vector2(-1570, 448), 22.0],
 	[Vector2(-2140, -385), Vector2(-2420, -630), 30.0], [Vector2(-2420, -630), Vector2(-2590, -655), 30.0],
 	[Vector2(-2395, -880), Vector2(-2411, -645), 25.0], [Vector2(-2299, -513), Vector2(-2600, -547), 25.0],
 	# Chatham High Street (pedestrian part, Military Road to the Brook)
-	[Vector2(-573, 698), Vector2(-500, 711), 16.0], [Vector2(-500, 711), Vector2(-455, 733), 16.0], [Vector2(-455, 733), Vector2(-336, 807), 16.0],
-	[Vector2(-336, 807), Vector2(-246, 888), 16.0], [Vector2(-246, 888), Vector2(-119, 997), 16.0],
+	# (24 m either side since 2.0.1: 16 m left a strip of unpaved ground along the shopfronts)
+	[Vector2(-573, 698), Vector2(-500, 711), 24.0], [Vector2(-500, 711), Vector2(-455, 733), 24.0], [Vector2(-455, 733), Vector2(-336, 807), 24.0],
+	[Vector2(-336, 807), Vector2(-246, 888), 24.0], [Vector2(-246, 888), Vector2(-119, 997), 24.0],
 	# Gillingham High Street (pedestrian part, Canterbury Street to Skinner Street)
 	[Vector2(926, 153), Vector2(959, 198), 14.0], [Vector2(959, 198), Vector2(998, 248), 14.0], [Vector2(998, 248), Vector2(1039, 284), 14.0],
-	[Vector2(1039, 284), Vector2(1100, 302), 14.0], [Vector2(1100, 302), Vector2(1199, 331), 14.0], [Vector2(1199, 331), Vector2(1276, 351), 14.0]]
+	[Vector2(1039, 284), Vector2(1100, 302), 14.0], [Vector2(1100, 302), Vector2(1199, 331), 14.0], [Vector2(1199, 331), Vector2(1276, 351), 14.0],
+	# Chatham, Railway Street (pedestrian part, High Street to the end of the block paving; 2.0.1)
+	[Vector2(-430, 747), Vector2(-481, 827), 14.0]]
 
-static func _paved_centres(px: PackedByteArray, i: int, j: int, ln: int) -> void:
+## Returns the cells it paints as runs [row, first column, column past the last], for the terrain shader to draw
+## as block paving (through _asphalt_mask) instead of with the grass and soil detail of open ground.
+static func _paved_centres(px: PackedByteArray, i: int, j: int, ln: int) -> PackedInt32Array:
+	var runs := PackedInt32Array()
 	var cell := 1000.0 / ln
 	var o := Vector2(i * 1000.0, j * 1000.0)
 	for zn in PAVED_CENTRES.size():
 		var zone: Array = PAVED_CENTRES[zn]
 		# Rochester and Strood: pale grey; Chatham: darker grey; Gillingham: red-brown (Street View, Gemini)
 		var pc := [151, 146, 137]
-		if zn >= 10:
+		if zn >= 10 and zn < 16:
 			pc = [146, 108, 94]   # Gillingham: red-brown herringbone
 		elif zn >= 5:
 			pc = [118, 116, 113]  # Chatham: mid-grey blocks with darker bands
@@ -3515,18 +3635,29 @@ static func _paved_centres(px: PackedByteArray, i: int, j: int, ln: int) -> void
 		var z0 := clampi(floori(lo.y / cell), 0, ln)
 		var z1 := clampi(ceili(hi.y / cell), 0, ln)
 		for zi in range(z0, z1):
+			var run := -1
 			for xi in range(x0, x1):
 				var k := zi * ln + xi
-				# the town centres are mapped as retail land, which is painted over here; elsewhere only blanks
-				if px[k * 4 + 3] != 0 and zn < 5:
-					continue
 				var q := o + Vector2((xi + 0.5) * cell, (zi + 0.5) * cell)
-				if q.distance_to(Geometry2D.get_closest_point_to_segment(q, a, b)) > w:
+				# the town centres are mapped as retail land, which is painted over here; elsewhere only blanks
+				# (and what an earlier zone has already paved)
+				var on: bool = q.distance_to(Geometry2D.get_closest_point_to_segment(q, a, b)) <= w
+				if on and px[k * 4 + 3] != 0 and zn < 5:
+					on = px[k * 4] == pc[0] and px[k * 4 + 1] == pc[1] and px[k * 4 + 2] == pc[2]
+				if not on:
+					if run >= 0:
+						runs.append_array(PackedInt32Array([zi, run, xi]))
+						run = -1
 					continue
+				if run < 0:
+					run = xi
 				px[k * 4] = pc[0]
 				px[k * 4 + 1] = pc[1]
 				px[k * 4 + 2] = pc[2]
 				px[k * 4 + 3] = 255
+			if run >= 0:
+				runs.append_array(PackedInt32Array([zi, run, x1]))
+	return runs
 
 
 static func _ground(i: int, j: int, lines: Array = []) -> Dictionary:
@@ -3564,6 +3695,7 @@ static func _ground(i: int, j: int, lines: Array = []) -> Dictionary:
 	var raw := Terrain.land(i, j)
 	var ln := int(Terrain.info.get("land_n", 500))
 	var img: Image = null
+	var paved := PackedInt32Array()
 	if raw.size() == ln * ln:
 		var px := PackedByteArray()
 		px.resize(ln * ln * 4)
@@ -3573,10 +3705,10 @@ static func _ground(i: int, j: int, lines: Array = []) -> Dictionary:
 			px[k * 4 + 1] = int(c.g * 255.0)
 			px[k * 4 + 2] = int(c.b * 255.0)
 			px[k * 4 + 3] = 0 if raw[k] == 0 else 255
-		_paved_centres(px, i, j, ln)
+		paved = _paved_centres(px, i, j, ln)
 		img = Image.create_from_data(ln, ln, false, Image.FORMAT_RGBA8, px)
 		img.generate_mipmaps()
-	return {"near": near, "mid": mid, "far": far, "faces": faces, "land": img}
+	return {"near": near, "mid": mid, "far": far, "faces": faces, "land": img, "paved": paved}
 
 
 ## Ground meeting the roads flush (owner's request 4, 20 Dec 2026; checked by tools/road_terrain_check.gd).
@@ -3586,8 +3718,10 @@ static func _ground(i: int, j: int, lines: Array = []) -> Dictionary:
 const VG_FULL := 5.0
 const VG_BLEND := 6.0
 const VG_CORE_MAX := 1.5   # the verge is not raised or lowered more than this to meet the edge
-const VG_BAND := 0.5     # the stitching strip lies level with the edge this far out ...
-const VG_SLOPE := 1.5    # ... then runs to the ground over this
+const VG_DROP := 0.045     # the fitted grid lies this far below the surface it meets: the strip covers the step
+const VG_SINK := 0.003     # the strip's level band lies this far under the edge (1 cm before 2.0.1)
+const VG_BAND := 0.6     # the stitching strip lies level with the edge this far out (the check looks 0.5 m out) ...
+const VG_SLOPE := 1.4    # ... then runs to the ground over this
 const VG_STEP := 2.0     # metres between the strip's stations
 ## false: the raw survey ground, as before 2.0.0 (tools/road_terrain_check.gd --baseline)
 static var fit_verges := true
@@ -3738,8 +3872,9 @@ class VergeIndex:
 		return out
 
 	## Nearest edge among cands to q, leaving out any that runs through origin along dir (the same edge carried on): x its distance (negative inside that surface), y the height of that surface's
-	## edge there, z 1 when q lies in an embankment's or a cutting's reach instead.
-	func edge_in(cands: PackedInt32Array, q: Vector2, origin: Vector2, dir := Vector2.ZERO) -> Vector3:
+	## edge there, z 1 when q lies in an embankment's or a cutting's reach instead, z 2 when the nearest edge is
+	## line own's (another stretch of the asking line itself).
+	func edge_in(cands: PackedInt32Array, q: Vector2, origin: Vector2, dir := Vector2.ZERO, own := -1) -> Vector3:
 		var best := Vector3(INF, 0.0, 0.0)
 		for k in range(0, cands.size(), 2):
 			var lj := cands[k]
@@ -3748,11 +3883,16 @@ class VergeIndex:
 			var a := l.p[sj]
 			var ab := l.p[sj + 1] - a
 			var l2 := ab.length_squared()
-			var t := 0.0 if l2 < 1e-6 else clampf((q - a).dot(ab) / l2, 0.0, 1.0)
+			var tr := 0.0 if l2 < 1e-6 else (q - a).dot(ab) / l2
+			var t := clampf(tr, 0.0, 1.0)
 			var d := (a + ab * t).distance_to(q)
 			if kinds[lj][sj] != 0:
 				if d < reach[lj][sj] + 0.02:
 					return Vector3(-1.0, 0.0, 1.0)
+				continue
+			# past the square end of a line there is neither its surface nor an edge to meet (2.0.1: the ground
+			# round a dead end, and inside the bend before a short last stretch, was taken for that stretch's)
+			if (tr > 1.0 and sj == l.p.size() - 2) or (tr < 0.0 and sj == 0):
 				continue
 			var right := ab.cross(q - a) > 0.0
 			var r := maxf(l.outer.y if right else l.outer.x, l.half)
@@ -3767,8 +3907,42 @@ class VergeIndex:
 				dd = -1.0
 			if dd < best.x:
 				var oe: float = l.outer.y if right else l.outer.x
-				best = Vector3(dd, lerpf(l.h[sj], l.h[sj + 1], t) + (l.y_out if oe > l.half + 0.01 else l.y_in), 0.0)
+				best = Vector3(dd, lerpf(l.h[sj], l.h[sj + 1], t) + (l.y_out if oe > l.half + 0.01 else l.y_in), 2.0 if lj == own else 0.0)
 		return best
+
+	## How far q is from the nearest surface edge among cands (negative inside one), whatever runs through it;
+	## -1 if any of them is an embankment or a cutting (their reach is not an edge to measure to).
+	func clearance(cands: PackedInt32Array, q: Vector2) -> float:
+		var best := INF
+		for k in range(0, cands.size(), 2):
+			var lj := cands[k]
+			var sj := cands[k + 1]
+			if kinds[lj][sj] != 0:
+				return -1.0
+			var l: VergeLine = lines[lj]
+			var a := l.p[sj]
+			var ab := l.p[sj + 1] - a
+			var l2 := ab.length_squared()
+			var t := 0.0 if l2 < 1e-6 else clampf((q - a).dot(ab) / l2, 0.0, 1.0)
+			best = minf(best, (a + ab * t).distance_to(q) - maxf(l.outer.y if ab.cross(q - a) > 0.0 else l.outer.x, l.half))
+		return best
+
+	## covered_in(), but which: the place in cands of the first pair that covers q, or -1.
+	func covered_by(cands: PackedInt32Array, li: int, q: Vector2) -> int:
+		for k in range(0, cands.size(), 2):
+			var lj := cands[k]
+			if lj == li:
+				continue
+			var sj := cands[k + 1]
+			var l: VergeLine = lines[lj]
+			var a := l.p[sj]
+			var b := l.p[sj + 1]
+			var r: float = reach[lj][sj]
+			if kinds[lj][sj] == 0:
+				r = maxf(l.outer.y if (b - a).cross(q - a) > 0.0 else l.outer.x, l.half)
+			if Geometry2D.get_closest_point_to_segment(q, a, b).distance_to(q) < r - 0.1:
+				return k
+		return -1
 
 	## covered() over a candidates() list, other lines only, leaving out any whose edge runs through origin along dir.
 	func covered_in(cands: PackedInt32Array, li: int, q: Vector2, origin := Vector2(INF, INF), dir := Vector2.ZERO) -> bool:
@@ -3891,6 +4065,10 @@ static func _fit_ground(i: int, j: int, lines: Array, h0: PackedFloat32Array) ->
 	cap.resize(n * n)
 	cap.fill(INF)
 	var core := cap.duplicate()
+	var lim := cap.duplicate()
+	# a grid vertex up to this far beyond the level verge still has a share in the ground over the stitching
+	# strip's band (it is a corner of a 5 m cell that reaches it): see lim below
+	var lim_r := res * 1.4142 + VG_BAND
 	for l: VergeLine in lines:
 		var kk := l.kinds()
 		var wide := maxf(l.outer.x, l.outer.y)
@@ -3921,18 +4099,31 @@ static func _fit_ground(i: int, j: int, lines: Array, h0: PackedFloat32Array) ->
 					var k := gz * n + gx
 					if dist <= outer:
 						# under the surface: below it, never through it
-						var under := hc + l.y_out - 0.03
+						var under := hc + l.y_out - VG_DROP
 						if dist <= l.half:
-							under = hc - 0.05 if l.masked else hc + l.y_in - 0.03
+							under = hc - 0.05 if l.masked else hc + l.y_in - VG_DROP
 						cap[k] = minf(cap[k], under)
 						continue
 					var edge := dist - outer
-					var target := hc + (y_edge_r if right else y_edge_l) - 0.02
+					var target := hc + (y_edge_r if right else y_edge_l) - VG_DROP
+					if edge < lim_r:
+						# the share this vertex can have in the ground over the band, at most, and so what it may
+						# stand above the edge by without the ground there rising through the strip (2.0.1: vertices
+						# just past the level verge, on a bank or lifted towards a higher road, did)
+						# (not where the survey stands well above this edge, a bank: see VG_CORE_MAX)
+						var share := 2.0 * (1.0 - (edge - VG_BAND) / (res * 1.4142))
+						var top_k := target + (0.0 if share >= 1.0 else 0.03 / maxf(share, 0.02))
+						if h0[k] - top_k <= VG_CORE_MAX:
+							lim[k] = minf(lim[k], top_k)
 					if edge <= VG_FULL:
 						# the verge: level with the edge, and below every other edge it is also the verge of
 						# (where two roads or a road and its footway lie at different heights the stitching strips
-						# run from one to the other over it)
-						core[k] = minf(core[k], target)
+						# run from one to the other over it). An edge the ground there stands or falls well away
+						# from (a bank, a drop to a lower street) is left out: the stitching strip runs down or up to
+						# the ground from its band, and the vertex is free to meet a nearer level (2.0.1: one such
+						# edge used to rule out every other, and the vertex then drifted towards roads further off)
+						if absf(target - h0[k]) <= VG_CORE_MAX:
+							core[k] = minf(core[k], target)
 						continue
 					var w := 1.0 - smoothstep(0.0, 1.0, clampf((edge - VG_FULL) / VG_BLEND, 0.0, 1.0))
 					# ground far off the road's height there (a drop to the river, a wall) is left to fade back
@@ -3962,15 +4153,16 @@ static func _fit_ground(i: int, j: int, lines: Array, h0: PackedFloat32Array) ->
 			var lx := clampi(int((k % n) * res / lres), 0, ln - 1)
 			var lz := clampi(int((k / n) * res / lres), 0, ln - 1)
 			if land[lz * ln + lx] == water:
-				h[k] = minf(h0[k], cap[k])
+				# never raised; lowered where it would stand over a surface, a level verge or a strip's band
+				h[k] = minf(minf(h0[k], cap[k]), minf(lim[k], core[k]))
 				continue
-		# the verge level with the edge, unless the ground there stands or falls well away from it (a bank, a
-		# drop to a lower street): the stitching strip then runs down or up to it from the band
-		if core[k] < INF and absf(core[k] - h0[k]) <= VG_CORE_MAX:
+		# the verge level with the edge
+		if core[k] < INF:
 			h[k] = core[k]
 		elif den[k] > 1e-6:
 			h[k] = lerpf(h0[k], num[k] / den[k], mw[k])
-		h[k] = minf(h[k], cap[k])
+		# no higher than a nearby edge allows, and never through a surface
+		h[k] = minf(h[k], minf(lim[k], cap[k]))
 	return h
 
 
@@ -3996,61 +4188,164 @@ static func _verge_strips(h: PackedFloat32Array, i: int, j: int, lines: Array, n
 			var a := l.p[s]
 			var b := l.p[s + 1]
 			var L := a.distance_to(b)
-			if L < 0.5:
+			if L < 0.05:
 				continue
 			var u := (b - a) / L
 			# every stretch whose surface or works come near this one's verges, on either side
-			var cands := index.candidates(li, s, maxf(l.outer.x, l.outer.y) + reach_max + 0.5)
+			# (as far as the corner of a wedge outside a bend reaches, which is further than the strip itself)
+			var cands := index.candidates(li, s, (maxf(l.outer.x, l.outer.y) + reach_max) * 1.4143 + 0.5)
 			for side: float in [-1.0, 1.0]:
 				var outer: float = l.outer.x if side < 0.0 else l.outer.y
-				var y_edge := l.y_out if outer > l.half + 0.01 else l.y_in
+				var pav := outer > l.half + 0.01
+				var y_edge := l.y_out if pav else l.y_in
 				var nrm := Vector2(-u.y, u.x) * side
+				var along_v := Vector2(nrm.y, -nrm.x)
 				# the candidates on this side only
-				var side_c := index.candidates_side(cands, a, b, nrm, outer + reach_max + 0.5)
+				var side_w := index.candidates_side(cands, a, b, nrm, outer + reach_max + 0.5)
+				if pav and not side_w.is_empty():
+					# a pavement is mitred round a bend, so its edge cuts the corner inside the square outline the
+					# index keeps for each stretch: the stretches of this line just round the corner are not in the
+					# strip's way (those further along it, the other leg of a hairpin or a loop, are)
+					var keep := PackedInt32Array()
+					for k in range(0, side_w.size(), 2):
+						var sj := side_w[k + 1]
+						if side_w[k] == li and absi(sj - s) <= 4:
+							var between := 0.0
+							for m in range(mini(s, sj) + 1, maxi(s, sj)):
+								between += l.p[m].distance_to(l.p[m + 1])
+							if between < 2.0 * outer + 4.0:
+								continue
+						keep.append(side_w[k])
+						keep.append(sj)
+					side_w = keep
+				var side_c := side_w
+				# the two ends follow the drawn surface's edge round each joint (2.0.1): square ends lapped over each
+				# other inside every bend, at different heights on a hill, and left a pavement's mitred corner open
+				var e0 := _strip_end(l, s, false, side, nrm, outer, y_edge, pav, kk[s - 1] if s > 0 else 0, L)
+				var e1 := _strip_end(l, s, true, side, nrm, outer, y_edge, pav, kk[s + 1] if s + 2 < l.p.size() else 0, L)
+				# the part of the stretch between the two ends (all of it but inside a bend)
+				var ta: float = float(e0[5]) / L
+				var tb: float = 1.0 - float(e1[5]) / L
+				if tb - ta < 0.02:
+					continue
+				if not pav:
+					# inside a bend the next stretch of the line is a surface to meet like any other: the strip stops
+					# on the bisector, halfway between the two edges' heights, where that stretch's own strip stops
+					for o: int in [s - 1, s + 1]:
+						if o < 0 or o >= l.p.size() - 1 or kk[o] != 0:
+							continue
+						var wv := (l.p[o] - a) if o < s else (l.p[o + 1] - b)
+						if nrm.dot(wv) > 0.02 * wv.length():
+							if side_c == side_w:
+								side_c = side_w.duplicate()
+							side_c.append(li)
+							side_c.append(o)
 				var sta := func(t: float) -> Array:
-					return _strip_station(h, i, j, index, side_c, li, s, l, outer, y_edge, nrm, t, rect)
-				var ts := PackedFloat32Array()
+					if t <= 0.0:
+						return _strip_station(h, i, j, index, side_c, li, s, l, y_edge, e0[0], e0[1], e0[2], along_v, e0[3], e0[4], rect)
+					if t >= 1.0:
+						return _strip_station(h, i, j, index, side_c, li, s, l, y_edge, e1[0], e1[1], e1[2], along_v, e1[3], e1[4], rect)
+					var top := lerpf(l.h[s], l.h[s + 1], t) + y_edge
+					if pav:
+						# a pavement's edge runs straight from one mitred corner to the next, and the strip fans
+						# from one corner's direction to the next's, so the strips of two stretches never lap
+						return _strip_station(h, i, j, index, side_c, li, s, l, y_edge, (e0[0] as Vector2).lerp(e1[0], t), (e0[1] as Vector2).lerp(e1[1], t), (e0[2] as Vector2).lerp(e1[2], t), along_v, top, top, rect)
+					var tt := lerpf(ta, tb, t)
+					var c := a.lerp(b, tt)
+					top = lerpf(l.h[s], l.h[s + 1], tt) + y_edge
+					return _strip_station(h, i, j, index, side_c, li, s, l, y_edge, c + nrm * (outer - 0.05), c + nrm * outer, nrm, along_v, top, top, rect)
 				var first: Array = sta.call(0.0)
 				var last: Array = sta.call(1.0)
-				var steps := maxi(1, ceili(L / VG_STEP))
-				if side_c.is_empty() and steps > 1 and not first.is_empty() and not last.is_empty():
-					# nothing near: the two ends do, unless the ground under the strip's outer edge bends between them
-					var mid: Array = sta.call(0.5)
-					if not mid.is_empty() and absf((mid[2] as Vector3).y - ((first[2] as Vector3).y + (last[2] as Vector3).y) * 0.5) < 0.02:
+				var steps := maxi(1, ceili(L * (tb - ta) / VG_STEP))
+				if steps == 1 and (first.is_empty() or last.is_empty()) and L > 0.3:
+					# a short stretch with no strip at an end (under another surface there): look between
+					steps = 2
+				if side_w.is_empty() and steps > 1:
+					# nothing near but the line's own next stretch: the two ends do, unless the ground under the
+					# strip's outer edge bends between them (where an end is cut short inside a bend, the stations
+					# that follow the cut are found from the two ends, below)
+					var g0 := a + nrm * (outer + reach_max)
+					var g1 := b + nrm * (outer + reach_max)
+					var gm := (g0 + g1) * 0.5
+					if absf(Terrain.mesh_height(h, i, j, gm.x, gm.y) - (Terrain.mesh_height(h, i, j, g0.x, g0.y) + Terrain.mesh_height(h, i, j, g1.x, g1.y)) * 0.5) < 0.02:
 						steps = 1
 				var seq: Array = []
 				var prev: Array = []
 				var prev_t := 0.0
+				# closes in on where the strip has to stop or start between a station that has one and one that has
+				# not, so it is not a whole station short: [t, station] of the last that has one
+				var close_in := func(ok_t: float, bad_t: float, ok: Array) -> Array:
+					for it in 4:
+						var mt := (ok_t + bad_t) * 0.5
+						var st: Array = sta.call(mt)
+						if st.is_empty():
+							bad_t = mt
+						else:
+							ok_t = mt
+							ok = st
+					return [ok_t, ok]
 				for k in steps + 1:
 					var t := float(k) / steps
 					var cur: Array = first if k == 0 else (last if k == steps else sta.call(t))
 					if k > 0 and cur.is_empty() != prev.is_empty():
-						# close in on where the strip has to stop or start, so it is not a whole station short
-						var ok_t := prev_t if cur.is_empty() else t
-						var bad_t := t if cur.is_empty() else prev_t
-						var ok: Array = []
-						for it in 4:
-							var mt := (ok_t + bad_t) * 0.5
-							var st: Array = sta.call(mt)
-							if st.is_empty():
-								bad_t = mt
-							else:
-								ok_t = mt
-								ok = st
 						if cur.is_empty():
-							if not ok.is_empty():
-								seq.append(ok)
+							var r: Array = close_in.call(prev_t, t, prev)
+							if r[0] > prev_t:
+								_strip_refine(sta, prev_t, prev, r[0], r[1], seq, 0, nrm, true)
+								seq.append(r[1])
 							seq.append([])
-						elif not ok.is_empty():
+						else:
+							var r: Array = close_in.call(t, prev_t, cur)
 							seq.append([])
-							seq.append(ok)
+							if r[0] < t:
+								seq.append(r[1])
+								_strip_refine(sta, r[0], r[1], t, cur, seq, 0, nrm, true)
+					elif k > 0 and cur.is_empty() and (t - prev_t) * L * (tb - ta) > 0.6:
+						# none at either station: a short strip may still lie between them (a footway that comes out
+						# from under a street's pavement and goes under the next surface within two metres). Not
+						# where both lie well under the same stretch of another line, or two that follow each other.
+						var mt := 0.0
+						var sm: Array = []
+						var k0 := index.covered_by(side_c, li, a.lerp(b, lerpf(ta, tb, prev_t)) + nrm * outer)
+						var k1 := index.covered_by(side_c, li, a.lerp(b, lerpf(ta, tb, t)) + nrm * outer) if k0 >= 0 else -1
+						var same: bool = k0 >= 0 and k1 >= 0 and side_c[k0] == side_c[k1] and absi(side_c[k0 + 1] - side_c[k1 + 1]) <= 1
+						for f: float in ([] if same else [0.5, 0.25, 0.75]):
+							mt = lerpf(prev_t, t, f)
+							sm = sta.call(mt)
+							if not sm.is_empty():
+								break
+						if not sm.is_empty():
+							var r0: Array = close_in.call(mt, prev_t, sm)
+							var r1: Array = close_in.call(mt, t, sm)
+							seq.append([])
+							if r0[0] < mt:
+								seq.append(r0[1])
+								_strip_refine(sta, r0[0], r0[1], mt, sm, seq, 0, nrm, true)
+							seq.append(sm)
+							if r1[0] > mt:
+								_strip_refine(sta, mt, sm, r1[0], r1[1], seq, 0, nrm, true)
+								seq.append(r1[1])
+							seq.append([])
 					elif k > 0 and not cur.is_empty():
 						# where the strip's reach changes along the stretch (it meets another surface part of the way)
-						# put stations between, so its outline follows rather than cutting across that surface
-						_strip_refine(sta, prev_t, prev, t, cur, seq, 0)
+						# put stations between, so its outline follows rather than cutting across that surface; and
+						# next to an end that runs to a point inside a bend, where it widens from nothing
+						_strip_refine(sta, prev_t, prev, t, cur, seq, 0, nrm, (k == 1 and float(e0[5]) > 0.0) or (k == steps and float(e1[5]) > 0.0))
 					seq.append(cur)
 					prev = cur
 					prev_t = t
+				# outside a bend the surface has its round joint: a wedge at the joint's height carries the strip on
+				# from its square end to the bisector, where the next stretch's wedge meets it
+				if (e0.size() > 6 and not first.is_empty()) or (e1.size() > 6 and not last.is_empty()):
+					# the wedge's corner lies further out than the stretch's own strip: every stretch near is asked
+					if e0.size() > 6 and not first.is_empty():
+						var w0 := _strip_station(h, i, j, index, cands, li, s, l, y_edge, e0[6], e0[7], e0[8], along_v, e0[9], e0[10], rect)
+						if not w0.is_empty():
+							seq.insert(0, w0)
+					if e1.size() > 6 and not last.is_empty():
+						var w1 := _strip_station(h, i, j, index, cands, li, s, l, y_edge, e1[6], e1[7], e1[8], along_v, e1[9], e1[10], rect)
+						if not w1.is_empty():
+							seq.append(w1)
 				# side -1 runs the other way round: flip its triangles so they face up as the grid's do (the terrain
 				# shader is double-sided and turns a back face's normal down, which lit it as if from below)
 				_strip_emit(seq, v, nr, uv, idx, h, i, j, side < 0.0)
@@ -4060,72 +4355,191 @@ static func _verge_strips(h: PackedFloat32Array, i: int, j: int, lines: Array, n
 	near[3] = idx
 
 
-## One station of a stitching strip, t along stretch s of line li: [inner, middle, outer] points, or [] where none
+## One end of the stitching strip of stretch s of line l on one side (at_end: at its far point), where the drawn
+## surface's edge turns at the joint with the next stretch: [inner point, edge point, direction outwards (scaled so
+## that one unit is a metre square to the stretch), edge height, height of the level band, metres of the stretch
+## left without a strip at this end], and, outside a bend of a road or footway with no pavement, six more for the
+## wedge that carries the strip on from the square end to the bisector.
+##  - a pavement (Flat.verge) is mitred at every point of the line, along the normal of the chord between the two
+##    neighbouring points, unscaled, at the point's own height: the strip's end lies on that corner;
+##  - a carriageway or footway (Flat.ribbon) is square-ended quads, with a round joint on roads: the strip ends
+##    square too. Outside a bend the wedge covers the joint; inside one the two quads lap over each other, and
+##    the strip ends at the corner where the two edges cross (kk_o: what the next stretch is built as, L: this
+##    stretch's length), cut on the way there where it meets the next stretch (_verge_strips).
+static func _strip_end(l: VergeLine, s: int, at_end: bool, side: float, nrm: Vector2, outer: float, y_edge: float, pav: bool, kk_o := 0, L := INF) -> Array:
+	var vi := s + 1 if at_end else s
+	var o := s + 1 if at_end else s - 1
+	var v := l.p[vi]
+	var top := l.h[vi] + y_edge
+	var sq := [v + nrm * (outer - 0.05), v + nrm * outer, nrm, top, top, 0.0]
+	if o < 0 or o >= l.p.size() - 1:
+		return sq
+	var oa := l.p[o]
+	var ob := l.p[o + 1]
+	var ol := oa.distance_to(ob)
+	if ol < 0.01:
+		return sq
+	var n1 := Vector2(-(ob - oa).y, (ob - oa).x) / ol * side
+	if pav:
+		var ch := l.p[vi + 1] - l.p[vi - 1]
+		if ch.length() < 0.001:
+			return sq
+		var bd := Vector2(-ch.y, ch.x).normalized() * side
+		var pc := 0.5 * (bd.dot(nrm) + bd.dot(n1))
+		if pc < 0.5:
+			return sq
+		return [v + bd * (outer - 0.05), v + bd * outer, bd / maxf(pc, 0.7), top, top, 0.0]
+	var m := nrm + n1
+	if m.length() < 1e-3:
+		return sq
+	m = m.normalized()
+	var cs := m.dot(nrm)
+	# a bend so slight that the two square ends part or lap by less than a quarter of a metre at the strip's
+	# outer edge is left square (most joints of a drawn curve: a wedge or a corner at each would double the
+	# strip's triangles for nothing that shows)
+	var tn := sqrt(maxf(1.0 / (cs * cs) - 1.0, 0.0))
+	if 2.0 * (outer + VG_BAND + VG_SLOPE) * tn < 0.25:
+		return sq
+	# along the other stretch, away from the joint: it turns away from this side outside the bend
+	var w := (ob - v) if at_end else (oa - v)
+	if nrm.dot(w) < 0.0:
+		if cs >= 0.7072:
+			var ms := m / cs
+			sq.append_array([v + m * ((outer - 0.05) * cs), v + ms * outer, ms, top, top, 0.0])
+		return sq
+	# inside the bend: the strip ends where this edge runs under the next stretch's, short of the joint by `cut`
+	if kk_o != 0 or cs < 0.3:
+		return sq
+	var cut := outer * tn
+	if cut > L * 0.9 or cut > ol * 0.9:
+		return sq
+	var c := v + (l.p[s] - v).normalized() * cut if at_end else v + (l.p[s + 1] - v).normalized() * cut
+	var hc := _prof_at(l, s, c) + y_edge
+	return [c + nrm * (outer - 0.05), c + nrm * outer, nrm, hc, hc, cut]
+
+## Height of line l's centre profile on stretch s beside q.
+static func _prof_at(l: VergeLine, s: int, q: Vector2) -> float:
+	var a := l.p[s]
+	var d := l.p[s + 1] - a
+	var l2 := d.length_squared()
+	var t := 0.0 if l2 < 1e-6 else clampf((q - a).dot(d) / l2, 0.0, 1.0)
+	return lerpf(l.h[s], l.h[s + 1], t)
+
+
+## One station of a stitching strip of stretch s of line li: [inner, middle, outer] points, or [] where none
 ## belongs (the edge under another surface, the strip running onto one or into an embankment, or off the tile).
-static func _strip_station(h: PackedFloat32Array, i: int, j: int, index: VergeIndex, cands: PackedInt32Array, li: int, s: int, l: VergeLine, outer: float, y_edge: float, nrm: Vector2, t: float, rect: Rect2) -> Array:
-	var c := l.p[s].lerp(l.p[s + 1], t)
-	var along := Vector2(nrm.y, -nrm.x)
-	var top := lerpf(l.h[s], l.h[s + 1], t) + y_edge
-	var p_in := c + nrm * (outer - 0.05)
+## p_in: the inner point, just inside the surface's edge; e: the point on the edge; d: the direction outwards (one
+## unit a metre square to the stretch); along: the stretch's direction; top: the edge's height; top_mid: the
+## height the level band keeps (NAN: the stretch's own profile beside the band's outer point).
+static func _strip_station(h: PackedFloat32Array, i: int, j: int, index: VergeIndex, cands: PackedInt32Array, li: int, s: int, l: VergeLine, y_edge: float, p_in: Vector2, e: Vector2, d: Vector2, along: Vector2, top: float, top_mid: float, rect: Rect2) -> Array:
 	if not rect.has_point(p_in):
 		return []
 	var reach := VG_BAND + VG_SLOPE
 	var y_end := NAN
+	var cut_own := false
+	if cands.size() > 6:
+		# only the stretches whose edges come near this station's own line out from the edge (with three or
+		# fewer, sorting them out costs as much as asking them all)
+		cands = index.candidates_ray(cands, p_in, e + d * reach, reach)
 	if not cands.is_empty():
-		# only the stretches whose edges come near this station's own line out from the edge
-		cands = index.candidates_ray(cands, p_in, c + nrm * (outer + reach), reach)
-	if not cands.is_empty():
-		if index.covered_in(cands, li, p_in, c + nrm * outer, along):
+		if index.covered_in(cands, li, p_in, e, along):
 			return []
 		# out along the line until a point lies nearer another surface's edge than this one's: the strips of the
 		# two meet there, on the line halfway between the edges, at the height halfway between them
-		var march := 0.25
+		var march := 0.5
+		# (no nearer than half way to the nearest of those edges: the steps before that are not looked at)
+		var clear := index.clearance(cands, e)
+		if clear > 1.5:
+			march = floorf(clear) * 0.5
 		while march <= VG_BAND + VG_SLOPE + 0.01:
-			var ed := index.edge_in(cands, c + nrm * (outer + march), c + nrm * outer, along)
-			if ed.z > 0.0:
-				return []   # an embankment or a cutting: its own works meet the road
-			if ed.x <= march:
-				var lo := march - 0.25
+			var ed := index.edge_in(cands, e + d * march, e, along, li)
+			if ed.z == 1.0 or ed.x <= march:
+				var lo := march - 0.5
 				var hi := march
 				var y_o := ed.y
-				for it in 3:
+				var own := ed.z == 2.0
+				var works := ed.z == 1.0
+				for it in 4:
 					var md := (lo + hi) * 0.5
-					var em := index.edge_in(cands, c + nrm * (outer + md), c + nrm * outer, along)
-					if em.z > 0.0 or em.x <= md:
+					var em := index.edge_in(cands, e + d * md, e, along, li)
+					if em.z == 1.0 or em.x <= md:
 						hi = md
-						if em.z <= 0.0:
+						works = em.z == 1.0
+						if not works:
 							y_o = em.y
+							own = em.z == 2.0
 					else:
 						lo = md
+				if works:
+					# an embankment or a cutting of another stretch: its own earth meets the ground there. The
+					# strip stops at its foot, on the ground (2.0.1: it used to be left out altogether, leaving
+					# a road that passes within 2 m of a bank with no strip on that side); none where the edge
+					# itself lies in the works
+					if lo < 0.06:
+						return []
+					reach = lo
+					break
 				reach = hi
 				y_end = lerpf(top, y_o, 0.5)
+				cut_own = own
 				break
-			march += 0.25
+			march += 0.5
 	if reach < 0.06:
-		return []
+		# the strip runs to a point where two edges cross (a junction's corner, the inside of a bend): none past
+		# it, where this edge lies under the other surface
+		if is_nan(y_end) or index.edge_in(cands, e, e, along, li).x < -0.02:
+			return []
 	# level with the edge for VG_BAND where there is room, then on to the ground or the meeting line
 	var mid_off := VG_BAND if reach >= VG_BAND + 0.25 else reach * 0.5
-	var p_mid := c + nrm * (outer + mid_off)
-	var p_out := c + nrm * (outer + reach)
+	var p_mid := e + d * mid_off
+	var p_out := e + d * reach
 	if not rect.has_point(p_out):
 		return []
+	if is_nan(top_mid):
+		top_mid = _prof_at(l, s, p_mid) + y_edge
+	if cut_own:
+		# another stretch of this line, inside a bend: the strip keeps its own shape (level, then down to the
+		# ground) and is cut short on the bisector, where the other stretch's strip is cut too. On a hill the two
+		# differ in height there, as the two lapped surfaces do.
+		var far := e + d * (VG_BAND + VG_SLOPE)
+		var y_far := Terrain.mesh_height(h, i, j, far.x, far.y)
+		if reach > VG_BAND + 0.05:
+			p_mid = e + d * VG_BAND
+			return [Vector3(p_in.x, top - 0.005, p_in.y), Vector3(p_mid.x, top_mid - VG_SINK, p_mid.y), Vector3(p_out.x, lerpf(top_mid - VG_SINK, y_far, (reach - VG_BAND) / VG_SLOPE), p_out.y)]
+		# all of it level: the middle point next to the outer one, so that between this station and one that
+		# reaches further the level band keeps its width as far as it can
+		p_mid = e + d * (reach * 0.96)
+		return [Vector3(p_in.x, top - 0.005, p_in.y), Vector3(p_mid.x, top_mid - VG_SINK, p_mid.y), Vector3(p_out.x, top_mid - VG_SINK, p_out.y)]
 	var y_out := Terrain.mesh_height(h, i, j, p_out.x, p_out.y) if is_nan(y_end) else y_end - 0.01
-	var y_mid := top - 0.01 if is_nan(y_end) or reach >= VG_BAND + 0.25 else lerpf(top, y_end, 0.5) - 0.01
+	var y_mid := top_mid - VG_SINK if is_nan(y_end) or reach >= VG_BAND + 0.25 else lerpf(top_mid, y_end, 0.5) - 0.01
 	return [Vector3(p_in.x, top - 0.005, p_in.y), Vector3(p_mid.x, y_mid, p_mid.y), Vector3(p_out.x, y_out, p_out.y)]
 
-static func _strip_refine(sta: Callable, t0: float, s0: Array, t1: float, s1: Array, seq: Array, depth: int) -> void:
-	var r0 := Vector2(s0[0].x, s0[0].z).distance_to(Vector2(s0[2].x, s0[2].z))
-	var r1 := Vector2(s1[0].x, s1[0].z).distance_to(Vector2(s1[2].x, s1[2].z))
-	if absf(r0 - r1) < 0.3 or depth >= 3:
+
+## Stations between two where the strip's reach changes. probe: look at the middle even if the two ends reach as
+## far as each other (next to where a strip starts or stops its reach can swell and shrink again between them).
+static func _strip_refine(sta: Callable, t0: float, s0: Array, t1: float, s1: Array, seq: Array, depth: int, nrm: Vector2, probe := false) -> void:
+	# the reach measured square to the stretch (a station on a bisector is longer for the same reach)
+	var r0 := (Vector2(s0[2].x, s0[2].z) - Vector2(s0[0].x, s0[0].z)).dot(nrm)
+	var r1 := (Vector2(s1[2].x, s1[2].z) - Vector2(s1[0].x, s1[0].z)).dot(nrm)
+	# (always where one end reaches less than the level band's width and the other more: a station near where
+	# the band reaches its full width keeps it level up to there)
+	var band := depth < 3 and (r0 - VG_BAND - 0.1) * (r1 - VG_BAND - 0.1) < 0.0 and absf(r0 - r1) > 0.3
+	if depth >= 4 or (absf(r0 - r1) < 0.3 and not probe and not band):
 		return
 	var tm := (t0 + t1) * 0.5
 	var sm: Array = sta.call(tm)
 	if sm.is_empty():
 		seq.append([])
 		return
-	_strip_refine(sta, t0, s0, tm, sm, seq, depth + 1)
+	# nothing to add where the strip runs straight from one station to the other: its reach and the heights of
+	# its middle and outer points half way are the means of the two ends'
+	var rm := (Vector2(sm[2].x, sm[2].z) - Vector2(sm[0].x, sm[0].z)).dot(nrm)
+	if not band and absf(rm - (r0 + r1) * 0.5) < 0.04 and absf((sm[2] as Vector3).y - ((s0[2] as Vector3).y + (s1[2] as Vector3).y) * 0.5) < 0.02 \
+			and absf((sm[1] as Vector3).y - ((s0[1] as Vector3).y + (s1[1] as Vector3).y) * 0.5) < 0.01:
+		return
+	_strip_refine(sta, t0, s0, tm, sm, seq, depth + 1, nrm, probe)
 	seq.append(sm)
-	_strip_refine(sta, tm, sm, t1, s1, seq, depth + 1)
+	_strip_refine(sta, tm, sm, t1, s1, seq, depth + 1, nrm, probe)
 
 
 ## Adds a strip's stations ([] breaks it) to the mesh arrays, three shared vertices a station.
@@ -4148,12 +4562,23 @@ static func _strip_emit(seq: Array, v: PackedVector3Array, nr: PackedVector3Arra
 		nr.append(Vector3.UP)
 		nr.append(Vector3.UP.lerp(up, 0.5).normalized())
 		nr.append(up)
-		if prev >= 0 and flip:
-			idx.append_array(PackedInt32Array([prev, prev + 1, base, prev + 1, base + 1, base,
-				prev + 1, prev + 2, base + 1, prev + 2, base + 2, base + 1]))
-		elif prev >= 0:
-			idx.append_array(PackedInt32Array([prev, base, prev + 1, prev + 1, base, base + 1,
-				prev + 1, base + 1, prev + 2, prev + 2, base + 1, base + 2]))
+		if prev >= 0:
+			var q := PackedInt32Array([prev, prev + 1, base, prev + 1, base + 1, base,
+				prev + 1, prev + 2, base + 1, prev + 2, base + 2, base + 1]) if flip else PackedInt32Array([prev, base, prev + 1,
+				prev + 1, base, base + 1, prev + 1, base + 1, prev + 2, prev + 2, base + 1, base + 2])
+			# every triangle faces up, as the grid's do, whichever way its strip runs (2.0.1 review: where a strip
+			# fans round a pavement's corner, is cut on a bisector or closes in on a junction, two stations' points
+			# can cross, and the crossed piece was drawn wrong way up, lit as if from below: 28 to 184 triangles a
+			# tile, none in 2.0.0)
+			for t in range(0, 12, 3):
+				var a := v[q[t]]
+				var b := v[q[t + 1]]
+				var c := v[q[t + 2]]
+				if (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z) > 0.0:
+					var sw := q[t + 1]
+					q[t + 1] = q[t + 2]
+					q[t + 2] = sw
+			idx.append_array(q)
 		prev = base
 
 

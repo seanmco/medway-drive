@@ -1,0 +1,15 @@
+{
+	"about": "Named places for police roadblocks (scripts/police_roadblocks.gd). pos: metres [x, z], snapped to the road the player is on. dir: the way the player is driving there [x, z], or [0, 0] for either way. radius: how far along the road from pos the block may stand.",
+	"pinches": [
+		{"name": "Rochester Bridge, to Strood", "pos": [-2054, -271], "dir": [-0.71, -0.71], "radius": 50},
+		{"name": "Rochester Bridge, to Rochester", "pos": [-2045, -287], "dir": [0.71, 0.71], "radius": 50},
+		{"name": "Medway Tunnel, west mouth", "pos": [-575, -1227], "dir": [0.99, 0.1], "radius": 60},
+		{"name": "Medway Tunnel, east mouth", "pos": [425, -1110], "dir": [-0.97, -0.2], "radius": 185},
+		{"name": "Blue Bell Hill, southbound", "pos": [-1605, 7330], "dir": [0, 1], "radius": 200},
+		{"name": "Blue Bell Hill, northbound", "pos": [-1612, 7310], "dir": [0, -1], "radius": 200},
+		{"name": "A2 New Road", "pos": [-1088, 840], "dir": [0, 0], "radius": 90},
+		{"name": "A2 Chatham Hill", "pos": [905, 1580], "dir": [0, 0], "radius": 90},
+		{"name": "A2 Sovereign Boulevard", "pos": [2864, 2150], "dir": [0, 0], "radius": 90},
+		{"name": "A2 London Road", "pos": [7560, 3604], "dir": [0, 0], "radius": 200}
+	]
+}

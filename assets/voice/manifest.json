@@ -827,8 +827,8 @@
   "hash": "7e930070",
   "flagged": false
  },
- "story_01_s11_bd1d0d6c": {
-  "file": "story_01/s11_bd1d0d6c.ogg",
+ "story_01_s10_bd1d0d6c": {
+  "file": "story_01/s10_bd1d0d6c.ogg",
   "speaker": "kit",
   "text": "Right out of here, then follow the one-way. Strood's one-way goes one way, and it's always the wrong one.",
   "seconds": 5.928,
@@ -839,8 +839,8 @@
   "hash": "bd1d0d6c",
   "flagged": false
  },
- "story_01_s13_a21d30f5": {
-  "file": "story_01/s13_a21d30f5.ogg",
+ "story_01_s12_a21d30f5": {
+  "file": "story_01/s12_a21d30f5.ogg",
   "speaker": "kit",
   "text": "Five years, and they still haven't fixed that roundabout.",
   "seconds": 3.046,
@@ -851,8 +851,8 @@
   "hash": "a21d30f5",
   "flagged": false
  },
- "story_01_s14_42c64313": {
-  "file": "story_01/s14_42c64313.ogg",
+ "story_01_s13_42c64313": {
+  "file": "story_01/s13_42c64313.ogg",
   "speaker": "sam",
   "text": "Which roundabout?",
   "seconds": 1.015,
@@ -863,8 +863,8 @@
   "hash": "42c64313",
   "flagged": false
  },
- "story_01_s15_8c904dd4": {
-  "file": "story_01/s15_8c904dd4.ogg",
+ "story_01_s14_8c904dd4": {
+  "file": "story_01/s14_8c904dd4.ogg",
   "speaker": "kit",
   "text": "Exactly.",
   "seconds": 0.778,
@@ -875,8 +875,8 @@
   "hash": "8c904dd4",
   "flagged": false
  },
- "story_01_s17_508a1e51": {
-  "file": "story_01/s17_508a1e51.ogg",
+ "story_01_s16_508a1e51": {
+  "file": "story_01/s16_508a1e51.ogg",
   "speaker": "kit",
   "text": "There she is. Castle, cathedral, the lot. Postcard. Don't look too long, there's a bus.",
   "seconds": 7.566,
@@ -887,8 +887,8 @@
   "hash": "508a1e51",
   "flagged": false
  },
- "story_01_s18_b46e89b7": {
-  "file": "story_01/s18_b46e89b7.ogg",
+ "story_01_s17_b46e89b7": {
+  "file": "story_01/s17_b46e89b7.ogg",
   "speaker": "kit",
   "text": "Hard right after the bridge, down onto the Esplanade.",
   "seconds": 3.007,
@@ -899,8 +899,8 @@
   "hash": "b46e89b7",
   "flagged": false
  },
- "story_01_s21_e7ba21fd": {
-  "file": "story_01/s21_e7ba21fd.ogg",
+ "story_01_s20_e7ba21fd": {
+  "file": "story_01/s20_e7ba21fd.ogg",
   "speaker": "kit",
   "text": "Hop out. Come and look at the river. It's free, which is about our budget.",
   "seconds": 4.884,
@@ -1091,8 +1091,8 @@
   "hash": "7a7dbdb3",
   "flagged": false
  },
- "story_02_s18_2c4f4a16": {
-  "file": "story_02/s18_2c4f4a16.ogg",
+ "story_02_s17_2c4f4a16": {
+  "file": "story_02/s17_2c4f4a16.ogg",
   "speaker": "kit",
   "text": "There it is. Don't look at it. Don't look at it. You looked at it.",
   "seconds": 4.742,
@@ -1739,8 +1739,8 @@
   "hash": "a4c1dfec",
   "flagged": false
  },
- "story_04_s08_e4ac0134": {
-  "file": "story_04/s08_e4ac0134.ogg",
+ "story_04_s07_e4ac0134": {
+  "file": "story_04/s07_e4ac0134.ogg",
   "speaker": "kit",
   "text": "Down Anthonys Way, all the way to the water. Kessling's is the big shed at the end. Lights off when we get close.",
   "seconds": 7.23,
@@ -1751,8 +1751,8 @@
   "hash": "e4ac0134",
   "flagged": false
  },
- "story_04_s10_6046be4e": {
-  "file": "story_04/s10_6046be4e.ogg",
+ "story_04_s09_6046be4e": {
+  "file": "story_04/s09_6046be4e.ogg",
   "speaker": "kit",
   "text": "Engine off. Look natural. Like a van.",
   "seconds": 3.627,
@@ -1763,8 +1763,8 @@
   "hash": "6046be4e",
   "flagged": false
  },
- "story_04_s15_78b787aa": {
-  "file": "story_04/s15_78b787aa.ogg",
+ "story_04_s14_78b787aa": {
+  "file": "story_04/s14_78b787aa.ogg",
   "speaker": "sam",
   "text": "Yard's clear. No cameras on this side. Door's on the latch, like she said.",
   "seconds": 5.547,
@@ -1775,8 +1775,8 @@
   "hash": "78b787aa",
   "flagged": false
  },
- "story_04_s16_0748e786": {
-  "file": "story_04/s16_0748e786.ogg",
+ "story_04_s15_0748e786": {
+  "file": "story_04/s15_0748e786.ogg",
   "speaker": "kit",
   "text": "Course it is. Mags knows a man who didn't fix that too.",
   "seconds": 3.796,
@@ -2831,8 +2831,8 @@
   "hash": "4cd11edf",
   "flagged": false
  },
- "story_07_s08_ae804fb8": {
-  "file": "story_07/s08_ae804fb8.ogg",
+ "story_07_s07_ae804fb8": {
+  "file": "story_07/s07_ae804fb8.ogg",
   "speaker": "kit",
   "text": "Engine's running. Lights off. If you're not out by the time the night man's back from his round, I'm coming in. And I'm rubbish at sneaking.",
   "seconds": 8.991,
@@ -2843,8 +2843,8 @@
   "hash": "ae804fb8",
   "flagged": false
  },
- "story_07_s13_0b488a7e": {
-  "file": "story_07/s13_0b488a7e.ogg",
+ "story_07_s12_0b488a7e": {
+  "file": "story_07/s12_0b488a7e.ogg",
   "speaker": "kit",
   "text": "One walks the rooms with a torch. The other one's asleep in a chair by the dining room. Crouch with Ctrl. Walk, don't run.",
   "seconds": 8.563,
@@ -2855,8 +2855,8 @@
   "hash": "0b488a7e",
   "flagged": true
  },
- "story_07_s15_87060a42": {
-  "file": "story_07/s15_87060a42.ogg",
+ "story_07_s14_87060a42": {
+  "file": "story_07/s14_87060a42.ogg",
   "speaker": "sam",
   "text": "Five clocks, all going. And something in the study just went clunk.",
   "seconds": 4.336,
@@ -2867,8 +2867,8 @@
   "hash": "87060a42",
   "flagged": true
  },
- "story_07_s24_3515bf6f": {
-  "file": "story_07/s24_3515bf6f.ogg",
+ "story_07_s23_3515bf6f": {
+  "file": "story_07/s23_3515bf6f.ogg",
   "speaker": "kit",
   "text": "Behind us, every clock in that house is ticking. She's going to wake up and hear time going past. I almost feel sorry for her. Almost.",
   "seconds": 8.756,
@@ -3083,8 +3083,8 @@
   "hash": "b7d0d8d6",
   "flagged": false
  },
- "story_08_s22_b9d09377": {
-  "file": "story_08/s22_b9d09377.ogg",
+ "story_08_s21_b9d09377": {
+  "file": "story_08/s21_b9d09377.ogg",
   "speaker": "kit",
   "text": "Don't open it in the car. If it's a curse I want it in the lock-up, not on my seats.",
   "seconds": 5.393,
@@ -4775,8 +4775,8 @@
   "hash": "477bf305",
   "flagged": true
  },
- "story_13_s14_a6765d62": {
-  "file": "story_13/s14_a6765d62.ogg",
+ "story_13_s15_a6765d62": {
+  "file": "story_13/s15_a6765d62.ogg",
   "speaker": "mags",
   "text": "Took yer time. I've counted the slates on that roof forty times. Forty-one, every time but one.",
   "seconds": 7.113,

@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="VehicleSpec" format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle_spec.gd" id="1_ypbmk"]
+
+[resource]
+script = ExtResource("1_ypbmk")
+style_name = "gt"
+display_name = "Aldermoor GT8"
+car_class = "grand_tourer"
+price = 9000
+mass = 1650.0
+power_kw = 456.0
+top_speed = 87.2
+launch_a = 9.0
+engine_n = 13000.0
+engine_litres = 5.0
+gear_tops = PackedFloat32Array(0.24, 0.41, 0.59, 0.79, 1)
+redline_rpm = 7000.0
+idle_rpm = 750.0
+grip = 1.35
+turn_radius = 5.9
+wheel_radius = 0.35
+wheel_x = 0.835
+wheel_z_front = 1.34
+wheel_z_rear = 1.34

@@ -124,6 +124,13 @@ var _sig := {}
 var _sig_tile := {}     # tile key -> [junction keys]
 var _scanned := {}      # tile key -> the tile Dictionary that was scanned
 var _scan := {}         # tile being scanned now
+var _stale := []        # keys of unloaded tiles whose junctions are still to be forgotten, one per step
+# Periodic jobs that are due. At most one runs per step, and none in a step that built or placed a car, so
+# their costs never add up in one physics step (2.0.1).
+var _lod_due := false
+var _scan_due := false
+var _vis_due := false
+var _placed := false    # this step built a car or took one from the pool (it may have gone straight back)
 var _ltouch := []       # side output of links(): [[road, far end], ...] for every piece touching the point
 var _mm_pole: MultiMeshInstance3D = null
 var _mm_lamp: MultiMeshInstance3D = null
@@ -131,6 +138,11 @@ var _mm_lamp: MultiMeshInstance3D = null
 
 func _ready() -> void:
 	_rng.randomize()
+	# the far meshes' materials, made before main.gd starts any tile worker: the workers fill the same table
+	# (CarModel.parked_mesh, under main.build_lock, which a physics step must not wait for), so from here on
+	# TrafficCar.far_mesh() only reads it
+	for m in TrafficCar.FAR_MATS:
+		CarModel._shared(m)
 
 
 func setup(g: Node) -> void:
@@ -181,11 +193,12 @@ func _step(dt: float) -> void:
 		_on_foot = true
 		fp = (game.player as Node3D).global_position
 		_foot_p = fp
+	_placed = false
 	_spawn_t -= dt
 	if _spawn_t <= 0.0 and cars.size() - _n_special < max_cars:
 		_spawn_t = 0.05 if cars.size() - _n_special < max_cars / 2 else 0.25
 		for k in 8:
-			if _try_spawn(fp):
+			if _try_spawn(fp) or _placed:
 				break
 	var i := cars.size() - 1
 	while i >= 0:
@@ -209,10 +222,20 @@ func _step(dt: float) -> void:
 			c.target_speed = _target_speed(c, k, pp)
 		c.drive(dt)
 	if _tick % 15 == 0:
-		_lod_pass(fp)
-	_scan_step()
-	if _tick % 15 == 7:
+		_lod_due = true
+	elif _tick % 15 == 7:
+		_vis_due = true
+	if _tick % 20 == 3:
+		_scan_due = true
+	if _placed:
+		return
+	if _lod_due:
+		_lod_due = _lod_pass(fp)
+	elif _vis_due:
+		_vis_due = false
 		_signal_visuals(fp)
+	else:
+		_scan_step()
 
 
 func _cache() -> void:
@@ -445,6 +468,7 @@ func _people_ahead(p: Vector2, f: Vector2, y: float, look: float, halfw: float) 
 # ---------- pool and level of detail ----------
 
 func _obtain(style: String, col: Color, lane: int) -> TrafficCar:
+	_placed = true
 	var arr: Array = _pool.get(style, [])
 	var c: TrafficCar
 	if arr.is_empty():
@@ -477,7 +501,11 @@ func _apply_lights(c: TrafficCar) -> void:
 	CarModel.set_lights(c.parts, lit)
 
 
-func _lod_pass(pp: Vector3) -> void:
+## Swaps cars between the full body and the far mesh by distance. Makes at most one style's far mesh per call:
+## returns true when another car still waits for its style's mesh (call again next step).
+func _lod_pass(pp: Vector3) -> bool:
+	var made := false
+	var more := false
 	var eye := pp
 	if game.get("cam") != null and game.cam.is_inside_tree():
 		eye = game.cam.global_position
@@ -485,9 +513,15 @@ func _lod_pass(pp: Vector3) -> void:
 		var c := cars[k]
 		var d := Vector3(_cp[k].x, _cy[k], _cp[k].y).distance_squared_to(eye) if k < _cp.size() else c.position.distance_squared_to(eye)
 		if d > 120.0 * 120.0:
+			if not TrafficCar.has_far_mesh(c.style):
+				if made:
+					more = true
+					continue
+				made = true
 			c.set_far(true)
 		elif d < 100.0 * 100.0:
 			c.set_far(false)
+	return more
 
 
 func _pick_style(road: Array) -> String:
@@ -880,18 +914,26 @@ func signals_near(p: Vector2, r: float) -> Array:
 
 
 ## Finds the signal junctions of each loaded tile, a chunk of road pieces per step; forgets the
-## junctions of tiles that were unloaded.
+## junctions of tiles that were unloaded, one tile per step (this is often the last reference to the tile's
+## data, and freeing a whole neighbourhood at once after a teleport took 13 ms).
 func _scan_step() -> void:
+	if not _stale.is_empty():
+		var old: String = _stale.pop_back()
+		for sk in _sig_tile.get(old, []):
+			_sig.erase(sk)
+		_sig_tile.erase(old)
+		_scanned.erase(old)
+		return
 	if _scan.is_empty():
-		if _tick % 20 != 3:
+		if not _scan_due:
 			return
-		for tk in _scanned.keys():
+		for tk in _scanned:
 			var tt: Variant = game.tiles.get(tk)
 			if tt == null or tt.state != "ready" or not is_same(tt, _scanned[tk]):
-				for sk in _sig_tile.get(tk, []):
-					_sig.erase(sk)
-				_sig_tile.erase(tk)
-				_scanned.erase(tk)
+				_stale.append(tk)
+		if not _stale.is_empty():
+			return   # still due: look for a tile to scan once these are gone
+		_scan_due = false
 		for tk in game.tiles:
 			var t: Dictionary = game.tiles[tk]
 			if t.state == "ready" and not _scanned.has(tk) and t.has("segs"):
@@ -1025,15 +1067,10 @@ const _LAMP_OFF := [Color(0.16, 0.03, 0.02), Color(0.16, 0.1, 0.02), Color(0.02,
 
 func _make_signal_meshes() -> void:
 	var post := ArrayMesh.new()
-	var sf := SurfaceTool.new()
-	sf.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var pole := BoxMesh.new()
-	pole.size = Vector3(0.12, 3.0, 0.12)
-	sf.append_from(pole, 0, Transform3D(Basis(), Vector3(0.0, 1.5, 0.0)))
-	var head := BoxMesh.new()
-	head.size = Vector3(0.34, 1.0, 0.22)
-	sf.append_from(head, 0, Transform3D(Basis(), Vector3(0.0, 2.9, 0.0)))
-	sf.commit(post)
+	# joined on the CPU: SurfaceTool.append_from() reads the boxes back from the graphics card (a 30 ms wait)
+	post.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, TrafficCar.join_arrays([
+		[TrafficCar.box_arrays(Vector3(0.12, 3.0, 0.12)), [Transform3D(Basis(), Vector3(0.0, 1.5, 0.0))]],
+		[TrafficCar.box_arrays(Vector3(0.34, 1.0, 0.22)), [Transform3D(Basis(), Vector3(0.0, 2.9, 0.0))]]]))
 	var dark := StandardMaterial3D.new()
 	dark.albedo_color = Color(0.06, 0.06, 0.065)
 	dark.roughness = 0.6

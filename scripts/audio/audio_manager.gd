@@ -310,16 +310,24 @@ func engine_streams(profile: String) -> Array:
 
 ## Load everything up front (a loading screen can call this so nothing synthesises mid-game).
 func preload_all() -> void:
-	for n in Synth.all_names():
+	for n in preload_names():
 		stream(n)
-	for list in FOOT.values():
+
+
+## Every sound stream() can be asked for, once each (2.0.1: scripts/warmup.gd loads them a few per frame behind
+## the loading screen; a sound's first use otherwise loads or synthesises it mid-game, up to 26 ms in a frame).
+func preload_names() -> PackedStringArray:
+	var seen := {}
+	var out := PackedStringArray()
+	var lists: Array = [Synth.all_names()]
+	lists.append_array(FOOT.values())
+	lists.append_array([PUNCH_LIGHT, PUNCH_HEAVY, FALLS, HIT_LIGHT, HIT_MED, HIT_HEAVY, GLASS, WOOD, UI.values()])
+	for list in lists:
 		for n in list:
-			stream(n)
-	for list in [PUNCH_LIGHT, PUNCH_HEAVY, FALLS, HIT_LIGHT, HIT_MED, HIT_HEAVY, GLASS, WOOD]:
-		for n in list:
-			stream(n)
-	for n in UI.values():
-		stream(n)
+			if not seen.has(n) and not _cache.has(n) and not str(n).begins_with("radio_station"):
+				seen[n] = true
+				out.append(str(n))
+	return out
 
 
 # ------------------------------------------------------------------ one-shots
@@ -622,7 +630,8 @@ func tick(dt: float, lis: Vector3) -> void:
 func _follow_game() -> void:
 	var ce = game.get("car_entry")
 	var v: Node3D = null
-	if ce != null and ce.has_method("driving") and ce.driving():
+	# not on the start menu / loading screen, where the car waits frozen with the driver in (playing false)
+	if ce != null and ce.has_method("driving") and ce.driving() and game.get("playing") != false:
 		v = ce.get("vehicle")
 	vehicle_audio.attach(v)
 	radio.set_in_vehicle(v != null)

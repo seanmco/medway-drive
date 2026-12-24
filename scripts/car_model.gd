@@ -9,38 +9,44 @@ class_name CarModel
 ## of the lofted shell and side glass, with a dark cabin tub and seats behind them. The CarDoors node
 ## (scripts/car_doors.gd) under the body root opens and closes them; body() returns it as parts.doors.
 ## Collision is not touched (still the whole body). Parked cars (parked_mesh) stay one uncut mesh.
+## 2.1: eight more styles (STYLES_2_1), each with a hand-written data/cars/<style>.tres, and the looks of the
+## mods (the last section of this file): wheel camber (set_camber), the fitted parts that show (fit_mods: a big
+## tailpipe and a front-mounted intercooler from turbo stage 2), and the exhaust flame, sill sparks and nitrous
+## purge (set_flame, pop_flame, sparks, purge), which are GPUParticles3D made the first time one is asked
+## for. body() and wheel() make none of it, so traffic and parked cars carry no mod nodes and pay nothing.
 
 const DoorsScript = preload("res://scripts/car_doors.gd")
 
-## Cars the player can pick. Shapes are look-alikes of popular models (no badges); profiles are
-## side views [(z forward, y up), ...] in metres, wheel positions and handling to match.
+## Cars the player can pick. Shapes are original and unbranded; profiles are side views
+## [(z forward, y up), ...] in metres, wheel positions and handling to match. The names are invented
+## (the same ones as data/cars/<style>.tres display_name).
 const STYLES := {
-	"hatch": {"name": "Hatchback (traffic)", "hw": 0.87, "wz": 1.27, "wr": 0.31, "len": 4.0,
+	"hatch": {"name": "Halden Pico (hatchback)", "hw": 0.87, "wz": 1.27, "wr": 0.31, "len": 4.0,
 		"shell": [[2.18, 0.32], [2.24, 0.56], [2.1, 0.8], [0.95, 0.93], [-1.9, 0.97], [-2.15, 0.88], [-2.2, 0.34]],
 		"glass": [[0.98, 0.92], [0.15, 1.36], [-1.55, 1.38], [-1.95, 0.96]],
 		"roof": [[0.2, 1.35], [-1.53, 1.37], [-1.5, 1.44], [0.12, 1.42]],
 		"engine": 7000.0, "kw": 66.0, "launch": 3.8, "top": 50.0, "grip": 1.0, "mass": 1150.0, "colour": "#6b0508"},
-	"civic": {"name": "Civic-style hatch", "hw": 0.9, "wz": 1.365, "wr": 0.325, "len": 4.52,
+	"civic": {"name": "Sorrel Vantis (sports hatch)","hw": 0.9, "wz": 1.365, "wr": 0.325, "len": 4.52,
 		"shell": [[2.25, 0.3], [2.31, 0.52], [2.12, 0.76], [1.02, 0.9], [-1.9, 0.98], [-2.22, 0.86], [-2.27, 0.32]],
 		"glass": [[1.04, 0.89], [0.08, 1.35], [-1.05, 1.37], [-2.12, 0.98]],
 		"roof": [[0.12, 1.34], [-1.02, 1.36], [-1.0, 1.42], [0.05, 1.41]],
 		"engine": 8200.0, "kw": 134.0, "launch": 4.8, "top": 61.2, "grip": 1.05, "mass": 1350.0, "colour": "#e8e8ea"},
-	"fiesta": {"name": "Fiesta-style supermini", "hw": 0.865, "wz": 1.245, "wr": 0.31, "len": 3.98,
+	"fiesta": {"name": "Wexley Mote (supermini)","hw": 0.865, "wz": 1.245, "wr": 0.31, "len": 3.98,
 		"shell": [[1.97, 0.32], [2.03, 0.56], [1.88, 0.8], [0.86, 0.93], [-1.74, 0.99], [-1.97, 0.9], [-2.0, 0.34]],
 		"glass": [[0.9, 0.92], [0.12, 1.4], [-1.42, 1.42], [-1.78, 0.99]],
 		"roof": [[0.17, 1.39], [-1.4, 1.41], [-1.37, 1.48], [0.1, 1.46]],
 		"engine": 6200.0, "kw": 92.0, "eff": 0.72, "launch": 4.6, "top": 55.4, "grip": 1.0, "mass": 1150.0, "colour": "#1f5fbf"},
-	"golf": {"name": "Golf-style hatch", "hw": 0.895, "wz": 1.31, "wr": 0.32, "len": 4.22,
+	"golf": {"name": "Kessler Tor (family hatch)","hw": 0.895, "wz": 1.31, "wr": 0.32, "len": 4.22,
 		"shell": [[2.1, 0.32], [2.16, 0.57], [2.02, 0.81], [0.94, 0.94], [-1.88, 0.99], [-2.08, 0.9], [-2.12, 0.34]],
 		"glass": [[0.97, 0.93], [0.2, 1.41], [-1.6, 1.43], [-1.92, 0.99]],
 		"roof": [[0.24, 1.4], [-1.58, 1.42], [-1.55, 1.49], [0.16, 1.47]],
 		"engine": 7600.0, "kw": 110.0, "eff": 0.68, "launch": 4.8, "top": 62.1, "grip": 1.03, "mass": 1300.0, "colour": "#3a3d42"},
-	"wedge": {"name": "Supercar (V12 wedge)", "hw": 1.015, "wz": 1.35, "wr": 0.35, "doors": 2, "len": 4.8,
+	"wedge": {"name": "Castellan V12 (supercar)", "hw": 1.015, "wz": 1.35, "wr": 0.35, "doors": 2, "len": 4.8,
 		"shell": [[2.32, 0.24], [2.36, 0.4], [1.25, 0.66], [0.42, 0.74], [-1.55, 0.82], [-2.22, 0.78], [-2.3, 0.3]],
 		"glass": [[0.62, 0.71], [-0.28, 1.1], [-1.0, 1.12], [-1.68, 0.84]],
 		"roof": [[-0.28, 1.09], [-0.98, 1.11], [-0.96, 1.16], [-0.26, 1.14]],
 		"engine": 15000.0, "kw": 566.0, "launch": 10.5, "top": 97.0, "grip": 1.45, "mass": 1600.0, "colour": "#e6b800"},
-	"gt": {"name": "Grand tourer (V8 GT)", "hw": 0.975, "wz": 1.34, "wr": 0.35, "doors": 2, "len": 4.66,
+	"gt": {"name": "Aldermoor GT8 (grand tourer)", "hw": 0.975, "wz": 1.34, "wr": 0.35, "doors": 2, "len": 4.66,
 		"shell": [[2.36, 0.3], [2.41, 0.52], [2.22, 0.7], [0.55, 0.84], [-1.75, 0.9], [-2.3, 0.82], [-2.36, 0.32]],
 		"glass": [[0.56, 0.83], [-0.22, 1.23], [-1.0, 1.25], [-1.86, 0.9]],
 		"roof": [[-0.22, 1.22], [-0.98, 1.24], [-0.95, 1.29], [-0.2, 1.27]],
@@ -49,27 +55,88 @@ const STYLES := {
 	#   sec_shell / sec_glass / sec_roof: cross-sections for the loft (boxy sides instead of a car's tumblehome)
 	#   sill_y: height of the sills between the arches; wzr: rear axle distance if not equal to wz
 	#   pillars: window pillars per side; t_acc / t_dec / t_top: traffic acceleration, braking (m/s2), top speed (m/s)
-	"van": {"name": "Panel van", "hw": 1.0, "wz": 1.7, "wr": 0.36, "doors": 2, "len": 5.3, "sill_y": 0.3,
+	"van": {"name": "Stroudley Hauler (panel van)", "hw": 1.0, "wz": 1.7, "wr": 0.36, "doors": 2, "len": 5.3, "sill_y": 0.3,
 		"shell": [[2.63, 0.4], [2.67, 0.72], [2.52, 1.02], [1.78, 1.14], [0.62, 1.16], [0.5, 2.1], [-2.58, 2.13], [-2.65, 2.05], [-2.65, 0.42]],
 		"glass": [[1.76, 1.12], [1.0, 1.96], [0.56, 1.98], [0.56, 1.12]],
 		"roof": [[1.02, 1.95], [0.48, 1.98], [0.48, 2.09], [0.98, 2.05]],
 		"sec_shell": [[0.04, 0.0], [0.0, 0.35], [0.01, 0.85], [0.06, 1.0]], "sec_glass": [[0.05, 0.0], [0.12, 1.0]], "sec_roof": [[0.12, 0.0], [0.14, 1.0]],
 		"engine": 7000.0, "kw": 96.0, "eff": 0.62, "launch": 3.3, "top": 43.0, "grip": 0.85, "mass": 2050.0, "colour": "#f2f2f0",
 		"t_acc": 2.0, "t_dec": 5.5, "t_top": 31.0},
-	"suv": {"name": "SUV", "hw": 0.93, "wz": 1.37, "wr": 0.37, "len": 4.55, "sill_y": 0.36,
+	"suv": {"name": "Garrow Ridge (SUV)", "hw": 0.93, "wz": 1.37, "wr": 0.37, "len": 4.55, "sill_y": 0.36,
 		"shell": [[2.25, 0.44], [2.29, 0.74], [2.14, 0.99], [1.0, 1.11], [-1.95, 1.16], [-2.24, 1.06], [-2.28, 0.46]],
 		"glass": [[1.03, 1.1], [0.22, 1.58], [-1.75, 1.6], [-2.1, 1.15]],
 		"roof": [[0.26, 1.57], [-1.73, 1.59], [-1.71, 1.68], [0.2, 1.66]],
 		"sec_shell": [[0.05, 0.0], [0.0, 0.4], [0.03, 0.84], [0.1, 1.0]],
 		"engine": 7400.0, "kw": 120.0, "eff": 0.64, "launch": 4.2, "top": 54.0, "grip": 0.95, "mass": 1700.0, "colour": "#2c3e50",
 		"t_acc": 2.5, "t_dec": 6.0, "t_top": 34.0},
-	"estate": {"name": "Estate", "hw": 0.9, "wz": 1.39, "wr": 0.325, "len": 4.68,
+	"estate": {"name": "Wexley Longacre (estate)", "hw": 0.9, "wz": 1.39, "wr": 0.325, "len": 4.68,
 		"shell": [[2.3, 0.32], [2.36, 0.56], [2.2, 0.8], [1.05, 0.93], [-2.0, 0.99], [-2.33, 0.92], [-2.36, 0.34]],
 		"glass": [[1.08, 0.92], [0.24, 1.39], [-2.02, 1.41], [-2.28, 0.99]],
 		"roof": [[0.28, 1.38], [-2.0, 1.4], [-1.98, 1.47], [0.22, 1.45]],
 		"engine": 7600.0, "kw": 110.0, "eff": 0.66, "launch": 4.4, "top": 58.0, "grip": 1.0, "mass": 1480.0, "colour": "#5d6166",
 		"t_acc": 2.6, "t_dec": 6.5, "t_top": 38.0},
+	# 2.1 cars (STYLES_2_1): original unbranded shapes with invented names. Their handling is in
+	# data/cars/<style>.tres (hand-written: drive, suspension and steering differ per car); the engine numbers
+	# here are the same ones, for whatever still reads a style (police, traffic chase speed). More optional keys:
+	#   pipes: tailpipes (1; 2 puts a second on the other side); wing: a boot-lid wing;
+	#   bed: [z0, z1] a pickup's covered load bed along the car
+	"hothatch": {"name": "Marlowe Kite 200 (hot hatch)", "hw": 0.88, "wz": 1.27, "wr": 0.315, "doors": 2, "len": 4.08,
+		"shell": [[2.04, 0.31], [2.1, 0.54], [1.94, 0.78], [0.92, 0.92], [-1.76, 0.98], [-2.0, 0.9], [-2.04, 0.33]],
+		"glass": [[0.95, 0.91], [0.14, 1.36], [-1.34, 1.38], [-1.82, 0.98]],
+		"roof": [[0.19, 1.35], [-1.32, 1.37], [-1.29, 1.44], [0.12, 1.42]],
+		"engine": 8400.0, "kw": 147.0, "launch": 4.9, "top": 64.8, "grip": 1.08, "mass": 1180.0, "colour": "#c8102e",
+		"t_acc": 2.9, "t_dec": 6.8, "t_top": 40.0},
+	"coupe": {"name": "Aldermoor Petrel (coupe)", "hw": 0.91, "wz": 1.3, "wr": 0.33, "doors": 2, "len": 4.4, "pipes": 2,
+		"shell": [[2.2, 0.3], [2.26, 0.52], [2.11, 0.72], [0.68, 0.88], [-1.64, 0.93], [-2.14, 0.86], [-2.2, 0.32]],
+		"glass": [[0.72, 0.87], [-0.06, 1.27], [-1.0, 1.28], [-1.4, 0.93]],
+		"roof": [[-0.02, 1.26], [-0.98, 1.27], [-0.95, 1.32], [-0.08, 1.31]],
+		"engine": 9500.0, "kw": 170.0, "launch": 5.6, "top": 69.0, "grip": 1.12, "mass": 1420.0, "colour": "#1b3a5c",
+		"t_acc": 2.9, "t_dec": 6.8, "t_top": 40.0},
+	"saloon": {"name": "Garrow Aldwick (old saloon)", "hw": 0.845, "wz": 1.36, "wzr": 1.26, "wr": 0.31, "len": 4.46,
+		"shell": [[2.23, 0.33], [2.28, 0.6], [2.21, 0.84], [1.01, 0.93], [-1.47, 0.95], [-2.17, 0.93], [-2.23, 0.35]],
+		"glass": [[1.03, 0.92], [0.41, 1.37], [-0.87, 1.38], [-1.39, 0.95]],
+		"roof": [[0.45, 1.36], [-0.85, 1.37], [-0.83, 1.43], [0.39, 1.42]],
+		"sec_shell": [[0.04, 0.0], [0.0, 0.4], [0.02, 0.86], [0.09, 1.0]],
+		"engine": 6000.0, "kw": 77.0, "launch": 3.6, "top": 46.5, "grip": 0.9, "mass": 1120.0, "colour": "#8a7a5a",
+		"t_acc": 2.2, "t_dec": 6.0, "t_top": 34.0},
+	"pickup": {"name": "Stroudley Oast (pickup)","hw": 0.94, "wz": 1.6, "wzr": 1.55, "wr": 0.38, "doors": 2, "len": 5.1, "sill_y": 0.4,
+		"bed": [-2.37, -0.65],
+		"shell": [[2.55, 0.42], [2.6, 0.78], [2.47, 1.04], [1.17, 1.14], [-2.45, 1.17], [-2.52, 1.08], [-2.55, 0.44]],
+		"glass": [[1.19, 1.13], [0.49, 1.68], [-0.43, 1.7], [-0.55, 1.16]],
+		"roof": [[0.53, 1.67], [-0.43, 1.69], [-0.43, 1.76], [0.45, 1.74]],
+		"sec_shell": [[0.04, 0.0], [0.0, 0.35], [0.01, 0.85], [0.06, 1.0]], "sec_glass": [[0.06, 0.0], [0.14, 1.0]], "sec_roof": [[0.14, 0.0], [0.16, 1.0]],
+		"engine": 8000.0, "kw": 105.0, "eff": 0.6, "launch": 3.6, "top": 45.0, "grip": 0.88, "mass": 1900.0, "colour": "#5a5f52",
+		"t_acc": 2.2, "t_dec": 5.8, "t_top": 33.0},
+	"city": {"name": "Halden Dot (city car)", "hw": 0.82, "wz": 1.24, "wzr": 1.14, "wr": 0.29, "doors": 2, "len": 3.52,
+		"shell": [[1.76, 0.32], [1.81, 0.56], [1.7, 0.82], [0.96, 0.95], [-1.54, 1.0], [-1.73, 0.9], [-1.76, 0.34]],
+		"glass": [[0.99, 0.94], [0.34, 1.44], [-1.16, 1.46], [-1.56, 1.0]],
+		"roof": [[0.38, 1.43], [-1.14, 1.45], [-1.11, 1.51], [0.31, 1.49]],
+		"engine": 5200.0, "kw": 50.0, "launch": 3.5, "top": 43.5, "grip": 0.95, "mass": 900.0, "colour": "#f0c419",
+		"t_acc": 2.3, "t_dec": 6.5, "t_top": 33.0},
+	"tuner": {"name": "Kitsune Kaido R (tuner coupe)", "hw": 0.875, "wz": 1.31, "wr": 0.325, "doors": 2, "len": 4.6, "pipes": 2, "wing": true,
+		"shell": [[2.3, 0.29], [2.36, 0.5], [2.18, 0.7], [0.78, 0.87], [-1.64, 0.94], [-2.22, 0.9], [-2.3, 0.31]],
+		"glass": [[0.82, 0.86], [0.0, 1.25], [-0.9, 1.26], [-1.74, 0.94]],
+		"roof": [[0.04, 1.24], [-0.88, 1.25], [-0.85, 1.3], [-0.02, 1.29]],
+		"engine": 11000.0, "kw": 206.0, "launch": 6.4, "top": 71.5, "grip": 1.18, "mass": 1480.0, "colour": "#4b2a7a",
+		"t_acc": 3.0, "t_dec": 7.0, "t_top": 40.0},
+	"mini": {"name": "Dunmore Pip (classic small car)", "hw": 0.72, "wz": 1.05, "wzr": 1.0, "wr": 0.245, "doors": 2, "len": 3.08,
+		"shell": [[1.54, 0.3], [1.58, 0.5], [1.5, 0.72], [0.76, 0.82], [-1.26, 0.86], [-1.49, 0.8], [-1.54, 0.31]],
+		"glass": [[0.78, 0.81], [0.4, 1.26], [-0.82, 1.27], [-1.1, 0.86]],
+		"roof": [[0.44, 1.25], [-0.8, 1.26], [-0.78, 1.33], [0.37, 1.32]],
+		"sec_shell": [[0.04, 0.0], [0.0, 0.4], [0.02, 0.86], [0.08, 1.0]],
+		"engine": 4600.0, "kw": 46.0, "launch": 4.0, "top": 40.5, "grip": 1.02, "mass": 680.0, "colour": "#1f5d3a",
+		"t_acc": 2.3, "t_dec": 6.5, "t_top": 31.0},
+	"smallvan": {"name": "Stroudley Dray (small van)","hw": 0.915, "wz": 1.5, "wzr": 1.3, "wr": 0.32, "doors": 2, "len": 4.3, "sill_y": 0.26,
+		"shell": [[2.15, 0.36], [2.2, 0.62], [2.07, 0.88], [1.17, 1.0], [-0.17, 1.02], [-0.25, 1.72], [-2.07, 1.74], [-2.15, 1.66], [-2.15, 0.38]],
+		"glass": [[1.19, 0.99], [0.55, 1.66], [-0.21, 1.68], [-0.21, 1.0]],
+		"roof": [[0.57, 1.65], [-0.25, 1.68], [-0.25, 1.74], [0.51, 1.71]],
+		"sec_shell": [[0.04, 0.0], [0.0, 0.35], [0.01, 0.85], [0.06, 1.0]], "sec_glass": [[0.05, 0.0], [0.12, 1.0]], "sec_roof": [[0.12, 0.0], [0.14, 1.0]],
+		"engine": 6400.0, "kw": 66.0, "launch": 3.4, "top": 44.0, "grip": 0.9, "mass": 1380.0, "colour": "#f4f4f2",
+		"t_acc": 2.1, "t_dec": 5.8, "t_top": 32.0},
 }
+
+## The 2.1 styles, in the order the lock-up would list them by price.
+const STYLES_2_1 := ["saloon", "city", "mini", "smallvan", "hothatch", "pickup", "coupe", "tuner"]
 
 ## Vehicles that only the traffic uses: too heavy for the player's car physics (car.gd's suspension).
 ## They are not in STYLES, so the car picker never lists them; spec() finds both.
@@ -418,10 +485,10 @@ static func _add(root: Node3D, mesh: Mesh, mat: Material, pos := Vector3.ZERO) -
 	return mi
 
 
-static func _box(root: Node3D, size: Vector3, mat: Material, pos: Vector3) -> void:
+static func _box(root: Node3D, size: Vector3, mat: Material, pos: Vector3) -> MeshInstance3D:
 	var b := BoxMesh.new()
 	b.size = size
-	_add(root, b, mat, pos)
+	return _add(root, b, mat, pos)
 
 
 ## Body without wheels. Returns {root, tail, head, lamps, lit}: tail and head are this car's own lamp
@@ -492,7 +559,23 @@ static func body(col: Color, front: float, shiny := true, style := "hatch") -> D
 	var sill_len := float(st.wz) + wzr - ra * 2.0 - 0.06
 	for sx in [-1.0, 1.0]:
 		_box(root, Vector3(0.03, 0.07, sill_len), _shared("trim"), Vector3(sx * (float(st.hw) - 0.045), float(st.get("sill_y", 0.225)), (float(st.wz) - wzr) * 0.5 * front))
-	_box(root, Vector3(0.09, 0.06, 0.12), _shared("rim"), Vector3(-(float(st.hw) - 0.3), 0.21, (_reach(shell, 0.24, -1.0) + 0.03) * front))
+	# tailpipes: their mouths are exhaust_points() (the flame points); fit_mods() swaps them for a big tip
+	var pipe_mis: Array = []
+	for ep in exhaust_points(style, front):
+		pipe_mis.append(_box(root, Vector3(0.09, 0.06, 0.12), _shared("rim"), ep + Vector3(0.0, 0.0, 0.06 * front)))
+	if st.get("wing", false):
+		# a boot-lid wing: a blade on two uprights over the tail
+		var wz0 := _reach(shell, 0.8, -1.0) + 0.2
+		var deck := _span(shell, wz0).y
+		_box(root, Vector3(_half(st, wz0) * 2.0 - 0.14, 0.025, 0.2), pm, Vector3(0.0, deck + 0.2, wz0 * front))
+		for sx in [-1.0, 1.0]:
+			_box(root, Vector3(0.03, 0.2, 0.12), pm, Vector3(sx * (_half(st, wz0) - 0.3), deck + 0.1, (wz0 + 0.02) * front))
+	if st.has("bed"):
+		# a pickup's load bed under a dark cover, set into the top of the body between the bed sides
+		var bz0 := float(st.bed[0])
+		var bz1 := float(st.bed[1])
+		var bzm := (bz0 + bz1) * 0.5
+		_box(root, Vector3(_half(st, bzm) * 2.0 - 0.2, 0.03, bz1 - bz0), _shared("trim"), Vector3(0.0, _span(shell, bzm).y - 0.004, bzm * front))
 	# doors (2.0.0): hinged at their front edge, each one mesh (painted panel + its window glass) whose
 	# panel fills the hole left in the shell and glass; scripts/car_doors.gd opens and closes them
 	var doors := doors_of(style)
@@ -562,7 +645,7 @@ static func body(col: Color, front: float, shiny := true, style := "hatch") -> D
 		root.add_child(cd)
 	# the mesh instances and starting looks are kept so set_damage() can dent, darken and break them, and undo it
 	return {"root": root, "tail": tail, "head": head, "lamps": lamps, "lit": false, "paint": pm,
-		"doors": cd, "door_mis": door_mis,
+		"doors": cd, "door_mis": door_mis, "pipe_mis": pipe_mis,
 		"shell_mi": mis.shell, "glass_mi": mis.glass, "roof_mi": mis.roof, "head_mis": head_mis, "tail_mis": tail_mis,
 		"style": style, "front": front, "base_col": col, "base_metal": pm.metallic,
 		"base_cc_rough": pm.clearcoat_roughness, "dmg_stage": 0, "dmg": 0.0, "broken": false, "burnt": false}
@@ -904,6 +987,11 @@ static func b_pillar(style: String) -> float:
 	# two-door cars: far enough back that the door opening reaches 10 cm past the seat's hips (car_entry's
 	# seat), but still under the roof (the van's cab stays as it is: its seat is behind the cab door)
 	zb = minf(zb, maxf(g[1].x - 0.63, g[2].x + 0.1))
+	# 2.1: a long roof on a two-door car (a three-door hatch) must not make a door longer than a real one
+	# (0.3 of the car, 1.05 to 1.4 m); the opening still reaches past the seat's hips. No 2.0.0 style changes.
+	var cap := g[0].x - 0.06 - clampf(0.3 * float(st.get("len", 4.2)), 1.05, 1.4)
+	if zb < cap:
+		zb = maxf(zb, minf(cap, g[1].x - 0.63))
 	if _four_door(style):
 		var flen := clampf(0.27 * float(st.get("len", 4.2)), 1.0, 1.25)
 		zb = minf(g[0].x - 0.06 - flen, g[1].x - 0.47 - 0.15)
@@ -1228,5 +1316,465 @@ static func wheel() -> Node3D:
 		var mi := _add(root, _mesh("spoke", 1.0), _shared("hub"))
 		mi.rotation.x = k * PI / 3.0
 	return root
+
+
+# ---------- 2.1: the looks of the mods (camber, stance, fitted parts, flame, sparks, purge) ----------
+# Nothing here runs for a car that has not asked for it: body() and wheel() are as they were, the camber
+# node and the particle emitters are only made by the calls below, and scripts/car.gd makes those calls
+# only for the player's car (docs/INTEGRATE_2_1.md, "Chain: new cars and mod looks").
+
+## The arch is cut this far clear of a tyre that sits at its drawn height (see _loft_rings).
+const ARCH_CLEAR := 0.07
+
+static var _fx_res := {}   # name -> Resource shared by every emitter (main thread only)
+
+
+## Tailpipe mouths in the body's space: the exhaust flame points. The first is the one every style has
+## (driver's side); styles with "pipes": 2 have a second on the other side.
+static func exhaust_points(style: String, front := 1.0) -> PackedVector3Array:
+	var st := spec(style)
+	var z := (_reach(_profile(style, "shell"), 0.24, -1.0) - 0.03) * front
+	var x := float(st.hw) - 0.3
+	var out := PackedVector3Array([Vector3(-x, 0.21, z)])
+	if int(st.get("pipes", 1)) >= 2:
+		out.append(Vector3(x, 0.21, z))
+	return out
+
+
+## Where a lowered body touches the road, body space: driver's sill, passenger's sill, the floor between
+## them, the front valance and the rear valance. These are the places scripts/car.gd's scrape rays look
+## (same order), for anything that wants a spark point without waiting for a scrape.
+static func sill_points(style: String, front := 1.0) -> PackedVector3Array:
+	var st := spec(style)
+	var y := float(st.get("sill_y", 0.225)) - 0.035
+	var sx := float(st.hw) - 0.05
+	var zf := float(st.wz) + float(st.wr) + 0.25
+	var zr := rear_axle(st) + float(st.wr) + 0.25
+	return PackedVector3Array([Vector3(-sx, y, 0.0), Vector3(sx, y, 0.0), Vector3(0.0, y, 0.0),
+		Vector3(0.0, y + 0.05, zf * front), Vector3(0.0, y + 0.05, -zr * front)])
+
+
+## Where the nitrous purge vents: either side of the bonnet, just ahead of the windscreen. Body space.
+static func purge_points(style: String, front := 1.0) -> PackedVector3Array:
+	var st := spec(style)
+	var z := _profile(style, "glass")[0].x + 0.2
+	var y := _span(_profile(style, "shell"), z).y + 0.01
+	var x := _half(st, z) * 0.55
+	return PackedVector3Array([Vector3(-x, y, z * front), Vector3(x, y, z * front)])
+
+
+## The gap between the top of the tyre and the top of the wheel arch, metres, for a body whose origin is
+## body_y above the road (a car at rest: spec.rest_origin_y() - car.ride_drop). It follows the ride height:
+## every centimetre the body comes down closes it by a centimetre; below zero the tyre is tucked up inside
+## the wing. The wheel nodes are placed by the suspension, so the model shows this without being told.
+static func arch_gap(body_y: float) -> float:
+	return ARCH_CLEAR + body_y
+
+
+## Air under the sills for a body whose origin is body_y above the road, metres.
+static func sill_clearance(style: String, body_y: float) -> float:
+	return float(spec(style).get("sill_y", 0.225)) - 0.035 + body_y
+
+
+## Keeps a wheel leaning while it spins. It sits between a wheel's root (what wheel() returned) and its
+## meshes, and each frame undoes the spin, leans, and spins again, so the lean stays put in the car's frame.
+## Only made by set_camber() for a camber that is not zero.
+class CamberHub extends Node3D:
+	var lean := 0.0             # radians about the car's length; positive leans the top towards -X
+	var spin_node: Node3D = null  # the node that turns with the wheel
+
+	func _process(_delta: float) -> void:
+		if spin_node == null:
+			var root := get_parent() as Node3D
+			if root == null:
+				return
+			# the player's car: the wheel's root hangs under a VehicleWheel3D that spins; traffic spins the root
+			spin_node = (root.get_parent() as Node3D) if root.get_parent() is VehicleWheel3D else root
+		var b := spin_node.transform.basis
+		var th := atan2(-b.z.y, b.y.y)
+		basis = Basis(Vector3.RIGHT, -th) * Basis(Vector3.BACK, lean) * Basis(Vector3.RIGHT, th)
+
+
+## Lean a wheel (what wheel() returned, already under its car) by `camber` radians: negative leans the top
+## in towards the car, as car.camber gives it. `side` is the sign of the wheel's x in the car (+1 or -1).
+## Zero camber removes the lean and costs nothing afterwards.
+static func set_camber(wheel_root: Node3D, camber: float, side: float) -> void:
+	if wheel_root == null or not is_instance_valid(wheel_root):
+		return
+	var hub := wheel_root.get_node_or_null(^"CamberHub") as CamberHub
+	if absf(camber) < 0.0005:
+		if hub != null:
+			hub.lean = 0.0
+			hub.basis = Basis()
+			hub.set_process(false)
+		return
+	if hub == null:
+		hub = CamberHub.new()
+		hub.name = "CamberHub"
+		var kids := wheel_root.get_children()
+		wheel_root.add_child(hub)
+		for k in kids:
+			wheel_root.remove_child(k)
+			hub.add_child(k)
+	hub.lean = -camber * signf(side)
+	hub.set_process(true)
+	hub._process(0.0)
+
+
+## Show what is fitted to a body made by body(): `mods` is the car's VehicleModState, or null for a standard
+## car. From turbo stage 2 (or a level 3 exhaust) the tailpipes become big tips, and from turbo stage 2 an
+## intercooler sits in the front grille. A car with a turbo, nitrous or a lowered ride also gets its flame,
+## spark and purge emitters made now, so the first flame does not stall a frame. Call again after any change.
+static func fit_mods(parts: Dictionary, mods: Resource) -> void:
+	if mods == null:
+		fit_parts(parts, 0, 0)
+		return
+	fit_parts(parts, int(mods.get("turbo_stage")), int(mods.get("exhaust")))
+	if int(mods.get("turbo_stage")) > 0 or float(mods.get("nos_capacity")) > 0.0 or float(mods.get("ride_height_offset")) < 0.0:
+		fx(parts)
+
+
+## The parts that show, by number (for a car with no mod state, such as a tuned car at a night meet).
+static func fit_parts(parts: Dictionary, turbo_stage: int, exhaust_level := 0) -> void:
+	var root: Node3D = parts.get("root")
+	if root == null or not is_instance_valid(root):
+		return
+	for n in parts.get("mod_nodes", []):
+		if is_instance_valid(n):
+			(n as Node).get_parent().remove_child(n)
+			(n as Node).queue_free()
+	# a refit replaces the car's turbo and nitrous model, which then never says "flame off": put everything out
+	# (car.gd lights it again on the next tick if the button is still held)
+	var old_fx: Variant = parts.get("fx")
+	if old_fx != null and is_instance_valid(old_fx):
+		(old_fx as ModFx).all_off()
+	var nodes: Array = []
+	var style: String = parts.get("style", "hatch")
+	var front: float = parts.get("front", 1.0)
+	var st := spec(style)
+	var big := turbo_stage >= 2 or exhaust_level >= 3
+	for m in parts.get("pipe_mis", []):
+		if is_instance_valid(m):
+			(m as Node3D).visible = not big
+	if big:
+		for ep in exhaust_points(style, front):
+			for k in 2:
+				var c := CylinderMesh.new()
+				c.top_radius = 0.055 if k == 0 else 0.043
+				c.bottom_radius = c.top_radius
+				c.height = 0.16 if k == 0 else 0.164
+				c.radial_segments = 14
+				c.rings = 0
+				var mi := _add(root, c, _shared("rim" if k == 0 else "trim"), ep + Vector3(0.0, 0.012, 0.04 * front))
+				mi.rotation.x = PI / 2.0
+				nodes.append(mi)
+	if turbo_stage >= 2:
+		# front-mounted intercooler: a bright core with dark fins, standing just proud of the lower grille
+		var shell := _profile(style, "shell")
+		var low := 0.34 if style in ["wedge", "gt"] else 0.4
+		var w := _half(st, _reach(shell, low, 1.0)) * 1.05
+		var cz := (_reach(shell, low - 0.11, 1.0) + 0.012) * front
+		nodes.append(_box(root, Vector3(w, 0.1, 0.03), _shared("rim"), Vector3(0.0, low - 0.11, cz)))
+		for k in 4:
+			nodes.append(_box(root, Vector3(w, 0.006, 0.004), _shared("trim"), Vector3(0.0, low - 0.11 + (k - 1.5) * 0.022, cz + 0.016 * front)))
+		for sx in [-1.0, 1.0]:
+			nodes.append(_box(root, Vector3(0.05, 0.11, 0.036), _shared("rim"), Vector3(sx * (w * 0.5 + 0.025), low - 0.11, cz)))
+	parts["mod_nodes"] = nodes
+	parts["turbo_stage"] = turbo_stage
+
+
+## A body's flame, spark and purge emitters, with the timers that switch the short ones off. Made by fx().
+class ModFx extends Node3D:
+	var flames: Array[GPUParticles3D] = []
+	var spark: GPUParticles3D = null
+	var purges: Array[GPUParticles3D] = []
+	var nos_on := false
+	var _pop_t: Timer = null
+	var _spark_t: Timer = null
+
+	func build(style: String, front: float) -> void:
+		for p in CarModel.exhaust_points(style, front):
+			var f := CarModel._emitter("flame")
+			f.position = p
+			if front < 0.0:
+				f.rotation.y = PI
+			add_child(f)
+			flames.append(f)
+		spark = CarModel._emitter("spark")
+		add_child(spark)
+		for p in CarModel.purge_points(style, front):
+			var g := CarModel._emitter("purge")
+			g.position = p
+			add_child(g)
+			purges.append(g)
+		_pop_t = _timer(_pop_done)
+		_spark_t = _timer(_spark_done)
+
+	func _timer(done: Callable) -> Timer:
+		var t := Timer.new()
+		t.one_shot = true
+		t.timeout.connect(done)
+		add_child(t)
+		return t
+
+	## Nitrous flowing: a steady flame from every tailpipe until it stops.
+	func set_flame(on: bool) -> void:
+		nos_on = on
+		_pop_t.stop()
+		for f in flames:
+			f.amount_ratio = 1.0
+			f.emitting = on
+
+	## A short flame (the turbo's blow-off on lifting, strength 0..1); ignored while the nitrous flame is on.
+	func pop(strength: float) -> void:
+		if nos_on:
+			return
+		for f in flames:
+			f.amount_ratio = clampf(strength, 0.3, 1.0)
+			f.emitting = true
+		if _pop_t.is_inside_tree():
+			_pop_t.start(0.1 + 0.15 * clampf(strength, 0.0, 1.0))
+		else:
+			_pop_done()
+
+	func _pop_done() -> void:
+		if not nos_on:
+			for f in flames:
+				f.emitting = false
+
+	## Sparks at a place in the world (car.scraped's pos), more of them the faster and deeper the scrape.
+	## They stop a moment after the last call, so calling on every scraped signal gives a steady shower.
+	func sparks(world_pos: Vector3, speed: float, depth: float) -> void:
+		if spark.is_inside_tree():
+			spark.global_position = world_pos + Vector3(0.0, 0.02, 0.0)
+		spark.amount_ratio = clampf(speed / 20.0 + depth * 12.0, 0.2, 1.0)
+		spark.emitting = true
+		if _spark_t.is_inside_tree():
+			_spark_t.start(0.16)
+		else:
+			_spark_done()
+
+	func _spark_done() -> void:
+		spark.emitting = false
+
+	## One puff of nitrous vapour from each side of the bonnet.
+	func purge() -> void:
+		for g in purges:
+			g.restart()
+			g.emitting = true
+
+	## Everything out: flame, pop and sparks (a refit, or a car that has lost its mods).
+	func all_off() -> void:
+		nos_on = false
+		_pop_t.stop()
+		_spark_t.stop()
+		for f in flames:
+			f.emitting = false
+		spark.emitting = false
+
+	func any_emitting() -> bool:
+		for f in flames:
+			if f.emitting:
+				return true
+		return spark.emitting
+
+
+## A body's emitters (what body() returned), made the first time they are asked for and kept in parts.fx.
+## Null if the body has gone.
+static func fx(parts: Dictionary) -> ModFx:
+	var have: Variant = parts.get("fx")
+	if have != null and is_instance_valid(have):
+		return have as ModFx
+	var root: Node3D = parts.get("root")
+	if root == null or not is_instance_valid(root):
+		return null
+	var m := ModFx.new()
+	m.name = "ModFx"
+	root.add_child(m)
+	m.build(str(parts.get("style", "hatch")), float(parts.get("front", 1.0)))
+	parts["fx"] = m
+	return m
+
+
+## The nitrous flame on or off (car.nos_flame). Turning it off on a body with no emitters makes none.
+static func set_flame(parts: Dictionary, on: bool) -> void:
+	if not on and parts.get("fx") == null:
+		return
+	var m := fx(parts)
+	if m != null:
+		m.set_flame(on)
+
+
+## A short flame from the tailpipes (car.turbo_blow_off's strength).
+static func pop_flame(parts: Dictionary, strength := 1.0) -> void:
+	var m := fx(parts)
+	if m != null:
+		m.pop(strength)
+
+
+## Sparks where a sill is scraping (car.scraped's pos, speed and depth).
+static func sparks(parts: Dictionary, world_pos: Vector3, speed: float, depth := 0.02) -> void:
+	var m := fx(parts)
+	if m != null:
+		m.sparks(world_pos, speed, depth)
+
+
+## A puff of nitrous vapour over the bonnet (car.nos_purge).
+static func purge(parts: Dictionary) -> void:
+	var m := fx(parts)
+	if m != null:
+		m.purge()
+
+
+## One of each emitter, all running, for the shader warm-up to draw once (scripts/warmup.gd).
+static func fx_sample() -> Node3D:
+	var root := Node3D.new()
+	var x := 0.0
+	for kind in ["flame", "spark", "purge"]:
+		var e := _emitter(kind)
+		e.position.x = x
+		e.emitting = true
+		root.add_child(e)
+		x += 0.5
+	return root
+
+
+## A particle emitter of one kind ("flame", "spark" or "purge"), off. Every emitter of a kind shares one
+## process material and one draw mesh.
+static func _emitter(kind: String) -> GPUParticles3D:
+	var e := GPUParticles3D.new()
+	e.name = kind.capitalize()
+	e.emitting = false
+	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	e.process_material = _fx_process(kind)
+	e.draw_pass_1 = _fx_quad(kind)
+	match kind:
+		"flame":
+			# a jet fixed to the tailpipe, pointing back
+			e.amount = 28
+			e.lifetime = 0.22
+			e.local_coords = true
+			e.visibility_aabb = AABB(Vector3(-0.6, -0.4, -2.2), Vector3(1.2, 1.2, 2.6))
+		"spark":
+			# left behind in the world as the car moves on
+			e.amount = 44
+			e.lifetime = 0.42
+			e.local_coords = false
+			e.visibility_aabb = AABB(Vector3(-8.0, -1.0, -8.0), Vector3(16.0, 4.0, 16.0))
+		_:
+			e.amount = 18
+			e.lifetime = 0.6
+			e.one_shot = true
+			e.explosiveness = 0.3
+			e.local_coords = false
+			e.visibility_aabb = AABB(Vector3(-8.0, -1.0, -8.0), Vector3(16.0, 6.0, 16.0))
+	return e
+
+
+static func _fx_process(kind: String) -> ParticleProcessMaterial:
+	var key := "process_" + kind
+	if _fx_res.has(key):
+		return _fx_res[key]
+	var pm := ParticleProcessMaterial.new()
+	match kind:
+		"flame":
+			pm.direction = Vector3(0.0, 0.06, -1.0)
+			pm.spread = 7.0
+			pm.initial_velocity_min = 3.0
+			pm.initial_velocity_max = 5.5
+			pm.gravity = Vector3(0.0, 1.2, 0.0)
+			pm.damping_min = 4.0
+			pm.damping_max = 6.0
+			pm.scale_min = 0.7
+			pm.scale_max = 1.2
+			pm.scale_curve = _fx_curve(1.0, 0.25)
+			# blue-white at the pipe, orange, then a dull red that fades out (over 1 so the glow picks it up)
+			pm.color_ramp = _fx_ramp([[0.0, Color(1.6, 1.9, 2.6, 1.0)], [0.22, Color(2.4, 1.6, 0.5, 0.9)],
+				[0.65, Color(1.8, 0.5, 0.08, 0.5)], [1.0, Color(0.4, 0.05, 0.0, 0.0)]])
+		"spark":
+			pm.direction = Vector3(0.0, 1.0, 0.0)
+			pm.spread = 70.0
+			pm.initial_velocity_min = 2.0
+			pm.initial_velocity_max = 7.0
+			pm.gravity = Vector3(0.0, -9.8, 0.0)
+			pm.scale_min = 0.5
+			pm.scale_max = 1.0
+			pm.color_ramp = _fx_ramp([[0.0, Color(3.0, 2.6, 1.6, 1.0)], [0.5, Color(2.4, 1.2, 0.2, 1.0)],
+				[1.0, Color(0.6, 0.1, 0.0, 0.0)]])
+		_:
+			pm.direction = Vector3(0.0, 1.0, 0.0)
+			pm.spread = 12.0
+			pm.initial_velocity_min = 5.0
+			pm.initial_velocity_max = 8.0
+			pm.gravity = Vector3(0.0, -1.0, 0.0)
+			pm.damping_min = 3.0
+			pm.damping_max = 4.0
+			pm.scale_curve = _fx_curve(0.4, 1.6)
+			pm.color_ramp = _fx_ramp([[0.0, Color(1.0, 1.0, 1.0, 0.55)], [1.0, Color(1.0, 1.0, 1.0, 0.0)]])
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.02 if kind != "purge" else 0.04
+	_fx_res[key] = pm
+	return pm
+
+
+## The square each particle is drawn as: a soft round blob that faces the camera.
+static func _fx_quad(kind: String) -> QuadMesh:
+	var key := "quad_" + kind
+	if _fx_res.has(key):
+		return _fx_res[key]
+	if not _fx_res.has("blob"):
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+		g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.6), Color(1, 1, 1, 0)])
+		var tex := GradientTexture2D.new()
+		tex.gradient = g
+		tex.width = 32
+		tex.height = 32
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(0.5, 0.0)
+		_fx_res["blob"] = tex
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_MIX if kind == "purge" else BaseMaterial3D.BLEND_MODE_ADD
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.billboard_keep_scale = true
+	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = _fx_res["blob"]
+	m.disable_receive_shadows = true
+	var q := QuadMesh.new()
+	var s := 0.2 if kind == "flame" else (0.035 if kind == "spark" else 0.32)
+	q.size = Vector2(s, s)
+	q.material = m
+	_fx_res[key] = q
+	return q
+
+
+static func _fx_ramp(stops: Array) -> GradientTexture1D:
+	var g := Gradient.new()
+	var offs := PackedFloat32Array()
+	var cols := PackedColorArray()
+	for s in stops:
+		offs.append(float(s[0]))
+		cols.append(s[1] as Color)
+	g.offsets = offs
+	g.colors = cols
+	var t := GradientTexture1D.new()
+	t.gradient = g
+	t.width = 64
+	t.use_hdr = true
+	return t
+
+
+static func _fx_curve(from: float, to: float) -> CurveTexture:
+	var c := Curve.new()
+	c.max_value = maxf(1.0, maxf(from, to))
+	c.add_point(Vector2(0.0, from))
+	c.add_point(Vector2(1.0, to))
+	var t := CurveTexture.new()
+	t.curve = c
+	t.width = 32
+	return t
 
 

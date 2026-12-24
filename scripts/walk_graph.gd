@@ -63,6 +63,7 @@ var grid := {}                         # Vector2i(floor(x / CELL), floor(z / CEL
 var crossing_mid := PackedVector3Array()   # middle of each crossing link (once per link)
 var crossing_marked := PackedByteArray()
 var build_ms := 0.0
+var bare_skipped := 0                   # road stretches on bridges left without pavements (see _bare_bridges)
 
 var _rseg := PackedFloat32Array()      # car road segments: ax, az, bx, bz, half width
 var _rgrid := {}
@@ -101,6 +102,7 @@ func build(tile: Dictionary, feats: Array = [], tile_key := "") -> RefCounted:
 	if pts.size() >= 2:
 		polys.append([cur, pts, hts])
 	# pavements, pedestrian streets
+	var bare := _bare_bridges(feats)
 	var sides: Array = []   # [poly, road, left chain, right chain]
 	for pl in polys:
 		var ri: int = pl[0]
@@ -115,6 +117,11 @@ func build(tile: Dictionary, feats: Array = [], tile_key := "") -> RefCounted:
 			_chain(p, h, 0.0, STEP, K_PED, 2.5, 0.0, true)
 			continue
 		if not PAVE.has(hw):
+			continue
+		# a bridge the builder decks only as wide as its carriageway: a pavement there would hang in the air beside
+		# the parapet (Rochester Bridge, 2.0.1: walkers over the river next to the piers)
+		if _on_bare_bridge(p, hw, bare):
+			bare_skipped += 1
 			continue
 		var wt: float = PAVE[hw]
 		var off := w * 0.5 + PAVE_OFF
@@ -242,6 +249,62 @@ func _index_roads(segs: PackedFloat32Array, roads: Array) -> void:
 				if not _rgrid.has(c):
 					_rgrid[c] = PackedInt32Array()
 				_rgrid[c].append(k)
+
+
+## Centre lines of the bridges that carry a pavement-type road but get no pavement from the tile builder, as
+## [ax, az, bx, bz] per segment under each road type. The builder's rule (tile_builder.gd build(), has_pave):
+## residential and living streets always have pavements; the other types only where the map tags a sidewalk.
+## On a bridge without one the deck and its parapets are just the carriageway wide (deck_w = w), so the usual
+## pavement line (half the width plus PAVE_OFF) lies outside the parapet, over the water.
+func _bare_bridges(feats: Array) -> Dictionary:
+	var out := {}
+	for f in feats:
+		if not (f is Dictionary) or not f.has("t") or not f.has("p"):
+			continue
+		var tg: Dictionary = f["t"]
+		var hw := str(tg.get("highway", ""))
+		if not PAVE.has(hw) or str(tg.get("bridge", "no")) == "no":
+			continue
+		var sw := str(tg.get("sidewalk", ""))
+		if sw != "no" and sw != "none" and (hw == "residential" or hw == "living_street" or sw != ""):
+			continue
+		var raw: Array = f["p"]
+		if not out.has(hw):
+			out[hw] = PackedFloat32Array()
+		var acc: PackedFloat32Array = out[hw]
+		for i in range(0, raw.size() - 3, 2):
+			acc.append_array(PackedFloat32Array([float(raw[i]) * 0.1, float(raw[i + 1]) * 0.1, float(raw[i + 2]) * 0.1, float(raw[i + 3]) * 0.1]))
+		out[hw] = acc
+	return out
+
+
+## Is this road polyline (one mapped way, as the builder cut it) one of the bare bridges? Its middle and both
+## quarter points must lie on a bare bridge's centre line of the same road type.
+func _on_bare_bridge(p: PackedVector2Array, hw: String, bare: Dictionary) -> bool:
+	if not bare.has(hw) or p.size() < 2:
+		return false
+	var segs: PackedFloat32Array = bare[hw]
+	var total := 0.0
+	for i in p.size() - 1:
+		total += p[i].distance_to(p[i + 1])
+	for frac: float in [0.25, 0.5, 0.75]:
+		var d := total * frac
+		var q := p[p.size() - 1]
+		for i in p.size() - 1:
+			var sl := p[i].distance_to(p[i + 1])
+			if d <= sl:
+				q = p[i].lerp(p[i + 1], d / maxf(sl, 0.001))
+				break
+			d -= sl
+		var hit := false
+		for o in range(0, segs.size() - 3, 4):
+			var c := Geometry2D.get_closest_point_to_segment(q, Vector2(segs[o], segs[o + 1]), Vector2(segs[o + 2], segs[o + 3]))
+			if c.distance_squared_to(q) < 1.0:
+				hit = true
+				break
+		if not hit:
+			return false
+	return true
 
 
 ## On a car road's carriageway (within its half width plus margin)?

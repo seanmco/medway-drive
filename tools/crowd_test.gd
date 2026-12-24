@@ -145,6 +145,186 @@ func _budget(peds: Node) -> void:
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000000.0])
 
 
+## The figure pool (2.0.1): everybody near the camera at once, then all of them in one look (the pool has two of
+## each, so the rest are re-dressed a piece a frame); the tick must stay cheap and nobody may stay a stand-in.
+func _pool_checks(peds: Node) -> void:
+	var cam_was := game.cam.transform
+	var stiff := 0
+	for round in 2:
+		peds.clear()
+		peds._target = 0
+		peds.target_override = 0
+		await frames(10)
+		peds.target_override = 60
+		peds._target = 60
+		var g = peds.graph_at(400.0, 400.0)
+		var c := Vector3(400, 0, 400)
+		for k in g.size():
+			if peds.walker_count() >= 60:
+				break
+			if g.pos[k].distance_to(c) < 30.0 and g.degree(k) > 0:
+				for q in 3:
+					var i: int = peds._spawn_at(peds._key_slot[Vector2i(0, 0)], k)
+					if i >= 0 and round == 1:
+						peds._look[i] = 3
+		game.cam.transform = Transform3D(Basis.IDENTITY, c + Vector3(0, 6, 1)).looking_at(c)
+		peds.reset_stats()
+		var filled := -1
+		var most := 0
+		for k in 900:
+			await process_frame
+			var out := 0
+			for f in peds._figs:
+				if (f as Node3D).visible:
+					out += 1
+					stiff += 1 if _in_rest_pose(f) else 0
+			most = maxi(most, out)
+			if filled < 0 and out >= Pedestrians.NEAR_FIGS:
+				filled = k
+				break
+		var right := true
+		for i in Pedestrians.MAX_WALKERS:
+			var f: int = peds._fig[i]
+			if f >= 0 and (peds._figs[f].look != peds._looks[peds._look[i]] or not peds._figs[f]._todo.is_empty()):
+				right = false
+		var label: String = ["pool_fills", "pool_one_look"][round]
+		check(label, filled >= 0 and right and most <= Pedestrians.NEAR_FIGS, "%d figures out after %d frames; crowd tick avg %.3f ms, worst %.3f ms (%.3f ms of its own, without renderer waits)" % [
+			most, filled, peds.avg_us() / 1000.0, peds.worst_us / 1000.0, peds.worst_own_us / 1000.0])
+	if Figure.use_skinned:
+		check("pool_no_rest_pose", stiff == 0, "%d frames of a figure shown with its arms out (never posed)" % stiff)
+	# knocked down: the walker gets up in the same figure
+	var who := -1
+	for i in Pedestrians.MAX_WALKERS:
+		if peds._fig[i] >= 0:
+			who = i
+			break
+	var had: int = peds._fig[who]
+	peds.knock(who, Vector3(2, 1, 0))
+	var kept: bool = peds._fig_hold[had] == who and peds._fig[who] == -1
+	peds._on_ragdoll_finished(peds._rd[who], Transform3D(Basis.IDENTITY, peds._pos[who]), true)
+	check("same_figure_gets_up", kept and peds._fig[who] == had and peds._fig_hold[had] == -1 and peds._figs[had].state == "get_up",
+		"figure %d, then %d" % [had, peds._fig[who]])
+	await _pool_churn(peds)
+	game.ragdolls.clear_all()
+	game.cam.transform = cam_was
+	peds.clear()
+	peds.target_override = 120
+	await frames(150)
+
+
+## The model's rest pose (arms held out from the sides): what a figure shows until its first clip has run.
+func _in_rest_pose(f: Node3D) -> bool:
+	var sk: Skeleton3D = f.skeleton()
+	if sk == null:
+		return false
+	var b: int = f.bone("LeftUpperArm")
+	return sk.get_bone_pose_rotation(b).angle_to(sk.get_bone_rest(b).basis.get_rotation_quaternion()) < 0.02
+
+
+## What a figure wears, as text: every mesh with its materials.
+func _worn(f: Node3D) -> String:
+	var out := PackedStringArray()
+	for n in f.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi == f._bag:
+			continue
+		var s := "%s %d" % [mi.name, mi.mesh.get_rid().get_id()]
+		for k in mi.mesh.get_surface_count():
+			var m := mi.get_surface_override_material(k)
+			s += " %d" % (m.get_instance_id() if m else 0)
+		out.append(s)
+	out.sort()
+	return "%.3f %.3f %s" % [f.height, f.build, "\n".join(out)]
+
+
+## Ten seconds of trouble for the pool: knocks, get-ups, teleports, the camera jumping about and crowds in a few
+## looks only, so figures are re-dressed all the time. Every frame the books must agree (who has which figure, who
+## is shown, whose is kept), and at the end every figure must wear exactly what a new one of its look wears.
+func _pool_churn(peds: Node) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 201
+	var c := Vector3(400, 0, 400)
+	var bad := {}
+	var knocks := 0
+	var ups := 0
+	var dressed := 0
+	var was := -1
+	peds.target_override = 100
+	peds._target = 100
+	for k in 1200:
+		if k % 5 == 0:
+			for i in Pedestrians.MAX_WALKERS:
+				if peds._state[i] != Pedestrians.S_FREE and peds._fig[i] < 0 and peds._state[i] != Pedestrians.S_DOWN:
+					peds._look[i] = (k / 200) * 3 + r.randi() % 3
+		if k % 23 == 0:
+			var i := r.randi() % Pedestrians.MAX_WALKERS
+			for q in Pedestrians.MAX_WALKERS:
+				if peds._fig[(i + q) % Pedestrians.MAX_WALKERS] >= 0:
+					i = (i + q) % Pedestrians.MAX_WALKERS
+					break
+			if peds.knock(i, Vector3(2, 1, 0)):
+				knocks += 1
+		if k % 31 == 0 and not peds._rd_map.is_empty():
+			var id: int = peds._rd_map.keys()[r.randi() % peds._rd_map.size()]
+			var w: int = peds._rd_map[id]
+			game.ragdolls.release(id)
+			peds._on_ragdoll_finished(id, Transform3D(Basis.IDENTITY, peds._pos[w]), r.randf() < 0.8)
+			ups += 1
+		if k % 90 == 0:
+			var at := c + Vector3(r.randf_range(-60, 60), 6, r.randf_range(-60, 60))
+			game.cam.transform = Transform3D(Basis.IDENTITY, at).looking_at(c)
+		if k % 400 == 399:
+			peds.clear()
+		await process_frame
+		if peds._dress_f != was:
+			was = peds._dress_f
+			dressed += 1 if was >= 0 else 0
+		for f in Pedestrians.POOL_FIGS:
+			var fig: Node3D = peds._figs[f]
+			var o: int = peds._fig_owner[f]
+			var h: int = peds._fig_hold[f]
+			if fig.visible != (o >= 0) or (fig.process_mode == Node.PROCESS_MODE_DISABLED) != (o < 0):
+				bad["shown without an owner"] = k
+			if o >= 0 and (peds._fig[o] != f or peds._fig_look[f] != peds._look[o] or f == peds._dress_f or h >= 0):
+				bad["wrong owner or look"] = k
+			if h >= 0 and peds._state[h] != Pedestrians.S_DOWN:
+				bad["kept for someone who is up"] = k
+			if peds._fig_look[f] < 0 and f != peds._dress_f:
+				bad["dressing forgotten"] = k
+		for i in Pedestrians.MAX_WALKERS:
+			if peds._fig[i] >= 0 and (peds._state[i] == Pedestrians.S_FREE or peds._fig_owner[peds._fig[i]] != i):
+				bad["walker with a lost figure"] = k
+	check("pool_churn_books", bad.is_empty() and knocks > 20 and ups > 10 and dressed > 20, "%d knocks, %d ragdolls ended, %d figures re-dressed %s" % [knocks, ups, dressed, bad if not bad.is_empty() else ""])
+	# let it settle: everybody near has a figure
+	for k in 400:
+		await process_frame
+	var near := 0
+	var without := 0
+	for i in Pedestrians.MAX_WALKERS:
+		if peds._state[i] == Pedestrians.S_FREE or peds._state[i] == Pedestrians.S_DOWN:
+			continue
+		if game.cam.global_position.distance_to(peds._pos[i]) < Pedestrians.LOD:
+			near += 1
+			without += 1 if peds._fig[i] < 0 else 0
+	check("pool_churn_settles", without <= maxi(near - Pedestrians.NEAR_FIGS, 0) + 1, "%d near, %d without a figure" % [near, without])
+	var fresh := {}
+	var wrong := 0
+	for f in Pedestrians.POOL_FIGS:
+		var lk: int = peds._fig_look[f]
+		if lk < 0:
+			continue
+		if not fresh.has(lk):
+			var n: Node3D = Figure.new()
+			n.configure(peds._looks[lk])
+			fresh[lk] = _worn(n)
+			n.free()
+		if _worn(peds._figs[f]) != fresh[lk]:
+			wrong += 1
+			if wrong == 1:
+				print("  figure %d look %d:\n%s\n---\n%s" % [f, lk, _worn(peds._figs[f]), fresh[lk]])
+	check("pool_churn_clothes", wrong == 0, "%d of %d figures in the wrong clothes" % [wrong, Pedestrians.POOL_FIGS])
+
+
 func _run() -> void:
 	if "--capsule" in OS.get_cmdline_user_args():
 		Figure.use_skinned = false
@@ -269,6 +449,8 @@ func _run() -> void:
 			if (lk as Dictionary).has("prop"):
 				props += 1
 		check("crowd_looks_dressed", refs == Pedestrians.NLOOKS and props >= 4, "%d looks with outfits, %d with props" % [refs, props])
+	if Figure.use_skinned:
+		await _pool_checks(peds)
 	if "--budget" in OS.get_cmdline_user_args():
 		await _budget(peds)
 		quit(0)

@@ -146,14 +146,7 @@ static func _gwall(k: Landmarks.Kit, u0: float, u1: float, v0: float, v1: float,
 
 ## Hipped roof (a four-sided frustum) over local extents; top = size of the flat top as a fraction.
 static func _hip(k: Landmarks.Kit, u0: float, u1: float, v0: float, v1: float, h: float, rise: float, mat: String, top := 0.0) -> void:
-	var mi := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.bottom_radius = 0.70711
-	cm.top_radius = 0.70711 * top
-	cm.height = 1.0
-	cm.radial_segments = 4
-	cm.rings = 1
-	mi.mesh = cm
+	var mi := Landmarks.mesh_part(Landmarks._cyl_mesh(0.70711 * top, 0.70711, 1.0, 4))
 	mi.material_override = Landmarks.mat(mat)
 	var b := k.basis() * Basis.from_scale(Vector3(u1 - u0, rise, v1 - v0)) * Basis(Vector3.UP, PI * 0.25)
 	mi.transform = Transform3D(b, k.at((u0 + u1) * 0.5, h + rise * 0.5, (v0 + v1) * 0.5))

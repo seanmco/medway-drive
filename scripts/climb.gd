@@ -59,9 +59,10 @@ const ON_TOP_R := 4.0
 ## which stands 0.12 m above the ground; the cap is 1.7 m square. Climbed from the south.
 const STATUE_C := Vector2(-537.5, 960.6)
 ## Rochester Castle curtain wall (OSM "Rochester Castle" outline, which traces both faces of the masonry; the
-## wall itself is built by TileBuilder._curtain with the top height formula in wall_top()). Each section:
-## [outer face point, outward normal, wall thickness, length of walkway].
+## wall itself and its collision are LmRochester._castle_curtain). Each section: [point on or just outside the outer
+## face, outward normal, wall thickness, length of walkway]; add_story_spots() finds the real face and walk there.
 const CASTLE_C := Vector2(-1998.8, -23.5)
+const TOP_HALF := 0.35           # half the side of the small box under a castle climb's top
 const CASTLE_WALLS := {
 	"castle_east": [Vector2(-1930.2, 44.1), Vector2(0.73, 0.68), 1.5, 8.0],
 	"castle_south": [Vector2(-1970.0, 80.1), Vector2(0.674, 0.739), 2.3, 10.0],
@@ -102,7 +103,7 @@ func setup(g: Node, p: Node = null) -> void:
 ## Register a climbable face. base: on the ground at the foot of the face; top: where the player stands after.
 ## opts: text ("Climb"), down_text ("Climb down"), radius (PROMPT_R), enabled (true),
 ##       platform: Vector3 size of a standing box whose top face is at top.y (Vector3.ZERO: none, the top must
-##       be solid already), platform_center: Vector3 (default top), platform_yaw (radians),
+##       be solid already), platform_center: Vector3 (default top), platform_y (default top.y), platform_yaw (radians),
 ##       width: face width for the CLIMBABLE marker (1.2).
 func add_surface(id: String, base: Vector3, top: Vector3, opts := {}) -> String:
 	remove_surface(id)
@@ -144,7 +145,7 @@ func add_surface(id: String, base: Vector3, top: Vector3, opts := {}) -> String:
 		sb.add_child(pcs)
 		holder.add_child(sb)
 		var pc: Vector3 = opts.get("platform_center", top)
-		sb.transform = Transform3D(Basis(Vector3.UP, float(opts.get("platform_yaw", yaw))), Vector3(pc.x, top.y - psize.y * 0.5, pc.z))
+		sb.transform = Transform3D(Basis(Vector3.UP, float(opts.get("platform_yaw", yaw))), Vector3(pc.x, float(opts.get("platform_y", top.y)) - psize.y * 0.5, pc.z))
 		s["platform"] = sb
 	surfaces[id] = s
 	_add_prompts(s)
@@ -218,9 +219,41 @@ func _remove_prompts(s: Dictionary) -> void:
 
 # ---------- the story's climbs ----------
 
-## Height of the curtain wall's top at a point (the same formula as TileBuilder._curtain).
-static func wall_top(p: Vector2) -> float:
-	return Terrain.height(p.x, p.y) + 3.5 + sin(p.x * 0.3 + p.y * 0.22) * 0.55 + TileBuilder.hs(p.x + p.y) * 0.4
+## Where castle section id is climbed: [foot on the ground, standing point on the wall walk, height of the lowest
+## corner of the walk round it]. The face is the first masonry met going in from the section's point, and the
+## standing point is the middle of the walk there, at the height it is built (LmRochester.curtain_walk_y).
+static func castle_points(id: String) -> Array:
+	var w: Array = CASTLE_WALLS[id]
+	var nrm: Vector2 = (w[1] as Vector2).normalized()
+	var face := NAN
+	var back := 0.0
+	for i in 60:
+		var d := -0.2 + i * 0.05
+		var q: Vector2 = (w[0] as Vector2) - nrm * d
+		if is_nan(LmRochester.curtain_walk_y(q.x, q.y)):
+			if not is_nan(face):
+				break
+			continue
+		if is_nan(face):
+			face = d
+		back = d
+	if is_nan(face):
+		face = 0.0
+		back = float(w[2])
+	var outer: Vector2 = (w[0] as Vector2) - nrm * face
+	var mid := outer - nrm * minf(back - face, float(w[2])) * 0.5
+	var y := LmRochester.curtain_walk_y(mid.x, mid.y)
+	if is_nan(y):
+		y = Terrain.height(mid.x, mid.y) + 3.5
+	var low := y
+	var along := Vector2(-nrm.y, nrm.x)
+	for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		var q := mid + (nrm * c.x + along * c.y) * TOP_HALF
+		var cy := LmRochester.curtain_walk_y(q.x, q.y)
+		if not is_nan(cy):
+			low = minf(low, cy)
+	var foot := outer + nrm * 0.45
+	return [Vector3(foot.x, Terrain.height(foot.x, foot.y), foot.y), Vector3(mid.x, y, mid.y), low]
 
 
 ## Waghorn's plinth (mission 2) and four sections of Rochester Castle's curtain wall (mission 8).
@@ -234,16 +267,12 @@ func add_story_spots() -> void:
 		"platform_center": Vector3(STATUE_C.x, 0.0, STATUE_C.y), "platform_yaw": 0.0, "width": 1.9})
 	for id in CASTLE_WALLS:
 		var w: Array = CASTLE_WALLS[id]
-		var outer: Vector2 = w[0]
-		var nrm: Vector2 = (w[1] as Vector2).normalized()
-		var thick: float = w[2]
-		var mid := outer - nrm * thick * 0.5
-		var ty := (wall_top(outer) + wall_top(outer - nrm * thick)) * 0.5 + 0.05
-		var b2 := outer + nrm * 0.45
-		var along := Vector2(-nrm.y, nrm.x)
-		add_surface(id, Vector3(b2.x, Terrain.height(b2.x, b2.y), b2.y), Vector3(mid.x, ty, mid.y),
-			{"text": "Climb the wall", "platform": Vector3(maxf(thick - 0.1, 0.8), 0.4, float(w[3])),
-			"platform_yaw": atan2(along.x, along.y), "width": 2.0})
+		var along := Vector2(-(w[1] as Vector2).y, (w[1] as Vector2).x)
+		var pts := castle_points(id)
+		# the wall is solid (LmRochester); the small box, buried just under the walk, only holds the player up if the
+		# castle's model has not arrived yet
+		add_surface(id, pts[0], pts[1], {"text": "Climb the wall", "platform": Vector3(TOP_HALF * 2.0, 0.4, TOP_HALF * 2.0),
+			"platform_y": float(pts[2]) - 0.02, "platform_yaw": atan2(along.x, along.y), "width": 2.0})
 
 
 # ---------- climbing ----------

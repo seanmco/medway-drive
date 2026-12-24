@@ -92,6 +92,13 @@ const DOOR_SLIDE := 1.45
 ## Interiors. Portals: "out" is the outside door point (x, z) about a metre off the wall, "in_dir" the way in
 ## (x, z). The first portal sets the pocket's turn, so its inside spawn faces the same way as the street door.
 ## "panel": what is built outside at the door ("door" a door leaf against the wall, "hut" a stair hut, "" none).
+## "front": the mapped wall the door is in (its two corners "a" and "b", the generic building's wall bottom and eaves
+## in absolute metres, from the tile data's _g / _hw / _hr) and a "style" of street front built over the whole of
+## it, so the generic building's house windows are covered: "shed" (Kessling's: profiled cladding over a block dado,
+## a roller-shutter loading bay at the shutter_out marker, a steel door under a canopy, the name on a fascia),
+## "villa" (Dorne House: yellow stock brick, stucco dressings, sash windows, a pilastered doorcase up three stone
+## steps, a box hedge), "store" (the dockyard: red brick, iron-framed windows, a cart door with the way in as its
+## wicket, a taking-in door and hoist beam above, the name painted on the brick). Built by _make_front.
 const DEFS := {
 	"warehouse": {
 		"title": "Kessling Trade Supplies",
@@ -101,7 +108,8 @@ const DEFS := {
 		"light": Color(0.88, 0.93, 1.0), "light_energy": 2.2, "light_range": 17.0,
 		"portals": {
 			"main": {"out": Vector2(-827.1, -650.2), "in_dir": Vector2(0.977, 0.213), "panel": "door",
-				"sign": "KESSLING TRADE SUPPLIES"},
+				"sign": "KESSLING TRADE SUPPLIES",
+				"front": {"a": Vector2(-835.7, -606.1), "b": Vector2(-808.5, -730.9), "base": 4.2, "top": 15.35, "style": "shed"}},
 		},
 		# outside markers: [metres right of the door (facing in), metres out from the wall], first portal
 		"outside": {"shutter_out": Vector2(-4.5, 1.5), "van_out": Vector2(-4.5, 8.0), "lookout_out": Vector2(6.0, 4.0)},
@@ -114,7 +122,8 @@ const DEFS := {
 		"light": Color(1.0, 0.78, 0.52), "light_energy": 1.5, "light_range": 8.0,
 		"portals": {
 			"front": {"out": Vector2(-1883.9, 679.9), "in_dir": Vector2(-0.940, -0.340), "panel": "door",
-				"sign": "DORNE HOUSE"},
+				"sign": "DORNE HOUSE",
+				"front": {"a": Vector2(-1882.0, 671.8), "b": Vector2(-1887.6, 687.3), "base": 24.9, "top": 32.5, "style": "villa"}},
 		},
 		"outside": {"gate_out": Vector2(0.0, 6.0), "car_out": Vector2(-3.0, 16.0)},
 	},
@@ -140,7 +149,8 @@ const DEFS := {
 		"light": Color(0.95, 0.9, 0.78), "light_energy": 2.0, "light_range": 16.0,
 		"portals": {
 			"main": {"out": Vector2(-186.99, -464.79), "in_dir": Vector2(-0.910, -0.414), "panel": "door",
-				"sign": "BONDED STORE"},
+				"sign": "BONDED STORE",
+				"front": {"a": Vector2(-194.9, -449.8), "b": Vector2(-180.9, -480.6), "base": 3.9, "top": 14.1, "style": "store"}},
 		},
 		"outside": {"van_out": Vector2(-0.9, 8.0), "kit_wait_out": Vector2(-10.0, 12.0)},
 	},
@@ -204,6 +214,8 @@ var _keep: Array = []
 
 func setup(g: Node) -> void:
 	game = g
+	Landmarks.game = g      # the model workers spread their uploads over the frames while it is playing
+	LmMaritime.warm()
 	player = g.get("player") as Node3D
 	interact = g.get("interact")
 	for id in DEFS:
@@ -774,6 +786,8 @@ func _build_outside() -> void:
 				_out_prompts[key] = interact.add({"pos": Vector3(o.x, y + 1.0, o.y),
 					"text": "Enter " + String(DEFS[id].title), "radius": 1.7, "callback": cb})
 			_make_panel(id, String(pn), p, y)
+			if p.has("front"):
+				_make_front(id, String(pn), p, y)
 
 
 func _make_panel(id: String, pn: String, p: Dictionary, y: float) -> void:
@@ -790,13 +804,23 @@ func _make_panel(id: String, pn: String, p: Dictionary, y: float) -> void:
 	var dark := StandardMaterial3D.new()
 	dark.albedo_color = Color(0.17, 0.15, 0.13)
 	dark.roughness = 0.8
+	# with a built street front the leaf stands just proud of it, in the front's own paint
+	var face := -0.93
+	var style := ""
+	if p.has("front"):
+		face = float(_front_frame(p).face) + 0.08
+		style = String(p.front.style)
+		dark.albedo_color = Color({"shed": "#3b5a7a", "villa": "#1f3b2d", "store": "#3a2e24"}.get(style, "#2b2622"))
 	if kind == "door":
 		var leaf := MeshInstance3D.new()
 		var bm := BoxMesh.new()
 		bm.size = Vector3(1.1, 2.15, 0.08)
 		leaf.mesh = bm
 		leaf.material_override = dark
-		leaf.position = Vector3(0, 1.075, -0.93)
+		leaf.position = Vector3(0, 1.075, face)
+		if style == "store":     # on the raised sill of the cart door, which is built at a fixed height
+			leaf.position.y += _front_ground(p, 1.42, _front_frame(p).wall) - y
+			n.set_meta("fixed", true)
 		leaf.visibility_range_end = 300.0
 		n.add_child(leaf)
 	elif kind == "hut":
@@ -835,10 +859,342 @@ func _make_panel(id: String, pn: String, p: Dictionary, y: float) -> void:
 		lab.modulate = Color(0.95, 0.93, 0.86)
 		lab.outline_size = 8
 		lab.position = Vector3(0, 2.55, -0.9)
+		match style:
+			"shed":      # white on the navy fascia over the loading bay and door
+				lab.position = Vector3(-2.2, 6.55, face + 0.08)
+				lab.pixel_size = 0.0125
+				lab.modulate = Color(0.97, 0.97, 0.95)
+				lab.outline_size = 0
+			"villa":     # gilt lettering on the fanlight
+				lab.position = Vector3(0, 2.43, face + 0.06)
+				lab.pixel_size = 0.0022
+				lab.modulate = Color(0.93, 0.85, 0.55)
+				lab.outline_size = 0
+			"store":     # painted on the brick over the cart door
+				lab.position = Vector3(0, 4.55, face + 0.0)
+				lab.pixel_size = 0.0105
+				lab.modulate = Color(0.92, 0.89, 0.8)
+				lab.outline_size = 0
 		# a Label3D reads from its +Z side, which is the street here (local -Z is into the building): no turn
 		# (a PI turn here showed the sign mirrored from the street, 2.0.0 shots)
 		lab.visibility_range_end = 120.0
 		n.add_child(lab)
+
+
+## Street-front skins stand this far off the mapped wall: far enough to hide what the tile builder puts on it
+## (its shader windows; on a small house, the generic front door, which stands 0.11 m out).
+const FRONT_SKIN := {"shed": 0.06, "villa": 0.15, "store": 0.06}
+
+## A portal's street front in the door node's frame (x right facing in, z out of the wall, metres):
+## {"xa", "xb"} the wall's ends, "wall" the mapped wall face, "face" the skin's face.
+func _front_frame(p: Dictionary) -> Dictionary:
+	var o: Vector2 = p.out
+	var dir: Vector2 = (p.in_dir as Vector2).normalized()
+	var right := Vector2(-dir.y, dir.x)
+	var f: Dictionary = p.front
+	var a: Vector2 = f.a
+	var b: Vector2 = f.b
+	var xa := (a - o).dot(right)
+	var xb := (b - o).dot(right)
+	var wall := -((a - o).dot(dir) + (b - o).dot(dir)) * 0.5
+	return {"xa": minf(xa, xb), "xb": maxf(xa, xb), "wall": wall, "face": wall + float(FRONT_SKIN.get(String(f.style), 0.06))}
+
+
+## The highest ground in front of a portal's wall: across x = -half..half when `out` is 0 (from the wall face `wall` to
+## just past the door point), or round the one spot x = half (`out` metres each way).
+static func _front_ground(p: Dictionary, half: float, wall: float, out := 0.0) -> float:
+	var o: Vector2 = p.out
+	var dir: Vector2 = (p.in_dir as Vector2).normalized()
+	var right := Vector2(-dir.y, dir.x)
+	var x0 := -half if out == 0.0 else half - out
+	var x1 := half if out == 0.0 else half + out
+	var z1 := 0.3 if out == 0.0 else wall + 0.5
+	var best := -INF
+	for i in 13:
+		for j in 5:
+			var q := o + right * lerpf(x0, x1, i / 12.0) - dir * lerpf(wall, z1, j / 4.0)
+			best = maxf(best, Terrain.height(q.x, q.y))
+	return best + 0.03
+
+
+## One box (centre, size; door-node frame) into per-material [vertices, normals] lists. Only `back` = false leaves
+## out the face against the wall.
+static func _fb(acc: Dictionary, key: String, c: Vector3, s: Vector3, back := false) -> void:
+	if not acc.has(key):
+		acc[key] = [[], []]
+	var vs: Array = acc[key][0]
+	var ns: Array = acc[key][1]
+	var h := s * 0.5
+	for ax in 3:
+		for sg: float in [-1.0, 1.0]:
+			if ax == 2 and sg < 0.0 and not back:
+				continue
+			var nrm := Vector3.ZERO
+			nrm[ax] = sg
+			var u := Vector3.ZERO
+			var v := Vector3.ZERO
+			u[(ax + 1) % 3] = h[(ax + 1) % 3]
+			v[(ax + 2) % 3] = h[(ax + 2) % 3]
+			var fc := c + nrm * h[ax]
+			var q := [fc - u - v, fc + u - v, fc + u + v, fc - u + v]
+			for t in [[0, 1, 2], [0, 2, 3]]:
+				var p0: Vector3 = q[t[0]]
+				var p1: Vector3 = q[t[1]]
+				var p2: Vector3 = q[t[2]]
+				if (p1 - p0).cross(p2 - p0).dot(nrm) > 0.0:
+					vs.append_array([p0, p2, p1])
+				else:
+					vs.append_array([p0, p1, p2])
+				ns.append_array([nrm, nrm, nrm])
+
+
+## A box by its x and y extents (door-node frame), standing `out` metres proud of z0, `d` deep.
+static func _fr(acc: Dictionary, key: String, x0: float, x1: float, y0: float, y1: float, z0: float, d: float) -> void:
+	_fb(acc, key, Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, z0 + d * 0.5), Vector3(absf(x1 - x0), absf(y1 - y0), d))
+
+
+## The street front over a portal's mapped wall (see DEFS "front"). Built once, at absolute heights, next to the door
+## node (not under it: that node follows the ground at the door, and the villa's steps are that ground). Only the
+## villa's steps are solid; they are left in the door-ground ray on purpose, so the door, its prompt and the way out
+## stand on the top step.
+func _make_front(id: String, pn: String, p: Dictionary, g: float) -> void:
+	var fr := _front_frame(p)
+	var f: Dictionary = p.front
+	var style := String(f.style)
+	var o: Vector2 = p.out
+	var dir: Vector2 = (p.in_dir as Vector2).normalized()
+	var node := Node3D.new()
+	node.name = "%s_%s_front" % [id, pn]
+	node.position = Vector3(o.x, 0.0, o.y)
+	node.rotation.y = atan2(-dir.x, -dir.y)
+	_panels.add_child(node)
+	var xa: float = fr.xa
+	var xb: float = fr.xb
+	var w: float = fr.wall
+	var z: float = fr.face
+	var base := float(f.base)
+	var top := float(f.top)
+	var acc := {}
+	var solid: Array[Vector3] = []   # [centre, size] pairs of the steps
+	match style:
+		"shed":
+			_front_shed(acc, xa, xb, w, z, base, top, g)
+		"villa":
+			solid = _front_villa(acc, xa, xb, w, z, base, top, g)
+		"store":
+			_front_store(acc, xa, xb, w, z, base, top, g, _front_ground(p, 1.42, w), [_front_ground(p, -1.72, w, 0.2), _front_ground(p, 1.72, w, 0.2)])
+	for key in acc:
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array(acc[key][0])
+		arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array(acc[key][1])
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var mi := MeshInstance3D.new()
+		mi.mesh = am
+		mi.material_override = LmChatham._m(String(key))
+		mi.visibility_range_end = 450.0
+		mi.visibility_range_end_margin = 30.0
+		node.add_child(mi)
+	if not solid.is_empty():
+		var body := StaticBody3D.new()
+		body.collision_layer = Layers.WORLD
+		for k in range(0, solid.size(), 2):
+			var cs := CollisionShape3D.new()
+			var bs := BoxShape3D.new()
+			bs.size = solid[k + 1]
+			cs.shape = bs
+			cs.position = solid[k]
+			body.add_child(cs)
+		node.add_child(body)
+
+
+## Kessling Trade Supplies: pale profiled cladding over a dark block dado, steel stanchions every 7.5 m, a
+## roller-shutter loading bay at the shutter_out marker (4.5 m left of the door), the steel door under a canopy
+## with a trade-counter window beside it, a navy fascia carrying the name, yellow bollards at the bay.
+func _front_shed(acc: Dictionary, xa: float, xb: float, w: float, z: float, base: float, top: float, g: float) -> void:
+	var skin := z - w
+	_fr(acc, "ch_clad_lt", xa, xb, base, top - 0.06, w - 0.02, skin + 0.02)
+	_fr(acc, "ch_conc_dk", xa, xb, base, g + 1.8, z, 0.04)                       # block dado
+	# capping along the top: turned over the wall head and 0.3 m onto the roof, so the pale top edge of the cladding
+	# and of the building's own wall (a white streak along the eaves) is covered
+	_fb(acc, "#59606a", Vector3((xa + xb) * 0.5, top - 0.17, (w - 0.3 + z + 0.06) * 0.5), Vector3(xb - xa + 0.08, 0.46, z + 0.36 - w), true)
+	var bay := -4.5
+	var bw := 4.4
+	var bh := 5.0
+	var k := xa + 3.0
+	while k < xb - 1.0:                                                           # stanchions, clear of the openings
+		if absf(k - bay) > bw * 0.5 + 0.6 and absf(k) > 1.2 and absf(k - 2.6) > 1.6:
+			_fr(acc, "#59606a", k - 0.15, k + 0.15, base, top - 0.4, z, 0.1)
+		k += 7.5
+	if bay - bw * 0.5 > xa + 0.5:
+		_fr(acc, "#1b1d20", bay - bw * 0.5 - 0.2, bay + bw * 0.5 + 0.2, g - 0.1, g + bh + 0.2, z, 0.02)   # opening
+		_fr(acc, "#a6abb0", bay - bw * 0.5, bay + bw * 0.5, g, g + bh, z, 0.06)                           # curtain
+		var s := g + 0.25
+		while s < g + bh - 0.1:                                                    # slat joints
+			_fr(acc, "#767b80", bay - bw * 0.5, bay + bw * 0.5, s, s + 0.03, z + 0.06, 0.012)
+			s += 0.25
+		_fr(acc, "#3e4349", bay - bw * 0.5, bay + bw * 0.5, g, g + 0.12, z + 0.06, 0.04)                 # bottom rail
+		for sd: float in [-1.0, 1.0]:
+			_fr(acc, "#4a4f55", bay + sd * bw * 0.5 - 0.09, bay + sd * bw * 0.5 + 0.09, g, g + bh + 0.1, z, 0.16)   # guides
+			var bx := bay + sd * (bw * 0.5 + 0.55)
+			_fb(acc, "#d8b21c", Vector3(bx, g + 0.55, z + 0.7), Vector3(0.2, 1.1, 0.2), true)                # bollards
+			_fb(acc, "#1b1b1d", Vector3(bx, g + 0.85, z + 0.7), Vector3(0.21, 0.12, 0.21), true)
+		_fr(acc, "#4a4f55", bay - bw * 0.5 - 0.15, bay + bw * 0.5 + 0.15, g + bh, g + bh + 0.6, z, 0.5)   # shutter box
+	# the steel door's frame and canopy (the leaf is the door panel)
+	_fr(acc, "#4a4f55", -0.68, 0.68, g - 0.05, g + 2.32, z, 0.05)
+	_fr(acc, "#1b1d20", -0.58, 0.58, g, g + 2.2, z + 0.05, 0.01)
+	_fr(acc, "#4a4f55", -1.0, 1.0, g + 2.65, g + 2.78, z, 1.05)
+	# trade-counter window
+	_fr(acc, "#4a4f55", 1.45, 3.75, g + 0.9, g + 2.35, z, 0.05)
+	_fr(acc, "glass", 1.55, 3.65, g + 1.0, g + 2.25, z + 0.05, 0.02)
+	_fr(acc, "#4a4f55", 2.57, 2.63, g + 1.0, g + 2.25, z + 0.05, 0.04)
+	# fascia over bay and door
+	_fr(acc, "#1f3b6a", -7.6, 3.2, g + 5.95, g + 7.15, z, 0.12)
+	_fr(acc, "#e8e6e0", -7.6, 3.2, g + 5.9, g + 5.97, z, 0.13)
+
+
+## Dorne House: yellow stock brick with stucco plinth, quoins, string course and cornice; tall sashes with stone
+## sills and hoods; a pilastered doorcase with a fanlight up three stone steps (returned as collision boxes,
+## [centre, size, ...]); a box hedge either side of the steps.
+func _front_villa(acc: Dictionary, xa: float, xb: float, w: float, z: float, base: float, top: float, g: float) -> Array[Vector3]:
+	var skin := z - w
+	_fr(acc, "ch_stock", xa, xb, base, top, w - 0.02, skin + 0.02)
+	_fr(acc, "ch_render", xa, xb, base, g + 0.75, z, 0.05)                       # plinth
+	_fr(acc, "ch_cream", xa, xb, g + 3.25, g + 3.47, z, 0.08)                     # string course
+	_fr(acc, "ch_cream", xa, xb, top - 0.55, top - 0.35, z, 0.1)                  # frieze band
+	_fr(acc, "ch_cream", xa - 0.15, xb + 0.15, top - 0.35, top, z, 0.24)          # cornice
+	for e: float in [xa, xb]:                                                     # quoins
+		var sx := 1.0 if e == xa else -1.0
+		var y := g + 0.75
+		var big := true
+		while y < top - 0.6:
+			var qw := 0.5 if big else 0.32
+			_fr(acc, "ch_cream", e, e + sx * qw, y, y + 0.27, z, 0.03)
+			y += 0.32
+			big = not big
+	var land := g + 0.48
+	# windows: ground-floor sashes either side of the door, first-floor sashes over them and over the door
+	for row in [[g + 0.85, 2.0, 1.1, [-5.6, -2.7, 2.7, 5.6]], [g + 4.05, 1.75, 1.05, [-5.6, -2.7, 0.0, 2.7, 5.6]]]:
+		var sill: float = row[0]
+		var hh: float = row[1]
+		var ww: float = row[2]
+		for x: float in row[3]:
+			if x - ww * 0.5 < xa + 0.9 or x + ww * 0.5 > xb - 0.9:
+				continue
+			_sash(acc, x, sill, ww, hh, z)
+	# doorcase
+	_fr(acc, "#1b1b1d", -0.7, 0.7, land, land + 2.72, z, 0.01)                   # the reveal behind the leaf
+	_fr(acc, "glass", -0.55, 0.55, land + 2.2, land + 2.66, z + 0.01, 0.02)        # fanlight
+	_fr(acc, "#ecebe4", -0.6, 0.6, land + 2.15, land + 2.22, z + 0.01, 0.06)
+	_fr(acc, "#ecebe4", -0.02, 0.02, land + 2.2, land + 2.66, z + 0.01, 0.05)
+	for sd: float in [-1.0, 1.0]:
+		_fr(acc, "ch_cream", sd * 0.72, sd * 1.02, land, land + 2.95, z, 0.18)          # pilasters
+		_fr(acc, "ch_cream", sd * 0.68, sd * 1.06, land + 2.95, land + 3.1, z, 0.22)    # capitals
+	_fr(acc, "ch_cream", -1.2, 1.2, land + 3.1, land + 3.42, z, 0.36)                   # entablature
+	_fr(acc, "ch_cream", -1.3, 1.3, land + 3.42, land + 3.56, z, 0.46)                  # cornice
+	# three steps: the landing reaches past the door point (z 0), so the door stands on it
+	var out: Array[Vector3] = []
+	var steps := [[w, 0.3, land], [0.3, 0.65, g + 0.32], [0.65, 1.0, g + 0.16]]
+	for st: Array in steps:
+		var z0: float = st[0]
+		var z1: float = st[1]
+		var ytop: float = st[2]
+		var c := Vector3(0.0, (ytop + g - 0.45) * 0.5, (z0 + z1) * 0.5)
+		var s := Vector3(2.3, ytop - (g - 0.45), z1 - z0)
+		_fb(acc, "ch_greystone", c, s)
+		out.append_array([c, s])
+	# a box hedge either side of the steps, covering the foot of the wall
+	for sd: float in [-1.0, 1.0]:
+		var x0 := sd * 1.55
+		var x1 := xb - 0.4 if sd > 0.0 else xa + 0.4
+		if absf(x1 - x0) > 0.8:
+			_fb(acc, "#3d5a2f", Vector3((x0 + x1) * 0.5, g + 0.3, z + 0.38), Vector3(absf(x1 - x0), 0.85, 0.75), true)
+	return out
+
+
+## A Victorian sash: dark glass, white frame, meeting rail and glazing bars, stone sill and hood.
+static func _sash(acc: Dictionary, x: float, sill: float, ww: float, hh: float, z: float) -> void:
+	var x0 := x - ww * 0.5
+	var x1 := x + ww * 0.5
+	_fr(acc, "glass", x0, x1, sill, sill + hh, z, 0.02)
+	_fr(acc, "#ecebe4", x0 - 0.08, x0, sill, sill + hh, z, 0.07)
+	_fr(acc, "#ecebe4", x1, x1 + 0.08, sill, sill + hh, z, 0.07)
+	_fr(acc, "#ecebe4", x0, x1, sill + hh - 0.08, sill + hh, z, 0.07)
+	_fr(acc, "#ecebe4", x0, x1, sill, sill + 0.07, z, 0.07)
+	_fr(acc, "#ecebe4", x0, x1, sill + hh * 0.5 - 0.035, sill + hh * 0.5 + 0.035, z, 0.06)
+	_fr(acc, "#ecebe4", x - 0.02, x + 0.02, sill, sill + hh, z, 0.04)
+	_fr(acc, "ch_cream", x0 - 0.18, x1 + 0.18, sill - 0.13, sill, z, 0.2)
+	_fr(acc, "ch_cream", x0 - 0.2, x1 + 0.2, sill + hh, sill + hh + 0.28, z, 0.12)
+
+
+## Brice's bonded store: red dockyard brick over a dark brick plinth, a stone-headed cart door (the way in is its
+## wicket), a taking-in door and hoist beam above, rows of iron-framed windows under brick arches, barred on the
+## ground floor; the name is painted on the brick over the cart door (the door panel's sign).
+## The ground climbs along the wall, so the doors stand on a stone sill at `fl`, the highest ground across the doorway
+## (`posts` = the ground at the two guard stones).
+func _front_store(acc: Dictionary, xa: float, xb: float, w: float, z: float, base: float, top: float, g: float, fl: float, posts: Array) -> void:
+	var skin := z - w
+	_fr(acc, "ch_brick_old", xa, xb, base, top, w - 0.02, skin + 0.02)
+	_fr(acc, "ch_brick_brown", xa, -1.5, base, g + 0.9, z, 0.05)                 # plinth, either side of the doorway
+	_fr(acc, "ch_brick_brown", 1.5, xb, base, g + 0.9, z, 0.05)
+	_fr(acc, "ch_greystone", -1.55, 1.55, base, fl, z, 0.22)                     # door sill
+	if fl - g > 0.25:
+		_fr(acc, "ch_greystone", -0.75, 0.75, base, (fl + g) * 0.5, z + 0.22, 0.34)   # a step up to the wicket
+	_fr(acc, "ch_greystone", xa - 0.1, xb + 0.1, top - 0.3, top, z, 0.16)        # coping course
+	# cart door: reveal, two boarded leaves, stone lintel and keystone, guard stones
+	_fr(acc, "#1b1b1d", -1.5, 1.5, fl, g + 3.55, z, 0.01)
+	for sd: float in [-1.0, 1.0]:
+		var x0 := sd * 0.03
+		var x1 := sd * 1.42
+		_fr(acc, "#33463a", minf(x0, x1), maxf(x0, x1), fl + 0.02, g + 3.45, z, 0.05)
+		var b := 0.2
+		while b < 1.39:
+			_fr(acc, "#24322a", sd * b - 0.012, sd * b + 0.012, fl + 0.02, g + 3.45, z + 0.05, 0.008)
+			b += 0.2
+		var pg: float = posts[0 if sd < 0.0 else 1]
+		_fb(acc, "ch_greystone", Vector3(sd * 1.75, pg + 0.25, z + 0.12), Vector3(0.36, 1.1, 0.36), true)
+	_fr(acc, "ch_greystone", -1.75, 1.75, g + 3.55, g + 4.0, z, 0.1)
+	_fr(acc, "ch_greystone", -0.25, 0.25, g + 3.5, g + 4.1, z, 0.16)
+	# taking-in door and hoist beam
+	_fr(acc, "ch_greystone", -0.95, 0.95, g + 5.05, g + 5.2, z, 0.14)
+	_fr(acc, "#33463a", -0.75, 0.75, g + 5.2, g + 7.5, z, 0.06)
+	_fr(acc, "#24322a", -0.015, 0.015, g + 5.2, g + 7.5, z + 0.06, 0.01)
+	_fr(acc, "ch_greystone", -0.95, 0.95, g + 7.5, g + 7.85, z, 0.1)
+	_fr(acc, "ch_deck", -0.14, 0.14, g + 8.15, g + 8.45, z, 1.25)
+	_fb(acc, "#2b2b2b", Vector3(0.0, g + 7.95, z + 1.1), Vector3(0.05, 0.4, 0.05), true)
+	# windows
+	for row in [[g + 1.4, 1.5, 1.2, true], [g + 5.2, 2.0, 1.5, false], [g + 8.9, 1.9, 1.5, false]]:
+		var sill: float = row[0]
+		if sill + float(row[1]) > top - 0.6:
+			continue
+		var x := 3.6
+		while x < maxf(-xa, xb):
+			for sd: float in [-1.0, 1.0]:
+				var cx := sd * x
+				if cx - float(row[2]) * 0.5 > xa + 0.7 and cx + float(row[2]) * 0.5 < xb - 0.7:
+					_iron_window(acc, cx, sill, float(row[2]), float(row[1]), z, bool(row[3]))
+			x += 3.6
+
+
+## An iron-framed warehouse window: dark glass, iron frame and glazing bars (bars outside on the ground floor),
+## stone sill, brick arch head.
+static func _iron_window(acc: Dictionary, x: float, sill: float, ww: float, hh: float, z: float, barred: bool) -> void:
+	var x0 := x - ww * 0.5
+	var x1 := x + ww * 0.5
+	_fr(acc, "#1b1d20", x0 - 0.06, x1 + 0.06, sill, sill + hh, z, 0.01)
+	_fr(acc, "glass", x0, x1, sill, sill + hh, z + 0.01, 0.02)
+	for k in 4:
+		var t := float(k) / 3.0
+		_fr(acc, "#2b2b2b", x0 - 0.04 + (ww + 0.08) * t - 0.03, x0 - 0.04 + (ww + 0.08) * t + 0.03, sill, sill + hh, z + 0.01, 0.04)
+		_fr(acc, "#2b2b2b", x0, x1, sill + hh * t - 0.03, sill + hh * t + 0.03, z + 0.01, 0.04)
+	if barred:
+		var b := x0 + 0.12
+		while b < x1:
+			_fr(acc, "#2b2b2b", b - 0.015, b + 0.015, sill, sill + hh, z + 0.08, 0.03)
+			b += 0.16
+	_fr(acc, "ch_greystone", x0 - 0.12, x1 + 0.12, sill - 0.12, sill, z, 0.14)
+	_fr(acc, "ch_brick_red", x0 - 0.2, x1 + 0.2, sill + hh, sill + hh + 0.34, z, 0.05)
 
 
 ## Prompts inside: "Leave" at every portal's door mark.
@@ -866,7 +1222,7 @@ func _refresh_door_ground(id: String) -> void:
 			if interact != null and _out_prompts.has(key) and interact.items.has(int(_out_prompts[key])):
 				interact.items[int(_out_prompts[key])].pos = Vector3(o.x, y + 1.0, o.y)
 			var panel := _panels.get_node_or_null("%s_%s" % [id, pn]) as Node3D
-			if panel != null:
+			if panel != null and not panel.has_meta("fixed"):
 				panel.position.y = y
 
 

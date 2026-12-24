@@ -1,0 +1,40 @@
+[gd_resource type="Resource" script_class="VehicleSpec" format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle_spec.gd" id="1_saloon"]
+
+[resource]
+script = ExtResource("1_saloon")
+style_name = "saloon"
+display_name = "Garrow Aldwick"
+car_class = "saloon"
+price = 550
+body_glb = ""
+mass = 1120.0
+power_kw = 77.0
+efficiency = 0.62
+top_speed = 46.5
+launch_a = 3.6
+engine_n = 6000.0
+engine_litres = 2.0
+drive = 1
+gears = 5
+gear_tops = PackedFloat32Array(0.24, 0.41, 0.59, 0.79, 1)
+redline_rpm = 5800.0
+idle_rpm = 800.0
+grip = 0.9
+front_slip = 4.6
+rear_slip = 4.2
+turn_radius = 5.3
+susp_rest = 0.2
+susp_travel = 0.2
+susp_stiffness = 34.0
+susp_max_force = 25000.0
+damp_compression = 1.9
+damp_relaxation = 2.4
+roll_influence = 0.18
+wheel_radius = 0.31
+wheel_x = 0.705
+wheel_y = 0.427
+wheel_z_front = 1.36
+wheel_z_rear = 1.26
+underside_y = 0.19

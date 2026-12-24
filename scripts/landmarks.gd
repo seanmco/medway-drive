@@ -131,14 +131,14 @@ static func pbr(id: String, per_m: float, tint := Color.WHITE) -> StandardMateri
 	var m := StandardMaterial3D.new()
 	var base := "res://assets/tex/%s/" % id
 	if ResourceLoader.exists(base + "col.jpg"):
-		m.albedo_texture = load(base + "col.jpg")
+		m.albedo_texture = _tex(base + "col.jpg")
 		m.albedo_color = tint
 		if ResourceLoader.exists(base + "nrm.jpg"):
 			m.normal_enabled = true
-			m.normal_texture = load(base + "nrm.jpg")
+			m.normal_texture = _tex(base + "nrm.jpg")
 			m.normal_scale = 0.6
 		if ResourceLoader.exists(base + "rgh.jpg"):
-			m.roughness_texture = load(base + "rgh.jpg")
+			m.roughness_texture = _tex(base + "rgh.jpg")
 		m.uv1_triplanar = true
 		m.uv1_world_triplanar = true
 		# walls are rarely square to the map; a sharp blend stops two projections of the same brick interfering
@@ -149,6 +149,14 @@ static func pbr(id: String, per_m: float, tint := Color.WHITE) -> StandardMateri
 	m.roughness = 1.0
 	_tex_mats[key] = m
 	return m
+
+
+static func _tex(path: String) -> Texture2D:
+	var known := ResourceLoader.has_cached(path)
+	var t: Texture2D = load(path)
+	if not known:
+		pace(PACE_TEXTURE_US)
+	return t
 
 
 ## A photo texture tinted so its average matches a flat colour the model was built with.
@@ -248,18 +256,8 @@ static func frame(ring: PackedVector2Array) -> Array:
 
 
 static var _boxes := {}
-static var _faces := {}
 
-## Box meshes are shared by size (rounded to the millimetre), so each size is generated only once.
-static func _box_mesh(size: Vector3) -> BoxMesh:
-	var k := Vector3i(roundi(size.x * 1000.0), roundi(size.y * 1000.0), roundi(size.z * 1000.0))
-	if not _boxes.has(k):
-		var bm := BoxMesh.new()
-		bm.size = size
-		_boxes[k] = bm
-	return _boxes[k]
-
-
+## Cylinders and prisms are shared by size (rounded to the millimetre), so each size is generated only once.
 static func _cyl_mesh(r_top: float, r_bot: float, h: float, sides: int) -> CylinderMesh:
 	var k := "%d|%d|%d|%d" % [roundi(r_top * 1000.0), roundi(r_bot * 1000.0), roundi(h * 1000.0), sides]
 	if not _boxes.has(k):
@@ -282,34 +280,19 @@ static func _prism_mesh(size: Vector3) -> PrismMesh:
 	return _boxes[k]
 
 
-static func _box_faces(bm: BoxMesh) -> PackedVector3Array:
-	if not _faces.has(bm):
-		var arr := _arrays(bm)
-		var vs: PackedVector3Array = arr[0]
-		var out := PackedVector3Array()
-		for i in arr[2]:
-			out.append(vs[i])
-		_faces[bm] = out
-	return _faces[bm]
-
-
-## Collision triangles of any mesh, read without asking the renderer (see _arrays).
-static func faces_of(m: Mesh) -> PackedVector3Array:
-	var arr := _arrays(m)
-	var vs: PackedVector3Array = arr[0]
-	var out := PackedVector3Array()
-	for i in arr[2]:
-		out.append(vs[i])
-	return out
-
 
 static var _mesh_arrays := {}
 
-## A mesh's triangles as [vertices, normals, indices], read without asking the renderer: a primitive builds
-## its arrays on the CPU, while reading a finished mesh back from a worker thread waits on the render thread.
+## A mesh's triangles as [vertices, normals, indices]. The shapes the models are made of are worked out here: asking
+## the engine (PrimitiveMesh.get_mesh_arrays too) uploads the mesh and reads it back off the graphics card, which
+## stops the main thread until the card has finished everything it was given, once per size of cylinder or roof.
 static func _arrays(m: Mesh) -> Array:
 	if _mesh_arrays.has(m):
 		return _mesh_arrays[m]
+	var made := _shape(m)
+	if not made.is_empty():
+		_mesh_arrays[m] = made
+		return made
 	var a: Array = (m as PrimitiveMesh).get_mesh_arrays() if m is PrimitiveMesh else m.surface_get_arrays(0)
 	var vs: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var ns: PackedVector3Array = a[Mesh.ARRAY_NORMAL] if a[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
@@ -322,6 +305,183 @@ static func _arrays(m: Mesh) -> Array:
 	if m is PrimitiveMesh:
 		_mesh_arrays[m] = out   # only shared, unchanging primitives are kept
 	return out
+
+## The engine's own box, prism, cylinder and sphere as plain triangles; [] for any other mesh.
+static func _shape(m: Mesh) -> Array:
+	var vs := PackedVector3Array()
+	var ns := PackedVector3Array()
+	if m is BoxMesh:
+		var h := (m as BoxMesh).size * 0.5
+		for ax in 3:
+			for sg: float in [-1.0, 1.0]:
+				var n := Vector3.ZERO
+				n[ax] = sg
+				var u := Vector3.ZERO
+				u[(ax + 1) % 3] = h[(ax + 1) % 3]
+				var v := Vector3.ZERO
+				v[(ax + 2) % 3] = h[(ax + 2) % 3]
+				var c := n * h[ax]
+				_quad(vs, ns, [c - u - v, c + u - v, c + u + v, c - u + v], [n, n, n, n])
+	elif m is PrismMesh and is_equal_approx((m as PrismMesh).left_to_right, 0.5):
+		var s := (m as PrismMesh).size
+		var h := s * 0.5
+		var nr := Vector3(s.y, s.x * 0.5, 0.0).normalized()
+		var nl := Vector3(-nr.x, nr.y, 0.0)
+		for sg: float in [-1.0, 1.0]:
+			var n := Vector3(0, 0, sg)
+			_tri(vs, ns, [Vector3(0, h.y, sg * h.z), Vector3(-h.x, -h.y, sg * h.z), Vector3(h.x, -h.y, sg * h.z)], [n, n, n])
+		_quad(vs, ns, [Vector3(0, h.y, -h.z), Vector3(0, h.y, h.z), Vector3(h.x, -h.y, h.z), Vector3(h.x, -h.y, -h.z)], [nr, nr, nr, nr])
+		_quad(vs, ns, [Vector3(0, h.y, -h.z), Vector3(0, h.y, h.z), Vector3(-h.x, -h.y, h.z), Vector3(-h.x, -h.y, -h.z)], [nl, nl, nl, nl])
+		var d := Vector3.DOWN
+		_quad(vs, ns, [Vector3(-h.x, -h.y, -h.z), Vector3(h.x, -h.y, -h.z), Vector3(h.x, -h.y, h.z), Vector3(-h.x, -h.y, h.z)], [d, d, d, d])
+	elif m is CylinderMesh and (m as CylinderMesh).cap_top and (m as CylinderMesh).cap_bottom:
+		var cm := m as CylinderMesh
+		var h := cm.height * 0.5
+		var ny := (cm.bottom_radius - cm.top_radius) / cm.height
+		var up := Vector3(0, h, 0)
+		for i in cm.radial_segments:
+			var a0 := TAU * i / cm.radial_segments
+			var a1 := TAU * (i + 1) / cm.radial_segments
+			var d0 := Vector3(sin(a0), 0, cos(a0))
+			var d1 := Vector3(sin(a1), 0, cos(a1))
+			var n0 := (d0 + Vector3(0, ny, 0)).normalized()
+			var n1 := (d1 + Vector3(0, ny, 0)).normalized()
+			var t0 := d0 * cm.top_radius + up
+			var t1 := d1 * cm.top_radius + up
+			var b0 := d0 * cm.bottom_radius - up
+			var b1 := d1 * cm.bottom_radius - up
+			# the same rings as the engine's, so normals spread over a taper in the same way
+			for r in cm.rings + 1:
+				var f0 := float(r) / (cm.rings + 1)
+				var f1 := float(r + 1) / (cm.rings + 1)
+				_tri(vs, ns, [t0.lerp(b0, f0), t1.lerp(b1, f0), t0.lerp(b0, f1)], [n0, n1, n0])
+				_tri(vs, ns, [t1.lerp(b1, f0), t1.lerp(b1, f1), t0.lerp(b0, f1)], [n1, n1, n0])
+			if cm.top_radius > 0.0:
+				_tri(vs, ns, [up, t0, t1], [Vector3.UP, Vector3.UP, Vector3.UP])
+			if cm.bottom_radius > 0.0:
+				_tri(vs, ns, [-up, b0, b1], [Vector3.DOWN, Vector3.DOWN, Vector3.DOWN])
+	elif m is SphereMesh and not (m as SphereMesh).is_hemisphere:
+		var sm := m as SphereMesh
+		var hh := sm.height * 0.5
+		var pt := func(i: int, j: int) -> Array:
+			var v := PI * j / (sm.rings + 1)
+			var a := TAU * i / sm.radial_segments
+			var d := Vector3(sin(a) * sin(v), cos(v), cos(a) * sin(v))
+			return [d * Vector3(sm.radius, hh, sm.radius), (d * Vector3(hh, sm.radius, hh)).normalized()]
+		for j in sm.rings + 1:
+			for i in sm.radial_segments:
+				var p00: Array = pt.call(i, j)
+				var p10: Array = pt.call(i + 1, j)
+				var p01: Array = pt.call(i, j + 1)
+				var p11: Array = pt.call(i + 1, j + 1)
+				_tri(vs, ns, [p00[0], p10[0], p01[0]], [p00[1], p10[1], p01[1]])
+				_tri(vs, ns, [p10[0], p11[0], p01[0]], [p10[1], p11[1], p01[1]])
+	if vs.is_empty():
+		return []
+	var ix := PackedInt32Array()
+	ix.resize(vs.size())
+	for i in vs.size():
+		ix[i] = i
+	return [vs, ns, ix]
+
+
+## A triangle turned to face the way its normals point (Godot draws clockwise faces); a flat one is left out.
+static func _tri(vs: PackedVector3Array, ns: PackedVector3Array, p: Array, n: Array) -> void:
+	var c: Vector3 = (p[1] - p[0]).cross(p[2] - p[0])
+	if c.length_squared() < 1e-14:
+		return
+	var order := [0, 2, 1] if c.dot(n[0] + n[1] + n[2]) > 0.0 else [0, 1, 2]
+	for k: int in order:
+		vs.append(p[k])
+		ns.append(n[k])
+
+
+static func _quad(vs: PackedVector3Array, ns: PackedVector3Array, p: Array, n: Array) -> void:
+	_tri(vs, ns, [p[0], p[1], p[2]], [n[0], n[1], n[2]])
+	_tri(vs, ns, [p[0], p[2], p[3]], [n[0], n[2], n[3]])
+
+
+## One piece of a Kit while a model is being put together. It carries its shape in `pm` (scaled by `ps`) or `raw`
+## and never sets `mesh`: a MeshInstance3D given a mesh makes the renderer upload that mesh at once, and a model of
+## a thousand boxes, all merged and thrown away by _batch, used to hand the main thread a thousand box uploads.
+class Part extends MeshInstance3D:
+	var pm: Mesh = null
+	var ps := Vector3.ONE
+	var raw: Array = []                 # [vertices, normals, indices] when the shape is no shared mesh
+
+	func arrays() -> Array:
+		return raw if pm == null else Landmarks._arrays(pm)
+
+
+## The main thread runs every upload the model workers have queued at once, in whichever frame it next reaches the
+## renderer, so a tile's twenty models finished inside one frame used to cost that frame 20 to 30 ms. While the game
+## is being played a model worker calls this after each upload with its rough cost, and waits for the next frame
+## once a frame has PACE_US of them. Nothing waits behind a loading screen, in the aerial view or in tests (`game`
+## is set by Interiors.setup). All callers hold main.build_lock, so the two counters need no lock of their own.
+const PACE_US := 3500.0
+const PACE_SURFACE_US := 90.0         # one mesh surface: its buffers, and its share of the scene's bookkeeping
+const PACE_VERTEX_US := 0.03
+const PACE_TEXTURE_US := 1200.0
+static var game: Node = null
+static var _pace_frame := -1
+static var _pace_sum := 0.0
+
+static func pace(us: float) -> void:
+	if OS.get_thread_caller_id() == OS.get_main_thread_id() or not is_instance_valid(game):
+		return
+	if not game.playing or game.waiting_spawn or game.aerial:
+		return
+	var f := Engine.get_process_frames()
+	if f != _pace_frame:
+		_pace_frame = f
+		_pace_sum = 0.0
+	_pace_sum += us
+	if _pace_sum < PACE_US:
+		return
+	var t0 := Time.get_ticks_msec()
+	while Engine.get_process_frames() == f and Time.get_ticks_msec() - t0 < 100:
+		OS.delay_usec(1000)
+
+
+static var _unit_box: BoxMesh = null
+
+## A box piece, from a single unit box shared by every box.
+static func box_part(size: Vector3) -> Part:
+	if _unit_box == null:
+		_unit_box = BoxMesh.new()
+		_unit_box.size = Vector3.ONE
+	var p := Part.new()
+	p.pm = _unit_box
+	p.ps = size
+	return p
+
+
+static func mesh_part(m: PrimitiveMesh) -> Part:
+	var p := Part.new()
+	p.pm = m
+	return p
+
+
+## A piece from plain triangles (vertices and one normal each, not indexed).
+static func raw_part(vs: PackedVector3Array, ns: PackedVector3Array) -> Part:
+	var p := Part.new()
+	var ix := PackedInt32Array()
+	ix.resize(vs.size())
+	for i in vs.size():
+		ix[i] = i
+	p.raw = [vs, ns, ix]
+	return p
+
+
+## Collision triangles of a piece, in its own frame.
+static func part_faces(p: Part) -> PackedVector3Array:
+	var arr := p.arrays()
+	var vs: PackedVector3Array = arr[0]
+	var out := PackedVector3Array()
+	for i: int in (arr[2] as PackedInt32Array):
+		out.append(vs[i] * p.ps)
+	return out
+
 
 class Kit:
 	var root := Node3D.new()
@@ -340,28 +500,24 @@ class Kit:
 		return Basis(Vector3(ax.x, 0, ax.y), Vector3.UP, Vector3(ay.x, 0, ay.y))
 
 	func box(u: float, h: float, v: float, su: float, sh: float, sv: float, m: String, solid := true) -> void:
-		var mi := MeshInstance3D.new()
-		var bm := Landmarks._box_mesh(Vector3(su, sh, sv))
-		mi.mesh = bm
+		var mi := Landmarks.box_part(Vector3(su, sh, sv))
 		mi.material_override = Landmarks.mat(m)
 		mi.transform = Transform3D(basis(), at(u, h + sh * 0.5, v))
 		root.add_child(mi)
 		if solid:
-			var f: PackedVector3Array = Landmarks._box_faces(bm)
+			var f := Landmarks.part_faces(mi)
 			for i in f.size():
 				shapes.append(mi.transform * f[i])
 
 	func cyl(u: float, h: float, v: float, r_top: float, r_bot: float, sh: float, m: String, sides := 8) -> void:
-		var mi := MeshInstance3D.new()
-		mi.mesh = Landmarks._cyl_mesh(r_top, r_bot, sh, sides)
+		var mi := Landmarks.mesh_part(Landmarks._cyl_mesh(r_top, r_bot, sh, sides))
 		mi.material_override = Landmarks.mat(m)
 		mi.transform = Transform3D(basis(), at(u, h + sh * 0.5, v))
 		root.add_child(mi)
 
 	## Pitched roof along u: a triangular prism.
 	func roof(u: float, h: float, v: float, su: float, rise: float, sv: float, m: String) -> void:
-		var mi := MeshInstance3D.new()
-		mi.mesh = Landmarks._prism_mesh(Vector3(sv, rise, su))
+		var mi := Landmarks.mesh_part(Landmarks._prism_mesh(Vector3(sv, rise, su)))
 		mi.material_override = Landmarks.mat(m)
 		mi.transform = Transform3D(basis() * Basis(Vector3.UP, PI * 0.5), at(u, h + rise * 0.5, v))
 		root.add_child(mi)
@@ -372,8 +528,7 @@ class Kit:
 		var n := int(L / 1.6)
 		for k in n:
 			var t := (k + 0.5) / n
-			var mi := MeshInstance3D.new()
-			mi.mesh = Landmarks._box_mesh(Vector3(0.9, 1.1, 0.9))
+			var mi := Landmarks.box_part(Vector3(0.9, 1.1, 0.9))
 			mi.material_override = Landmarks.mat(m)
 			mi.transform = Transform3D(basis(), at(lerpf(u0, u1, t), h + 0.55, lerpf(v0, v1, t)))
 			root.add_child(mi)
@@ -429,16 +584,20 @@ static func _batch_inner(k:Kit,name:String) -> Node3D:
 	# Batch static stonework by material while preserving the original collision.
 	var batches := {}   # material -> [vertices, normals]
 	for child in root.get_children():
-		if not child is MeshInstance3D or child.mesh == null: continue
+		if not child is MeshInstance3D: continue
+		var piece := child as Part
+		if piece == null and child.mesh == null: continue
 		var m: Material = textured(child.material_override)
 		if not batches.has(m):
 			batches[m] = [PackedVector3Array(), PackedVector3Array()]
-		var arr := _arrays(child.mesh)
+		var arr := piece.arrays() if piece != null else _arrays(child.mesh)
 		var vs: PackedVector3Array = arr[0]
 		var ns: PackedVector3Array = arr[1]
 		var ix: PackedInt32Array = arr[2]
 		var xf: Transform3D = child.transform
 		var nb: Basis = xf.basis.inverse().transposed()
+		if piece != null:
+			xf = xf * Transform3D(Basis.from_scale(piece.ps), Vector3.ZERO)
 		var bv: PackedVector3Array = batches[m][0]
 		var bn: PackedVector3Array = batches[m][1]
 		var base := bv.size()
@@ -458,6 +617,7 @@ static func _batch_inner(k:Kit,name:String) -> Node3D:
 		arrays[Mesh.ARRAY_NORMAL] = batches[m][1]
 		var am := ArrayMesh.new()
 		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		pace(PACE_SURFACE_US + PACE_VERTEX_US * (batches[m][0] as PackedVector3Array).size())
 		var mesh := MeshInstance3D.new()
 		mesh.mesh = am
 		mesh.material_override = m
@@ -508,12 +668,7 @@ static func _details(k:Kit,nm:String,l:float,w:float,h:float,rise:float) -> void
 		"Fort Amherst":
 			for side in [-1,1]:
 				k.box(side*l*0.39,h,0,2.2,1.1,2.2,"brick",false)
-				var barrel := MeshInstance3D.new()
-				var tube := CylinderMesh.new()
-				tube.top_radius=0.23
-				tube.bottom_radius=0.34
-				tube.height=3.5
-				barrel.mesh=tube
+				var barrel := mesh_part(_cyl_mesh(0.23,0.34,3.5,64))
 				barrel.material_override=mat("dark")
 				barrel.transform=Transform3D(k.basis()*Basis(Vector3.RIGHT,1.32),k.at(side*l*0.39,h+1.4,1))
 				k.root.add_child(barrel)
@@ -886,10 +1041,7 @@ static func _cathedral(k: Kit, L: float, W: float) -> void:
 	for tu in [0.5, 0.78]:
 		var u: float = u0 + dir * L * tu
 		k.box(u, 0, 0, 11.0, 17.0, minf(W, 38.0), "rag")
-		var r := MeshInstance3D.new()
-		var pm := PrismMesh.new()
-		pm.size = Vector3(11.8, 5.5, minf(W, 38.0) + 0.6)
-		r.mesh = pm
+		var r := mesh_part(_prism_mesh(Vector3(11.8, 5.5, minf(W, 38.0) + 0.6)))
 		r.material_override = mat("slate")
 		r.transform = Transform3D(k.basis(), k.at(u, 17.0 + 2.75, 0))
 		k.root.add_child(r)
@@ -970,6 +1122,12 @@ static func naval_memorial(pos: Vector2, ground: float) -> Node3D:
 	ball.material_override = mat("copper")
 	ball.position = k.at(0, 29.4, 0)
 	k.root.add_child(ball)
+	# drawn piece by piece, not merged: the pieces take their shapes now
+	for ch in k.root.get_children():
+		var p := ch as Part
+		if p != null:
+			p.mesh = p.pm
+			p.basis = p.basis * Basis.from_scale(p.ps)
 	return k.finish()
 
 

@@ -9,7 +9,7 @@ extends Node3D
 ## from data/places.json).
 ##
 ## Cost: walkers are plain packed arrays (no node each). The nearest NEAR_FIGS (24) within 40 m of the camera
-## get a full scripts/figure.gd figure from a pool; everyone else is one instance of a single MultiMesh (one
+## get a full scripts/figure.gd figure from a pool of POOL_FIGS (64, two of each look); everyone else is one instance of a single MultiMesh (one
 ## draw call, colours from a palette in the shader). Each walker thinks 5 times a second (staggered: 1/12 of
 ## them each frame); moving them is a few float operations a frame. Car hit tests run each physics step only
 ## for walkers next to a moving car. No per-frame allocation (people_near() returns a new array per call).
@@ -75,6 +75,10 @@ const RADIUS := 150.0
 const DESPAWN := 175.0
 const DRAW_R := 165.0
 const NEAR_FIGS := 24
+## Figures made at set-up: two of every look, so a walker who comes near nearly always finds one already dressed
+## (2.0.1; no more than NEAR_FIGS are out at once, the rest are hidden and switched off and cost nothing).
+const POOL_FIGS := NLOOKS * 2
+const GIVE_PER_FRAME := 3
 const LOD := 40.0
 const TICK_DIV := 12
 const SPAWN_PER_FRAME := 3
@@ -156,6 +160,14 @@ var worst_us := 0
 var _us_sum := 0
 var _us_n := 0
 var _phys_us := 0
+## Part of last_us spent running rendering commands that worker threads had queued (tile uploads: whoever calls
+## the renderer next runs them all), part spent handing over the far crowd's buffers (normally well under 0.1 ms;
+## it seems to wait while a worker is uploading), and the worst tick without the two: the crowd's own work.
+var last_wait_us := 0
+var last_upload_us := 0
+var worst_own_us := 0
+var _wait_rid := RID()
+var _trace := false                      # --perftrace: a "PERF crowd" line for every tick over 2.5 ms
 
 # graphs
 var _graphs: Array = []          # slot -> walk graph or null
@@ -207,7 +219,11 @@ var _rd_map := {}                    # ragdoll id -> walker index
 # figures
 var _figs: Array = []
 var _fig_owner := PackedInt32Array()
-var _fig_look := PackedInt32Array()
+var _fig_look := PackedInt32Array()      # -1 while it is being re-dressed
+var _fig_hold := PackedInt32Array()      # walker lying as a ragdoll whose figure this was (kept for getting up), or -1
+var _dress_f := -1                       # figure being re-dressed, a few pieces a frame
+var _dress_look := -1
+var _assign_more := false                # walkers near the camera still wait for a figure: look again next frame
 var _sort := PackedInt64Array()
 var _want := PackedByteArray()
 
@@ -216,6 +232,7 @@ var _mm: MultiMesh
 var _mmi: MultiMeshInstance3D
 var _buf := PackedFloat32Array()
 var _far_mms: Array[MultiMesh] = []      # per FAR_NAMES group (textured stand-ins); empty: the box crowd (_mm)
+var _far_bufs: Array[PackedFloat32Array] = []   # per group: its own whole instance buffer, made once (2.0.1)
 var _look_far := PackedInt32Array()      # per look: far group
 var _gcount := PackedInt32Array()
 
@@ -231,6 +248,9 @@ var _ncar := 0
 func setup(g: Node) -> void:
 	game = g
 	_rng.randomize()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--perftrace"):
+			_trace = true
 	if ragdolls == null and game != null:
 		var r = game.get("ragdolls")
 		if r is Node:
@@ -271,6 +291,7 @@ func reset_stats() -> void:
 	_us_sum = 0
 	_us_n = 0
 	worst_us = 0
+	worst_own_us = 0
 
 
 # ---------- tiles ----------
@@ -357,6 +378,11 @@ func _exit_tree() -> void:
 	for k in _tasks:
 		WorkerThreadPool.wait_for_task_completion(_tasks[k])
 	_tasks.clear()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _wait_rid.is_valid():
+		RenderingServer.free_rid(_wait_rid)
 
 
 # ---------- set-up ----------
@@ -468,10 +494,12 @@ func _make_looks() -> void:
 
 
 func _make_figures() -> void:
-	_fig_owner.resize(NEAR_FIGS)
+	_fig_owner.resize(POOL_FIGS)
 	_fig_owner.fill(-1)
-	_fig_look.resize(NEAR_FIGS)
-	for f in NEAR_FIGS:
+	_fig_hold.resize(POOL_FIGS)
+	_fig_hold.fill(-1)
+	_fig_look.resize(POOL_FIGS)
+	for f in POOL_FIGS:
 		var fig := Figure.new()
 		fig.name = "Walker%d" % f
 		fig.configure(_looks[f % NLOOKS])
@@ -509,8 +537,14 @@ func _make_far_textured() -> bool:
 			var c: Color = (cols[Figure.TINT_KEYS[k]] as Color).srgb_to_linear()
 			pal[i * 8 + k] = Vector3(c.r, c.g, c.b)
 	_gcount.resize(FAR_NAMES.size())
-	_buf.resize(MAX_WALKERS * 16 * FAR_NAMES.size())
-	_buf.fill(0.0)
+	# one buffer per group, each the size its MultiMesh wants: handed to the renderer as it is, every frame, so
+	# nothing is allocated per frame (2.0.0 cut eight slices out of one long buffer each frame)
+	_far_bufs.clear()
+	for g in FAR_NAMES.size():
+		var fb := PackedFloat32Array()
+		fb.resize(MAX_WALKERS * 16)
+		fb.fill(0.0)
+		_far_bufs.append(fb)
 	for g in FAR_NAMES.size():
 		var mat := ShaderMaterial.new()
 		mat.shader = sh
@@ -664,6 +698,7 @@ func _process(dt: float) -> void:
 	if _state.is_empty():
 		return
 	var t0 := Time.get_ticks_usec()
+	last_upload_us = 0
 	_clock += dt
 	_frame += 1
 	if not enabled:
@@ -682,6 +717,7 @@ func _process(dt: float) -> void:
 	if _frame % 30 == 1:
 		_update_target(focus)
 	_spawn(focus, cpos, cfwd)
+	var t1 := Time.get_ticks_usec()
 	var tick := _frame % TICK_DIV
 	for i in MAX_WALKERS:
 		if _state[i] == S_FREE:
@@ -691,15 +727,37 @@ func _process(dt: float) -> void:
 			if _state[i] == S_FREE:
 				continue
 		_move(i, dt)
-	if _frame % 12 == 6:
+	# ten times a second, and every frame while someone near is still without a figure. A figure that has to change
+	# clothes does so a few pieces a frame, hidden, while its walker stays a far stand-in (2.0.1)
+	var t2 := Time.get_ticks_usec()
+	_run_queued()
+	var t3 := Time.get_ticks_usec()
+	last_wait_us = t3 - t2
+	if _dress_f >= 0:
+		_dress_tick()
+	if _frame % 6 == 3 or _assign_more:
 		_assign_figures(cpos)
+	var t4 := Time.get_ticks_usec()
 	_draw(cpos)
-	var us := Time.get_ticks_usec() - t0 + _phys_us
+	var t5 := Time.get_ticks_usec()
+	var us := t5 - t0 + _phys_us
+	if _trace and us > 2500:
+		print("PERF crowd %.1f ms (%d of %d walkers): workers' queue %.1f, spawn %.1f, move %.1f, figures %.1f, draw %.1f, upload %.1f, physics %.1f" % [
+			us / 1000.0, _count, _target, last_wait_us / 1000.0, (t1 - t0) / 1000.0, (t2 - t1) / 1000.0, (t4 - t3) / 1000.0,
+			(t5 - t4 - last_upload_us) / 1000.0, last_upload_us / 1000.0, _phys_us / 1000.0])
 	_phys_us = 0
 	last_us = us
 	worst_us = maxi(worst_us, us)
+	worst_own_us = maxi(worst_own_us, us - last_wait_us - last_upload_us)
 	_us_sum += us
 	_us_n += 1
+
+
+## Any call to the renderer first runs what the worker threads have queued for it: do that here, where it is timed.
+func _run_queued() -> void:
+	if not _wait_rid.is_valid():
+		_wait_rid = RenderingServer.instance_create()
+	RenderingServer.instance_set_visible(_wait_rid, false)
 
 
 func _update_target(focus: Vector3) -> void:
@@ -793,6 +851,7 @@ func _free(i: int) -> void:
 		return
 	if _fig[i] >= 0:
 		_release_fig(_fig[i])
+	_unhold(i)
 	if _rd[i] >= 0:
 		_rd_map.erase(_rd[i])
 		if ragdolls and ragdolls.is_active(_rd[i]):
@@ -1216,6 +1275,7 @@ func knock(i: int, push: Vector3, hit_point := Vector3.INF, by_car := false) -> 
 	var src: Node3D = _figs[_fig[i]] if _fig[i] >= 0 else null
 	var id: int = ragdolls.spawn(xf, _looks[lk], push, hit_point, _rng.randf_range(3.0, 5.5), get_up, src)
 	if _fig[i] >= 0:
+		_fig_hold[_fig[i]] = i     # they get up in the same figure
 		_release_fig(_fig[i])
 	_state[i] = S_DOWN
 	_rd[i] = id
@@ -1366,15 +1426,22 @@ func _release_fig(f: int) -> void:
 	fig.process_mode = Node.PROCESS_MODE_DISABLED
 
 
+func _unhold(i: int) -> void:
+	var f := _fig_hold.find(i)
+	if f >= 0:
+		_fig_hold[f] = -1
+
+
 func _assign_one(i: int) -> void:
+	_unhold(i)
 	if _fig[i] >= 0:
 		return
 	var cam := _camera()
 	if cam and cam.global_position.distance_squared_to(_pos[i]) > LOD * LOD:
 		return
 	var free := -1
-	for f in NEAR_FIGS:
-		if _fig_owner[f] < 0:
+	for f in POOL_FIGS:
+		if _fig_owner[f] < 0 and _fig_hold[f] < 0 and _fig_look[f] >= 0:
 			free = f
 			if _fig_look[f] == _look[i]:
 				break
@@ -1415,31 +1482,65 @@ func _assign_figures(cpos: Vector3) -> void:
 	var keep := mini(n, NEAR_FIGS)
 	for k in keep:
 		_want[_sort[k] & 511] = 1
-	for f in NEAR_FIGS:
+	for f in POOL_FIGS:
 		var o := _fig_owner[f]
 		if o >= 0 and _want[o] == 0:
 			_release_fig(f)
-	var reconf := 3
+	var gives := GIVE_PER_FRAME
+	_assign_more = false
 	for k in keep:
 		var i := int(_sort[k] & 511)
 		if _fig[i] >= 0:
 			continue
+		if gives == 0:
+			_assign_more = true
+			break
 		var same := -1
-		var any := -1
-		for f in NEAR_FIGS:
-			if _fig_owner[f] >= 0:
-				continue
-			if _fig_look[f] == _look[i]:
+		for f in POOL_FIGS:
+			if _fig_look[f] == _look[i] and _fig_owner[f] < 0 and _fig_hold[f] < 0:
 				same = f
 				break
-			if any < 0:
-				any = f
 		if same >= 0:
 			_give_fig(i, same)
-		elif any >= 0 and reconf > 0:
-			reconf -= 1
-			_give_fig(i, any)
+			gives -= 1
+		elif _dress_f < 0:
+			_dress_start(_look[i])
 
+
+## Every figure with this look is out: start changing a spare one (of the look with the most spares).
+func _dress_start(lk: int) -> void:
+	var best := -1
+	var most := 0
+	for f in POOL_FIGS:
+		if _fig_owner[f] >= 0 or _fig_hold[f] >= 0:
+			continue
+		var n := 0
+		for q in POOL_FIGS:
+			if _fig_look[q] == _fig_look[f] and _fig_owner[q] < 0:
+				n += 1
+		if n > most:
+			most = n
+			best = f
+	if best < 0:
+		return
+	_dress_f = best
+	_dress_look = lk
+	_fig_look[best] = -1
+	(_figs[best] as Figure).dress_begin(_looks[lk])
+
+
+## A few pieces of the change of clothes: three a frame at most, no more once 0.4 ms have gone.
+func _dress_tick() -> void:
+	var fig: Figure = _figs[_dress_f]
+	var t0 := Time.get_ticks_usec()
+	for k in 3:
+		if fig.dress_step():
+			_fig_look[_dress_f] = _dress_look
+			_dress_f = -1
+			_assign_more = true
+			return
+		if Time.get_ticks_usec() - t0 > 400:
+			return
 
 func _draw(cpos: Vector3) -> void:
 	var m := 0
@@ -1468,25 +1569,21 @@ func _draw(cpos: Vector3) -> void:
 		var o := m * 16
 		if not _far_mms.is_empty():
 			# textured stand-ins: group by far mesh, the look index in custom.r
+			# (a packed array held in an Array is shared, not copied: fb is the group's own buffer. Elements 1, 4, 6,
+			# 9 and 13 to 15 are zero from the start and are never written.)
 			var g := _look_far[lk]
-			o = (g * MAX_WALKERS + _gcount[g]) * 16
+			var fb: PackedFloat32Array = _far_bufs[g]
+			o = _gcount[g] * 16
 			_gcount[g] += 1
-			_buf[o] = c * bk
-			_buf[o + 1] = 0.0
-			_buf[o + 2] = s * bk
-			_buf[o + 3] = p.x
-			_buf[o + 4] = 0.0
-			_buf[o + 5] = hk
-			_buf[o + 6] = 0.0
-			_buf[o + 7] = p.y
-			_buf[o + 8] = -s * bk
-			_buf[o + 9] = 0.0
-			_buf[o + 10] = c * bk
-			_buf[o + 11] = p.z
-			_buf[o + 12] = lk
-			_buf[o + 13] = 0.0
-			_buf[o + 14] = 0.0
-			_buf[o + 15] = 0.0
+			fb[o] = c * bk
+			fb[o + 2] = s * bk
+			fb[o + 3] = p.x
+			fb[o + 5] = hk
+			fb[o + 7] = p.y
+			fb[o + 8] = -s * bk
+			fb[o + 10] = c * bk
+			fb[o + 11] = p.z
+			fb[o + 12] = lk
 			m += 1
 			continue
 		_buf[o] = c * bk
@@ -1506,16 +1603,19 @@ func _draw(cpos: Vector3) -> void:
 		_buf[o + 14] = _look_pal[lk * 3 + 2]
 		_buf[o + 15] = 0.0
 		m += 1
+	var t0 := Time.get_ticks_usec()
 	if not _far_mms.is_empty():
-		var n := MAX_WALKERS * 16
 		for g in _far_mms.size():
 			var mm := _far_mms[g]
 			if _gcount[g] > 0:
-				RenderingServer.multimesh_set_buffer(mm.get_rid(), _buf.slice(g * n, (g + 1) * n))
-			mm.visible_instance_count = _gcount[g]
+				RenderingServer.multimesh_set_buffer(mm.get_rid(), _far_bufs[g])
+			if mm.visible_instance_count != _gcount[g]:
+				mm.visible_instance_count = _gcount[g]
+		last_upload_us = Time.get_ticks_usec() - t0
 		return
 	RenderingServer.multimesh_set_buffer(_mm.get_rid(), _buf)
 	_mm.visible_instance_count = m
+	last_upload_us = Time.get_ticks_usec() - t0
 
 
 # ---------- debugging and tests ----------

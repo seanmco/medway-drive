@@ -1,0 +1,40 @@
+[gd_resource type="Resource" script_class="VehicleSpec" format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle_spec.gd" id="1_coupe"]
+
+[resource]
+script = ExtResource("1_coupe")
+style_name = "coupe"
+display_name = "Aldermoor Petrel"
+car_class = "coupe"
+price = 4200
+body_glb = ""
+mass = 1420.0
+power_kw = 170.0
+efficiency = 0.62
+top_speed = 69.0
+launch_a = 5.6
+engine_n = 9500.0
+engine_litres = 3.0
+drive = 1
+gears = 5
+gear_tops = PackedFloat32Array(0.24, 0.41, 0.59, 0.79, 1)
+redline_rpm = 6800.0
+idle_rpm = 800.0
+grip = 1.12
+front_slip = 4.6
+rear_slip = 4.2
+turn_radius = 5.5
+susp_rest = 0.2
+susp_travel = 0.2
+susp_stiffness = 46.0
+susp_max_force = 25000.0
+damp_compression = 2.4
+damp_relaxation = 3.0
+roll_influence = 0.11
+wheel_radius = 0.33
+wheel_x = 0.77
+wheel_y = 0.472
+wheel_z_front = 1.3
+wheel_z_rear = 1.3
+underside_y = 0.19

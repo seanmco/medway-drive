@@ -758,6 +758,22 @@ static func _ropery() -> Node3D:
 	return root
 
 
+static var _bastion_shapes: Array = []     # the bastion's collision, one ConcavePolygonShape3D per mesh
+
+## Reads the bastion's triangles for its collision. Called at start-up (Interiors.setup): a mesh is read back off the
+## graphics card, which from a model worker stopped the game for up to three frames as the tile came in.
+static func warm() -> void:
+	if not _bastion_shapes.is_empty():
+		return
+	var ps: PackedScene = load("res://assets/models/fort_amherst_bastion.glb")
+	if ps == null:
+		return
+	var inst := ps.instantiate()
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		_bastion_shapes.append((mi as MeshInstance3D).mesh.create_trimesh_shape())
+	inst.free()
+
+
 ## Tile -1_0: the Fort Amherst bastion on the scarp, its four guns, a sally port marker (mission 9) and trimesh
 ## collision so the rampart can be walked.
 static func _fort_bastion() -> Node3D:
@@ -767,8 +783,15 @@ static func _fort_bastion() -> Node3D:
 	if n.get_child_count() == 0:
 		return n
 	var model := n.get_child(0) as Node3D
-	for mi in model.find_children("*", "MeshInstance3D", true, false):
-		(mi as MeshInstance3D).create_trimesh_collision()
+	warm()
+	var parts := model.find_children("*", "MeshInstance3D", true, false)
+	for i in parts.size():
+		var body := StaticBody3D.new()
+		body.name = String(parts[i].name) + "_col"
+		var cs := CollisionShape3D.new()
+		cs.shape = _bastion_shapes[i]
+		body.add_child(cs)
+		parts[i].add_child(body)
 	for g: Vector4 in [Vector4(-3.67, 7.0, -7.26, -0.698), Vector4(-9.07, 7.0, -11.78, -0.698),
 			Vector4(3.67, 7.0, -7.26, 0.698), Vector4(9.07, 7.0, -11.78, 0.698)]:
 		model.add_child(_glb("cannon_on_carriage.glb", "Bastion gun", g.x, g.y, g.z, g.w, [], 0.0, PROP_VIS))

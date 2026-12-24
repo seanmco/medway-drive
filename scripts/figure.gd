@@ -35,7 +35,11 @@ extends Node3D
 ## "prop": "prop_shopping_bag"|"prop_handbag"|"prop_walking_stick"|"pushchair", "hand": "R"|"L",
 ## "prop_colour", "far": "Far_<name>", "model": "sam", "cast": cast id. A look with none of these gets an outfit
 ## chosen from its colours (deterministic, so a ragdoll of the same look wears the same clothes); a look whose
-## "top" is a cast.json character's top gets that character's outfit (CAST_OUTFITS); an empty look is Sam.
+## "top" is a cast.json character's top (or a TOP_OUTFITS colour: police.gd's officers) gets that outfit
+## (CAST_OUTFITS); an empty look is Sam.
+## Overlays set by other scripts: passenger_pose (car_entry.gd: hands in the lap while sitting), hold_l
+## (player.gd: the left arm holds the torch out). A one-shot started with action_t > 0 (a cancelled get-in backing
+## out) starts its clip from that point.
 ## Static helpers for other scripts: outfit_for(look), REF_LOOKS (the eight reference pedestrians),
 ## far_mesh(name), far_key_mesh(name) (one-surface far mesh with the material key in COLOR.r, for MultiMeshes).
 ## Animation LOD: clips advance every frame within 12 m, every other frame to 40 m, not at all beyond.
@@ -89,6 +93,8 @@ var grounded := true
 var vy := 0.0
 var carry := 0
 var crouch := false        # set by player.gd while crouched (stealth): the walk blends into a low crouch
+var passenger_pose := false   # set by car_entry.gd: seated (sit_drive) with the hands in the lap, not on a wheel
+var hold_l := false           # set by player.gd while a torch is in the left hand: that arm points forward
 var _crouch_w := 0.0
 var height := 1.78
 var build := 1.0
@@ -203,7 +209,10 @@ const CAST_OUTFITS := {
 	"havisham_men": {"sex": "M", "outfit": ["long_coat", "office_trousers", "shoes"]},
 	"gate_lads": {"sex": "M", "outfit": ["tracksuit_top", "jeans", "trainers"]},
 	"security": {"sex": "M", "outfit": ["puffer", "work_trousers", "boots"]},
+	"police": {"sex": "M", "outfit": ["hivis", "office_trousers", "boots"]},
 }
+## Looks from scripts that set no "cast" (and are not in cast.json), matched by their top colour.
+const TOP_OUTFITS := {"1a2230": "police"}     # police.gd foot officers
 
 const ACC_COLS := ["#2a2a2c", "#5a5c60", "#6e5a4c", "#8a7a66", "#3d3f3c", "#7a1d22", "#2b4a7a", "#4a4632"]
 const GLOVE_COLS := ["#3a3430", "#1c1c1e", "#6b5a48", "#2a2d33"]
@@ -243,6 +252,8 @@ var _dist2 := 0.0
 var _ext := false
 var _frozen := false
 var _push := false
+var _todo: Array = []                # what is left of the dressing: see _dress_start()
+var _todo_cols := {}
 
 
 func _ready() -> void:
@@ -257,6 +268,23 @@ func configure(new_look: Dictionary = {}) -> void:
 	height = clampf(float(look.get("height", 1.78)), 1.2, 2.1)
 	build = clampf(float(look.get("build", 1.0)), 0.75, 1.4)
 	_build()
+
+
+## configure() in small pieces, for a pooled figure nobody can see (pedestrians.gd): dress_begin(look), then
+## dress_step() once a frame until it returns true. The result is the same as configure(look); until then the
+## figure is half dressed and must stay hidden. A configure() in between starts afresh.
+func dress_begin(new_look: Dictionary) -> void:
+	look = new_look
+	height = clampf(float(look.get("height", 1.78)), 1.2, 2.1)
+	build = clampf(float(look.get("build", 1.0)), 0.75, 1.4)
+	if use_skinned and _load_lib():
+		_dress_start()
+	else:
+		_build()
+
+
+func dress_step() -> bool:
+	return _todo.is_empty() or _dress_next()
 
 
 ## A plain random member of the public.
@@ -434,6 +462,7 @@ func _build() -> void:
 
 
 func _build_legacy() -> void:
+	_todo.clear()
 	if rig:
 		remove_child(rig)
 		rig.queue_free()
@@ -544,6 +573,9 @@ func _process(delta: float) -> void:
 func set_external_pose(on: bool) -> void:
 	_ext = on
 	set_process(not on)
+	# _animate (which normally switches the modifier) does not run while external: turn it on here
+	if _mod and on:
+		_mod.active = true
 
 
 ## Ragdolls (scripts/ragdoll.gd) set the bones themselves: no clips, no overlays.
@@ -757,6 +789,8 @@ func _apply(delta: float) -> void:
 	if skinned:
 		# the channels in _c are written onto the skeleton by _modify() while the pose is external
 		_ext = not is_processing()
+		if _ext and _mod:
+			_mod.active = true
 		return
 	var a := 1.0 - exp(-(20.0 if action == "knocked_down" else 14.0) * delta)
 	for i in NCH:
@@ -846,7 +880,8 @@ static func _cast_of(lk: Dictionary) -> String:
 						_cast_tops[_html(c.look.top)] = str(id)
 	if not lk.has("top"):
 		return ""
-	return str(_cast_tops.get(_html(lk.top), ""))
+	var h := _html(lk.top)
+	return str(_cast_tops.get(h, TOP_OUTFITS.get(h, "")))
 
 
 static func _seed_of(lk: Dictionary) -> int:
@@ -1108,7 +1143,16 @@ static func look_colours(lk: Dictionary, sam := false) -> Dictionary:
 	return out
 
 
+## An unfinished dressing is called off: the old parts it had not taken off yet count as worn again.
+func _stop_dressing() -> void:
+	for piece in _todo:
+		if piece is Array:
+			_parts.append_array(piece)
+	_todo.clear()
+
+
 func _drop_skinned() -> void:
+	_stop_dressing()
 	for n in _parts:
 		if is_instance_valid(n):
 			if n.get_parent():
@@ -1211,6 +1255,14 @@ func _new_model(kind: String) -> void:
 
 
 func _build_skinned() -> void:
+	_dress_start()
+	while not _dress_next():
+		pass
+
+
+## Everything but the meshes: the outfit, the skeleton (kept if it is the right kind) and the list of pieces to
+## do, in order: old parts off (Array of nodes), then each mesh by name, "@far" and "@prop".
+func _dress_start() -> void:
 	outfit = outfit_for(look)
 	var kind: String = outfit.model
 	if kind == "sam" and not look.has("height"):
@@ -1234,12 +1286,12 @@ func _build_skinned() -> void:
 	if _model == null or _model_kind != kind:
 		_drop_skinned()
 		_new_model(kind)
-	else:
-		for n in _parts:
-			if is_instance_valid(n):
-				n.get_parent().remove_child(n)
-				n.queue_free()
-		_parts.clear()
+	_stop_dressing()
+	for i in range(0, _parts.size(), 4):
+		_todo.append(_parts.slice(i, i + 4))
+	_parts.clear()
+	_far = null
+	_prop = null
 	skinned = true
 	rig = _model
 	_model.rotation = Vector3(0.0, PI, 0.0)
@@ -1256,10 +1308,37 @@ func _build_skinned() -> void:
 			names.append("Body_%s_hands" % sx)
 		for p in parts:
 			names.append(str(p))
-	var cols := look_colours(look, kind == "sam")
-	for n in names:
-		_add_mesh(n, 0, cols)
-		_add_mesh(n + "_lod1", 1, cols)
+	_todo_cols = look_colours(look, kind == "sam")
+	_todo.append_array(names)
+	_todo.append("@far")
+	_todo.append("@prop")
+	_clip = ""
+	_ext = false
+
+
+## The next piece of the list. True when the figure is complete.
+func _dress_next() -> bool:
+	var what = _todo.pop_front()
+	if what is Array:
+		for n in what:
+			if is_instance_valid(n):
+				if n.get_parent():
+					n.get_parent().remove_child(n)
+				n.queue_free()
+	elif what == "@far":
+		_add_far()
+	elif what == "@prop":
+		_add_prop()
+		set_carry(carry)
+	else:
+		_add_mesh(what, 0, _todo_cols)
+		_add_mesh(what + "_lod1", 1, _todo_cols)
+	return _todo.is_empty()
+
+
+func _add_far() -> void:
+	var k := _k
+	var b := build
 	var fm = _far_lib.get(str(outfit.far))
 	if fm == null:
 		fm = _far_lib.get("Far_teen")
@@ -1268,7 +1347,7 @@ func _build_skinned() -> void:
 	_far.mesh = fm
 	_far.rotation.y = PI
 	_far.scale = Vector3(b * k, k, b * k)
-	_tint_mesh(_far, cols)
+	_tint_mesh(_far, _todo_cols)
 	_far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_far.visibility_range_begin = LOD_DIST
 	_far.visibility_range_begin_margin = 3.0
@@ -1276,10 +1355,6 @@ func _build_skinned() -> void:
 	_far.visibility_range_end_margin = 10.0
 	add_child(_far)
 	_parts.append(_far)
-	_add_prop()
-	_clip = ""
-	_ext = false
-	set_carry(carry)
 
 
 func _add_mesh(n: String, lod: int, cols: Dictionary) -> void:
@@ -1423,7 +1498,10 @@ func _animate(delta: float) -> void:
 			blend = 0.0
 		_ap.play(clip, blend)
 		if clip != _clip or not (clip in LOOPS):
-			_ap.seek(0.0, false)
+			# a one-shot started part way (car_entry.gd sets action_t when backing out of a cancelled get-in)
+			var na := _ap.get_animation(clip)
+			var at := action_t * na.length if na != null and action != "" and not (clip in LOOPS) else 0.0
+			_ap.seek(at, false)
 		if clip == "jump":
 			_ap.seek(0.18 if state == "jump" else 0.42, false)
 		_clip = clip
@@ -1438,7 +1516,8 @@ func _animate(delta: float) -> void:
 	elif not (clip in LOOPS) and pos >= ln - 0.03:
 		sc = 0.0                       # one-shots hold their last frame
 	_ap.speed_scale = maxf(sc, 0.0)
-	_mod.active = _ext or _crouch_w > 0.001 or (carry == 2 and clip != "carry_heavy") or _prop != null
+	_mod.active = _ext or _crouch_w > 0.001 or (carry == 2 and clip != "carry_heavy") or _prop != null \
+		or (passenger_pose and clip == "sit") or _holding_l()
 	_anim_acc += delta
 	if _anim_div > 1 and (Engine.get_process_frames() + get_instance_id()) % _anim_div != 0:
 		return
@@ -1484,6 +1563,20 @@ func _modify(sk: Skeleton3D) -> void:
 		var fb: int = _bi.get("LeftFingers" if str(outfit.get("hand", "R")) == "L" else "RightFingers", -1)
 		if fb >= 0:
 			sk.set_bone_pose_rotation(fb, _rest_l[fb] * Quaternion(Vector3.RIGHT, 1.2))
+	if passenger_pose and _clip == "sit":
+		# a passenger: forearms resting on the thighs instead of reaching for a wheel
+		_rot(sk, "LeftUpperArm", Vector3(0.3, 0.0, -(0.1 - APOSE)), false)
+		_rot(sk, "RightUpperArm", Vector3(0.3, 0.0, 0.1 - APOSE), false)
+		_rot(sk, "LeftLowerArm", Vector3(1.1, 0.0, 0.0), false)
+		_rot(sk, "RightLowerArm", Vector3(1.1, 0.0, 0.0), false)
+	if _holding_l():
+		# torch held out in front at chest height (the beam itself is aimed by player.gd)
+		_rot(sk, "LeftUpperArm", Vector3(0.85, 0.0, -(0.05 - APOSE)), false)
+		_rot(sk, "LeftLowerArm", Vector3(0.55, 0.0, 0.0), false)
+
+
+func _holding_l() -> bool:
+	return hold_l and action == "" and state in LOCO and grounded and carry != 2
 
 
 ## Write pose channels (the capsule figure's joint angles, figure axes) onto the skeleton: absolute from the rest

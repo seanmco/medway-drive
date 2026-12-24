@@ -965,7 +965,8 @@ func _enter(i: int) -> void:
 	# instant steps run straight away and move on; goal and wait steps stay until their trigger
 	match str(s.type):
 		"say":
-			_queue_sub(str(s.get("speaker", "")), str(s.text), float(s.get("time", 3.5)))
+			# "phone": true -> the speaker is on the phone (voice_player.gd plays it through the phone filter)
+			_queue_sub(str(s.get("speaker", "")), str(s.text), float(s.get("time", 3.5)), bool(s.get("phone", false)))
 			if bool(s.get("block", false)):
 				_set_objective(str(s.get("label", objective)))
 				return
@@ -1315,12 +1316,12 @@ func queue_sub(speaker: String, text: String, secs := 3.5) -> void:
 	_queue_sub(speaker, text, secs)
 
 
-func _queue_sub(speaker: String, text: String, secs: float) -> void:
+func _queue_sub(speaker: String, text: String, secs: float, phone := false) -> void:
 	# a voiced line (scripts/voice_player.gd, main.gd `voice`) keeps its subtitle up until the voice has finished
 	var v = game.get("voice") if game != null and is_instance_valid(game) else null
 	if v != null and v.has_method("seconds_for"):
 		secs = maxf(secs, v.seconds_for(speaker, text) + 0.25)
-	_subs.append([who(speaker), text, secs])
+	_subs.append([who(speaker), text, secs, phone])
 	if sub_now.is_empty() and not _director_busy():
 		_next_sub()
 
@@ -1354,7 +1355,7 @@ func _next_sub() -> void:
 		if ui: ui.refresh_sub()
 		return
 	var l: Array = _subs.pop_front()
-	sub_now = {"speaker": l[0], "text": l[1]}
+	sub_now = {"speaker": l[0], "text": l[1], "phone": l.size() > 3 and bool(l[3])}
 	_sub_t = float(l[2])
 	subtitle.emit(l[0], l[1], float(l[2]))
 	if ui: ui.refresh_sub()

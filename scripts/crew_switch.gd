@@ -232,8 +232,12 @@ func _make_standin(i: int, pos: Vector3, yaw: float) -> void:
 			return
 	var f := Figure.new()
 	var look: Dictionary = slots[i].get("look", {})
-	if not look.is_empty():
-		f.configure(look)
+	if look.is_empty():
+		# an empty look now gives Sam: dress an unknown stand-in as someone else
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash(id)
+		look = Figure.random_look(rng)
+	f.configure(look)
 	f.name = "Standin_" + id
 	add_child(f)
 	f.global_position = pos

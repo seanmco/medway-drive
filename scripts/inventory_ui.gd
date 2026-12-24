@@ -21,6 +21,7 @@ var _battery: ProgressBar = null
 var _saved_control := true
 var _saved_mouse := Input.MOUSE_MODE_VISIBLE
 var _froze := false
+var _quiet_until := 0     # no focus tick before this (ms): opening or redrawing the screen moves the focus itself
 
 
 func open(inventory: Node) -> void:
@@ -65,6 +66,7 @@ func _player() -> Node:
 func _input(e: InputEvent) -> void:
 	if inv != null and e.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
+		_ui("back")
 		inv.close_ui.call_deferred()
 
 
@@ -121,12 +123,14 @@ func _build() -> void:
 	var close_b := Button.new()
 	close_b.text = "Close"
 	close_b.pressed.connect(func() -> void: inv.close_ui.call_deferred())
+	_hook(close_b, "back")
 	vb.add_child(close_b)
 
 
 func refresh() -> void:
 	if _grid == null or inv == null:
 		return
+	_quiet_until = Time.get_ticks_msec() + 250
 	var mode := "Story" if inv.story_mode else "Free roam"
 	_title.text = "Inventory    (%s%s)" % [mode, ", £%d" % inv.money() if inv.story_mode else ""]
 	for ch in _grid.get_children():
@@ -160,6 +164,7 @@ func refresh() -> void:
 				selected = id
 				inv.message = ""
 				refresh())
+			_hook(b)
 		else:
 			b.text = ""
 			b.disabled = true
@@ -224,13 +229,38 @@ func _button(text: String, cb: Callable) -> void:
 	var b := Button.new()
 	b.text = text
 	b.pressed.connect(cb)
+	_hook(b)
 	_actions.add_child(b)
 
 
 func _act(err: String) -> void:
 	if err != "":
 		inv.message = err
+		_ui("error")
 	refresh()
+
+
+## A menu sound through the game's audio manager (scripts/audio/audio_manager.gd ui(): "click", "back", "select",
+## "error"). Silent when the game has none (tests).
+func _ui(kind: String) -> void:
+	var a = inv.game.get("audio") if inv != null and inv.game != null else null
+	if a != null and is_instance_valid(a) and a.has_method("ui"):
+		a.ui(kind)
+
+
+## Sounds for one button: kind when pressed, a tick when keyboard or pad focus moves to it. The "ui_sound" mark
+## is the one main.gd's _hook_ui_sounds leaves, so a button is never given two clicks.
+func _hook(b: BaseButton, kind := "click") -> void:
+	if b.has_meta(&"ui_sound"):
+		return
+	b.set_meta(&"ui_sound", true)
+	b.pressed.connect(_ui.bind(kind))
+	b.focus_entered.connect(_focus_tick)
+
+
+func _focus_tick() -> void:
+	if Time.get_ticks_msec() >= _quiet_until and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_ui("select")
 
 
 ## Buttons in the open screen, by their text (tests and automation).

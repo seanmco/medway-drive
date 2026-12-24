@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="VehicleSpec" format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle_spec.gd" id="1_rd4ya"]
+
+[resource]
+script = ExtResource("1_rd4ya")
+style_name = "van"
+display_name = "Stroudley Hauler"
+car_class = "van"
+price = 2200
+mass = 2050.0
+power_kw = 96.0
+top_speed = 43.0
+launch_a = 3.3
+engine_litres = 2.2
+gear_tops = PackedFloat32Array(0.24, 0.41, 0.59, 0.79, 1)
+redline_rpm = 4400.0
+idle_rpm = 750.0
+grip = 0.85
+wheel_radius = 0.36
+wheel_x = 0.86
+wheel_z_front = 1.7
+wheel_z_rear = 1.7
+underside_y = 0.265

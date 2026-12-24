@@ -23,6 +23,8 @@ $changed = @()
 foreach ($f in $files) {
   $rel = $f.FullName.Substring($root.Length + 1).Replace("\", "/")
   if ($rel -match '^tools/export_templates/') { continue }
+  # generated files: caches, logs (they hold local paths), half-written imports and render previews
+  if ($rel -match '(__pycache__/|\.pyc$|\.log$|\.TMP$|^tools/blender/previews/)') { continue }
   if ($rel -match '\.(uid|import)$' -and -not $remote.ContainsKey($rel) -and $rel -notmatch '^scripts/') { continue }
   $bytes = [IO.File]::ReadAllBytes($f.FullName)
   $hdr = [Text.Encoding]::ASCII.GetBytes("blob $($bytes.Length)`0")

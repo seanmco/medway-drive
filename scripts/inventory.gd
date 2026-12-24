@@ -506,7 +506,9 @@ func _process(dt: float) -> void:
 	if torch.held():
 		var p := _player()
 		var fig = p.get("figure") if p != null else null
-		if fig is Node3D:
+		var aimed: bool = p != null and p.get("active") == true and p.has_method("held_torch") \
+			and p.held_torch() != null
+		if fig is Node3D and not aimed:     # player.gd aims a hand-held torch at the camera itself
 			torch.forward = -(fig as Node3D).global_basis.z
 	if battery_enabled and torch_lit():
 		var b := battery() - dt / BATTERY_LIFE

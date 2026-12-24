@@ -305,7 +305,10 @@ func speaking() -> bool:
 # ---------------- hooks (signals) ----------------
 
 func _on_subtitle(speaker: String, text: String, secs: float) -> void:
-	var n := play_line(speaker, text, "")
+	# a "say" step marked "phone": true (missions.gd sub_now.phone): the far end of a call, phone-filtered
+	var on_phone: bool = missions != null and missions.get("sub_now") is Dictionary \
+		and bool((missions.get("sub_now") as Dictionary).get("phone", false))
+	var n := play_line(speaker, text, "call" if on_phone else "")
 	if n > 0.0 and stretch_lines and missions != null and "_sub_t" in missions and n + 0.25 > secs:
 		missions.set("_sub_t", n + 0.25)
 

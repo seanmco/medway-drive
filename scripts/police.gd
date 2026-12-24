@@ -1320,7 +1320,7 @@ func _foot_take() -> int:
 	if _figure_script != null:
 		fig = _figure_script.new()
 		if fig.has_method("configure"):
-			fig.configure({"top": "#1a2230", "legs": "#141922", "shoes": "#0b0b0c", "hair": "#2a2018", "height": 1.8})
+			fig.configure({"cast": "police", "top": "#1a2230", "legs": "#141922", "shoes": "#0b0b0c", "hair": "#2a2018", "height": 1.8})
 		n.add_child(fig)
 	else:
 		var mi := MeshInstance3D.new()

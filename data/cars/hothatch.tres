@@ -1,0 +1,40 @@
+[gd_resource type="Resource" script_class="VehicleSpec" format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle_spec.gd" id="1_hothatch"]
+
+[resource]
+script = ExtResource("1_hothatch")
+style_name = "hothatch"
+display_name = "Marlowe Kite 200"
+car_class = "hot_hatch"
+price = 2400
+body_glb = ""
+mass = 1180.0
+power_kw = 147.0
+efficiency = 0.62
+top_speed = 64.8
+launch_a = 4.9
+engine_n = 8400.0
+engine_litres = 2.0
+drive = 0
+gears = 5
+gear_tops = PackedFloat32Array(0.24, 0.41, 0.59, 0.79, 1)
+redline_rpm = 7000.0
+idle_rpm = 850.0
+grip = 1.08
+front_slip = 4.6
+rear_slip = 4.2
+turn_radius = 5.2
+susp_rest = 0.2
+susp_travel = 0.2
+susp_stiffness = 48.0
+susp_max_force = 25000.0
+damp_compression = 2.5
+damp_relaxation = 3.2
+roll_influence = 0.11
+wheel_radius = 0.315
+wheel_x = 0.74
+wheel_y = 0.46
+wheel_z_front = 1.27
+wheel_z_rear = 1.27
+underside_y = 0.19

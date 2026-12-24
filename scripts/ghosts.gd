@@ -66,6 +66,8 @@ const SCARE_DT := 0.25
 const NIGHT_PHOTO := 0.5          # daynight.night needed for a ghost photo
 const PHOTO_FRAME := 0.8          # the spot must be within this fraction of the frame from the centre
 const TURN := 4.0
+const LADY_GLOW := 2.3            # guards see the top of her light, this far over her chest: it shows above a parapet
+const WALL_STEP := 1.0            # m between the points a route along the castle wall is cut into
 
 ## "sex" / "outfit" dress the skinned characters (figure.gd 2.0.0); the capsule figure ignores them.
 const LOOKS := {
@@ -223,7 +225,7 @@ func spawn(id: String, kind: String, pos: Vector3, yaw := 0.0, opts := {}) -> No
 	root.add_child(light)
 	var parent: Node = opts.get("parent", self)
 	parent.add_child(root)
-	root.position = pos
+	root.position = LmRochester.curtain_snap(pos) if parent == self else pos      # on Rochester Castle's wall: on its walk
 	root.rotation.y = yaw
 	fig.rotation.y = 0.0
 	ghosts[id] = {"id": id, "kind": kind, "node": root, "fig": fig, "mat": mat, "light": light, "fade": 0.0,
@@ -244,7 +246,7 @@ func walk_route(id: String, route: Array, opts := {}) -> void:
 	if g.is_empty():
 		return
 	g.mode = "walk"
-	g.route = _points(route)
+	g.route = _on_wall(_points(route), bool(opts.get("loop", true)))
 	g.idx = 1 if g.route.size() > 1 else 0
 	g.speed = float(opts.get("speed", 1.1))
 	g.loop = bool(opts.get("loop", true))
@@ -419,7 +421,7 @@ func step(dt: float) -> void:
 				if do_scare and g.fade > 0.5:
 					var st = game.get("stealth") if game != null else null
 					if st != null and st.has_method("scare"):
-						st.scare(n.global_position, g.scare_radius, true, g.scare_secs)
+						st.scare(n.global_position + Vector3(0, LADY_GLOW, 0), g.scare_radius, true, g.scare_secs)
 			"lead":
 				var d := Vector2(n.position.x - wp.x, n.position.z - wp.z).length() if wp != Vector3.INF else 0.0
 				var was: bool = g.waiting
@@ -488,6 +490,36 @@ static func _points(route: Array) -> PackedVector3Array:
 			out.append(p)
 		elif p is Array and p.size() >= 3:
 			out.append(Vector3(float(p[0]), float(p[1]), float(p[2])))
+	return out
+
+
+## A route along Rochester Castle's curtain wall, laid on the wall walk: every point put on it and the stretches
+## between cut into WALL_STEP pieces that follow its ups and downs (the way back to the start too, for a loop). Any
+## other route comes back as it is.
+static func _on_wall(r: PackedVector3Array, loop: bool) -> PackedVector3Array:
+	var on := false
+	var pts := PackedVector3Array()
+	for p in r:
+		var q := LmRochester.curtain_snap(p)
+		on = on or not is_nan(LmRochester.curtain_walk_y(q.x, q.z))
+		pts.append(q)
+	if not on or pts.size() < 2:
+		return r
+	var out := PackedVector3Array()
+	var n := pts.size()
+	for i in (n if loop else n - 1):
+		var a := pts[i]
+		var b := pts[(i + 1) % n]
+		var cuts := maxi(1, ceili(Vector2(b.x - a.x, b.z - a.z).length() / WALL_STEP))
+		for k in cuts:
+			var c := LmRochester.curtain_snap(a.lerp(b, float(k) / cuts), 1.5, 0.0)
+			var d := LmRochester.curtain_snap(a.lerp(b, float(k + 1) / cuts), 1.5, 0.0)
+			out.append(c)
+			if absf(d.y - c.y) > 0.2:                # a step in the walk: taken where it is, not as a long ramp
+				for j in range(1, 8):
+					out.append(LmRochester.curtain_snap(c.lerp(d, j / 8.0), 1.5, 0.0))
+	if not loop:
+		out.append(pts[n - 1])
 	return out
 
 

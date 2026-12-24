@@ -62,6 +62,7 @@ const TEX := {
 	"ch_stock_g": ["stock_brick_gemini", 0.8, "#b8a273"],  # yellow stock brick (Gemini texture)
 	"ch_shed_blue": ["CorrugatedSteel005", 0.5, "#2c4f8c"],
 	"ch_sheet_lt": ["CorrugatedSteel005", 0.5, "#c9ccce"],   # pale grey profiled cladding
+	"ch_clad_lt": ["cladding_gemini", 0.35, "#c9ccce"],      # the same with its ribs showing (Kessling's front)
 	"ch_timber": ["weatherboard_gemini", 0.5, "#5c4a3a"],    # dark stained timber boarding
 	"ch_pebble": ["Plaster001", 0.4, "#ddd6c4"],             # roughcast / pebbledash render
 	# Old High Street dip, Star Hill to Chatham (Blender models hs_*.glb, placed by lm_rochester.gd)
@@ -170,10 +171,7 @@ static func _seg(k: Landmarks.Kit, a: Vector2, b: Vector2, off: float, y: float,
 	d /= L
 	var n := Vector2(d.y, -d.x)
 	var mid := (a + b) * 0.5 + n * off
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(L, h, thick)
-	mi.mesh = bm
+	var mi := Landmarks.box_part(Vector3(L, h, thick))
 	mi.material_override = _m(m)
 	mi.transform = Transform3D(Basis(Vector3(d.x, 0, d.y), Vector3.UP, Vector3(-d.y, 0, d.x)), Vector3(mid.x, y + h * 0.5, mid.y))
 	k.root.add_child(mi)
@@ -519,15 +517,20 @@ const BLENDER_MATS := {
 static func _blender(file: String, nm: String, x: float, y: float, z: float, foot: Array, top: float, y_lo := NAN) -> Node3D:
 	var root := Node3D.new()
 	root.name = nm
-	var ps: PackedScene = load("res://assets/models/%s" % file)
+	var path := "res://assets/models/%s" % file
+	var known := ResourceLoader.has_cached(path)
+	var ps: PackedScene = load(path)
 	if ps == null:
 		return root
+	var cost := 0.0
 	var inst := ps.instantiate()
 	inst.position = Vector3(x, y, z)
 	root.add_child(inst)
 	for mi in inst.find_children("*", "MeshInstance3D", true, false):
 		var m3 := mi as MeshInstance3D
 		for s in m3.mesh.get_surface_count():
+			if not known:
+				cost += Landmarks.PACE_SURFACE_US + Landmarks.PACE_VERTEX_US * (m3.mesh as ArrayMesh).surface_get_array_len(s)
 			var src := m3.mesh.surface_get_material(s)
 			# Blender material names are game material keys ("ch_*" textures, "#rrggbb" colours, Landmarks
 			# names such as "glass"); a few legacy names are mapped through BLENDER_MATS.
@@ -537,6 +540,7 @@ static func _blender(file: String, nm: String, x: float, y: float, z: float, foo
 				m3.set_surface_override_material(s, _m(key))
 		m3.visibility_range_end = 1800
 		m3.visibility_range_end_margin = 70
+	Landmarks.pace(cost)
 	var faces := PackedVector3Array()
 	var n := foot.size() / 2
 	var yb := y if is_nan(y_lo) else y_lo
@@ -548,12 +552,12 @@ static func _blender(file: String, nm: String, x: float, y: float, z: float, foo
 		var a1 := Vector3(a.x, top, a.y)
 		var b1 := Vector3(b.x, top, b.y)
 		faces.append_array([a0, b0, b1, a0, b1, a1])
+	if faces.is_empty():
+		return root       # before the body is made: one that is never added to the tree is never freed
 	var body := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var sh := ConcavePolygonShape3D.new()
 	sh.backface_collision = true
-	if faces.is_empty():
-		return root
 	sh.set_faces(faces)
 	cs.shape = sh
 	body.add_child(cs)
@@ -602,19 +606,11 @@ static func _drape(k: Landmarks.Kit, pts: Array, lift: float, m: String, step :=
 			vs.append_array([pa, pc, pb])
 		else:
 			vs.append_array([pa, pb, pc])
-	var arr := []
-	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = vs
 	var ns := PackedVector3Array()
 	ns.resize(vs.size())
 	ns.fill(Vector3.UP)
-	arr[Mesh.ARRAY_NORMAL] = ns
-	var am := ArrayMesh.new()
-	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	var mi := MeshInstance3D.new()
-	mi.mesh = am
+	var mi := Landmarks.raw_part(vs, ns)
 	mi.material_override = _m(m)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	k.root.add_child(mi)
 
 
@@ -626,6 +622,8 @@ const ISLAND := [-541.5, 959.5, -542.2, 959.3, -543.9, 958.7, -544.6, 958.4, -54
 const STATUE_C := Vector2(-537.5, 960.6)   # middle of the mapped paved circle
 const STATUE_R := 4.1
 
+static var _shrub: SphereMesh = null      # the island's shrubs, one mesh for all
+
 static func _waghorn_island() -> Node3D:
 	var k := _kit(0, 0, 1, 0, 0)
 	_drape(k, ISLAND, 0.07, "ch_lawn")
@@ -634,13 +632,13 @@ static func _waghorn_island() -> Node3D:
 	# low shrubs in the beds
 	for c in [Vector2(-544.5, 968.5), Vector2(-542.5, 970.8), Vector2(-545.6, 974.2), Vector2(-540.2, 970.4), Vector2(-540.2, 951.2), Vector2(-539.6, 953.9)]:
 		var g := Terrain.height(c.x, c.y)
-		var mi := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 0.75
-		sm.height = 0.9
-		sm.radial_segments = 8
-		sm.rings = 4
-		mi.mesh = sm
+		if _shrub == null:
+			_shrub = SphereMesh.new()
+			_shrub.radius = 0.75
+			_shrub.height = 0.9
+			_shrub.radial_segments = 8
+			_shrub.rings = 4
+		var mi := Landmarks.mesh_part(_shrub)
 		mi.material_override = _m("#3e6430")
 		mi.position = Vector3(c.x, g + 0.35, c.y)
 		k.root.add_child(mi)
@@ -656,6 +654,7 @@ static func _waghorn_island() -> Node3D:
 	for ch in pk.root.get_children():
 		pk.root.remove_child(ch)
 		k.root.add_child(ch)
+	pk.root.free()
 	# retaining wall where the lawn edge stands above the road outside it
 	var n := ISLAND.size() / 2
 	for i in n:
@@ -693,17 +692,10 @@ static func _flat(k: Landmarks.Kit, pts: Array, y: float, m: String) -> void:
 			vs.append_array([pa, pc, pb])
 		else:
 			vs.append_array([pa, pb, pc])
-	var arr := []
-	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = vs
 	var ns := PackedVector3Array()
 	ns.resize(vs.size())
 	ns.fill(Vector3.UP)
-	arr[Mesh.ARRAY_NORMAL] = ns
-	var am := ArrayMesh.new()
-	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	var mi := MeshInstance3D.new()
-	mi.mesh = am
+	var mi := Landmarks.raw_part(vs, ns)
 	mi.material_override = _m(m)
 	k.root.add_child(mi)
 
@@ -729,10 +721,7 @@ static func _sign(k: Landmarks.Kit, a: Vector2, b: Vector2, y: float, w: float, 
 	d = Vector2(n.y, -n.x)     # right-handed board basis, so the lettering is not mirrored
 	_seg(k, mid - d * (w * 0.5 + 0.12) + n * (proud - 0.06), mid + d * (w * 0.5 + 0.12) + n * (proud - 0.06), 0.0, y - 0.12, h + 0.24, 0.1, "#f2f2f2")
 	var c := mid + n * proud
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(w, h, 0.12)
-	mi.mesh = bm
+	var mi := Landmarks.box_part(Vector3(w, h, 0.12))
 	mi.material_override = _m(board)
 	mi.transform = Transform3D(Basis(Vector3(d.x, 0, d.y), Vector3.UP, Vector3(n.x, 0, n.y)), Vector3(c.x, y + h * 0.5, c.y))
 	k.root.add_child(mi)

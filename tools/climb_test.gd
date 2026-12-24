@@ -124,8 +124,11 @@ func _run() -> void:
 	check("figure posed by the climber", not fig.is_processing())
 	# mid-climb: arms up the face
 	await frames(int(Engine.physics_ticks_per_second * (Climb.REACH_T + 0.6)))
-	var arm := fig._sh_l.rotation.x as float
+	var arm := float(fig._c[Figure.SH_L])
 	check("arms reach up while climbing", arm > 1.6, "shoulder %.2f rad" % arm)
+	var hand_y: float = fig.attach("hand_l").global_position.y
+	var head_y: float = fig.attach("head").global_position.y
+	check("hand above the head while climbing", hand_y > head_y, "hand %.2f head %.2f" % [hand_y, head_y])
 	check("rising up the face", player.global_position.y > start_y + 0.3, "y %.2f" % player.global_position.y)
 	var n := await _climb_frames("wall")
 	check("climb ends", n >= 0, "%d more frames" % n)
@@ -199,5 +202,79 @@ func _run() -> void:
 			walls_ok = false
 	check("castle curtain-wall sections registered", walls_ok, desc)
 
+	await _castle()
+
 	print("TEST climb %s (%d failed of %d)" % ["PASS" if fails == 0 else "FAIL", fails, checks])
 	quit(0 if fails == 0 else 1)
+
+
+## The real curtain wall (LmRochester) in the world: the player climbs each section, stands on the built walk, is held
+## by the parapet, walks to mission 8's dead-drop and climbs down again; the wall and the parapet are solid.
+func _castle() -> void:
+	var wall: Node3D = LmRochester._castle_curtain()
+	game.add_child(wall)
+	await frames(3)
+	var space := game.get_world_3d().direct_space_state
+	for id in Climb.CASTLE_WALLS:
+		var s: Dictionary = climb.surfaces[id]
+		var base: Vector3 = s.base
+		var top: Vector3 = s.top
+		var nrm := Vector3(base.x - top.x, 0, base.z - top.z).normalized()
+		_box(Vector3(3, 1, 3), base + nrm * 1.6 - Vector3(0, 0.5, 0))
+		_box(Vector3(1, 1, 1), base - Vector3(0, 0.5, 0))
+		await frames(2)
+		check(id + ": top on the built walk", absf(top.y - LmRochester.curtain_walk_y(top.x, top.z)) < 0.01, "%.2f" % top.y)
+		# a ray at the wall from outside meets masonry at half height and just under the walk's outer part
+		for h: float in [0.4, 0.8]:
+			var y := lerpf(base.y, LmRochester._walk_raw(Vector2(top.x, top.z) + Vector2(nrm.x, nrm.z) * 0.3), h)
+			var a := Vector3(base.x, y, base.z) + nrm * 2.0
+			var q := PhysicsRayQueryParameters3D.create(a, a - nrm * 4.5, Layers.WORLD)
+			check("%s: wall solid at %.0f%% of its height" % [id, h * 100.0], not space.intersect_ray(q).is_empty())
+		player.place(base + Vector3(0, 0.05, 0), 0.0)
+		await frames(10)
+		check(id + ": climb starts", climb.climb(id))
+		var n := await _climb_frames(id)
+		await frames(40)
+		var p := player.global_position
+		check(id + ": stands on the walk", n >= 0 and player.grounded and absf(p.y - top.y) < 0.15 and
+			Vector2(p.x - top.x, p.z - top.z).length() < 0.4, "at %s, walk %.2f" % [p, LmRochester.curtain_walk_y(p.x, p.z)])
+		if id == "castle_south":
+			var drop := _dead_drop()
+			check("dead-drop on the walk", absf(drop.y - LmRochester.curtain_walk_y(drop.x, drop.z)) < 0.05, str(drop))
+			n = await _walk_to(drop, 0.5, 400)
+			p = player.global_position
+			check("walks along the wall to the dead-drop", n >= 0 and player.grounded and absf(p.y - drop.y) < 0.4, "%d frames, at %s" % [n, p])
+			# lean on the parapet there for two seconds: it holds
+			await _walk_to(drop + nrm * 5.0, 0.1, 120)
+			p = player.global_position
+			check("the parapet holds him", p.y > drop.y - 0.6 and Vector2(p.x - drop.x, p.z - drop.z).length() < 1.6, "at %s" % p)
+			n = await _walk_to(top, 0.5, 400)
+			check("walks back to the climb", n >= 0, "at %s" % player.global_position)
+		check(id + ": climbs down", climb.climb_down(id))
+		n = await _climb_frames(id)
+		await frames(20)
+		p = player.global_position
+		check(id + ": back at the foot", n >= 0 and player.grounded and absf(p.y - base.y) < 0.2, "at %s" % p)
+
+
+func _dead_drop() -> Vector3:
+	for st: Dictionary in JSON.parse_string(FileAccess.get_file_as_string("res://data/missions/story_08.json")).steps:
+		if st.type == "carry":
+			return Vector3(st.x, st.y, st.z)
+	return Vector3.INF
+
+
+## Hold forward with the camera turned to `to` until within r of it (flat). Frames taken, -1 if not there in `most`.
+func _walk_to(to: Vector3, r: float, most: int) -> int:
+	var got := -1
+	Input.action_press("move_forward")
+	for i in most:
+		var d := to - player.global_position
+		if Vector2(d.x, d.z).length() < r:
+			got = i
+			break
+		player.yaw = atan2(-d.x, -d.z)
+		await physics_frame
+	Input.action_release("move_forward")
+	await frames(15)
+	return got

@@ -510,7 +510,7 @@ func _knock_down(t: Dictionary, dir: Vector3) -> void:
 	if not t.player and ragdolls != null and t.own:
 		var xf := Transform3D(Basis(Vector3.UP, (body.rotation.y)), body.global_position)
 		var id: int = ragdolls.spawn(xf, fig.look, dir * 3.2 + Vector3(0, 1.4, 0), body.global_position + Vector3(0, 1.3, 0),
-			_rng.randf_range(2.5, 4.0), not (t.ko_out and t.hp <= 0.0))
+			_rng.randf_range(2.5, 4.0), not (t.ko_out and t.hp <= 0.0), fig)
 		t.rd = id
 		_rd_map[id] = t.id
 		fig.visible = false

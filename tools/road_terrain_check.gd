@@ -7,10 +7,14 @@ extends SceneTree
 ##   ground.faces (collision) are built from the fitted heights. The build result gains a key "verge" (Array of
 ##   TileBuilder.VergeLine) that main.gd can ignore.
 ##   Kill switch: TileBuilder.fit_verges = false gives the old ground (e.g. from a low-quality setting if the extra
-##   ~1 s per busy tile on the worker thread ever shows as slower streaming).
+##   ~1.5 s per busy tile on the worker thread ever shows as slower streaming; about 1 s before 2.0.1).
+##   2.0.1: the fitted grid lies 4.5 cm under the edges it meets (TileBuilder.VG_DROP, 2 cm before) with the strips
+##   covering the step, and a vertex up to 7.7 m from an edge is held down to it (5 m before). The ground mesh's
+##   "asphalt" image keeps a second channel on tiles with a paved town centre (TileBuilder._asphalt_mask): main.gd
+##   passes the image to the terrain material as before.
 ##   The outer row of every tile's ground grid keeps the raw survey (the next tile fits it to its own roads only),
 ##   so the ground near a seam is fitted only from the second row in (5 m).
-##   Terrain.height() still returns the raw survey: things placed with it within ~5 m of a road edge can sit up to
+##   Terrain.height() still returns the raw survey: things placed with it within ~8 m of a road edge can sit up to
 ##   a few centimetres (rarely up to 1.5 m) off the drawn ground. Terrain.mesh_height(h, i, j, x, z) gives the
 ##   drawn height for a fitted grid if a placement ever needs it.
 ## Ground against road edges, over every tile (owner's request 4, 20 Dec 2026).
@@ -25,7 +29,15 @@ extends SceneTree
 ## Left out on purpose: bridges and tunnels (not in the list), stretches the builder gives an embankment, a cutting
 ## or a retaining wall (Works.structure: road over 0.6 m above the ground or over 0.6 m below it), samples inside
 ## another road's surface or embankment, inside a building, inside an open cutting, or on another tile.
-## Neighbouring bad samples on one side of one road are reported as one spot with its length and worst size.
+## Neighbouring bad samples on one side of one road are reported as one spot with its length and worst size, at
+## the worst sample's own position (x, z in the --out file).
+## A pavement is measured against its edge as drawn (Flat.verge mitres it from point to point of the line, so on a
+## bend the edge and its heights lie inside the square offset of the centre line); a carriageway or a footway
+## against the square offset, which is how Flat.ribbon draws it.
+## 2.0.1: every spot also carries its cause ("grid above": the 5 m grid itself stands over the surface; "strip
+## above": a stitching strip does; "no strip": the ground is low where no strip covers it; "strip low": under a
+## strip that is itself low), and the spots with no reason are counted by cause at the end, so they can be
+## fixed a cause at a time. New reasons: "bend", "bank" and "grade" (REASONS).
 ## Also fails any tile whose ground grid has an outer-row vertex off the survey: those rows are shared with the next
 ## tile, which fits its own roads only, so both must keep the survey there or the ground parts at the seam.
 ##   godot --headless --path . --script res://tools/road_terrain_check.gd [-- key key ... --out=path --list=n --all --baseline]
@@ -40,6 +52,9 @@ const CELL := 10.0
 const REASONS := {
 	"two levels": "another road or footway within 2 m of the edge lies more than 5 cm higher or lower: the ground between them slopes from one edge to the other (the stitching strips meet halfway), so it is level with neither",
 	"steep": "the survey ground at the centre line or within 3 m of the edge is more than 0.6 m above or below the edge (a path in a hollow or on a causeway, a bank or a drop beside a road) where the builder puts no embankment, cutting or wall: one to model by hand",
+	"bend": "inside a bend of the same road or path, where the stretch round the corner lies more than 4.5 cm higher or lower beside this spot (the strip itself lies a few millimetres under its edge) (a steep path turning, its two surfaces lapping over each other at different heights): the ground keeps each stretch's own height up to the line halfway between them, so past that line it is level with the other stretch",
+	"bank": "a corner of the 5 m ground cell the spot lies in is surveyed more than 1.5 m above or below the edge (a bank, a wall or a drop a few metres off, or a road at another level): the fitting leaves ground that far from the edge's height alone, and a 5 m grid cannot turn from one to the other inside one cell",
+	"grade": "the road or path itself climbs or falls more than 1 in 8 here or on the next stretch (steps, a ramp, a path up a bank) and no other reason applies: the ground beside it is a 5 m grid held to the line's height at the nearest point of each vertex, and where so steep a profile bends or ends the grid between two vertices cannot stay within 5 cm of it",
 	"seam": "within 5 m (one survey cell) of the tile's edge: the edge row keeps the survey in both tiles so their ground meets, and the next tile's ground takes over",
 }
 
@@ -102,19 +117,25 @@ func _init() -> void:
 	spots.sort_custom(func(a, b): return a[4] > b[4])
 	var f := FileAccess.open(out_path, FileAccess.WRITE)
 	if f:
-		f.store_line("kind\ttile\tx\tz\tsize_m\tlength_m\tside\twhere\troad\treason")
+		f.store_line("kind\ttile\tx\tz\tsize_m\tlength_m\tside\twhere\troad\treason\tcause")
 		for s in spots:
-			f.store_line("%s\t%s\t%.1f\t%.1f\t%.2f\t%.1f\t%d\t%s\t%s\t%s" % [s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8], s[9]])
+			f.store_line("%s\t%s\t%.1f\t%.1f\t%.2f\t%.1f\t%d\t%s\t%s\t%s\t%s" % [s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8], s[9], s[10]])
 		f.close()
 	var reasons := {}
+	var causes := {}
 	var listed := 0
 	for s in spots:
 		reasons[s[9]] = reasons.get(s[9], 0) + 1
+		if s[9] == "":
+			var ck: String = "%s, %s, %s" % [s[0], s[7], s[10]]
+			causes[ck] = causes.get(ck, 0) + 1
 		if s[9] == "" and listed < list_n:
 			listed += 1
 			print("RTC worst: %s %.2f m over %.1f m at (%.1f, %.1f) tile %s, %s, side %d, %s" % [s[0], s[4], s[5], s[2], s[3], s[1], s[7], s[6], s[8]])
 	for rk in reasons:
 		print("RTC spots %s: %d" % ["with no reason" if rk == "" else "explained, " + REASONS[rk], reasons[rk]])
+	for ck in causes:
+		print("RTC cause of spots with no reason: %s: %d" % [ck, causes[ck]])
 	print("RTC total: %d tiles, %d samples, %d gaps and %d raised bits over 5 cm with no reason, %d spots explained (%d gap and %d raised samples in all), %d s; spots in %s" % [keys.size(), samples, gaps, raised, explained, gs, rs, (Time.get_ticks_msec() - t0) / 1000, ProjectSettings.globalize_path(out_path)])
 	var failed := gaps + raised + broken + seam_bad
 	print("TEST road_terrain_check %s (%d failed)" % ["PASS" if failed == 0 else "FAIL", failed])
@@ -189,42 +210,52 @@ static func check(key: String, feats: Array, res: Dictionary) -> Dictionary:
 				var u := (b - a) / L
 				var nrm: Vector2 = Vector2(-u.y, u.x) * float(side)
 				var outer: float = l.outer.x if side < 0 else l.outer.y
-				var y_edge := l.y_out if outer > l.half + 0.01 else l.y_in
+				var pav := outer > l.half + 0.01
+				var y_edge := l.y_out if pav else l.y_in
+				# a pavement is drawn mitred from point to point of the line (Flat.verge), so on a bend its edge and
+				# its heights lie where that puts them, not square to the centre line: measure against what is drawn
+				var e0: Array = TileBuilder._strip_end(l, i, false, float(side), nrm, outer, y_edge, pav) if pav else []
+				var e1: Array = TileBuilder._strip_end(l, i, true, float(side), nrm, outer, y_edge, pav) if pav else []
 				var n := maxi(1, int(L / STEP))
 				for s in n:
 					var along := (s + 0.5) * L / n
 					var c := a + u * along
 					var hc := lerpf(l.h[i], l.h[i + 1], along / L)
+					var eo: Vector2 = (e0[1] as Vector2).lerp(e1[1], along / L) if pav else c + nrm * outer
 					var worst := 0.0
 					var what := ""
 					var where := ""
+					var cause := ""
+					var at := eo   # the worst sample
 					# the edge and the verge band beyond it
 					# Where another road or footway comes within a metre of the verge sample the ground between them is a
 					# slope from one edge to the other, level with neither: only the edge is held to 5 cm there. Where it
 					# comes within 0.3 m of the edge itself the two surfaces meet in a step (a kerb), with no ground
 					# between them to measure; where another surface lies over the edge (a footway mapped on top of the
 					# road's own pavement) the ground meets that one instead.
-					var kerb := index.near_other(li, c + nrm * outer, 0.3) or index.covered(li, i, c + nrm * (outer - 0.05), true)
-					var shared := kerb or index.near_other(li, c + nrm * (outer + 0.5), 1.0)
-					for off in [outer + 0.05, outer + 0.5]:
-						if (shared and off > outer + 0.1) or kerb:
+					var kerb := index.near_other(li, eo, 0.3) or index.covered(li, i, eo - nrm * 0.05, true)
+					var shared := kerb or index.near_other(li, eo + nrm * 0.5, 1.0)
+					for off in [0.05, 0.5]:
+						if (shared and off > 0.1) or kerb:
 							continue
-						var q: Vector2 = c + nrm * off
+						var q: Vector2 = eo + nrm * off
 						if not rect.has_point(q) or g.hidden(q) or _in_cuts(cuts, q) or index.covered(li, i, q) or _in_building(bgrid, q):
 							continue
 						out.n += 1
 						var d: float = g.height(q) - (hc + y_edge)
 						if absf(d) > TOL and absf(d) > absf(worst):
 							worst = d
-							where = "edge" if off < outer + 0.1 else "verge"
+							where = "edge" if off < 0.1 else "verge"
+							cause = g.cause(q, hc + y_edge, d)
+							at = q
 					# through the surface where the ground is drawn under it: pavement, footway, unmasked road
 					var inner: Array = []
 					if outer > l.half + 0.5:
-						inner.append([outer - 0.4, l.y_out, "pavement"])
+						inner.append([eo - nrm * 0.4, l.y_out, "pavement"])
 					if not l.masked:
-						inner.append([l.half * 0.5, l.y_in, "footway" if l.foot else "surface"])
+						inner.append([c + nrm * (l.half * 0.5), l.y_in, "footway" if l.foot else "surface"])
 					for e in inner:
-						var q: Vector2 = c + nrm * float(e[0])
+						var q: Vector2 = e[0]
 						if not rect.has_point(q) or g.hidden(q) or _in_cuts(cuts, q) or _in_building(bgrid, q) or index.covered(li, i, q):
 							continue
 						out.n += 1
@@ -232,6 +263,8 @@ static func check(key: String, feats: Array, res: Dictionary) -> Dictionary:
 						if d > TOL and d > absf(worst):
 							worst = d
 							where = e[2]
+							cause = g.cause(q, hc + float(e[1]), d)
+							at = q
 					if worst == 0.0:
 						run = _close(run, out, key, side, l)
 						continue
@@ -245,13 +278,14 @@ static func check(key: String, feats: Array, res: Dictionary) -> Dictionary:
 					if not run.is_empty() and (run[0] != what or (run[3] as Vector2).distance_to(c) > STEP * 1.6):
 						run = _close(run, out, key, side, l)
 					if run.is_empty():
-						run = [what, absf(worst), c, c, where, c + nrm * outer, _reason(index, rect, li, i, c, nrm, outer, hc + y_edge)]
+						run = [what, absf(worst), c, c, where, at, _reason(index, rect, li, i, eo, nrm, c, hc + y_edge, at), cause]
 					else:
 						if absf(worst) > run[1]:
 							run[1] = absf(worst)
 							run[4] = where
-							run[5] = c + nrm * outer
-							run[6] = _reason(index, rect, li, i, c, nrm, outer, hc + y_edge)
+							run[5] = at
+							run[6] = _reason(index, rect, li, i, eo, nrm, c, hc + y_edge, at)
+							run[7] = cause
 						run[3] = c
 			_close(run, out, key, side, l)
 	return out
@@ -262,7 +296,7 @@ static func _close(run: Array, out: Dictionary, key: String, side: int, l: TileB
 		return []
 	var at: Vector2 = run[5]
 	var length: float = (run[2] as Vector2).distance_to(run[3]) + STEP
-	(out.spots as Array).append([run[0], key, at.x, at.y, run[1], length, side, run[4], l.name, run[6]])
+	(out.spots as Array).append([run[0], key, at.x, at.y, run[1], length, side, run[4], l.name, run[6], run[7]])
 	if run[6] != "":
 		out.explained += 1
 	elif run[0] == "gap":
@@ -273,8 +307,8 @@ static func _close(run: Array, out: Dictionary, key: String, side: int, l: TileB
 
 
 ## Why a bad sample cannot be flush, as a REASONS key, or "".
-static func _reason(index: TileBuilder.VergeIndex, rect: Rect2, li: int, si: int, c: Vector2, nrm: Vector2, outer: float, top: float) -> String:
-	var e := c + nrm * outer
+static func _reason(index: TileBuilder.VergeIndex, rect: Rect2, li: int, si: int, e: Vector2, nrm: Vector2, c: Vector2, top: float, at: Vector2) -> String:
+	var outer := e.distance_to(c)
 	if not rect.grow(-Terrain.res).has_point(e):
 		return "seam"
 	var cands := index.candidates(li, si, outer + 2.5)
@@ -283,10 +317,44 @@ static func _reason(index: TileBuilder.VergeIndex, rect: Rect2, li: int, si: int
 			var ed := index.edge_in(cands, e + nrm * float(off), Vector2(INF, INF))
 			if ed.z > 0.0 or (ed.x <= 2.0 - float(off) and absf(ed.y - top) > TOL):
 				return "two levels"
+	# inside a bend of the line itself: the stretch round the corner, where the sample lies beside it (not past its
+	# end, as it does outside a bend or on a straight)
+	var l: TileBuilder.VergeLine = index.lines[li]
+	for sj: int in [si - 1, si + 1]:
+		if sj < 0 or sj >= l.p.size() - 1:
+			continue
+		var a := l.p[sj]
+		var ab := l.p[sj + 1] - a
+		var l2 := ab.length_squared()
+		if l2 < 1e-4:
+			continue
+		for off in [0.05, 0.5]:
+			var q: Vector2 = e + nrm * float(off)
+			var t := (q - a).dot(ab) / l2
+			if t <= 0.0 or t >= 1.0:
+				continue
+			var r := maxf(l.outer.y if ab.cross(q - a) > 0.0 else l.outer.x, l.half)
+			var oe: float = l.outer.y if ab.cross(q - a) > 0.0 else l.outer.x
+			var yo := lerpf(l.h[sj], l.h[sj + 1], t) + (l.y_out if oe > l.half + 0.01 else l.y_in)
+			if (a + ab * t).distance_to(q) - r <= 2.0 - float(off) and absf(yo - top) > TOL - 0.005:
+				return "bend"
 	for off in [-outer, 0.5, 1.0, 2.0, 3.0]:
 		var q: Vector2 = e + nrm * float(off)
 		if absf(Terrain.height(q.x, q.y) - top) > 0.6:
 			return "steep"
+	# the line's own grade here and on the stretches either side
+	for sj: int in [si - 1, si, si + 1]:
+		if sj < 0 or sj >= l.p.size() - 1:
+			continue
+		var run := l.p[sj].distance_to(l.p[sj + 1])
+		if run > 0.3 and absf(l.h[sj + 1] - l.h[sj]) / run > 0.125:
+			return "grade"
+	# the corners of the 5 m ground cell the worst sample lies in, as surveyed
+	var cx := floorf(at.x / Terrain.res) * Terrain.res
+	var cz := floorf(at.y / Terrain.res) * Terrain.res
+	for k in 4:
+		if absf(Terrain.height(cx + (k % 2) * Terrain.res, cz + (k / 2) * Terrain.res) - top) > TileBuilder.VG_CORE_MAX:
+			return "bank"
 	return ""
 
 
@@ -358,6 +426,27 @@ class Ground:
 			y = v[k + m + 1].y + (1.0 - tx) * (v[k + m].y - v[k + m + 1].y) + (1.0 - tz) * (v[k + 1].y - v[k + m + 1].y)
 		var st := strip_height(q)
 		return y if is_nan(st) else maxf(y, st)
+
+	## What is wrong at q (top: the surface's height there, d: the ground's height less that), for grouping the
+	## spots: the 5 m grid itself stands above the surface; a stitching strip does; the ground is low with no strip
+	## over it; or under a strip that is itself low.
+	func cause(q: Vector2, top: float, d: float) -> String:
+		var st := strip_height(q)
+		if d > 0.0:
+			var fx := (q.x - ox) / Terrain.res
+			var fz := (q.y - oz) / Terrain.res
+			var a := clampi(floori(fx), 0, m - 2)
+			var b := clampi(floori(fz), 0, m - 2)
+			var tx := clampf(fx - a, 0.0, 1.0)
+			var tz := clampf(fz - b, 0.0, 1.0)
+			var k := b * m + a
+			var y := 0.0
+			if tx + tz <= 1.0:
+				y = v[k].y + tx * (v[k + 1].y - v[k].y) + tz * (v[k + m].y - v[k].y)
+			else:
+				y = v[k + m + 1].y + (1.0 - tx) * (v[k + m].y - v[k + m + 1].y) + (1.0 - tz) * (v[k + 1].y - v[k + m + 1].y)
+			return "grid above" if y - top > TOL else "strip above"
+		return "no strip" if is_nan(st) else "strip low"
 
 	## Height of the highest stitching triangle over q, NAN where there is none.
 	func strip_height(q: Vector2) -> float:
