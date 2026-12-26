@@ -536,7 +536,7 @@ func _place_rival() -> void:
 	var p: Vector2 = (at[0] as Vector2) + left_of(d) * LANE
 	var f := Vector3(d.x, 0.0, d.y)
 	# the road is not dead level over 300 m: the car keeps to the ground's rise and fall from the start line
-	var y := Terrain.height(p.x, p.y) + _rival_dy
+	var y := Terrain.ground(p.x, p.y) + _rival_dy
 	_rival.global_transform = Transform3D(Basis.looking_at(-f, Vector3.UP), Vector3(p.x, y + _rival_oy, p.y))
 
 
@@ -686,13 +686,13 @@ func _spawn(_hint_y: float) -> void:
 		var spot: Array = spots.pop_at(pick)
 		var p: Vector2 = spot[0]
 		var d: Vector2 = spot[1]
-		_cars.append(_make_car(cars[i], Vector3(p.x, Terrain.height(p.x, p.y), p.y), d, false))
+		_cars.append(_make_car(cars[i], Vector3(p.x, Terrain.ground(p.x, p.y), p.y), d, false))
 	_unsettled = _cars.duplicate()
 	_rival_def = rival_for(night)
 	var at := line_at(START_S)
 	var rp: Vector2 = (at[0] as Vector2) + left_of(at[1]) * LANE
 	_rival_y = _road_y(rp, _hint_y)
-	_rival_dy = _rival_y - Terrain.height(rp.x, rp.y)
+	_rival_dy = _rival_y - Terrain.ground(rp.x, rp.y)
 	_rival_spec = null
 	_rival_mods = null
 	_rival = _make_car(_rival_def, Vector3(rp.x, _rival_y, rp.y), at[1], true)
@@ -723,7 +723,7 @@ func _settle() -> void:
 			var f := car.global_basis.z
 			var flat := Vector3(f.x, 0.0, f.z).normalized()
 			var p := car.global_position + Vector3(flat.z, 0.0, -flat.x) * half.x * c.x + flat * half.y * c.y
-			var ground := Terrain.height(p.x, p.z)
+			var ground := Terrain.ground(p.x, p.z)
 			var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, ground + 0.8, p.z), Vector3(p.x, ground - 0.8, p.z), Layers.SOLID)
 			q.exclude = skip
 			var hit := space.intersect_ray(q)
@@ -745,7 +745,7 @@ func _road_y(p: Vector2, hint_y: float) -> float:
 		var n: Dictionary = game.nearest_road(p, 1, true, hint_y)
 		if not n.is_empty() and float(n.d) < 8.0:
 			return float(n.h)
-	return Terrain.height(p.x, p.y)
+	return Terrain.ground(p.x, p.y)
 
 
 ## One show car on the ground at `at`, nose along `dir`. moving: the rival (a body that can be driven along

@@ -248,7 +248,7 @@ static func _run(k: Landmarks.Kit, a: Vector2, b: Vector2, h: float, th: float, 
 	for i in n:
 		var p := a.lerp(b, (i + 0.5) / n)
 		k.c = p
-		var g := Terrain.height(p.x, p.y) - k.y0
+		var g := Terrain.ground(p.x, p.y) - k.y0
 		k.box(0.0, g - 0.4, 0.0, L / n + 0.02, h + 0.4, th, mat, false)
 		if cope != "":
 			k.box(0.0, g + h, 0.0, L / n + 0.02, 0.12, th + 0.14, cope, false)
@@ -257,7 +257,7 @@ static func _run(k: Landmarks.Kit, a: Vector2, b: Vector2, h: float, th: float, 
 ## Square gate pier with a cap, standing on the ground at p. Visual only.
 static func _pier(k: Landmarks.Kit, p: Vector2, h: float, mat: String) -> void:
 	k.c = p
-	var g := Terrain.height(p.x, p.y) - k.y0
+	var g := Terrain.ground(p.x, p.y) - k.y0
 	k.box(0.0, g - 0.4, 0.0, 0.75, h + 0.4, 0.75, mat, false)
 	k.box(0.0, g + h, 0.0, 0.95, 0.18, 0.95, mat, false)
 	k.box(0.0, g + h + 0.18, 0.0, 0.55, 0.22, 0.55, mat, false)

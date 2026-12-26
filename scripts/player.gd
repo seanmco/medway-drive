@@ -176,6 +176,27 @@ var _jump_lock := 0.0
 var _cos_slope := cos(deg_to_rad(MAX_SLOPE))
 var _cam_follow := false
 var _cam_excl := RID()
+# wedged between two solids he is put back to where he last stood (_watch_wedge)
+const WEDGE_T := 0.8           # s without moving more than WEDGE_R
+const WEDGE_R := 0.06
+const WEDGE_T2 := 2.5          # s in which he shuffles about without getting further than WEDGE_R2
+const WEDGE_R2 := 0.8
+const SAFE_GAP := 0.5          # m between two remembered places
+const SAFE_MAX := 24
+const SAFE_AWAY := 0.7         # so far from the wedge at least
+var _safe := []                # the last places he stood on, newest last: [position, below]
+var _safe_at := Vector3.INF
+var _was_at := Vector3.INF
+var _held_at := Vector3.INF
+var _near_at := Vector3.INF
+var _held := 0.0
+var _near := 0.0
+var _air := 0.0
+var _side := -1                # which of 8 ways he wants to go, how far he would have come,
+var _side_d := 0.0            # since he last got out of WEDGE_R,
+var _side_d2 := 0.0           # or out of WEDGE_R2
+var _tried := 0                # and the ways (bits) that did not get him out of WEDGE_R
+var _tried2 := 0               # or out of WEDGE_R2
 
 
 ## Add the on-foot input actions that do not exist yet.
@@ -239,7 +260,7 @@ func _build() -> void:
 	ray.target_position = Vector3(0, -(HIP + SNAP), 0)
 	ray.collision_mask = Layers.SOLID | Layers.CARS
 	ray.exclude_parent = true
-	ray.hit_back_faces = false
+	ray.hit_back_faces = true
 	add_child(ray)
 	figure = Figure.new()
 	figure.name = "Figure"
@@ -278,6 +299,7 @@ func capture_mouse(on: bool) -> void:
 func place(pos: Vector3, heading: float) -> void:
 	global_transform = Transform3D(Basis(), pos)
 	velocity = Vector3.ZERO
+	_forget_safe()
 	face_yaw = heading
 	yaw = heading
 	figure.rotation.y = heading
@@ -301,6 +323,7 @@ func set_active(on: bool) -> void:
 	pivot.process_mode = Node.PROCESS_MODE_INHERIT if (on or _cam_follow) else Node.PROCESS_MODE_DISABLED
 	velocity = Vector3.ZERO
 	auto_move = Vector3.ZERO
+	_forget_safe()
 	if on:
 		global_basis = Basis()
 		figure.position = Vector3.ZERO
@@ -423,6 +446,7 @@ func _physics_process(delta: float) -> void:
 	figure.rotation.y = face_yaw
 	figure.crouch = crouching
 	figure.set_motion(hs, grounded, velocity.y)
+	_watch_wedge(delta, goal)
 
 
 ## Height of walkable ground under the hips, or NAN. Grounded bodies look SNAP below the feet (so they stay
@@ -436,6 +460,201 @@ func _ground(was_grounded: bool) -> float:
 		return NAN
 	return ray.get_collision_point().y
 
+
+## Between two solids (a mound and a wall, a floor and a low slab) the capsule can hang where no key moves it. When he is
+## in the air and has not moved for WEDGE_T although gravity pulls, or stands and wants to walk and there is no way out on
+## any side, he goes back to the last place he stood on that is a step away; wedged again there, to the one before.
+## Only on foot and in control: a climb, a car, a boat, a cut-scene, a knock-down and a menu switch active or
+## control_enabled off, a pause stops this script. A few comparisons a frame; the queries come once per SAFE_GAP walked.
+func _watch_wedge(delta: float, goal: Vector3) -> void:
+	var p := global_position
+	if p.distance_squared_to(_was_at) > 4.0:
+		_forget_safe()                # something else has put him here
+	_was_at = p
+	if grounded:
+		_air = 0.0
+		if p.distance_squared_to(_safe_at) > SAFE_GAP * SAFE_GAP:
+			_remember(p)
+	else:
+		_air += delta
+	_held += delta
+	_near += delta
+	if p.distance_squared_to(_held_at) > WEDGE_R * WEDGE_R:
+		_held_at = p
+		_held = 0.0
+		_side_d = 0.0
+		_tried = 0
+	if p.distance_squared_to(_near_at) > WEDGE_R2 * WEDGE_R2:
+		_near_at = p
+		_near = 0.0
+		_side_d2 = 0.0
+		_tried2 = 0
+	if not control_enabled or auto_move != Vector3.ZERO:
+		_tried = 0
+		_tried2 = 0
+		_held = 0.0
+		_near = 0.0
+		return
+	if goal == Vector3.ZERO:
+		_side = -1
+		if grounded:
+			_held = 0.0
+			_near = 0.0
+			return
+	else:
+		var side := wrapi(roundi(atan2(goal.z, goal.x) / (TAU / 8.0)), 0, 8)
+		if side != _side:
+			_side = side
+			_side_d = 0.0
+			_side_d2 = 0.0
+		var d := goal.length() * delta
+		_side_d += d
+		_side_d2 += d
+		if _side_d > 0.3:
+			_tried |= 1 << side
+		if _side_d2 > 2.0 and not _tried2 & 1 << side:
+			_tried2 |= 1 << side
+			if _all_round(_tried2):
+				_near = WEDGE_T2
+	if _held < WEDGE_T and _near < WEDGE_T2:
+		return
+	var hangs := _air >= (WEDGE_T if _held >= WEDGE_T else WEDGE_T2)
+	_held = 0.0
+	_near = 0.0
+	if _busy_here() or (not hangs and not _all_round(_tried) and not _all_round(_tried2) and _way_out(p)):
+		return
+	_step_back(p)
+
+
+## Has he tried ways all round in vain (no half circle left out)?
+func _all_round(tried: int) -> bool:
+	for k in 8:
+		if not tried & (1 << k | 1 << (k + 1) % 8 | 1 << (k + 2) % 8):
+			return false
+	return true
+
+
+func _forget_safe() -> void:
+	_safe.clear()
+	_safe_at = Vector3.INF
+	_was_at = global_position if is_inside_tree() else Vector3.INF
+	_held = 0.0
+	_near = 0.0
+	_air = 0.0
+	_side = -1
+	_tried = 0
+	_tried2 = 0
+
+
+## The ground under him is not there yet, he is giving himself up, or somebody holds him.
+func _busy_here() -> bool:
+	if game == null:
+		return false
+	if game.get("playing") == false or game.get("waiting_spawn") == true or game.get("aerial") == true:
+		return true
+	var tl = game.get("tiles")
+	var ix = game.get("index")
+	if tl is Dictionary and ix is Dictionary:
+		var key := "%d_%d" % [floori(global_position.x / Terrain.TILE), floori(global_position.z / Terrain.TILE)]
+		if ix.has(key) and tl.get(key, {}).get("state", "") != "ready":
+			return true
+	var pa = game.get("police_armed")
+	if pa != null and pa.surrendering():
+		return true
+	var ml = game.get("melee")
+	var me = ml._fighter(ml.player_id) if ml != null else null
+	return me != null and me.state in ["down", "out", "grabbed"]
+
+
+## Keep this place if he stands on something solid that stays where it is, with room for his body.
+func _remember(p: Vector3) -> void:
+	_safe_at = p
+	var c := ray.get_collider() as StaticBody3D
+	if c == null or c is AnimatableBody3D or not c.collision_layer & Layers.SOLID or c.name.begins_with("ParkedCars"):
+		return
+	var ce = game.get("car_entry") if game != null else null
+	if (ce != null and ce.shells.has(c)) or absf(ray.get_collision_point().y - p.y) > 0.1 or not _room(p):
+		return
+	_safe.append([p, below])
+	if _safe.size() > SAFE_MAX:
+		_safe.pop_front()
+
+
+## Room for the capsule at p?
+func _room(p: Vector3) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _shape.shape
+	q.transform = Transform3D(Basis(), p + _shape.position + Vector3(0, 0.02, 0))
+	q.collision_mask = collision_mask
+	q.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+## Could he walk 0.4 m from p to any side? Cars and people do not count: they go away.
+func _way_out(p: Vector3) -> bool:
+	var mask := collision_mask
+	collision_mask = mask & Layers.SOLID
+	var hit := KinematicCollision3D.new()
+	var out := false
+	for k in 8:
+		var t := Transform3D(Basis(), p)
+		var m := Vector3(cos(TAU * k / 8.0), 0.0, sin(TAU * k / 8.0)) * 0.5
+		for i in 4:
+			if not test_move(t, m, hit):
+				t.origin += m
+				break
+			t.origin += hit.get_travel()
+			var n := hit.get_normal()
+			if n.y < _cos_slope:              # too steep to walk up: a wall
+				n = Vector3(n.x, 0.0, n.z)
+				if n.length_squared() < 0.0001:
+					break
+				n = n.normalized()
+				t.origin += n * 0.005            # (a wall he touches counts as hit even when he goes away from it)
+			m = hit.get_remainder()
+			if m.dot(n) < 0.0:
+				m = m.slide(n)
+		if Vector2(t.origin.x - p.x, t.origin.z - p.z).length() > 0.4:
+			out = true
+			break
+	collision_mask = mask
+	return out
+
+
+## Back to the newest remembered place a step away from here where he can stand and walk; if all are nearer, to the
+## furthest of them.
+func _step_back(from: Vector3) -> void:
+	var was_below := below
+	var close := []
+	while not _safe.is_empty():
+		var s: Array = _safe.pop_back()
+		var d: float = (s[0] as Vector3).distance_to(from)
+		if d < SAFE_AWAY:
+			if d > 0.2:
+				close.append([d, s])
+		elif _put_at(s):
+			return
+	close.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	for c in close:
+		if _put_at(c[1]):
+			return
+	set_below(was_below)
+
+
+func _put_at(s: Array) -> bool:
+	var at: Vector3 = s[0]
+	set_below(s[1])
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3(0, HIP, 0), at - Vector3(0, SNAP, 0), ray.collision_mask & Layers.SOLID)
+	q.hit_back_faces = true
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or hit.normal.y < _cos_slope or absf(hit.position.y - at.y) > 0.1 or not _room(at) or not _way_out(at):
+		return false
+	var earlier := _safe
+	_safe = []
+	place(at, yaw)
+	_safe = earlier
+	_fall = 0.0                         # he did not fall while he hung there
+	return true
 
 ## The hand the torch is held in (scripts/inventory.gd puts scripts/torch.gd on this attach point).
 func torch_hand() -> Node3D:

@@ -1,8 +1,8 @@
 # Medway Drive
 
-**[1.1.5 development log](docs/DEV_1_1_5.md)** · [Start here for the Claude handoff](docs/CHECKPOINT_1_1_4_5.md) · [Bridge comparison](docs/COMPARE.md) · [Roadmap](docs/ROADMAP.md)
+[Roadmap](docs/ROADMAP.md) · [Bridge comparison](docs/COMPARE.md) · [Credits](docs/CREDITS.md)
 
-Version 1.1.2 includes a [3D aerial map and new street details](docs/VISUAL_1_1_2.md). The links below point to the public release.
+Version 2.2.0 rebuilds Rochester High Street from the bridge to College Yard and Knights Road in Hoo, and improves the ground, the roads and the traffic. The links below point to the public release.
 
 [Download Medway Drive for Windows](https://github.com/seanmco/medway-drive/releases/latest/download/MedwayDrive.exe) or [browse releases](https://github.com/seanmco/medway-drive/releases).
 
@@ -21,6 +21,16 @@ Explore Rochester, Strood, Chatham, Gillingham, Rainham, Walderslade, Hoo and Gr
 | M | Open or close the map. Click to route, drag to pan and scroll to zoom. |
 | B | Toggle aerial view. Left-drag to pan, right-drag to rotate and tilt, scroll to zoom, N to reset orientation. |
 | R | Return to a road |
+| E | Get out of the car or into one |
+| W A S D, Shift, Space (on foot) | Walk, run, jump |
+| J | Start a job |
+| P | Phone |
+| I | Inventory |
+| L | Torch (on foot) |
+| H | Horn |
+| N | Radio station |
+| U | Tuning (free roam) |
+| F5 | Save |
 | F | Switch graphics quality |
 | Esc | Menu |
 

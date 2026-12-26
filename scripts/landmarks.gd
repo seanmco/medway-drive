@@ -692,7 +692,7 @@ static func historic_fronts() -> Node3D:
 	k.c=Vector2(-1844.15,-22.85)
 	k.ax=Vector2(0.522,0.853).normalized()
 	k.ay=Vector2(-k.ax.y,k.ax.x)
-	k.y0=Terrain.height(k.c.x,k.c.y)-0.28
+	k.y0=Terrain.ground(k.c.x,k.c.y)-0.28
 	k.box(0,0,-6.1,9.35,11.75,12.2,"brick",false)
 	k.roof(0,11.73,-6.1,9.55,2.3,12.4,"slate")
 	for x in [-4.45,-2.05,2.05,4.45]:
@@ -844,9 +844,9 @@ static func priestfield() -> Node3D:
 
 	# Street level outside, relative to the playing surface (Redfern Avenue lies lower, Gordon Road about level).
 	var pn: Vector2 = k.c + k.ay * -57.0
-	var hn := clampf(Terrain.height(pn.x, pn.y) - k.y0, -4.0, 0.0)
+	var hn := clampf(Terrain.ground(pn.x, pn.y) - k.y0, -4.0, 0.0)
 	var ps: Vector2 = k.c + k.ay * 44.5
-	var hs := clampf(Terrain.height(ps.x, ps.y) - k.y0, -4.0, 0.5)
+	var hs := clampf(Terrain.ground(ps.x, ps.y) - k.y0, -4.0, 0.5)
 	# roof level of the Medway Stand from the LIDAR top of the mapped block (ground 34.6 + 14.8 m)
 	var rh := clampf(49.4 - k.y0, 13.0, 17.0)
 

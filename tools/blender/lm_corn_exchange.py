@@ -1,4 +1,4 @@
-﻿# Corn Exchange (1706), High Street, Rochester - built at the expense of Sir Cloudesley Shovell - on the two
+# Corn Exchange (1706), High Street, Rochester - built at the expense of Sir Cloudesley Shovell - on the two
 # mapped OpenStreetMap outlines it stands on (Ole Rochester and its narrow neighbour, tile -2_-1), laid out as
 # in the old box builder LmRochester._corn_exchange(): a 12.5 m red-brick front facing the High Street with
 # white rusticated quoins and a stone band; a central round-arched doorway with a fanlight between stone
@@ -42,7 +42,8 @@ def loc(p):
 
 LF = [loc(p) for p in FOOT]
 
-BRICK, BACK = "ch_brick_red", "ch_brick_old"
+BRICK, BACK = "rc_corn", "rc_corn_dk"
+QUOIN = "rc_corn_dk"                    # rusticated corners are dark red brick, not stone (street picture 10)
 STONE, WHITE, SLATE = "ch_ashlar_lt", "#ecebe4", "ch_slate"
 LEAD, GOLD, IRON, DARK, GLASS = "#4a4f55", "#c9a227", "#1b1b1d", "#2b2622", "glass"
 DOORC, DIAL = "#e4e0d4", "#f4f1e6"
@@ -106,6 +107,8 @@ def build():
 
     # ---------------------------------------------------------------- masses on the mapped outline
     prism(BRICK, [LF[0], LF[1], R5, L5], -0.6, CTOP)
+    # the west flank is painted white where it stands over the low restaurant
+    prism("ch_render", [(LF[0][0] - 0.07, 0.35), (LF[0][0] + 0.2, 0.35), (L5[0] + 0.2, L5[1]), (L5[0] - 0.07, L5[1])], -0.6, CTOP - 0.02)
     rear = [R5] + LF[2:] + [L5]
     prism(BACK, rear, -0.6, 7.0)
     prism(LEAD, rear, 7.0, 7.08)                                  # flat lead roof over the back
@@ -126,8 +129,8 @@ def build():
     for e in (-1, 1):                                            # rusticated quoins
         for r in range(13):
             wide = 0.9 if r % 2 == 0 else 0.6
-            wbox(STONE, e * (W - wide / 2 + 0.02), 0.04, 0.5 + r * 0.68, wide, 0.1, 0.62)
-            box(STONE, e * (W - 0.02), 0.25, 0.5 + r * 0.68, 0.1, 0.5 if r % 2 == 0 else 0.3, 0.62)   # return
+            wbox(QUOIN, e * (W - wide / 2 + 0.02), 0.04, 0.5 + r * 0.68, wide, 0.1, 0.62)
+            box(QUOIN, e * (W - 0.02), 0.25, 0.5 + r * 0.68, 0.1, 0.5 if r % 2 == 0 else 0.3, 0.62)   # return
 
     # central doorway: panelled doors, fanlight, stone arch with keystone, pilasters, entablature, swan neck
     DW, SP = 1.9, 2.7
@@ -220,28 +223,54 @@ def build():
     box(GOLD, 0.45, cd, zt + 2.2, 0.25, 0.03, 0.26)                # tail
     cyl(GOLD, -0.5, cd, zt + 2.27, 0.12, 0.08, 4, 0.0)
 
-    # the clock: two white dials in black rims, facing up and down the street, on a scrolled iron bracket
-    D, Z, RD = -2.1, 8.8, 0.95
-    beam(IRON, (-0.22, D, Z), (0.22, D, Z), RD, verts=20)
-    beam(DIAL, (-0.25, D, Z), (0.25, D, Z), RD - 0.09, verts=20)
+    # the clock: two white dials facing up and down the street in an oval white and gilt case with a scrolled crest,
+    # held out over the pavement on a long white bracket (street pictures 09 and 10)
+    D, Z, RD = -2.75, 9.35, 0.86
+    CASE = "#f0ede2"
+
+    def oval(key, ry, rz, x0, x1, n=24):
+        v = []
+        for x in (x0, x1):
+            v += [(x, D + ry * math.cos(2 * math.pi * i / n), Z + rz * math.sin(2 * math.pi * i / n)) for i in range(n)]
+        f = [tuple(range(n))[::-1], tuple(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+        ob = poly(key, v, f)
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.to_mesh(ob.data)
+        bm.free()
+
+    oval(CASE, RD + 0.16, RD + 0.26, -0.24, 0.24)
+    oval(GOLD, RD + 0.07, RD + 0.13, -0.26, 0.26)
+    oval(DIAL, RD, RD + 0.02, -0.28, 0.28)
     for s in (-1, 1):
         for hr in range(12):
             a = 2 * math.pi * hr / 12
-            box(IRON, s * 0.255, D + math.sin(a) * 0.7, Z + math.cos(a) * 0.7 - 0.08, 0.02, 0.06, 0.16)
-        beam(IRON, (s * 0.265, D, Z), (s * 0.265, D + 0.18, Z + 0.55), 0.02, 0.05)       # minute hand
-        beam(IRON, (s * 0.265, D, Z), (s * 0.265, D - 0.35, Z + 0.12), 0.02, 0.07)       # hour hand
-    cyl(GOLD, 0, D, Z + RD - 0.05, 0.35, 0.2, 8, 0.08)                # crest and finials
-    cyl(GOLD, 0, D, Z + RD + 0.3, 0.3, 0.1, 8, 0.02)
-    cyl(GOLD, 0, D, Z - RD - 0.3, 0.3, 0.02, 8, 0.12)
-    wbox(IRON, 0, 0.04, 7.4, 0.55, 0.08, 2.0)                          # wall plate
-    beam(IRON, (0, 0.0, Z + 0.45), (0, D + RD * 0.7, Z + 0.45), 0.12, 0.12)      # arm into the rim
-    beam(IRON, (0, 0.0, 7.55), (0, D + RD * 0.75, Z - 0.35), 0.1, 0.1)          # brace
-    for i in range(7):                                                  # scroll between arm and brace
-        t0, t1 = i / 7, (i + 1) / 7
-        p = lambda t: (0, (D + RD * 0.8) * t, Z + 0.45 - 0.55 * math.sin(math.pi * t) - 0.25 * t)
-        beam(IRON, p(t0), p(t1), 0.05, 0.05)
-    beam(IRON, (0, -0.35, Z + 0.45), (0, -0.35, Z + 1.0), 0.05, 0.05)
-    beam(IRON, (0, -0.35, Z + 1.0), (0, D * 0.55, Z + 0.47), 0.05, 0.05)
+            c, sn = math.cos(a), math.sin(a)
+            beam(IRON, (s * 0.285, D + sn * (RD - 0.24), Z + c * (RD - 0.24)), (s * 0.285, D + sn * (RD - 0.07), Z + c * (RD - 0.07)), 0.02, 0.06)
+        beam(GOLD, (s * 0.295, D, Z), (s * 0.295, D + s * 0.12, Z + 0.62), 0.02, 0.055)      # minute hand
+        beam(GOLD, (s * 0.295, D, Z), (s * 0.295, D + s * 0.2, Z + 0.36), 0.02, 0.09)        # hour hand
+        beam(GOLD, (s * 0.28, D, Z), (s * 0.31, D, Z), 0.07, verts=8)
+    for k, w, h in ((0, 0.62, 0.16), (1, 0.42, 0.16), (2, 0.2, 0.2)):         # crest
+        box(CASE, 0, D, Z + RD + 0.22 + k * 0.15, 0.3, w, h)
+    for e in (-1, 1):
+        beam(GOLD, (-0.17, D + e * 0.36, Z + RD + 0.26), (0.17, D + e * 0.36, Z + RD + 0.26), 0.13, verts=10)
+        beam(GOLD, (-0.17, D + e * 0.2, Z + RD + 0.46), (0.17, D + e * 0.2, Z + RD + 0.46), 0.09, verts=8)
+        beam(GOLD, (-0.17, D + e * 0.34, Z - RD - 0.16), (0.17, D + e * 0.34, Z - RD - 0.16), 0.11, verts=8)
+    cyl(GOLD, 0, D, Z + RD + 0.7, 0.26, 0.09, 8, 0.02)
+    cyl(GOLD, 0, D, Z - RD - 0.5, 0.28, 0.02, 8, 0.13)
+    # the bracket: a deep white panelled beam on a carved scroll
+    y1 = D + RD + 0.1
+    box(CASE, 0, y1 / 2, Z - 0.2, 0.3, -y1, 0.46)
+    box(CASE, 0, y1 / 2, Z + 0.26, 0.42, -y1, 0.08)
+    box(CASE, 0, y1 / 2, Z - 0.27, 0.4, -y1, 0.07)
+    p = lambda t: (0, y1 * 0.72 * t, Z - 1.75 + 1.45 * math.sin(math.pi / 2 * t) ** 0.8)
+    for i in range(9):
+        beam(CASE, p(i / 9), p((i + 1) / 9), 0.2, 0.2 - 0.006 * i)
+    for yy, zz, r in ((-0.22, Z - 0.75, 0.2), (-0.5, Z - 0.45, 0.13)):
+        beam(CASE, (-0.12, yy, zz), (0.12, yy, zz), r, verts=10)
+        beam(GOLD, (-0.14, yy, zz), (0.14, yy, zz), r * 0.4, verts=8)
+    wbox(CASE, 0, 0.06, Z - 1.95, 0.5, 0.12, 2.4)
 
     # ---------------------------------------------------------------- local (a, d) -> Blender
     aw = Vector((AH.x, -AH.y, 0.0))

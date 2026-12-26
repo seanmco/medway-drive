@@ -13,7 +13,7 @@
 	"steps": [
 		{"type": "scene", "id": "m2_bet"},
 		{"type": "walk_to", "x": -537.6, "z": 960.9, "radius": 4.0, "label": "Walk to Waghorn's statue"},
-		{"type": "checkpoint", "name": "At the statue", "x": -537.6, "z": 960.9, "on_foot": true},
+		{"type": "checkpoint", "name": "At the statue", "x": -537.5, "z": 963.6, "on_foot": true},
 		{"type": "actor", "id": "kit", "do": "place", "x": -557.0, "z": 934.0, "heading": -135.0},
 		{"type": "phone_text", "ref": "m2_kit_patrol"},
 		{"type": "timer", "name": "Patrol", "time": 80.0, "fail_text": "The patrol car came round and caught you up on the statue"},

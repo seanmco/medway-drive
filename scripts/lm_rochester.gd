@@ -7,7 +7,7 @@ class_name LmRochester
 ## First point of each mapped building footprint that a model here replaces (the generic building is left out).
 const SKIP: Array[Vector2] = [
 	Vector2(-1617.7, 54.7),     # Rochester station
-	Vector2(-1833.0, 41.6),     # College Gate (Chertsey's Gate)
+	Vector2(-1833.0, 41.6),     # College Gate (Chertsey's Gate): drawn by lm_roch_c.gd
 	Vector2(-1861.8, 61.4),     # St Nicholas
 	Vector2(-2103.6, 554.5),    # St Margaret's
 	Vector2(-2258.5, 933.4),    # Fort Clarence
@@ -15,7 +15,7 @@ const SKIP: Array[Vector2] = [
 	Vector2(-1656.8, 302.7),    # Eastgate House
 	Vector2(-1659.5, 295.5),    # Charles Dickens' Chalet
 	Vector2(-1778.9, 398.0),    # Restoration House
-	Vector2(-1870.1, -92.5),    # Rochester Guildhall (Guildhall Museum)
+	Vector2(-1870.1, -92.5),    # Rochester Guildhall (Guildhall Museum): drawn by lm_roch_a.gd
 	Vector2(-1832.8, -4.4),     # Corn Exchange (Ole Rochester outline)
 	Vector2(-1817.4, -20.6),    # Corn Exchange (narrow neighbour outline)
 	Vector2(-1744.5, 134.7),    # Six Poor Travellers' House
@@ -57,13 +57,17 @@ const HS_MODELS := [
 		 -1270.1, 629.9, -1272.0, 632.4, -1280.4, 643.7]],
 ]
 
+## These five were built for a street 2 to 4 m too low; each stands this much higher than its glb was made.
+## (scripts/lm_sv_banks.gd replaces all five: with it HS_MODELS is empty and this is unused.)
+const HS_LIFT := {"hs_retaining_wall.glb": 0.0, "hs_warehouse.glb": 1.9, "hs_instruments.glb": 3.0, "hs_nags_head.glb": 2.5, "hs_flats.glb": 3.6}
+
 ## The railway bridge over the High Street at St Margaret's Banks: glb origin, and its six riveted columns at the
 ## kerb edges (x, z, ground), 3.6 m either side of the road's centre line, so both lanes stay clear.
 const HS_BRIDGE := Vector2(-1226.95, 683.1)
 const HS_BRIDGE_COLS: Array[Vector3] = [
-	Vector3(-1235.67, 675.05, 5.89), Vector3(-1230.6, 685.42, 6.25), Vector3(-1229.44, 678.0, 6.15),
-	Vector3(-1224.56, 687.99, 6.52), Vector3(-1223.33, 680.72, 6.3), Vector3(-1218.67, 690.24, 6.33)]
-const HS_BRIDGE_SPRING := 11.0      # top of the columns: 4.75 m (15'6") over the road at the kerbs
+	Vector3(-1235.67, 675.05, 6.3), Vector3(-1230.6, 685.42, 6.36), Vector3(-1229.44, 678.0, 6.33),
+	Vector3(-1224.56, 687.99, 6.52), Vector3(-1223.33, 680.72, 6.33), Vector3(-1218.67, 690.24, 6.33)]
+const HS_BRIDGE_SPRING := 11.17     # top of the columns: 4.75 m (15'6") over the road at the kerbs
 
 ## Centre line of the Old Bridge carriageway (westbound A2): x, deck height, z.
 const OLD_BRIDGE: Array[Vector3] = [
@@ -86,15 +90,8 @@ static func factories(key: String) -> Array:
 			out.append(func(): return _new_bridge())
 			out.append(func(): return _rail_bridge())
 		"-2_-1":
-			out.append(func(): return _victoria_bull())
 			out.append(func(): return _register_office())
-			out.append(func(): return _royal_crown())
-			out.append(func(): return LmChatham._blender("rochester_guildhall.glb", "Rochester Guildhall", -1880.0, 6.8, -100.0,
-				[-1870.1, -92.5, -1868.0, -88.8, -1882.1, -81.9, -1884.0, -85.2, -1879.6, -87.8, -1887.1, -100.7,
-				 -1890.5, -99.1, -1893.7, -104.6, -1871.9, -117.8, -1868.3, -112.6, -1871.7, -110.4, -1870.0, -108.2,
-				 -1868.1, -109.4, -1859.3, -95.1, -1860.5, -94.4, -1862.2, -97.2],
-				18.1))
-			out.append(func(): return LmChatham._blender("corn_exchange.glb", "Corn Exchange", -1820.0, 6.0, -10.0,
+			out.append(func(): return LmRochA.blender("corn_exchange.glb", "Corn Exchange", -1820.0, 6.0, -10.0,
 				[-1836.9, -8.7, -1829.6, 1.5, -1817.4, -5.7, -1805.5, -11.9, -1802.2, -13.8, -1806.0, -20.4,
 				 -1808.5, -19.3, -1810.5, -22.2, -1816.2, -18.5, -1817.4, -20.6],
 				15.85))
@@ -103,7 +100,6 @@ static func factories(key: String) -> Array:
 			out.append(func(): return LmChatham._blender("six_poor_travellers.glb", "Six Poor Travellers House", -1754.8, 6.2, 146.8,
 				[-1744.5, 134.7, -1742.2, 139.0, -1743.0, 139.9, -1740.8, 142.6, -1744.3, 145.0,
 				 -1752.3, 150.6, -1757.3, 143.0, -1756.8, 142.7], 15.3))
-			out.append(func(): return _college_gate())
 			out.append(func(): return _st_nicholas())
 			out.append(func(): return LmChatham._blender("restoration_house.glb", "Restoration House", -1777.11, 10.7, 414.44,
 				[-1778.9, 398.0, -1762.4, 406.7, -1775.3, 430.9, -1790.1, 423.1, -1787.4, 418.0, -1784.7, 419.4,
@@ -112,13 +108,11 @@ static func factories(key: String) -> Array:
 				24.7))
 			out.append(func(): return _golden_lion())
 			out.append(func(): return _baptist_church())
-			out.append(func(): return _kings_head())
-			out.append(func(): return _casino_rooms())
 			out.append(func(): return _ye_arrow())
 			out.append(func(): return _travelodge())
 			out.append(func(): return _dickens_chalet())
 			for hm: Array in HS_MODELS:
-				out.append(func(): return LmChatham._blender(hm[0], hm[1], hm[2], 0.0, hm[3], hm[6], hm[5], hm[4]))
+				out.append(func(): return LmChatham._blender(hm[0], hm[1], hm[2], HS_LIFT[hm[0]], hm[3], hm[6], hm[5] + HS_LIFT[hm[0]], hm[4]))
 			out.append(func(): return _hs_bridge())
 			out.append(func(): return _castle_curtain())
 		"-3_0":
@@ -434,34 +428,6 @@ static func _rail_bridge() -> Node3D:
 
 # ------------------------------------------------------------------------------------------ High Street
 
-## Royal Victoria & Bull Hotel: a new face on the High Street wall of the mapped block. Black-painted
-## ground floor, yellow-brown brick above, white sashes, red lettering and the carriage arch.
-static func _victoria_bull() -> Node3D:
-	var k := _front(Vector2(-1911.3, -113.2), Vector2(-1898.1, -93.0), Vector2(-1899.5, -103.4), 8.3)
-	var L := 24.1
-	var top := 10.8
-	var arch := 1.5
-	k.box(0, -0.4, 0.05, L, 3.9, 0.5, "rx_black", false)
-	k.box(0, 3.5, 0.05, L, top - 3.5, 0.5, "rx_stock", false)
-	k.box(0, 3.4, 0.2, L + 0.2, 0.22, 0.5, "rx_cream", false)
-	k.box(0, top - 0.15, 0.15, L + 0.3, 0.35, 0.8, "portland", false)
-	for i in 9:
-		var u := (i - 4) * 2.62
-		_win(k, u, 4.2, 0.3, 1.15, 1.95, "rx_paint")
-		_win(k, u, 7.6, 0.3, 1.15, 1.6, "rx_paint")
-		if absf(u - arch) > 2.6:
-			_win(k, u, 0.7, 0.3, 1.25, 2.1, "rx_paint")
-	k.box(0, 6.62, 0.33, 17.5, 0.36, 0.06, "rx_red", false)      # the hotel's name: one slim red lettering band
-	k.box(arch, 0, 0.32, 3.4, 3.4, 0.1, "dark", false)                  # carriage arch
-	for s: float in [-1.0, 1.0]:
-		k.cyl(arch + s * 1.95, 0, 1.25, 0.19, 0.22, 3.4, "rx_cream")
-		k.box(arch + s * 1.95, 0, 0.45, 0.5, 3.4, 0.3, "rx_cream", false)
-	k.box(arch, 3.4, 0.95, 4.7, 0.4, 1.4, "rx_cream", false)
-	k.box(arch, 3.8, 1.3, 1.6, 1.25, 0.3, "rx_red", false)              # royal arms over the porch
-	k.box(arch, 4.05, 1.47, 1.0, 0.75, 0.06, "rx_gold", false)
-	return Landmarks._batch(k, "Royal Victoria and Bull Hotel")
-
-
 ## Medway Register Office (the Corn Exchange's Northgate side): a tall buff-brick Italianate block
 ## with three round-headed upper windows.
 static func _register_office() -> Node3D:
@@ -488,31 +454,6 @@ static func _register_office() -> Node3D:
 	k.box(0, 0, 0.5, 1.5, 2.5, 0.1, "rx_door", false)
 	k.roof(0, 3.0, 0.45, 3.0, 0.7, 0.5, "portland")
 	return Landmarks._batch(k, "Medway Register Office")
-
-
-## College Gate (Chertsey's Gate): stone gateway with a weatherboarded house over it. The lane runs
-## through along u, so nothing here is solid.
-static func _college_gate() -> Node3D:
-	var k := _kit(Vector2(-1832.23, 35.93), Vector2(-0.8412, 0.5408), 6.5)
-	for s: float in [-1.0, 1.0]:
-		k.box(0, 0, s * 3.15, 9.2, 4.4, 2.4, "rag", false)
-		for e: float in [-1.0, 1.0]:
-			k.box(e * 4.45, 0, s * 1.85, 0.5, 3.0, 0.35, "caen", false)        # arch jambs
-			k.box(e * 4.45, 2.9, s * 1.35, 0.5, 0.7, 1.0, "caen", false)       # shoulders of the pointed arch
-			k.box(e * 4.45, 3.5, s * 0.6, 0.5, 0.5, 1.3, "caen", false)
-	k.box(0, 3.9, 0, 9.2, 0.5, 3.9, "rag", false)
-	k.box(0, 4.4, 0, 9.7, 2.8, 9.2, "rx_wboard", false)
-	k.roof(0, 7.2, 0, 10.0, 3.3, 9.6, "rx_tile")
-	for e: float in [-1.0, 1.0]:
-		_gable_u(k, e * 4.95, 7.2, 0, 9.0, 3.1, 0.14, "rx_wboard")
-		for s: float in [-1.0, 1.0]:
-			_win_u(k, e * 4.85, 5.0, s * 2.3, 1.1, 1.3, "rx_paint", e)
-		_win_u(k, e * 5.02, 7.7, 0, 0.9, 1.0, "rx_paint", e)
-		for j in 8:      # board lines
-			k.box(e * 4.87, 4.55 + j * 0.34, 0, 0.06, 0.05, 9.2, "rx_wline", false)
-			k.box(e * 5.04, 7.3 + j * 0.34, 0, 0.06, 0.05, 9.0 * (1.0 - (0.12 + j * 0.34) / 3.1), "rx_wline", false)
-			k.box(0, 4.55 + j * 0.34, e * 4.62, 9.7, 0.05, 0.06, "rx_wline", false)
-	return Landmarks._batch(k, "College Gate")
 
 
 ## St Nicholas, the parish church beside the cathedral: the Blender model (docs/gemini/landmarks/st_nicholas_rochester.md).
@@ -546,32 +487,6 @@ static func _golden_lion() -> Node3D:
 	k.box(-3.7, 4.8, 1.1, 0.1, 1.1, 0.85, "rx_black", false)
 	k.box(-3.7, 5.05, 1.1, 0.14, 0.6, 0.5, "rx_gold", false)
 	return Landmarks._batch(k, "The Golden Lion")
-
-
-## The King's Head Hotel, corner of High Street and Boley Hill: the mapped block is already cream
-## with a grey roof; this adds the black pub front, the name high on both walls and a hanging sign.
-static func _kings_head() -> Array:
-	var out: Array = []
-	var faces := [
-		[Vector2(-1837.5, 6.5), Vector2(-1831.0, 19.6), Vector2(-1833.2, 7.7)],       # High Street
-		[Vector2(-1831.0, 19.6), Vector2(-1848.6, 26.9), Vector2(-1838.1, 29.1)]]     # Boley Hill
-	for f: Array in faces:
-		var a: Vector2 = f[0]
-		var b: Vector2 = f[1]
-		var k := _front(a, b, f[2], 6.9)
-		var L := a.distance_to(b)
-		k.box(0, -0.4, 0.05, L, 3.7, 0.5, "rx_black", false)
-		k.box(0, 3.3, 0.12, L + 0.1, 0.12, 0.62, "rx_gold", false)
-		var n := int(L / 3.2)
-		for i in n:
-			k.box((i - (n - 1) * 0.5) * 3.2, 0.6, 0.32, 2.1, 1.9, 0.06, "glass", false)
-		for j in 10:
-			if j != 5:
-				k.box((j - 4.5) * 0.75, 6.0, 0.3, 0.45, 0.55, 0.06, "rx_black", false)
-		k.box(L * 0.5 - 1.0, 5.6, 0.9, 0.08, 0.08, 1.2, "rx_black", false)
-		k.box(L * 0.5 - 1.0, 4.5, 1.05, 0.1, 1.05, 0.8, "rx_red", false)
-		out.append(Landmarks._batch(k, "Kings Head Hotel"))
-	return out
 
 
 ## Rochester Baptist Church, Crow Lane: red-brick gabled front banded in stone, a large traceried
@@ -715,40 +630,6 @@ static func _st_matthews() -> Node3D:
 
 # ------------------------------------------------------------------------------------------ second pass
 
-## The Royal Crown, at the Rochester end of the bridge: yellow stock brick over a dark pub front,
-## white sashes, a slate mansard with dormers and tall stacks. +u faces the Esplanade, +v Corporation Street.
-static func _royal_crown() -> Node3D:
-	var k := _kit(Vector2(-1947.71, -143.35), Vector2(-0.6238, -0.7816), 7.2)
-	var H := 8.5
-	k.box(-1.25, 3.2, 7.05, 13.4, H - 3.2, 0.5, "rx_stock", false)
-	k.box(-1.25, -0.4, 7.05, 13.4, 3.6, 0.5, "rx_black", false)
-	k.box(8.8, 3.2, -1.75, 0.5, H - 3.2, 10.6, "rx_stock", false)
-	k.box(8.8, -0.4, -1.75, 0.5, 3.6, 10.6, "rx_black", false)
-	for i in 5:
-		var u := -1.25 + (i - 2) * 2.6
-		_win(k, u, 3.9, 7.3, 1.1, 1.8, "rx_paint")
-		_win(k, u, 6.3, 7.3, 1.1, 1.5, "rx_paint")
-		k.box(u, 0.5, 7.33, 1.7, 2.0, 0.06, "glass", false)
-	for i in 4:
-		var v := -1.75 + (i - 1.5) * 2.6
-		_win_u(k, 9.05, 3.9, v, 1.1, 1.8, "rx_paint")
-		_win_u(k, 9.05, 6.3, v, 1.1, 1.5, "rx_paint")
-		k.box(9.08, 0.5, v, 0.06, 2.0, 1.7, "glass", false)
-	k.box(0, H - 0.1, 0, 18.2, 0.3, 14.5, "portland", false)
-	k.box(0, H + 0.2, 0, 16.6, 2.4, 12.9, "slate", false)             # mansard
-	for i in 4:
-		k.box(-1.25 + (i - 1.5) * 3.0, H + 0.5, 6.5, 1.2, 1.5, 0.5, "rx_paint", false)
-		k.box(-1.25 + (i - 1.5) * 3.0, H + 0.7, 6.78, 0.8, 1.0, 0.06, "glass", false)
-	for i in 3:
-		k.box(8.35, H + 0.5, -1.75 + (i - 1) * 3.2, 0.5, 1.5, 1.2, "rx_paint", false)
-		k.box(8.63, H + 0.7, -1.75 + (i - 1) * 3.2, 0.06, 1.0, 0.8, "glass", false)
-	for c: Vector2 in [Vector2(-6.5, -4.5), Vector2(0.0, 0.0), Vector2(6.0, 4.0)]:
-		k.box(c.x, H + 2.0, c.y, 1.6, 3.4, 0.8, "rx_stock", false)
-	k.box(9.8, 5.2, 4.8, 1.2, 0.08, 0.08, "rx_black", false)          # hanging sign
-	k.box(9.95, 4.1, 4.8, 0.8, 1.05, 0.1, "rx_navy", false)
-	return Landmarks._batch(k, "The Royal Crown")
-
-
 ## Ye Arrow, Boley Hill: the mapped block is already white; this adds the green fascia boards and
 ## window surrounds, the timber door under a small porch and the hanging sign.
 static func _ye_arrow() -> Node3D:
@@ -810,7 +691,7 @@ static func _esplanade_wall() -> Node3D:
 			var d := b - a
 			var L := d.length()
 			var mid := (a + b) * 0.5
-			var y := maxf(Terrain.height(a.x, a.y), Terrain.height(b.x, b.y))
+			var y := maxf(Terrain.ground(a.x, a.y), Terrain.ground(b.x, b.y))
 			var turn := Basis(Vector3.UP, -atan2(d.y, d.x))
 			k.box(mid.x, y - 0.6, mid.y, L, 1.0, 0.5, "rx_stone", false)      # plinth
 			_rot(k, turn)

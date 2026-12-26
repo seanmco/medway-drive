@@ -380,7 +380,7 @@ func _make_model(s: Dictionary, hint_y: float) -> Dictionary:
 			if road.size() > 3 and float(road[3]) > 2.0:
 				half = float(road[3]) * 0.5
 	var at := pole_xz(s, half)
-	var y := road_y if not is_nan(road_y) else Terrain.height(at.x, at.y)
+	var y := road_y if not is_nan(road_y) else Terrain.ground(at.x, at.y)
 	var root := Node3D.new()
 	root.name = "SpeedCamera_" + str(s.id)
 	root.position = Vector3(at.x, y, at.y)

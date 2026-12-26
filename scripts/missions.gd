@@ -722,7 +722,7 @@ func _seat(on_foot: bool, p: Vector2, heading: float, deferred: bool) -> void:
 	if ce == null:
 		return
 	if on_foot and ce.has_method("start_on_foot"):
-		ce.start_on_foot(Vector3(p.x, Terrain.height(p.x, p.y), p.y), heading)
+		ce.start_on_foot(Vector3(p.x, Terrain.ground(p.x, p.y), p.y), heading)
 	elif not on_foot and ce.has_method("start_in_car"):
 		ce.start_in_car()
 
@@ -1028,7 +1028,7 @@ func _enter(i: int) -> void:
 			if game != null and game.has_method("spawn_mission_vehicle"):
 				var x := float(s.x)
 				var z := float(s.z)
-				game.spawn_mission_vehicle(str(s.id), str(s.get("style", "van")), Vector3(x, Terrain.height(x, z), z),
+				game.spawn_mission_vehicle(str(s.id), str(s.get("style", "van")), Vector3(x, Terrain.ground(x, z), z),
 					deg_to_rad(float(s.get("heading", 0.0))))
 		"actor":
 			var dir := _dir()
@@ -1039,7 +1039,7 @@ func _enter(i: int) -> void:
 					var ax := float(s.x)
 					var az := float(s.z)
 					dir.spawn_cast(str(s.id), Transform3D(Basis(Vector3.UP, deg_to_rad(float(s.get("heading", 0.0)))),
-						Vector3(ax, Terrain.height(ax, az), az)))
+						Vector3(ax, dir.floor_y(ax, az) if dir.has_method("floor_y") else Terrain.ground(ax, az), az)))
 	_enter(i + 1)
 
 
@@ -1576,7 +1576,7 @@ func _add_prompt(s: Dictionary) -> void:
 		return
 	var x := float(s.x)
 	var z := float(s.z)
-	var y: float = float(s.y) if s.has("y") else Terrain.height(x, z) + 0.9
+	var y: float = float(s.y) if s.has("y") else Terrain.ground(x, z) + 0.9
 	var text := str(s.get("prompt", ""))
 	if text == "":
 		match str(s.type):
@@ -1797,7 +1797,7 @@ func _road_height(p: Vector2) -> float:
 		var n: Dictionary = game.nearest_road(p, 1)
 		if not n.is_empty() and float(n.d) < 6.0:
 			return float(n.h) + 0.04
-	return Terrain.height(p.x, p.y)
+	return Terrain.ground(p.x, p.y)
 
 
 ## Where a patrol is after `t` seconds, into _pa_pos, _pa_dir and _pa_h (no allocation: runs every frame).

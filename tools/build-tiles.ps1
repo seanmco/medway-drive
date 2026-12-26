@@ -52,7 +52,7 @@ public static class TileBuilder {
   static List<List<int[]>> riverLines = new List<List<int[]>>();
 
   // ---------- road and rail heights: bridges, ramps, tunnels ----------
-  class NL { public Dictionary<string, object> t; public List<long> refs; public bool rail, bridge, tunnel, hidden, seed; public double grade, H, D; }
+  class NL { public Dictionary<string, object> t; public List<long> refs; public bool rail, bridge, tunnel, hidden, seed, deep; public double grade, H, D; }
   static List<NL> net = new List<NL>();
   static List<object[]> pois = new List<object[]>();   // named shops, pubs, sights mapped as single points
   static Dictionary<long, double> height = new Dictionary<long, double>();
@@ -90,6 +90,9 @@ public static class TileBuilder {
       n.bridge = br != null && br != "no";
       n.tunnel = tun != null && tun != "no" && tun != "building_passage";
       n.hidden = n.tunnel && (n.rail || PATHS.Contains(hw ?? ""));   // rail tunnels and subways stay underground, unseen
+      // Only the tunnel under the river is given a depth here. Most short "tunnels" are archways through a building, on
+      // level ground; a real underpass is measured against the survey later (SetUnderpasses).
+      n.deep = n.tunnel && !n.hidden && Tag(n.t, "name") == "Medway Tunnel";
       n.seed = !n.hidden && !NOSEED.Contains(hw ?? "") && !NOSEED.Contains(Tag(n.t, "railway") ?? "");
       if (n.rail) n.grade = 0.025;
       else if (hw.StartsWith("motorway") || hw.StartsWith("trunk")) n.grade = 0.045;
@@ -112,7 +115,7 @@ public static class TileBuilder {
     int nb = 0, nt = 0;
     for (int li = 0; li < net.Count; li++) {
       var n = net[li]; if (!n.seed || !(n.bridge || n.tunnel)) continue;
-      double len = 0, under = 0; bool water = false, belowBridge = false; var r = n.refs;
+      double len = 0, under = 0; bool water = false; var r = n.refs;
       for (int i = 0; i < r.Count - 1; i++) {
         int[] a = P(r[i]), b = P(r[i + 1]); if (a == null || b == null) continue;
         double L = Math.Sqrt(Math.Pow(a[0] - b[0], 2) + Math.Pow(a[1] - b[1], 2)) / 10.0; len += L;
@@ -126,7 +129,9 @@ public static class TileBuilder {
               long c0 = o.refs[e[1]], c1 = o.refs[e[1] + 1];
               if (c0 == r[i] || c0 == r[i + 1] || c1 == r[i] || c1 == r[i + 1]) continue;
               int[] c = P(c0), d = P(c1); if (c == null || d == null || !Cross(a, b, c, d)) continue;
-              if (o.bridge) { belowBridge = true; continue; }
+              if (o.bridge) continue;
+              if (n.tunnel && !n.deep && !o.tunnel && o.seed && Level(o) > Level(n) && (o.rail || !PATHS.Contains(Tag(o.t, "highway") ?? "")))
+                underpasses.Add(new Underpass { n = n, at = len - L + L * Along(a, b, c, d), x = a[0] / 10.0 + (b[0] - a[0]) / 10.0 * Along(a, b, c, d), z = a[1] / 10.0 + (b[1] - a[1]) / 10.0 * Along(a, b, c, d), ux = (d[0] - c[0]) / 10.0, uz = (d[1] - c[1]) / 10.0 });
               under = Math.Max(under, o.rail || !PATHS.Contains(Tag(o.t, "highway") ?? "") ? 7.0 : 4.5);
             }
           }
@@ -138,19 +143,30 @@ public static class TileBuilder {
         H = Math.Max(H, under);
         int layer; if (int.TryParse(Tag(n.t, "layer") ?? "1", out layer) && layer >= 2 && H >= 4) H += 6.5 * (layer - 1);
         n.H = H; if (H > 0) nb++;
-      } else { n.D = len > 100 ? 11.0 : (belowBridge ? 0.0 : 6.0); if (n.D > 0) nt++; }
+      } else { n.D = n.deep ? 11.0 : 0.0; if (n.D > 0) nt++; }
     }
+    // A street or path mapped to a point along the deep tunnel, or where two pieces of it join, is overhead, not in it:
+    // the depth leaves the tunnel only at its open ends.
+    var pieces = new Dictionary<long, int>();
+    foreach (var n in net) if (n.deep) {
+      var once = new HashSet<long>();
+      foreach (var id in n.refs) { long k = NodeKey(n, id); if (!once.Add(k)) continue; int o; pieces.TryGetValue(k, out o); pieces[k] = o + (id == n.refs[0] || id == n.refs[n.refs.Count - 1] ? 1 : 2); }
+    }
+    foreach (var kv in pieces) if (kv.Value > 1) overhead.Add(kv.Key);
     // graph
-    var adj = new Dictionary<long, List<double[]>>();   // [toKey, length, grade]
+    var adj = new Dictionary<long, List<double[]>>();   // [toKey, length, grade, 1 in a tunnel]
     foreach (var n in net) {
       if (n.hidden) continue;
       for (int i = 0; i < n.refs.Count - 1; i++) {
         int[] a = P(n.refs[i]), b = P(n.refs[i + 1]); if (a == null || b == null) continue;
         double L = Math.Sqrt(Math.Pow(a[0] - b[0], 2) + Math.Pow(a[1] - b[1], 2)) / 10.0;
         long ka = NodeKey(n, n.refs[i]), kb = NodeKey(n, n.refs[i + 1]);
+        List<object[]> ln; if (!links.TryGetValue(ka, out ln)) { ln = new List<object[]>(); links[ka] = ln; } ln.Add(new object[] { kb, L, n });
+        if (!links.TryGetValue(kb, out ln)) { ln = new List<object[]>(); links[kb] = ln; } ln.Add(new object[] { ka, L, n });
+        int rk; topRank.TryGetValue(ka, out rk); topRank[ka] = Math.Max(rk, Rank(n)); topRank.TryGetValue(kb, out rk); topRank[kb] = Math.Max(rk, Rank(n));
         List<double[]> l;
-        if (!adj.TryGetValue(ka, out l)) { l = new List<double[]>(); adj[ka] = l; } l.Add(new double[] { kb, L, n.grade });
-        if (!adj.TryGetValue(kb, out l)) { l = new List<double[]>(); adj[kb] = l; } l.Add(new double[] { ka, L, n.grade });
+        if (!adj.TryGetValue(ka, out l)) { l = new List<double[]>(); adj[ka] = l; } l.Add(new double[] { kb, L, n.grade, n.tunnel ? 1 : 0 });
+        if (!adj.TryGetValue(kb, out l)) { l = new List<double[]>(); adj[kb] = l; } l.Add(new double[] { ka, L, n.grade, n.tunnel ? 1 : 0 });
       }
     }
     // ramps: each structure holds its height and the network eases back to ground at its own gradient
@@ -158,7 +174,7 @@ public static class TileBuilder {
       var val = new Dictionary<long, double>();
       var pq = new SortedSet<Tuple<double, long>>();
       foreach (var n in net) {
-        double v = up ? (n.bridge ? n.H : 0) : (n.tunnel ? n.D : 0);
+        double v = up ? (n.bridge ? n.H : 0) : (n.deep ? n.D : 0);
         if (!n.seed || v <= 0) continue;
         foreach (var id in n.refs) { long k = NodeKey(n, id); double cur; if (!val.TryGetValue(k, out cur) || cur < v) { if (val.ContainsKey(k)) pq.Remove(Tuple.Create(cur, k)); val[k] = v; pq.Add(Tuple.Create(v, k)); } }
       }
@@ -166,6 +182,7 @@ public static class TileBuilder {
         var top = pq.Max; pq.Remove(top);
         List<double[]> l; if (!adj.TryGetValue(top.Item2, out l)) continue;
         foreach (var e in l) {
+          if (!up && e[3] == 0 && overhead.Contains(top.Item2)) continue;
           long to = (long)e[0]; double nv = top.Item1 - e[1] * e[2]; if (nv <= 0.05) continue;
           double cur; if (val.TryGetValue(to, out cur)) { if (cur >= nv) continue; pq.Remove(Tuple.Create(cur, to)); }
           val[to] = nv; pq.Add(Tuple.Create(nv, to));
@@ -173,6 +190,7 @@ public static class TileBuilder {
       }
       return val;
     };
+    spreadNet = spread;
     var hp = spread(true); var hn = spread(false);
     riseRel = hp; depthRel = hn;
     foreach (var kv in hp) height[kv.Key] = kv.Value;
@@ -285,6 +303,146 @@ public static class TileBuilder {
   }
 
   // ======================= LIDAR: absolute heights, terrain, land cover =======================
+  // Heaps of earth in a survey flown before the estate there was built: steep mounds 4 to 11 m high, standing alone on
+  // level ground, with finished streets drawn across them. The land is taken straight across. x0 z0 x1 z1 radius
+  static readonly double[][] HEAPS = {
+    new double[] {-3100,515,-3060,515,46}, new double[] {-3075,545,-3075,530,40}, new double[] {-3048,505,-3062,528,40},   // Knights Templar Way, Strood
+    new double[] {-3032,580,-3008,558,34}, new double[] {-2985,545,-2965,528,34}, new double[] {-2974,412,-2968,428,25},
+    new double[] {778,-1133,782,-1130,28}, new double[] {734,-1152,734,-1150,22} };                                       // Portside View, St Mary's Island
+  static Dictionary<int, float> cleared = new Dictionary<int, float>(), heapOld = new Dictionary<int, float>();
+  /// How much was cleared here: trees and buildings are measured from the surface survey of the same day as the old ground.
+  static float Cleared(double x, double z) {
+    float v; return cleared.TryGetValue((int)Math.Round((z - Lidar.gz0) / Lidar.DTM_RES) * Lidar.gw + (int)Math.Round((x - Lidar.gx0) / Lidar.DTM_RES), out v) ? v : 0f;
+  }
+  static void ClearHeaps() {
+    int gw = Lidar.gw, gh = Lidar.gh; var on = new HashSet<int>(); var near = new HashSet<int>(); double top = 0;
+    foreach (var c in HEAPS) {
+      double r = c[4], x0 = Math.Min(c[0], c[2]) - r, x1 = Math.Max(c[0], c[2]) + r, z0 = Math.Min(c[1], c[3]) - r, z1 = Math.Max(c[1], c[3]) + r;
+      for (int j = (int)((z0 - Lidar.gz0) / Lidar.DTM_RES); j <= (z1 - Lidar.gz0) / Lidar.DTM_RES; j++)
+        for (int i = (int)((x0 - Lidar.gx0) / Lidar.DTM_RES); i <= (x1 - Lidar.gx0) / Lidar.DTM_RES; i++) {
+          if (i < 1 || j < 1 || i >= gw - 1 || j >= gh - 1) continue;
+          double t; if (OffLine(Lidar.gx0 + i * Lidar.DTM_RES, Lidar.gz0 + j * Lidar.DTM_RES, c[0], c[1], c[2], c[3], out t) <= r) near.Add(j * gw + i);
+        }
+    }
+    // a railway beside a heap keeps its bank
+    var bank = new HashSet<int>();
+    foreach (var n in net) if (n.rail && !n.hidden) for (int i = 0; i + 1 < n.refs.Count; i++) {
+      int[] a = P(n.refs[i]), b = P(n.refs[i + 1]); if (a == null || b == null) continue;
+      double L = Math.Sqrt(Math.Pow(a[0] - b[0], 2) + Math.Pow(a[1] - b[1], 2)) / 10.0; bool by = false;
+      foreach (var c in HEAPS) if (Math.Abs(a[0] / 10.0 - c[0]) < 400 + L && Math.Abs(a[1] / 10.0 - c[1]) < 400 + L) by = true;
+      if (by) for (double s = 0; s <= L; s += 3) for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++)
+        bank.Add(((int)Math.Round(((a[1] + (b[1] - a[1]) * s / L) / 10.0 - Lidar.gz0) / Lidar.DTM_RES) + dz) * gw + (int)Math.Round(((a[0] + (b[0] - a[0]) * s / L) / 10.0 - Lidar.gx0) / Lidar.DTM_RES) + dx);
+    }
+    foreach (int k in near) if (!bank.Contains(k)) on.Add(k);
+    var was = new Dictionary<int, float>(); foreach (int k in on) was[k] = Lidar.G[k];
+    for (int it = 0; it < 3000; it++) foreach (int k in on) Lidar.G[k] = 0.25f * (Lidar.G[k - 1] + Lidar.G[k + 1] + Lidar.G[k - gw] + Lidar.G[k + gw]);
+    // a heap is only ever taken away: ground already lower stays as surveyed
+    foreach (int k in on) { if (Lidar.G[k] > was[k]) Lidar.G[k] = was[k]; cleared[k] = was[k] - Lidar.G[k]; heapOld[k] = was[k]; top = Math.Max(top, was[k] - Lidar.G[k]); }
+    Console.WriteLine("old heaps cleared at " + on.Count + " points, up to " + top.ToString("F1") + " m");
+  }
+  /// Distance from x,z to the line ab, and how far along it (0 to 1).
+  static double OffLine(double x, double z, double ax, double az, double bx, double bz, out double t) {
+    double dx = bx - ax, dz = bz - az, q = dx * dx + dz * dz; t = q < 1e-9 ? 0 : Math.Max(0, Math.Min(1, ((x - ax) * dx + (z - az) * dz) / q));
+    return Math.Sqrt(Math.Pow(x - ax - dx * t, 2) + Math.Pow(z - az - dz * t, 2));
+  }
+  // Road decks the map does not mark as bridges. The bare-ground survey cuts them away and shows the hollow beneath;
+  // the surface survey shows an even road, and these heights are read from it. x0 z0 h0 x1 z1 h1
+  static readonly double[][] DECKS = {
+    new double[] {-237.7,1160.3,23.7, -195.3,1172.3,20.7}, new double[] {-226.7,1181.9,23.4, -195.0,1188.5,20.9}, new double[] {-226.7,1186.0,23.4, -196.7,1193.4,20.9},   // New Road over Claremont Way, Chatham
+    new double[] {-1957,-199.4,10.0, -1941.5,-185.6,8.9}, new double[] {-1941.5,-185.6,8.9, -1928.4,-172.7,8.0}, new double[] {-1928.4,-172.7,8.0, -1919.4,-166.8,7.5},   // Rochester Bridge, east
+    new double[] {-1957,-199.4,10.0, -1945.2,-180.2,8.9}, new double[] {-1945.2,-180.2,8.9, -1949,-168.4,8.3},
+    new double[] {-2106.6,-324.1,8.0, -2130.3,-348,6.4}, new double[] {-2130.3,-348,6.4, -2137.6,-355.3,6.1},              // Rochester Bridge, Strood side
+    new double[] {-2094.3,-337.4,8.1, -2118.5,-360.9,6.2}, new double[] {-2118.5,-360.9,6.2, -2125.4,-367.6,5.8},
+    new double[] {-2616.3,-141.8,8.0, -2635,-119,7.9},                                                                    // Medway Valley Line, north end of its bridge at Strood
+    new double[] {-201.5,1109.2,12.9, -193.7,1098.9,13.1},                                                                // Rhode Street under the Best Street bridge: low enough for a bus (the survey reads 14.6)
+    new double[] {10766.5,5315.9,42.7, 10764,5325.9,42.9} };                                                              // end of the bridleway bridge over the A249, Chestnut Street
+  static bool onDeck;   // the way being measured can lie on one of DECKS
+  static bool DeckLine(double x, double z, ref double h) {
+    double best = 5.0; bool hit = false;
+    foreach (var c in DECKS) { double t, d = OffLine(x, z, c[0], c[1], c[3], c[4], out t); if (d < best) { best = d; h = c[2] + (c[5] - c[2]) * t; hit = true; } }
+    return hit;
+  }
+  // Roads and railways that a mapped tunnel passes under, where the map has no bridge for them.
+  class Underpass { public NL n; public double at, x, z, ux, uz; }
+  static List<Underpass> underpasses = new List<Underpass>();
+  static Func<bool, Dictionary<long, double>> spreadNet;
+  const double UNDER = 6.0;   // from the road in a tunnel to the road or railway over it: the 5.6 m lining the game draws, and a deck
+  const double LOW = 3.2;     // ceiling over a service way, track or path in a short tunnel: these are low arches (Formby Road, Street View Jul 2026)
+  static int Level(NL n) { int l; return int.TryParse(Tag(n.t, "layer") ?? (n.tunnel ? "-1" : "0"), out l) ? l : 0; }
+  static double Along(int[] a, int[] b, int[] c, int[] d) {   // where ab meets cd, 0 at a and 1 at b
+    double rx = b[0] - a[0], rz = b[1] - a[1], sx = d[0] - c[0], sz = d[1] - c[1];
+    return ((double)(c[0] - a[0]) * sz - (double)(c[1] - a[1]) * sx) / (rx * sz - rz * sx);
+  }
+  /// The survey holds the cutting that leads to an underpass, blurred by its 5 m grid. Each one is dug only as much
+  /// deeper as it needs to clear what passes over it, and never more than 6 m.
+  static void SetUnderpasses() {
+    foreach (var u in underpasses) {
+      var r = u.n.refs; int[] a = P(r[0]), b = P(r[r.Count - 1]); if (a == null || b == null) continue;
+      double len = 0; for (int i = 0; i + 1 < r.Count; i++) { int[] p = P(r[i]), q = P(r[i + 1]); if (p != null && q != null) len += Math.Sqrt(Math.Pow(p[0] - q[0], 2) + Math.Pow(p[1] - q[1], 2)) / 10.0; }
+      double ha = SmoothGround(a[0] / 10.0, a[1] / 10.0), hb = SmoothGround(b[0] / 10.0, b[1] / 10.0);
+      // the way over it, as its own smoothing will leave it (SmoothProfile spreads about 21 m each way)
+      double L = Math.Sqrt(u.ux * u.ux + u.uz * u.uz) + 1e-6, over = 0, sum = 0;
+      onDeck = true;
+      for (int k = -6; k <= 6; k++) { double w = Math.Exp(-k * k * 64.0 / 882.0); over += w * WayGround(u.x + u.ux / L * k * 8, u.z + u.uz / L * k * 8); sum += w; }
+      over /= sum; onDeck = false;
+      double floor = ha + (hb - ha) * (len > 0.01 ? u.at / len : 0.5), need = Math.Min(6.0, UNDER - (over - floor));
+      bool low = Rank(u.n) == 1 && len <= 60; if (low) { need = Math.Min(6.0, LOW + 0.4 - (over - floor)); u.n.t["_c"] = ((int)Math.Round(LOW * 10)).ToString(); }
+      // the bank over Claremont Way's tunnel is only 4 to 6 m above the road; the road is signed for low vehicles
+      if (Tag(u.n.t, "name") == "Claremont Way") u.n.t["_c"] = "40";
+      if (need > u.n.D) u.n.D = need;
+      Console.WriteLine(string.Format("underpass at {0:F1}, {1:F1} {2}: {3:F1} m deeper than the survey", u.x, u.z, Tag(u.n.t, "name"), Math.Max(0, need)));
+    }
+    depthRel = spreadNet(false);
+    // The way down to an underpass is dug on the ways that lead to it. A busier road it joins stays where the survey
+    // has it, and a service way may be as steep as 15 %.
+    foreach (var u in underpasses) {
+      if (u.n.D <= 0) continue;
+      int own = Rank(u.n); var val = new Dictionary<long, double>(); var q = new List<long>();
+      foreach (var id in u.n.refs) { long k = NodeKey(u.n, id); val[k] = u.n.D; q.Add(k); }
+      for (int h = 0; h < q.Count; h++) {
+        List<object[]> l; if (!links.TryGetValue(q[h], out l)) continue; double v = val[q[h]];
+        foreach (var e in l) {
+          var w = (NL)e[2]; long to = (long)e[0]; int busiest; topRank.TryGetValue(to, out busiest);
+          if (busiest > own && busiest >= 3) continue;
+          double nv = v - (double)e[1] * (Rank(w) == 1 ? Math.Max(w.grade, 0.15) : w.grade), cur; if (nv <= 0.05) continue;
+          if (val.TryGetValue(to, out cur) && cur >= nv) continue;
+          val[to] = nv; q.Add(to);
+        }
+      }
+      foreach (var kv in val) { double cur; if (!depthRel.TryGetValue(kv.Key, out cur) || cur < kv.Value) depthRel[kv.Key] = kv.Value; }
+    }
+  }
+  static Dictionary<long, List<object[]>> links = new Dictionary<long, List<object[]>>();   // node: next node, length, way
+  static Dictionary<long, int> topRank = new Dictionary<long, int>();
+  static int Rank(NL n) {
+    if (n.rail) return 9; string h = (Tag(n.t, "highway") ?? "").Replace("_link", "");
+    switch (h) { case "motorway": return 7; case "trunk": return 6; case "primary": return 5; case "secondary": return 4; case "tertiary": return 3; case "unclassified": case "residential": case "living_street": return 2; default: return 1; }
+  }
+  static HashSet<long> overhead = new HashSet<long>();   // where pieces of a deep tunnel join under the streets
+  // The survey east of the border, at Sittingbourne. The grid ends at the border; ways and houses are drawn up to 830 m
+  // beyond it, on a copy of the grid's last column. There the High Street ran up to 8 m above the true ground.
+  // From z 4700 (where the copy is right to a metre or so on the marsh) to 5000 the copy passes into the survey.
+  static float[] east; static double eastX0, eastZ0; static int eastW, eastH;
+  static double GridEnd() { return Lidar.gx0 + (Lidar.gw - 1) * Lidar.DTM_RES; }
+  static float GroundAt(double x, double z) {
+    float g = Lidar.Ground(x, z); if (east == null || x <= GridEnd() || z <= 4700) return g;
+    double fx = (x - eastX0) / Lidar.DTM_RES, fz = (z - eastZ0) / Lidar.DTM_RES;
+    int i = Math.Max(0, Math.Min(eastW - 2, (int)Math.Floor(fx))), j = Math.Max(0, Math.Min(eastH - 2, (int)Math.Floor(fz)));
+    double tx = Math.Max(0, Math.Min(1, fx - i)), tz = Math.Max(0, Math.Min(1, fz - j)), w = Math.Min(1, (z - 4700) / 300); int k = j * eastW + i;
+    return (float)(g + (((east[k] * (1 - tx) + east[k + 1] * tx) * (1 - tz) + (east[k + eastW] * (1 - tx) + east[k + eastW + 1] * tx) * tz) - g) * w);
+  }
+  static float[] dry;   // the survey before the river bed was set, for ways along the edge of the water
+  /// Ground under a road or path: the survey, also where the bed of the river has been set lower.
+  static float WayGround(double x, double z) {
+    double dk = 0; if (onDeck && DeckLine(x, z, ref dk)) return (float)dk;
+    float g = GroundAt(x, z); if (dry == null || x > GridEnd()) return g;
+    double fx = (x - Lidar.gx0) / Lidar.DTM_RES, fz = (z - Lidar.gz0) / Lidar.DTM_RES;
+    int i = Math.Max(0, Math.Min(Lidar.gw - 2, (int)Math.Floor(fx))), j = Math.Max(0, Math.Min(Lidar.gh - 2, (int)Math.Floor(fz)));
+    double tx = Math.Max(0, Math.Min(1, fx - i)), tz = Math.Max(0, Math.Min(1, fz - j)); int k = j * Lidar.gw + i;
+    float d = (float)((dry[k] * (1 - tx) + dry[k + 1] * tx) * (1 - tz) + (dry[k + Lidar.gw] * (1 - tx) + dry[k + Lidar.gw + 1] * tx) * tz);
+    // only where the bed has really pulled the way down (over 1.2 m); all of the difference from 1.6 m
+    float w = Math.Max(0f, Math.Min(1f, (d - g - 1.2f) / 0.4f)); return g + (d - g) * w;
+  }
   static Dictionary<long, double> riseRel = new Dictionary<long, double>(), depthRel = new Dictionary<long, double>();
   public const double WATER_LEVEL = 1.0;   // tidal Medway / Thames surface, metres above Ordnance Datum
   static readonly Dictionary<string, double> RW = new Dictionary<string, double> {
@@ -309,7 +467,7 @@ public static class TileBuilder {
   /// Ground under a junction: median over a few metres, so one noisy LIDAR cell cannot make a step.
   static double SmoothGround(double x, double z) {
     var s = new List<float>();
-    for (int a = -2; a <= 2; a++) for (int b = -2; b <= 2; b++) s.Add((float)Lidar.Ground(x + a * 2.5, z + b * 2.5));
+    for (int a = -2; a <= 2; a++) for (int b = -2; b <= 2; b++) s.Add(WayGround(x + a * 2.5, z + b * 2.5));
     return Median(s);
   }
   /// Road heights along a way: a wide smoothing (about 40 m) so the road has no bumps, then a limit on
@@ -452,6 +610,106 @@ public static class TileBuilder {
     return "point shops and sights: " + pois.Count + " (" + named + " named onto their buildings)";
   }
 
+  static int nHill = 0;
+  // Gibraltar Hill, Chatham: two roads and two paths meet on one sheet of tarmac beside Railway Street, on a cross slope. Each is
+  // drawn level from side to side, so the far ones are eased down (by up to 0.4 m) for the surfaces to run together. x z height
+  static readonly double[][] LEVELS = { new double[] {-551.9,988.6,18.2}, new double[] {-549.0,989.4,18.4}, new double[] {-548.1,989.4,18.5},
+    new double[] {-547.1,989.4,18.6}, new double[] {-545.2,988.8,18.8}, new double[] {-544.4,988.4,18.9}, new double[] {-543.1,987.5,19.0}, new double[] {-536.9,986.5,19.9},
+    new double[] {-541.0,991.4,19.4}, new double[] {-545.1,996.2,19.1}, new double[] {-547.3,998.7,19.0}, new double[] {-540.8,999.1,19.7},
+    new double[] {-548.6,992.6,18.6}, new double[] {-548.7,994.1,18.7}, new double[] {-548.6,995.5,18.8}, new double[] {-547.7,987.0,18.6},
+    new double[] {-547.7,986.7,18.6}, new double[] {-547.7,986.4,18.6}, new double[] {-547.7,985.9,18.6}, new double[] {-546.0,1001.6,19.2}, new double[] {-545.5,1002.8,19.3},
+    new double[] {14659.4,5420.9,13.2}, new double[] {14666.4,5422.5,13.1}, new double[] {14673.4,5424.0,13.0} };   // the last three: railway over Crown Quay Lane, Sittingbourne
+  // Ends of service ways that climb with the ground: nothing shows that the survey is wrong there.
+  static readonly double[][] STAY = { new double[] {1440.7,2015.9}, new double[] {-2.5,837} };
+  // Footways that climb to a raised road, not up a hill: a point of each.
+  static readonly double[][] RAMPS = { new double[] {-591.8,897.2} };   // beside New Road Avenue, Chatham
+  // Ways whose tags change as they are written (x, z of the first and the last point); heights and ground stay as worked out.
+  // NOT_DRAWN: the Pentagon's service ramp, Chatham: 12 m up in 8 m, a wall across the way beside it.
+  // NO_TUNNEL: the way in off Goddington Road, Strood: it lies on the ground, and a tunnel there leaves grass across its mouth.
+  static readonly double[] NOT_DRAWN = { -236.3, 690.9, -232.8, 697.8 }, NO_TUNNEL = { -2266.0, -1035.6, -2257.1, -1042.5 };
+  static bool Runs(double[] l, List<int[]> p) { int[] a = p[0], b = p[p.Count - 1]; return Math.Abs(l[0] - a[0] / 10.0) < 0.15 && Math.Abs(l[1] - a[1] / 10.0) < 0.15 && Math.Abs(l[2] - b[0] / 10.0) < 0.15 && Math.Abs(l[3] - b[1] / 10.0) < 0.15; }
+  // Building floors at the pavement: these stand on a slope, and the lowest ground under them is far below the street
+  // they open on. Middle of the building, floor.
+  static readonly double[][] FLOORS = {
+    new double[] {-506.2,922.5,19.9}, // was 12.9: The Paddock
+    new double[] {-77.3,1604.5,49.5}, // was 48.1: Ernest Road
+    new double[] {-67.7,1598.1,48.4}, // was 47.3: Hilda Road
+    new double[] {-96.6,1565.6,50.3}, // was 46.9: Leopold Road
+    new double[] {-1289.0,626.9,5.6}, // was 5.0: High Street
+    new double[] {-1299.3,666.4,7.6}, // was 6.5: The Nags Head, Nags Head Lane
+    new double[] {-1334.1,599.5,5.4}, // was 4.1: High Street
+    new double[] {-1344.0,590.3,5.0}, // was 4.2: Bourne Court
+    new double[] {-1356.9,580.7,5.3}, // was 4.1: High Street
+    new double[] {-1656.7,473.7,8.2}, // was 5.9: Davy Court
+    new double[] {-1668.9,443.7,8.0}, // was 5.9: Davy Court
+    new double[] {-1175.2,3573.9,115.8}, // was 114.6: 
+    new double[] {-2226.5,-961.4,12.5}, // was 9.1: Frindsbury Road
+    new double[] {-2265.1,-1021.8,15.9}, // was 12.5: Goddington Road
+    new double[] {-2225.0,-1009.6,13.5}, // was 12.7: Frindsbury Road
+    new double[] {588.4,1629.4,16.5}, // was 14.3: Fryday's Fish & Chips, Luton Road
+    new double[] {927.6,1868.2,24.4}, // was 22.4: Constitution Road
+    new double[] {10.9,1672.3,49.3}, // was 47.9: Ernest Road
+    new double[] {858.2,1976.8,17.8}, // was 17.3: Connaught Road
+    new double[] {529.3,1718.5,13.4}, // was 11.9: Reform Road
+    new double[] {569.3,1680.9,13.4}, // was 12.3: 4 Continents Stores, Reform Road
+    new double[] {603.0,1672.1,14.3}, // was 12.8: Castle Road
+    new double[] {576.9,1567.5,17.7}, // was 17.1: Constitution Hill
+    new double[] {973.3,2005.1,19.0}, // was 18.1: Pheasant Road
+    new double[] {1370.5,255.5,35.4}, // was 33.9: Victoria Street
+    new double[] {1371.7,251.4,35.4}, // was 33.8: Victoria Street
+    new double[] {1372.9,247.4,35.4}, // was 33.8: Victoria Street
+    new double[] {1388.2,190.9,35.4}, // was 34.0: Victoria Street
+    new double[] {1381.8,200.3,35.4}, // was 33.7: Victoria Street
+    new double[] {1030.8,1941.7,22.6}, // was 21.4: Ambrose Hill
+    new double[] {1413.3,2213.7,43.5}, // was 41.2: Beacon Road
+    new double[] {1394.9,2226.9,39.1}, // was 36.3: 
+    new double[] {3202.3,145.7,10.8}, // was 8.6: Conqueror Drive
+  };
+  static int OnList(double[][] l, int[] p, double r) { for (int i = 0; i < l.Length; i++) if (Math.Abs(l[i][0] - p[0] / 10.0) < r && Math.Abs(l[i][1] - p[1] / 10.0) < r) return i; return -1; }
+  /// Heights of nodes the survey alone would set badly: the end of a dead-end road that the map draws a few metres
+  /// into a bank or over an edge, and two junctions a few metres apart with a step between them.
+  static Dictionary<long, double> SettleJoins(Dictionary<long, int> flags, Dictionary<long, int> uses, Dictionary<long, double> endH) {
+    var o = new Dictionary<long, double>(); int ends = 0; var shortOnes = new List<object[]>();
+    foreach (var n in net) {
+      if (n.hidden || n.rail || n.bridge) continue; string hw = Tag(n.t, "highway") ?? ""; if (!NAV_CLASS.ContainsKey(hw)) continue;
+      int m = n.refs.Count; bool whole = true; foreach (var id in n.refs) if (P(id) == null) whole = false; if (!whole || m < 2) continue;
+      if (!n.tunnel) foreach (int e in new int[] { 0, m - 1 }) {
+        long k = NodeKey(n, n.refs[e]); if (uses[k] > 1 || n.refs.IndexOf(n.refs[e]) != n.refs.LastIndexOf(n.refs[e])) continue;
+        int di = e == 0 ? 1 : -1; double run = 0, x8 = 0, z8 = 0, x24 = 0, z24 = 0; bool a8 = false, a24 = false;
+        for (int i = e; i + di >= 0 && i + di < m && !a24; i += di) {
+          int[] p = P(n.refs[i]), q = P(n.refs[i + di]); double L = Math.Sqrt(Math.Pow(p[0] - q[0], 2) + Math.Pow(p[1] - q[1], 2)) / 10.0;
+          if (!a8 && run + L >= 8) { double t = (8 - run) / L; x8 = (p[0] + (q[0] - p[0]) * t) / 10.0; z8 = (p[1] + (q[1] - p[1]) * t) / 10.0; a8 = true; }
+          if (!a24 && run + L >= 24) { double t = (24 - run) / L; x24 = (p[0] + (q[0] - p[0]) * t) / 10.0; z24 = (p[1] + (q[1] - p[1]) * t) / 10.0; a24 = true; }
+          run += L;
+        }
+        if (!a24) continue; var pe = P(n.refs[e]);
+        double g = WayGround(pe[0] / 10.0, pe[1] / 10.0), h8 = SmoothGround(x8, z8), h24 = SmoothGround(x24, z24), s = Math.Max(-0.12, Math.Min(0.12, (h8 - h24) / 16.0));
+        if (OnList(STAY, pe, 1.5) >= 0) continue;
+        if (g - (h8 + s * 8) < 2.0) continue;   // only an end that climbs into a bank; one that runs down to lower ground may be a real ramp
+        o[k] = h8 + s * 8; ends++; Console.WriteLine(string.Format("dead end at {0:F1}, {1:F1} {2} {3}: {4:F1} to {5:F1}", pe[0] / 10.0, pe[1] / 10.0, hw, Tag(n.t, "name"), g, o[k]));
+      }
+      double since = 0; int last = -1;
+      for (int i = 0; i < m; i++) {
+        int[] p = P(n.refs[i]); if (i > 0) { var q = P(n.refs[i - 1]); since += Math.Sqrt(Math.Pow(p[0] - q[0], 2) + Math.Pow(p[1] - q[1], 2)) / 10.0; }
+        if (uses[NodeKey(n, n.refs[i])] < 2) continue;
+        if (last >= 0 && since > 0.5 && since < 14) shortOnes.Add(new object[] { NodeKey(n, n.refs[last]), NodeKey(n, n.refs[i]), since, n.refs[last], n.refs[i] });
+        last = i; since = 0;
+      }
+    }
+    var moved = new HashSet<long>();
+    for (int it = 0; it < 12; it++) foreach (var e in shortOnes) {
+      long ka = (long)e[0], kb = (long)e[1]; double L = (double)e[2]; int[] a = P((long)e[3]), b = P((long)e[4]);
+      double da, db; depthRel.TryGetValue(ka, out da); depthRel.TryGetValue(kb, out db); if (da > 0 || db > 0) continue;
+      if (endH.ContainsKey(ka) || endH.ContainsKey(kb) || (flags[ka] & 1) != 0 || (flags[kb] & 1) != 0) continue;
+      double ha, hb; if (!o.TryGetValue(ka, out ha)) ha = SmoothGround(a[0] / 10.0, a[1] / 10.0); if (!o.TryGetValue(kb, out hb)) hb = SmoothGround(b[0] / 10.0, b[1] / 10.0);
+      if (it == 0 && Math.Abs(ha - hb) / L < 0.25) continue; if (Math.Abs(ha - hb) / L < 0.17) continue; if (it > 0 && !moved.Contains(ka) && !moved.Contains(kb)) continue;
+      double cut = (Math.Abs(ha - hb) - 0.16 * L) * 0.5 * Math.Sign(ha - hb); o[ka] = ha - cut; o[kb] = hb + cut; moved.Add(ka); moved.Add(kb);
+      if (it == 0) Console.WriteLine(string.Format("short steep piece at {0:F1}, {1:F1}: {2:F1} m long, {3:F1} to {4:F1}, now {5:F1} to {6:F1}", a[0] / 10.0, a[1] / 10.0, L, ha, hb, o[ka], o[kb]));
+    }
+    Console.WriteLine("dead ends settled " + ends + ", junctions eased " + moved.Count);
+    return o;
+  }
+
   static void EmitNetAbs() {
     // which kinds of way meet at each node
     var flags = new Dictionary<long, int>();
@@ -473,13 +731,15 @@ public static class TileBuilder {
         var q = P(n.refs[i]); int j = i == 0 ? 1 : i - 1; if (j >= n.refs.Count) continue; var r = P(n.refs[j]); if (q == null || r == null) continue;
         double x = q[0] / 10.0, z = q[1] / 10.0, ux = (r[0] - q[0]) / 10.0, uz = (r[1] - q[1]) / 10.0, L = Math.Sqrt(ux * ux + uz * uz) + 1e-6;
         float deck = Deck(x + ux / L * Math.Min(6, L * 0.5), z + uz / L * Math.Min(6, L * 0.5), ux / L, uz / L);
-        double g = SmoothGround(x, z);
+        double g = SmoothGround(x, z), dk = 0; if (DeckLine(x, z, ref dk)) { endH[k] = dk; continue; }
         if (!float.IsNaN(deck) && deck > g + 0.5 && deck < g + 25) endH[k] = deck; else endH[k] = g;
       }
     }
+    var settled = SettleJoins(flags, uses, endH);
     int nDeck = 0, nDeckMiss = 0;
     foreach (var n in net) {
       if (n.hidden) continue;
+      onDeck = !n.tunnel && !n.bridge && Rank(n) != 1 || Tag(n.t, "highway") == "cycleway" || Tag(n.t, "highway") == "footway" || Tag(n.t, "highway") == "steps" || Tag(n.t, "highway") == "bridleway";
       double half = Width(n) * 0.5;
       var runs = new List<List<long>>(); var cur = new List<long>();
       foreach (var id in n.refs) { if (P(id) != null) { if (cur.Count == 0 || !Same(P(cur[cur.Count - 1]), P(id))) cur.Add(id); } else { if (cur.Count >= 2) runs.Add(cur); cur = new List<long>(); } }
@@ -490,24 +750,28 @@ public static class TileBuilder {
         for (int i = 0; i < m; i++) {
           var p = P(run[i]); xs[i] = p[0] / 10.0; zs[i] = p[1] / 10.0;
           if (i > 0) dist[i] = dist[i - 1] + Math.Sqrt((xs[i] - xs[i - 1]) * (xs[i] - xs[i - 1]) + (zs[i] - zs[i - 1]) * (zs[i] - zs[i - 1]));
-          long k = NodeKey(n, run[i]); double d; depthRel.TryGetValue(k, out d); dep[i] = d;
-          int f = flags[k]; double g = Lidar.Ground(xs[i], zs[i]);
-          if (n.bridge && f == 1) {
+          long k = NodeKey(n, run[i]); double d; depthRel.TryGetValue(k, out d); if (!n.tunnel && overhead.Contains(k)) d = 0; dep[i] = d;
+          int f = flags[k]; double g = WayGround(xs[i], zs[i]); int lv0 = OnList(LEVELS, p, 0.15);
+          if (lv0 >= 0) hv[i] = LEVELS[lv0][2];
+          else if (n.bridge && f == 1) {
             int a = Math.Max(0, i - 1), b = Math.Min(m - 1, i + 1);
             double ux = xs[b] - xs[a], uz = zs[b] - zs[a], L = Math.Sqrt(ux * ux + uz * uz) + 1e-6;
             float deck = Deck(xs[i], zs[i], ux / L, uz / L);
             if (!float.IsNaN(deck) && deck > g + 1.0) { hv[i] = deck; nDeck++; } else { hv[i] = double.NaN; nDeckMiss++; }
           } else if (n.tunnel && f == 4) hv[i] = double.NaN;
           else if (endH.ContainsKey(k)) hv[i] = endH[k];
-          else hv[i] = (uses[k] > 1 ? SmoothGround(xs[i], zs[i]) : g) - d;
+          else hv[i] = (settled.ContainsKey(k) ? settled[k] : uses[k] > 1 ? SmoothGround(xs[i], zs[i]) : g) - d;
         }
+        // a bridge the surface survey sees only in part is not lower than the line between its two ends
+        if (n.bridge && m > 2 && !double.IsNaN(hv[0]) && !double.IsNaN(hv[m - 1]))
+          for (int i = 1; i < m - 1; i++) if (!endH.ContainsKey(NodeKey(n, run[i])) && hv[i] < hv[0] + (hv[m - 1] - hv[0]) * dist[i] / dist[m - 1] - 1.5) hv[i] = double.NaN;
         // fill unknown nodes along the run from the known ones
         bool anyKnown = false; foreach (var v in hv) if (!double.IsNaN(v)) anyKnown = true;
         for (int i = 0; i < m; i++) {
           if (!double.IsNaN(hv[i])) continue;
           if (!anyKnown) {
             double r; riseRel.TryGetValue(NodeKey(n, run[i]), out r);
-            hv[i] = Lidar.Ground(xs[i], zs[i]) + (n.bridge ? Math.Max(r, 0) : -Math.Max(dep[i], n.D));
+            hv[i] = WayGround(xs[i], zs[i]) + (n.bridge ? Math.Max(r, 0) : -Math.Max(dep[i], n.D));
             continue;
           }
           int a = i - 1; while (a >= 0 && double.IsNaN(hv[a])) a--;
@@ -525,7 +789,7 @@ public static class TileBuilder {
             double h = hv[i] + (hv[i + 1] - hv[i]) * t;
             if (s > 0) {
               if (n.bridge) { float deck = Deck(x, z, ux, uz); if (!float.IsNaN(deck) && deck > h && deck < h + 30) h = deck; }
-              else if (!n.tunnel) h = Lidar.Ground(x, z) - (dep[i] + (dep[i + 1] - dep[i]) * t);
+              else if (!n.tunnel) h = WayGround(x, z) - (dep[i] + (dep[i + 1] - dep[i]) * t);
             }
             pts.Add(new int[] { (int)Math.Round(x * 10), (int)Math.Round(z * 10) }); el.Add((int)Math.Round(h * 10)); orig.Add(s == 0);
             pin.Add(s == 0 && (i == 0 || uses[NodeKey(n, run[i])] > 1));
@@ -534,19 +798,28 @@ public static class TileBuilder {
         pts.Add(new int[] { (int)Math.Round(xs[m - 1] * 10), (int)Math.Round(zs[m - 1] * 10) }); el.Add((int)Math.Round(hv[m - 1] * 10)); orig.Add(true); pin.Add(true);
         if (n.tunnel) { }
         else if (n.bridge) SmoothProfile(pts, el, pin, 0.08, 6);   // decks: gentle, no lumps from parapets or lamp posts
-        else SmoothProfile(pts, el, pin);
+        else {
+          for (int i = 0; i < pts.Count; i++) { int lv = OnList(LEVELS, pts[i], 0.15); if (lv >= 0) { el[i] = (int)Math.Round(LEVELS[lv][2] * 10); pin[i] = true; } }
+          var raw = new List<int>(el); SmoothProfile(pts, el, pin);
+          // a footpath up a hill steeper than a road is held on the hill, not carried above it
+          bool off = false; bool ramp = false; foreach (var q in pts) if (OnList(RAMPS, q, 0.5) >= 0) ramp = true; if (!ramp && Rank(n) == 1 && PATHS.Contains(Tag(n.t, "highway") ?? "")) for (int i = 0; i < el.Count; i++) if (el[i] - raw[i] > 25) off = true;
+          if (off) { el = raw; SmoothProfile(pts, el, pin, 0.4); nHill++; }
+        }
         // terrain under at-grade roads is flattened to the road
         bool cutting = false; foreach (var dv in dep) if (dv > 0.5) cutting = true;
+        bool walled = Tag(n.t, "name") == "Rhode Street" && n.refs.Count > 0 && Math.Abs(xs[0] + 207) < 8 && Math.Abs(zs[0] - 1120) < 14; if (walled) n.t["layer"] = "-1";
         string chw = Tag(n.t, "highway"); bool carRoad = chw != null && (NAV_CLASS.ContainsKey(chw) || chw == "road");
         if (!n.bridge && !n.tunnel)
           for (int i = 0; i < pts.Count - 1; i++) {
-            if (cutting && el[i] < Lidar.Ground(pts[i][0] / 10.0, pts[i][1] / 10.0) * 10 - 15) continue;   // in a tunnel approach cutting
+            if (walled) continue;
+            if (cutting && el[i] < WayGround(pts[i][0] / 10.0, pts[i][1] / 10.0) * 10 - 15) continue;   // in a tunnel approach cutting
             carve.Add(new double[] { pts[i][0] / 10.0, pts[i][1] / 10.0, el[i] / 10.0, pts[i + 1][0] / 10.0, pts[i + 1][1] / 10.0, el[i + 1] / 10.0, half, carRoad ? 2 : 1 });
           }
         bool ps = n.tunnel && run[0] == n.refs[0], pe = n.tunnel && run[m - 1] == n.refs[n.refs.Count - 1];
         AddLine(n.t, pts, el, ps, pe);
       }
     }
+    onDeck = false; Console.WriteLine("paths held on a steep hill: " + nHill);
     Console.WriteLine("bridge deck points measured from LIDAR: " + nDeck + " (estimated: " + nDeckMiss + ")");
   }
 
@@ -603,6 +876,7 @@ public static class TileBuilder {
     return false;
   }
 
+  static int nFloor = 0;
   static string Measure() {
     int nb = 0, nm = 0, nl = 0, ns = 0;
     var shopRoads = ShopRoads();
@@ -614,12 +888,12 @@ public static class TileBuilder {
         int np = p.Length / 2;
         for (int k = 0; k < np; k++) {
           int i = k * 2; double x0 = p[i] / 10.0, z0 = p[i + 1] / 10.0;
-          if (k == np - 1) { pts.Add(p[i]); pts.Add(p[i + 1]); el.Add((int)Math.Round(Lidar.Ground(x0, z0) * 10)); break; }
+          if (k == np - 1) { pts.Add(p[i]); pts.Add(p[i + 1]); el.Add((int)Math.Round(GroundAt(x0, z0) * 10)); break; }
           double x1 = p[i + 2] / 10.0, z1 = p[i + 3] / 10.0, L = Math.Sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0));
           int steps = Math.Max(1, (int)Math.Ceiling(L / 8.0));
           for (int s = 0; s < steps; s++) {
             double x = x0 + (x1 - x0) * s / steps, z = z0 + (z1 - z0) * s / steps;
-            pts.Add((int)Math.Round(x * 10)); pts.Add((int)Math.Round(z * 10)); el.Add((int)Math.Round(Lidar.Ground(x, z) * 10));
+            pts.Add((int)Math.Round(x * 10)); pts.Add((int)Math.Round(z * 10)); el.Add((int)Math.Round(GroundAt(x, z) * 10));
           }
         }
         f["p"] = pts.ToArray(); f["e"] = el.ToArray();
@@ -628,21 +902,24 @@ public static class TileBuilder {
       if (t.ContainsKey("building") && !t.ContainsKey("highway")) {
         nb++;
         var r = Ring(f); double x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; double gmin = 1e9;
-        foreach (var q in r) { x0 = Math.Min(x0, q[0]); x1 = Math.Max(x1, q[0]); z0 = Math.Min(z0, q[1]); z1 = Math.Max(z1, q[1]); gmin = Math.Min(gmin, Lidar.Ground(q[0], q[1])); }
+        foreach (var q in r) { x0 = Math.Min(x0, q[0]); x1 = Math.Max(x1, q[0]); z0 = Math.Min(z0, q[1]); z1 = Math.Max(z1, q[1]); gmin = Math.Min(gmin, GroundAt(q[0], q[1])); }
         var nd = new List<float>(); int total = 0;
         for (double z = z0 + 1.25; z < z1; z += 2.5) for (double x = x0 + 1.25; x < x1; x += 2.5) {
           if (!InRing(r, x, z)) continue;
-          gmin = Math.Min(gmin, Lidar.Ground(x, z));
+          gmin = Math.Min(gmin, GroundAt(x, z));
           float s = Lidar.Surface(x, z); if (float.IsNaN(s)) continue;
-          total++; float h = s - Lidar.Ground(x, z); if (h > 1.8f) nd.Add(h);
+          total++; float h = s - GroundAt(x, z) - Cleared(x, z); if (h > 1.8f) nd.Add(h);
         }
-        if (total == 0) { float s = Lidar.Surface((x0 + x1) / 2, (z0 + z1) / 2); if (!float.IsNaN(s)) { total = 1; float h = s - Lidar.Ground((x0 + x1) / 2, (z0 + z1) / 2); if (h > 1.8f) nd.Add(h); } }
+        if (total == 0) { float s = Lidar.Surface((x0 + x1) / 2, (z0 + z1) / 2); if (!float.IsNaN(s)) { total = 1; float h = s - GroundAt((x0 + x1) / 2, (z0 + z1) / 2); if (h > 1.8f) nd.Add(h); } }
+        int fl = OnList(FLOORS, new int[] { (int)Math.Round((x0 + x1) * 5), (int)Math.Round((z0 + z1) * 5) }, 0.3); 
+        double over = 0; if (fl >= 0) { double sum = 0; int cnt = 0; foreach (var q in r) { sum += GroundAt(q[0], q[1]); cnt++; } gmin = FLOORS[fl][2]; over = Math.Max(0, gmin - sum / cnt); nFloor++; }
         t["_g"] = ((int)Math.Round(gmin * 10)).ToString();
         string bt = Tag(t, "building");
         if ((x1 - x0) * (z1 - z0) < 4000 && bt != "garage" && bt != "garages" && bt != "shed" && bt != "church" && NearShopRoad(shopRoads, r)) { t["_shop"] = "1"; ns++; }
         if (nd.Count > 0 && nd.Count * 10 >= total * 4 && !t.ContainsKey("height")) {
           nd.Sort();
           double hw = nd[(int)(nd.Count * 0.3)], hr = nd[Math.Min(nd.Count - 1, (int)(nd.Count * 0.92))];
+          hw -= over; hr -= over;   // the roof stays where it was measured
           hw = Math.Max(2.4, Math.Min(150, hw)); hr = Math.Max(hw, Math.Min(hw + 8, hr));
           t["_hw"] = ((int)Math.Round(hw * 10)).ToString(); t["_hr"] = ((int)Math.Round(hr * 10)).ToString(); nm++;
         }
@@ -653,14 +930,15 @@ public static class TileBuilder {
         double x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
         foreach (var q in r) { x0 = Math.Min(x0, q[0]); x1 = Math.Max(x1, q[0]); z0 = Math.Min(z0, q[1]); z1 = Math.Max(z1, q[1]); }
         double step = Math.Max(5, Math.Max(x1 - x0, z1 - z0) / 40);
-        for (double z = z0 + step / 2; z < z1; z += step) for (double x = x0 + step / 2; x < x1; x += step) if (InRing(r, x, z)) gs.Add(Lidar.Ground(x, z));
-        foreach (var q in r) gs.Add(Lidar.Ground(q[0], q[1]));
+        for (double z = z0 + step / 2; z < z1; z += step) for (double x = x0 + step / 2; x < x1; x += step) if (InRing(r, x, z)) gs.Add(GroundAt(x, z));
+        foreach (var q in r) gs.Add(GroundAt(q[0], q[1]));
         gs.Sort();
         double wl = gs[(int)(gs.Count * 0.15)];
         if (wl > WATER_LEVEL + 0.8) { t["_wl"] = ((int)Math.Round((wl + 0.1) * 10)).ToString(); nl++; }
         else t["_wl"] = "sea";
       }
     }
+    Console.WriteLine("floors set at the pavement: " + nFloor + " of " + FLOORS.Length);
     return string.Format(", {0} buildings ({1} with LIDAR heights, {3} with shop fronts), {2} inland lakes", nb, nm, nl, ns);
   }
 
@@ -692,7 +970,7 @@ public static class TileBuilder {
     System.Threading.Tasks.Parallel.For(0, gh, j => {
       for (int i = 0; i < gw; i++) {
         double x = Lidar.gx0 + i * R, z = Lidar.gz0 + j * R;
-        float s = Lidar.Surface(x, z); nd[j * gw + i] = float.IsNaN(s) ? 0 : s - Lidar.G[j * gw + i];
+        float s = Lidar.Surface(x, z); nd[j * gw + i] = float.IsNaN(s) ? 0 : s - (heapOld.ContainsKey(j * gw + i) ? heapOld[j * gw + i] : Lidar.G[j * gw + i]);
       }
     });
     var perTile = new Dictionary<string, List<int>>(); int total = 0;
@@ -722,6 +1000,8 @@ public static class TileBuilder {
     return ", " + total + " trees from LIDAR canopy";
   }
 
+  // Ground cut back round the end of a road at the foot of a cliff. x z radius height
+  static readonly double[][] CLEAR = { new double[] {1352.7,1938.6,9.0,66.4} };   // Ward View, Gillingham
   static void Carve() {
     int gw = Lidar.gw, gh = Lidar.gh; double res = Lidar.DTM_RES;
     var wt = new float[gw * gh]; var tv = new float[gw * gh]; var pr = new byte[gw * gh];
@@ -813,7 +1093,8 @@ public static class TileBuilder {
       for (int b = 0; b < HN; b++) for (int a = 0; a < HN; a++) {
         int gi = Math.Max(0, Math.Min(Lidar.gw - 1, (int)Math.Round((ti * TILE + a * Lidar.DTM_RES - Lidar.gx0) / Lidar.DTM_RES)));
         int gj = Math.Max(0, Math.Min(Lidar.gh - 1, (int)Math.Round((tj * TILE + b * Lidar.DTM_RES - Lidar.gz0) / Lidar.DTM_RES)));
-        short v = (short)Math.Max(-32000, Math.Min(32000, Math.Round(Lidar.G[gj * Lidar.gw + gi] * 10)));
+        double wx = ti * TILE + a * Lidar.DTM_RES, wz = tj * TILE + b * Lidar.DTM_RES; float hg = wx > GridEnd() && wz > 4700 ? GroundAt(wx, wz) : Lidar.G[gj * Lidar.gw + gi];
+        short v = (short)Math.Max(-32000, Math.Min(32000, Math.Round(hg * 10)));
         hb[(b * HN + a) * 2] = (byte)(v & 0xff); hb[(b * HN + a) * 2 + 1] = (byte)((v >> 8) & 0xff);
       }
       WriteGz(Path.Combine(dir, "h_" + key + ".bin"), hb);
@@ -949,6 +1230,8 @@ public static class TileBuilder {
   }
   static void AddLine(Dictionary<string, object> tags, List<int[]> pts, List<int> el = null, bool ps = false, bool pe = false) {
     if (pts.Count < 2) return;
+    if (Runs(NOT_DRAWN, pts)) { tags = new Dictionary<string, object>(tags); tags["highway"] = "proposed"; }
+    if (Runs(NO_TUNNEL, pts)) { tags = new Dictionary<string, object>(tags); tags.Remove("tunnel"); tags.Remove("layer"); ps = pe = false; }
     int start = 0; string cur = Key(pts[0][0], pts[0][1]);
     for (int i = 1; i < pts.Count; i++) {
       string k = Key(pts[i][0], pts[i][1]);
@@ -1135,11 +1418,15 @@ public static class TileBuilder {
       int cx = (int)((x - wgx0) / CELL), cz = (int)((z - wgz0) / CELL);
       return wgrid != null && cx >= 0 && cz >= 0 && cx < wgw && cz < wgh && wgrid[cz * wgw + cx] == 1;
     };
+    Lidar.Init(cacheDir, LAT0, LON0, LATM, LONM, mx1 - 5, 4600, MARGIN * LONM + 10, mz1 - 4600, wet);
+    east = (float[])Lidar.G.Clone(); eastX0 = Lidar.gx0; eastZ0 = Lidar.gz0; eastW = Lidar.gw; eastH = Lidar.gh;
     Console.WriteLine(Lidar.Init(cacheDir, LAT0, LON0, LATM, LONM, mx0, mz0, mx1 - mx0, mz1 - mz0, wet));
     // LIDAR over the river records the water surface at whatever the tide was during each survey,
     // which leaves straight steps between survey blocks. Inside the river and the sea, set the bed
     // below the water line, deepening away from the banks. (Lakes up on higher ground are left alone.)
     {
+      ClearHeaps();
+      dry = (float[])Lidar.G.Clone();
       int gw = Lidar.gw, gh = Lidar.gh; var dist = new int[gw * gh]; var q = new Queue<int>(); int lowered = 0;
       for (int k = 0; k < gw * gh; k++) {
         bool w = wet(Lidar.gx0 + (k % gw) * Lidar.DTM_RES, Lidar.gz0 + (k / gw) * Lidar.DTM_RES) && Lidar.G[k] < WATER_LEVEL + 4.0f;
@@ -1167,6 +1454,7 @@ public static class TileBuilder {
     Lidar.LoadSurface(sp);
     Console.WriteLine(string.Format("LIDAR download: {0} chunks fetched ({1:F1} MB), {2} from cache, {3} unavailable",
       Lidar.chunksDownloaded, Lidar.bytesDownloaded / 1048576.0, Lidar.chunksCached, Lidar.chunksMissing));
+    SetUnderpasses();
     EmitNetAbs();
     string poiInfo = NamePoiBuildings();
     Console.WriteLine(poiInfo);
@@ -1174,6 +1462,7 @@ public static class TileBuilder {
     string treeInfo = LidarTrees();
     Console.WriteLine(treeInfo);
     Carve();
+    foreach (var c in CLEAR) for (int k = 0; k < Lidar.G.Length; k++) { double dx = Lidar.gx0 + (k % Lidar.gw) * Lidar.DTM_RES - c[0], dz = Lidar.gz0 + (k / Lidar.gw) * Lidar.DTM_RES - c[1]; if (dx * dx + dz * dz < c[2] * c[2] && Lidar.G[k] > c[3]) Lidar.G[k] = (float)c[3]; }
     var js = new JavaScriptSerializer(); js.MaxJsonLength = int.MaxValue;
     Directory.CreateDirectory(outDir);
     foreach (var f in Directory.GetFiles(outDir, "*.json")) File.Delete(f);

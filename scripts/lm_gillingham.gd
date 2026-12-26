@@ -239,7 +239,7 @@ static func _strand_pool() -> Node3D:
 	for i in int(STRAND_POOL.size() / 2) - 1:
 		var p := Vector2(STRAND_POOL[2 * i], STRAND_POOL[2 * i + 1])
 		pts.append(p)
-		y = maxf(y, Terrain.height(p.x, p.y))
+		y = maxf(y, Terrain.ground(p.x, p.y))
 	var k := _flat(y - 0.1)
 	_band(k, STRAND_POOL, 0.0, 0.4, "gl_conc_pale", 1.6, 0.5)
 	var root := Landmarks._batch(k, "Strand Lido Pool")
@@ -415,7 +415,7 @@ static func _station() -> Node3D:
 ## round white dial on each face under a stepped, pointed cap. Sizes are by eye from photos.
 static func _will_adams() -> Node3D:
 	var c := Vector2(2196.6, 1970.6)
-	var k := _kit(c, Vector2.RIGHT, Terrain.height(c.x, c.y) - 0.1)
+	var k := _kit(c, Vector2.RIGHT, Terrain.ground(c.x, c.y) - 0.1)
 	var st := "gl_portland_w"
 	_c(k, 0, 0, 0, 3.6, 3.6, 0.3, "gl_brick_wall", 20)
 	_c(k, 0, 0.3, 0, 3.0, 3.0, 0.3, "gl_brick_wall", 20)
@@ -651,7 +651,7 @@ static func _dress(q: Quick, a: Vector2, b: Vector2, g: float, hw: float, dist: 
 		var wall := Color(ws)
 		var wsf := _surf_of(ws)
 		var f := c + out * 0.6
-		var yb := clampf(Terrain.height(f.x, f.y), g - 0.4, g + 1.2)
+		var yb := clampf(Terrain.ground(f.x, f.y), g - 0.4, g + 1.2)
 		var sg := 1.0 if j % 2 == 0 else -1.0
 		q.on(wsf)
 		q.panel(c + out * 0.13, ax, out, yb - 0.4, w - 0.03, top - yb + 0.4, wall)
@@ -689,7 +689,7 @@ static func _dress(q: Quick, a: Vector2, b: Vector2, g: float, hw: float, dist: 
 			var wc := c - ax * (sg * 0.6) + out * gd
 			var own := h > 0.5
 			q.on(wsf if own else S_RENDER)
-			q.box(wc, ax, minf(Terrain.height(wc.x, wc.y), yb + 0.3) - 0.2, w - 1.25, 0.95, 0.22, wall if own else Color("#b9b2a2"))
+			q.box(wc, ax, minf(Terrain.ground(wc.x, wc.y), yb + 0.3) - 0.2, w - 1.25, 0.95, 0.22, wall if own else Color("#b9b2a2"))
 	q.on(S_PAINT)
 
 
@@ -742,7 +742,7 @@ static func _shop_front(q: Quick, a: Vector2, b: Vector2, g: float, hw: float, s
 		var h := _hash(a.x * 0.531 + a.y * 0.713 + j * 2.31)
 		var h2 := _hash(h * 91.7 + 0.37)
 		var f := c + out * 0.6
-		var yb := clampf(Terrain.height(f.x, f.y), g - 0.4, g + 1.35)
+		var yb := clampf(Terrain.ground(f.x, f.y), g - 0.4, g + 1.35)
 		var y0 := minf(yb + 3.55, top - 0.9)
 		var sf := S_STOCK
 		var wall := Color(String(HS_STOCK[int(h * 97.0) % 3]))
@@ -887,8 +887,8 @@ static func _york_terrace(key: String) -> Array:
 		var L := d.length()
 		var ax := d / L
 		var back := Vector2(ax.y, -ax.x)
-		var lo := minf(Terrain.height(a.x, a.y), minf(Terrain.height(b.x, b.y), Terrain.height(mid.x, mid.y)))
-		var hi := maxf(Terrain.height(a.x, a.y), maxf(Terrain.height(b.x, b.y), Terrain.height(mid.x, mid.y)))
+		var lo := minf(Terrain.ground(a.x, a.y), minf(Terrain.ground(b.x, b.y), Terrain.ground(mid.x, mid.y)))
+		var hi := maxf(Terrain.ground(a.x, a.y), maxf(Terrain.ground(b.x, b.y), Terrain.ground(mid.x, mid.y)))
 		var k := _kit(mid + back * 4.25, ax, lo - 0.4)
 		var H := hi - lo + 5.6
 		_b(k, 0, 0, 0, L, H, 8.5, "gl_stock", true)
@@ -918,8 +918,8 @@ static func _me7_wall(key: String) -> Node3D:
 			continue
 		var d := b - a
 		var L := d.length()
-		var ya := Terrain.height(a.x, a.y)
-		var yb := Terrain.height(b.x, b.y)
+		var ya := Terrain.ground(a.x, a.y)
+		var yb := Terrain.ground(b.x, b.y)
 		var lo := minf(ya, yb) - 0.4
 		var hi := maxf(ya, yb) + 2.4
 		var turn := Basis(Vector3.UP, -atan2(d.y, d.x))
@@ -959,7 +959,7 @@ static func _academy_fence() -> Node3D:
 		var d := b - a
 		var L := d.length()
 		var mid := (a + b) * 0.5
-		var y := minf(Terrain.height(a.x, a.y), Terrain.height(b.x, b.y)) - 0.1
+		var y := minf(Terrain.ground(a.x, a.y), Terrain.ground(b.x, b.y)) - 0.1
 		var turn := Basis(Vector3.UP, -atan2(d.y, d.x))
 		var mesh := _b(k, mid.x, y, mid.y, L, 2.1, 0.03, "#215433")
 		mesh.basis = turn

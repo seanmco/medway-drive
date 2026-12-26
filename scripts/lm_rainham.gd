@@ -332,7 +332,7 @@ static func _ground_wall(k: Landmarks.Kit, a: Vector2, b: Vector2, h: float, th:
 	var d := (b - a) / n
 	for i in n:
 		var p := a + d * (i + 0.5)
-		var g := Terrain.height(p.x, p.y) - k.y0
+		var g := Terrain.ground(p.x, p.y) - k.y0
 		for part in [[g - 0.8, h + 0.8, th, m], [g + h, 0.12, th + 0.12, cope]]:
 			k.box(p.x, part[0], p.y, d.length() + 0.05, part[1], part[2], part[3], false)
 			k.root.get_child(-1).basis = Basis(Vector3.UP, -atan2(d.y, d.x))
@@ -397,7 +397,7 @@ static func _st_margarets() -> Node3D:
 	_ground_wall(w, a + dir * 25.8, a + dir * 59.6, 1.15, 0.45, "rn_flint", "rn_brick_old")
 	for s in [22.2, 25.8]:
 		var p: Vector2 = a + dir * s
-		w.box(p.x, Terrain.height(p.x, p.y) - 0.8, p.y, 0.6, 2.4, 0.6, "rn_brick_old", false)   # gate piers
+		w.box(p.x, Terrain.ground(p.x, p.y) - 0.8, p.y, 0.6, 2.4, 0.6, "rn_brick_old", false)   # gate piers
 	root.add_child(_done(w, "St Margarets churchyard wall"))
 	return root
 
@@ -515,7 +515,7 @@ static func _hempstead_valley() -> Node3D:
 	# road. The site falls to the north: walls run from the low side up to one roof level set from the
 	# ground at the south (car-park) entrance.
 	var k := _kit(Vector2(2950, 5370), Vector2.RIGHT, 103.8)
-	var hs := Terrain.height(2998.0, 5462.0) - 103.8        # ground at the south entrance, above the low side
+	var hs := Terrain.ground(2998.0, 5462.0) - 103.8        # ground at the south entrance, above the low side
 	var top := maxf(11.0, hs + 7.5)
 	var body := [
 		[2852.0, 2902.0, 5309.0, 5398.0],    # west anchor store
@@ -627,7 +627,7 @@ static func _five_bells() -> Node3D:
 ## office range across the north-west end and rows of dock doors down both long sides.
 static func _amazon() -> Node3D:
 	var c := Vector2(5923.85, -4830.1)
-	var k := _kit(c, Vector2(0.520, 0.854), Terrain.height(c.x, c.y))
+	var k := _kit(c, Vector2(0.520, 0.854), Terrain.ground(c.x, c.y))
 	var H := 20.0
 	_bx(k, -90.5, 112.5, -1.5, H, -67.5, 67.5, "rn_shed", true)
 	_bx(k, -112.5, -90.5, -1.5, 13.0, -67.5, 67.5, "rn_charcoal", true)

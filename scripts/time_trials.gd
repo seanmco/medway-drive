@@ -652,6 +652,8 @@ func _driving() -> bool:
 func _physics_process(dt: float) -> void:
 	if game == null or not enabled or game.get("playing") == false:
 		return
+	if game.get("streaming_hold") == true:
+		return          # (the car is held still while the road ahead loads: the clock waits with it)
 	if state == "idle" and (not _any_near or game.get("waiting_spawn") == true):
 		return          # (put down in a start box, the countdown would run behind the loading screen)
 	var c := _car()
@@ -743,7 +745,7 @@ func _ground(p: Vector2, hint_y: float) -> float:
 		var n: Dictionary = game.nearest_road(p, 1, true, hint_y)
 		if not n.is_empty() and float(n.d) < 9.0:
 			return float(n.h)
-	return Terrain.height(p.x, p.y)
+	return Terrain.ground(p.x, p.y)
 
 
 # ---------- what you see ----------

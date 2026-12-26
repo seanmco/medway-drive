@@ -54,6 +54,19 @@ func setup(g: Node) -> void:
 		g.add_child(_dress)
 
 
+## Tile key's ground is in (main._tile_ready): the prompt and the signs, made at start-up on the survey, go to the
+## ground as drawn.
+func tile_ready(key: String) -> void:
+	if key != "%d_%d" % [floori(DOOR.x / Terrain.TILE), floori(DOOR.y / Terrain.TILE)] or _dress == null:
+		return
+	var it = game.get("interact")
+	if it != null and it.items.has(_prompt_id):
+		it.items[_prompt_id].pos = door_pos()
+	_dress.queue_free()
+	_dress = _make_dressing()
+	game.add_child(_dress)
+
+
 func _inv() -> Node:
 	if game == null:
 		return null
@@ -70,7 +83,7 @@ func get_map_marker() -> Dictionary:
 
 
 func door_pos() -> Vector3:
-	return Vector3(DOOR.x, Terrain.height(DOOR.x, DOOR.y) + 0.9, DOOR.y)
+	return Vector3(DOOR.x, Terrain.ground(DOOR.x, DOOR.y) + 0.9, DOOR.y)
 
 
 ## Is p (x, z) inside the shop's footprint? (tests: the door must be outside it, the face mid on its edge)
@@ -302,7 +315,7 @@ func menu_buttons() -> Array:
 func _make_dressing() -> Node3D:
 	var root := Node3D.new()
 	root.name = "HardwareShop"
-	var gy := Terrain.height(FACE_MID.x, FACE_MID.y)
+	var gy := Terrain.ground(FACE_MID.x, FACE_MID.y)
 	var yaw := atan2(OUT.x, OUT.y)      # local +Z (the text's front) out of the face
 	var board := Label3D.new()
 	board.text = "LANTERN & LEVER\nHARDWARE"

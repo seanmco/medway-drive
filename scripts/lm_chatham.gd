@@ -349,7 +349,7 @@ static func _mountbatten() -> Node3D:
 static func _sun_pier() -> Node3D:
 	var shore := Vector2(-647, 609)
 	var k := _kit(-658.0, 579.0, -0.344, -0.939, 0.0)
-	k.y0 = maxf(Terrain.height(shore.x, shore.y), Terrain.water_level + 2.0) - 0.25
+	k.y0 = maxf(Terrain.ground(shore.x, shore.y), Terrain.water_level + 2.0) - 0.25
 	var blue := "#6aa5d8"
 	var pile := "ch_pile"
 	_box(k, 0, 0, 0, 64.0, 0.35, 4.6, "ch_deck", true)
@@ -471,7 +471,7 @@ static func _waghorn_statue() -> Node3D:
 	# the middle of the mapped paved circle (the listing's grid reference falls 2.8 m west of it)
 	var x := STATUE_C.x
 	var z := STATUE_C.y
-	var k := _kit(x, z, 0.0, -1.0, Terrain.height(x, z) + 0.12)   # u points north, v east (the way he faces)
+	var k := _kit(x, z, 0.0, -1.0, Terrain.ground(x, z) + 0.12)   # u points north, v east (the way he faces)
 	var br := "#4b4838"
 	var dk := "#3a3a2e"
 	# plinth: step, base, a die that narrows as it rises, cornice and cap
@@ -598,9 +598,9 @@ static func _drape(k: Landmarks.Kit, pts: Array, lift: float, m: String, step :=
 				var mm := (c + a) * 0.5
 				work.append([a, b, mm]); work.append([mm, b, c])
 			continue
-		var pa := Vector3(a.x, Terrain.height(a.x, a.y) + lift, a.y)
-		var pb := Vector3(b.x, Terrain.height(b.x, b.y) + lift, b.y)
-		var pc := Vector3(c.x, Terrain.height(c.x, c.y) + lift, c.y)
+		var pa := Vector3(a.x, Terrain.ground(a.x, a.y) + lift, a.y)
+		var pb := Vector3(b.x, Terrain.ground(b.x, b.y) + lift, b.y)
+		var pc := Vector3(c.x, Terrain.ground(c.x, c.y) + lift, c.y)
 		# Godot draws clockwise faces seen from the front: face up
 		if (pb - pa).cross(pc - pa).y > 0.0:
 			vs.append_array([pa, pc, pb])
@@ -631,7 +631,7 @@ static func _waghorn_island() -> Node3D:
 	_drape(k, [-538.2, 952.4, -538.0, 950.2, -538.5, 949.3, -539.9, 948.5, -540.8, 948.8, -542.2, 950.8, -542.3, 952.3, -541.5, 954.2, -540.3, 955.7, -538.8, 955.8, -538.1, 954.3], 0.1, "#3b2f24")
 	# low shrubs in the beds
 	for c in [Vector2(-544.5, 968.5), Vector2(-542.5, 970.8), Vector2(-545.6, 974.2), Vector2(-540.2, 970.4), Vector2(-540.2, 951.2), Vector2(-539.6, 953.9)]:
-		var g := Terrain.height(c.x, c.y)
+		var g := Terrain.ground(c.x, c.y)
 		if _shrub == null:
 			_shrub = SphereMesh.new()
 			_shrub.radius = 0.75
@@ -643,11 +643,11 @@ static func _waghorn_island() -> Node3D:
 		mi.position = Vector3(c.x, g + 0.35, c.y)
 		k.root.add_child(mi)
 	# the paved circle: a level stone platform round the plinth, with a kerb
-	var top := Terrain.height(STATUE_C.x, STATUE_C.y) + 0.12
+	var top := Terrain.ground(STATUE_C.x, STATUE_C.y) + 0.12
 	var low := INF
 	for i in 12:
 		var q := STATUE_C + Vector2.from_angle(TAU * i / 12.0) * STATUE_R
-		low = minf(low, Terrain.height(q.x, q.y))
+		low = minf(low, Terrain.ground(q.x, q.y))
 	var pk := _kit(STATUE_C.x, STATUE_C.y, 1, 0, 0)
 	_cyl(pk, 0, low - 0.3, 0, STATUE_R, STATUE_R, top - low + 0.3, "ch_greystone", 24)
 	_cyl(pk, 0, top, 0, STATUE_R - 0.25, STATUE_R - 0.25, 0.03, "ch_paving", 24)
@@ -668,8 +668,8 @@ static func _waghorn_island() -> Node3D:
 		var mid := (a + b) * 0.5
 		if Geometry2D.is_point_in_polygon(mid + out * 0.5, _ring(ISLAND)):
 			out = -out
-		var gin := Terrain.height(mid.x - out.x * 0.6, mid.y - out.y * 0.6)
-		var gout := Terrain.height(mid.x + out.x * 1.5, mid.y + out.y * 1.5)
+		var gin := Terrain.ground(mid.x - out.x * 0.6, mid.y - out.y * 0.6)
+		var gout := Terrain.ground(mid.x + out.x * 1.5, mid.y + out.y * 1.5)
 		if gin - gout < 0.35:
 			continue
 		var y0 := gout - 0.4
@@ -776,7 +776,7 @@ static func _wickes() -> Node3D:
 	var eb := ring[6]
 	var ed := (eb - ea).normalized()
 	var em := ea.lerp(eb, 0.5)
-	var ge := Terrain.height(em.x, em.y)
+	var ge := Terrain.ground(em.x, em.y)
 	var eo := Vector2(-ed.y, ed.x)
 	if Geometry2D.is_point_in_polygon(em + eo * 0.5, ring):
 		eo = -eo

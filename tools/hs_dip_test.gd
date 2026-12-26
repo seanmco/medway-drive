@@ -1,63 +1,21 @@
 extends SceneTree
-## Old High Street dip (docs/OWNER_REQUESTS_2_0.md section 5): headless checks of the road profile fix, the six
-## Blender models (hs_*.glb) and their placement, and (once the tile builder integration below has landed) that
-## no wall, verge or pavement stands in the High Street carriageway at the bottom of the dip.
+## The Old High Street between Star Hill and Chatham: headless checks of the road profile, the Blender models (hs_*.glb)
+## and their placement, and that no wall, verge or pavement stands in the High Street carriageway.
 ##   godot --headless --path . --script res://tools/hs_dip_test.gd
 ## Prints "TEST hs_dip PASS (0 failed)" or "TEST hs_dip FAIL (n failed)".
 ##
-## INTEGRATION (files owned by other chains; the same text is in docs/INTEGRATE_OWNER_REQUESTS.md, "Old High
-## Street dip"):
-##
-## 1. scripts/tile_builder.gd, TileBuilder.survey_fix(): first line of the function body, before the
-##    `if key != "-1_0" ...` return:
-##        LmBridges.road_fix(key, t, p, hts)
-##    (the High Street, its north-east footway and the Leech Court / Nags Head Lane end nodes follow the true
-##    low point of the dip instead of the V to 0.1 m made by the Leech Court car park ramp's shared node).
-##
-## 2. scripts/tile_builder.gd, class Works, the brick wedge: in _bank(), replace the first six lines of the
-##    `for s in [-1.0, 1.0]:` body
-##        var e: Vector2 = nr * s * (half + 0.5)
-##        var o: Vector2 = nr * s * half
-##        var ra := maxf(ha - G(a + e), 0.0)
-##        var rb := maxf(hb - G(b + e), 0.0)
-##        var ea: Vector2 = nr * s * (half + 0.5 + ra * 1.6)
-##        var eb: Vector2 = nr * s * (half + 0.5 + rb * 1.6)
-##    with
-##        # a bank beside a lower road stops short of that road's lanes, kerb included (St Margaret's Banks above
-##        # the High Street dip stood its wall and verge 1.3 m into the carriageway)
-##        var reach := half + 0.85
-##        while reach > 1.5 and (_lane_below(a + nr * s * reach, ha) or _lane_below(b + nr * s * reach, hb) or _lane_below((a + b) * 0.5 + nr * s * reach, (ha + hb) * 0.5)):
-##            reach -= 0.25
-##        var e: Vector2 = nr * s * minf(half + 0.5, reach - 0.35)
-##        var o: Vector2 = nr * s * minf(half, reach - 0.85)
-##        var ra := maxf(ha - G(a + e), 0.0)
-##        var rb := maxf(hb - G(b + e), 0.0)
-##        var ea: Vector2 = e + nr * s * ra * 1.6
-##        var eb: Vector2 = e + nr * s * rb * 1.6
-##    in the retaining-wall branch replace `var w2: Vector2 = nr * s * (half + 0.85)` with
-##        var w2: Vector2 = nr * s * reach
-##    and add to class Works, just above `## embankment: grass verge, ...` / `func _bank(`:
-##        ## True when another road's lane runs more than a metre below height top at q (its kerb 0.3 m wider).
-##        func _lane_below(q: Vector2, top: float) -> bool:
-##            return in_lane(q, top, -1.0, 14.0, -0.3, owner_id)
-##
-## 3. scripts/tile_builder.gd, build(): a road tagged sidewalk=left gets its pavement on that side only (St
-##    Margaret's Banks' second pavement floated 1.1 m over the High Street lanes):
-##        flats[L_PAVE].verge(p,w,hts,pave,kerb,0.1,a2 and oneway)
-##    becomes
-##        flats[L_PAVE].verge(p,w,hts,pave,kerb,0.1,(a2 and oneway) or sw == "left")
-##
-## Checked on a patched copy of tile_builder.gd (tile -2_0): faces standing in the High Street lanes at the dip
-## went from 81 wall + 68 verge + 63 pavement triangles to 0. Nothing else is needed from main.gd or other files:
-## the models load through LmRochester.factories("-2_0") and LmRochester.SKIP.
-
+## This test used to hold the street to a low point of 1.6 to 1.8 m. That "dip" was a fault in the height data: the
+## Leech Court car park ramp, mapped as a tunnel, pulled the street down by up to 5.5 m. The LIDAR survey reads 5.3 to
+## 6.0 m along it and Street View (Oct 2026) shows a level street, so the profile checks now hold it to that.
 const MODELS := ["hs_rail_bridge", "hs_retaining_wall", "hs_warehouse", "hs_instruments", "hs_nags_head", "hs_flats"]
 const NAMES := ["High Street railway bridge", "High Street retaining wall", "High Street warehouse range",
 	"Instruments sign building", "The Nags Head", "Leech Court flats"]
 const HS_HALF := 3.25
+const LEECH := Vector2(-1309.5, 633.7)      # High Street node shared with the Leech Court ramp
+const NAGS := Vector2(-1297.5, 643.2)       # High Street node where Nags Head Lane starts
 
 var failed := 0
-var roads: Array = []      # [PackedVector2Array, PackedFloat32Array heights after road_fix, half width, name]
+var roads: Array = []      # [PackedVector2Array, PackedFloat32Array heights, half width, name]
 
 
 func check(ok: bool, what: String) -> void:
@@ -106,7 +64,6 @@ func _roads(data: Array) -> void:
 		var h := PackedFloat32Array()
 		for e in f["e"]:
 			h.append(float(e) * 0.1)
-		LmBridges.road_fix("-2_0", t, p, h)
 		roads.append([p, h, TileBuilder.road_width(t, false) * 0.5, String(t.get("name", ""))])
 
 
@@ -128,8 +85,10 @@ func _nearest(q: Vector2, only: Array = []) -> Array:
 
 
 func _profile(data: Array) -> void:
-	print("road profile through the dip (LmBridges.road_fix)")
+	print("road profile")
 	var lo := INF
+	var hi := -INF
+	var foot := 0.0
 	var steep := 0.0
 	var ends := {}
 	for f in data:
@@ -141,29 +100,33 @@ func _profile(data: Array) -> void:
 		var h := PackedFloat32Array()
 		for e in f["e"]:
 			h.append(float(e) * 0.1)
-		LmBridges.road_fix("-2_0", t, p, h)
 		for i in p.size():
-			if p[i].distance_to(LmBridges.HS_DIP_LEECH) < 0.3 or p[i].distance_to(LmBridges.HS_DIP_NAGS) < 0.3:
+			if p[i].distance_to(LEECH) < 0.3 or p[i].distance_to(NAGS) < 0.3:
 				var k := "%.1f,%.1f" % [p[i].x, p[i].y]
 				if not ends.has(k):
 					ends[k] = []
 				ends[k].append(h[i])
+		if nm == "High Street" and t.get("highway", "") == "footway":
+			for i in p.size():
+				if p[i].x > -1330 and p[i].x < -1290 and p[i].y > 600 and p[i].y < 660:
+					foot = maxf(foot, absf(h[i] - float(_nearest(p[i], ["High Street"])[2])))
 		if nm != "High Street" or t.get("highway", "") == "footway":
 			continue
 		for i in p.size():
 			if p[i].x > -1345 and p[i].x < -1280 and p[i].y > 590 and p[i].y < 670:
 				lo = minf(lo, h[i])
+				hi = maxf(hi, h[i])
 				if i > 0:
 					steep = maxf(steep, absf(h[i] - h[i - 1]) / maxf(p[i].distance_to(p[i - 1]), 0.1))
-	check(lo >= 1.6 and lo <= 1.8, "low point of the carriageway %.2f m (LIDAR at the kerb 1.6 to 2.0)" % lo)
-	check(steep < 0.12, "steepest grade in the dip %.1f %%" % (steep * 100.0))
+	check(lo >= 5.2 and hi <= 6.2, "carriageway %.2f to %.2f m (LIDAR 5.3 to 6.0)" % [lo, hi])
+	check(steep < 0.05, "steepest grade %.1f %%, a level street" % (steep * 100.0))
 	var mism := 0.0
 	for k in ends:
 		var a: Array = ends[k]
 		for v in a:
 			mism = maxf(mism, absf(float(v) - float(a[0])))
 	check(ends.size() == 2 and mism < 0.01, "shared end nodes (Leech Court, Nags Head Lane) agree: %d nodes, %.2f m apart" % [ends.size(), mism])
-	check(LmBridges.hs_dip_foot(-1306.5) >= LmBridges.hs_dip_road(-1306.5) + 0.14, "north-east footway stays above the kerb")
+	check(foot < 0.4, "north-east footway within %.2f m of the carriageway" % foot)
 
 
 func _skips(data: Array) -> void:
@@ -254,11 +217,11 @@ func _clearance(nodes: Array) -> void:
 		check(float(r[0]) >= HS_HALF + 0.2 and String(r[3]) == "High Street", "bridge column at (%.1f, %.1f) stands %.2f m from the High Street centre line (kerb at %.2f)" % [c.x, c.y, r[0], HS_HALF])
 
 
-## The brick wedge: faces of the generated tile standing in the High Street lanes at the bottom of the dip.
+## The brick wedge: faces of the generated tile standing in the High Street lanes beside St Margaret's Banks.
 func _wedge(data: Array) -> void:
 	print("tile builder: walls, verges and pavements in the High Street lanes at the dip")
 	var src := FileAccess.get_file_as_string("res://scripts/tile_builder.gd")
-	var landed := src.contains("LmBridges.road_fix") and src.contains("_lane_below") and src.contains("sw == \"left\"")
+	var landed := src.contains("_lane_below") and src.contains("sw == \"left\"")
 	var res: Dictionary = TileBuilder.build(data, "-2_0")
 	var hs: Array = []
 	var segs: PackedFloat32Array = res.segs

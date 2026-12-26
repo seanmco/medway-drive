@@ -110,6 +110,16 @@ var _cv := PackedFloat32Array()
 var _crb := PackedByteArray()
 var _chl := PackedFloat32Array()
 var _chw := PackedFloat32Array()
+var _ck: Array[Vector4i] = []         # the piece of road it is on (TrafficCar.seg_key), how far along it, its lane offset
+var _cd := PackedFloat32Array()
+var _cl := PackedFloat32Array()
+const STAND := 0.3               # m/s: slower than this is standing
+const RING_WAIT := 6.0           # seconds that every car of a ring must have stood before one is let go
+var rings: Array[int] = []       # sizes of the rings of waiting cars that had to be opened (for the test)
+var _mroom := INF                # side outputs of _room() and _first_of()
+var _o_w := 0
+var _o_a := []
+var _o_b := []
 
 # people (pedestrians module): positions bucketed in 16 m cells via a sorted key list (no allocation)
 const PCELL := 16.0
@@ -141,7 +151,7 @@ var _lod_due := false
 var _scan_due := false
 var _vis_due := false
 var _placed := false    # this step built a car or took one from the pool (it may have gone straight back)
-var _ltouch := []       # side output of links(): [[road, far end], ...] for every piece touching the point
+var _ltouch := []       # side output of links(): [[road, far end, can traffic come in along it], ...] for every piece touching the point
 var _mm_pole: MultiMeshInstance3D = null
 var _mm_lamp: MultiMeshInstance3D = null
 
@@ -149,7 +159,7 @@ var _mm_lamp: MultiMeshInstance3D = null
 func _ready() -> void:
 	_rng.randomize()
 	# the far meshes' materials, made before main.gd starts any tile worker: the workers fill the same table
-	# (CarModel.parked_mesh, under main.build_lock, which a physics step must not wait for), so from here on
+	# (CarModel.parked_mesh, under main.park_lock, which a physics step must not wait for), so from here on
 	# TrafficCar.far_mesh() only reads it
 	for m in TrafficCar.FAR_MATS + ["car_trim", "glass_clear"]:
 		CarModel._shared(m)
@@ -261,6 +271,9 @@ func _cache() -> void:
 		_crb.resize(n)
 		_chl.resize(n)
 		_chw.resize(n)
+		_ck.resize(n)
+		_cd.resize(n)
+		_cl.resize(n)
 	for k in n:
 		var c := cars[k]
 		var p := c.position
@@ -271,6 +284,9 @@ func _cache() -> void:
 		_crb[k] = 1 if c.cur_rb else 0
 		_chl[k] = c.half_len
 		_chw[k] = c.half_w
+		_ck[k] = c.on_seg if c.mode == "road" else TrafficCar.NO_SEG
+		_cd[k] = c.on_d
+		_cl[k] = c.on_off
 
 
 ## Speed limit, bends, keeping a gap to whatever is in front, roundabouts, give-way lines, signals
@@ -284,23 +300,37 @@ func _target_speed(c: TrafficCar, ci: int, pp: Vector3) -> float:
 	var y := _cy[ci]
 	var side := Vector2(f.y, -f.x)
 	var look := 8.0 + c.speed * 2.2
+	var near := look + 8.0
 	var gap := INF
 	var n := _cp.size()
+	c.find_merges(maxf(look, 25.0))
+	if not c.merges.is_empty():
+		near = maxf(near, 2.0 * float(c.merges.back()[TrafficCar.M_DIST]) + 12.0)      # one that goes first is nearer to the point than c
+	near *= near
+	var by := 0            # the car that c stands for (instance id), 0 for none
+	var mby := 0
+	var mgap := INF
+	var other := false     # c has to stand for something that is not a car in traffic
+	var held := false      # ... for a red light or at a give-way line
 	for k in n:
-		if k == ci:
+		if k == ci or _cp[k].distance_squared_to(p) > near:
 			continue
-		var r := _cp[k] - p
-		var ahead := r.dot(f)
-		if ahead <= 0.0 or ahead > look + _chl[k] or absf(_cy[k] - y) > 3.0:
-			continue
-		if absf(r.dot(side)) < c.half_w + _chw[k] + 0.25 and _cf[k].dot(f) > -0.2:
-			gap = minf(gap, ahead - _chl[k] - c.half_len)
+		var room := _room(c, ci, k, look)
+		if room < gap:
+			gap = room
+			by = cars[k].get_instance_id()
+		if _mroom < mgap:
+			mgap = _mroom
+			mby = cars[k].get_instance_id()
 	var rp := Vector2(pp.x, pp.z) - p
 	var ap := rp.dot(f)
 	if ap > 0.0 and ap < look and absf(rp.dot(side)) < 2.4 and absf(pp.y - y) < 3.0:
+		other = (ap - 2.1 - c.half_len - 2.8) * 0.55 < STAND
 		gap = minf(gap, ap - 2.1 - c.half_len)
 	if gap < INF:
 		v = minf(v, maxf(0.0, (gap - 2.8) * 0.55))
+	if v >= STAND:
+		by = 0
 	# give way to traffic already on a roundabout (it comes from the right)
 	if not c.cur_rb:
 		var ent: Array = c.rb_entry_ahead(40.0)
@@ -321,6 +351,7 @@ func _target_speed(c: TrafficCar, ci: int, pp: Vector3) -> float:
 			var d: float = ent[0]
 			if busy:
 				v = minf(v, maxf(0.0, (d - 3.5) * 0.6))
+				other = other or (d - 3.5) * 0.6 < STAND
 			else:
 				v = minf(v, maxf(6.0, d * 0.5))   # slow down to enter
 	# give-way lines and signals
@@ -342,6 +373,7 @@ func _target_speed(c: TrafficCar, ci: int, pp: Vector3) -> float:
 			if jk == 2:
 				var st := signal_state(key, seg.ja)
 				var stop := false
+				var box := 0
 				var comfy := c.acc_dn * 0.8
 				if c.jgo != key:
 					if st == 2:
@@ -355,11 +387,22 @@ func _target_speed(c: TrafficCar, ci: int, pp: Vector3) -> float:
 							stop = true
 						else:
 							c.jgo = key   # too close to stop: go on amber
-					elif stop_d < 2.0 and c.speed > 2.0:
+					else:
+						box = _box_busy(seg.a, float(seg.jb), f, ci)
+					if box != 0:
+						stop = true   # green, but someone is still crossing
+					elif st == 0 and stop_d < 2.0 and c.speed > 2.0:
 						c.jgo = key   # crossing the line on green: carry on whatever comes next
 				if stop:
 					var room := maxf(stop_d - 0.5, 0.0)
-					v = minf(v, minf(sqrt(2.0 * comfy * room), room * 1.5))
+					var vs := minf(sqrt(2.0 * comfy * room), room * 1.5)
+					if vs < STAND:
+						if box == 0:
+							held = true
+						elif by == 0:
+							by = box
+							gap = minf(gap, 2.8)
+					v = minf(v, vs)
 					if c.speed * c.speed > 2.0 * comfy * (room + 0.5):
 						c.urgent = true
 					if c.speed < 0.5 and stop_d < 4.0 and c.jstopped != key:
@@ -372,6 +415,7 @@ func _target_speed(c: TrafficCar, ci: int, pp: Vector3) -> float:
 				if c.jwait < 7.0 and _conflict(seg.a, f, ci, pp):
 					var room := maxf(stop_d - 0.5, 0.0)
 					v = minf(v, minf(sqrt(1.6 * c.acc_dn * room), room * 1.5))
+					held = room * 1.5 < STAND
 					if c.speed < 0.5 and stop_d < 4.0:
 						c.jwait += _dt * 3.0   # this look-ahead runs every third step
 						if c.jstopped != key:
@@ -390,15 +434,204 @@ func _target_speed(c: TrafficCar, ci: int, pp: Vector3) -> float:
 			pd = minf(pd, a)
 	if pd < INF:
 		var vp := maxf(0.0, (pd - c.half_len - 2.0) * 0.9)
+		other = other or vp < STAND
 		if vp < v:
 			v = vp
 			c.urgent = true
 			if c.speed > vp + 0.5:
 				people_brakes += 1
 	if blocks != null:
-		v = minf(v, blocks.hold_speed(c))
+		var vb: float = blocks.hold_speed(c)
+		v = minf(v, vb)
+		other = other or vb < STAND
+	c.stuck_t = c.stuck_t + _dt * 3.0 if v < STAND and c.speed < STAND else 0.0
+	if mgap < INF:
+		var vm := maxf(0.0, (mgap - 2.8) * 0.55)
+		v = minf(v, vm)
+		if by == 0 and vm < STAND:
+			by = mby
+	# at a red light c keeps in mind the car it stood for on green: the lights of a ring need not be green together
+	c.waits_for = 0 if other or c.speed >= STAND else (c.waits_for if held and by == 0 else by)
+	c.waits_room = -INF if held else minf(gap, mgap)
+	c.waits_t = c.waits_t + _dt * 3.0 if c.waits_for != 0 else 0.0
+	if c.waits_t > RING_WAIT:
+		_open_ring(c)
 	return v
 
+
+## Cars that come together at a point (two roads merging, a road losing a lane) pass it one at a time, the nearest
+## first. Without an order two cars side by side at an angle each see the other in front and both wait for ever.
+## Of two entries of TrafficCar.merges for the same point: 0 their paths do not meet there, 1 the first goes first,
+## -1 the second does. A car behind its own stop or give-way line does not hold up one that is not, nor does one that is
+## stuck short of the point (2, -2: go round it, if it is out of the way; see _first()).
+static func merge_order(a: Array, b: Array, a_low: bool) -> int:
+	if a[TrafficCar.M_FROM] == b[TrafficCar.M_FROM]:
+		var din: float = a[TrafficCar.M_LAT_IN] - b[TrafficCar.M_LAT_IN]
+		if absf(din) < 0.5:
+			return 0      # nose to tail in one lane
+		var dout: float = a[TrafficCar.M_LAT_OUT] - b[TrafficCar.M_LAT_OUT]
+		if a[TrafficCar.M_TO] == b[TrafficCar.M_TO]:
+			if absf(dout) > 1.9:
+				return 0      # side by side, before and after
+		else:
+			var dl: float = a[TrafficCar.M_LEFT] - b[TrafficCar.M_LEFT]
+			if din * dl >= 0.0 and dout * signf(dl) > 1.9:
+				return 0      # they part without crossing
+	elif a[TrafficCar.M_TO] != b[TrafficCar.M_TO]:
+		return 0
+	else:
+		var ha: bool = a[TrafficCar.M_HELD]
+		var hb: bool = b[TrafficCar.M_HELD]
+		if ha and hb:
+			return 0      # the lights or the give-way lines sort these out
+		if ha != hb:
+			return -1 if ha else 1
+	if a[TrafficCar.M_STUCK] != b[TrafficCar.M_STUCK]:
+		return -2 if a[TrafficCar.M_STUCK] else 2
+	var da: float = a[TrafficCar.M_DIST]
+	var db: float = b[TrafficCar.M_DIST]
+	if absf(da - db) < 0.05:
+		return 1 if a_low else -1
+	return 1 if da < db else -1
+
+
+## How far car k is ahead of c in c's own lane, however the road bends (a car round a corner is not straight ahead),
+## or INF.
+func _on_way(c: TrafficCar, k: int) -> float:
+	var way: Variant = c.way.get(_ck[k])
+	if way == null or absf(float(way[1]) - _cl[k]) >= 1.0:
+		return INF
+	var on: float = float(way[0]) + _cd[k]
+	return on if on > 0.0 else INF
+
+
+## How far car k is ahead of car i, straight on and in its path, or INF.
+func _in_front(i: int, k: int) -> float:
+	var r := _cp[k] - _cp[i]
+	var f := _cf[i]
+	var ahead := r.dot(f)
+	if ahead <= 0.0 or absf(_cy[k] - _cy[i]) > 3.0 or _cf[k].dot(f) <= -0.2 \
+			or absf(r.dot(Vector2(f.y, -f.x))) >= _chw[i] + _chw[k] + 0.25:
+		return INF
+	return ahead
+
+
+## Which of two cars goes first: 1 car i, -1 car k, 0 neither is in the other's way. This is the only place that says so,
+## and one car waits for another only when the answer is that the other goes first. It is worked out for the pair, lower
+## index first, and turned round for the other of the two: so of any two cars at most one waits for the other.
+func _first(i: int, k: int) -> int:
+	return _first_of(i, k) if i < k else -_first_of(k, i)
+
+
+## _first() for i < k. Leaves in _o_w, _o_a and _o_b what the merge they share says and the entries of i and k there.
+func _first_of(i: int, k: int) -> int:
+	var a := cars[i]
+	var b := cars[k]
+	_o_w = 0
+	var ra := a.mode == "road"
+	var rb := b.mode == "road"
+	if ra and rb:
+		# the merge that comes first for the two of them, if their paths meet at one
+		var best := INF
+		for ma: Array in a.merges:
+			for mb: Array in b.merges:
+				if ma[0] == mb[0] and float(ma[TrafficCar.M_DIST]) + float(mb[TrafficCar.M_DIST]) < best:
+					var w := merge_order(ma, mb, true)
+					if w != 0:
+						best = float(ma[TrafficCar.M_DIST]) + float(mb[TrafficCar.M_DIST])
+						_o_w = w
+						_o_a = ma
+						_o_b = mb
+		if absi(_o_w) == 1:
+			return _o_w
+	var wa := _on_way(a, k) if ra else INF
+	var wb := _on_way(b, i) if rb else INF
+	var fa := _in_front(i, k)
+	var fb := _in_front(k, i)
+	var sa := minf(wa, fa)      # what a has of b in front of it
+	var sb := minf(wb, fb)
+	if ra != rb:
+		# a police car does not wait for traffic
+		return 0 if (sa if ra else sb) == INF else (-1 if ra else 1)
+	if _o_w != 0:
+		# one of them is stuck short of the merge: the other goes, unless the stuck one is plainly in its way
+		var stuck_first := (sb < INF and sa == INF) if _o_w < 0 else (sa < INF and sb == INF)
+		return -signi(_o_w) if stuck_first else signi(_o_w)
+	if sa == INF or sb == INF:
+		return 0 if sa == sb else (-1 if sa < INF else 1)
+	# each has the other in front of it
+	if wa < INF or wb < INF:
+		if wa == INF or wb == INF:
+			return -1 if wa < INF else 1      # the one already on the other's road
+		return 1 if wa >= wb else -1          # round a small loop: the one with the more room
+	return 1 if fa - fb < 0.05 else -1      # at an angle, nose by nose: the one farther on
+
+
+## The room c has to car k, INF when it need not wait for it. _mroom: the room to it at a merge ahead, measured along the
+## road as if it were already in front. (At a stop or give-way line c waits for the lights or for _conflict(), and takes
+## its turn here once it is past the line.)
+func _room(c: TrafficCar, ci: int, k: int, look: float) -> float:
+	_mroom = INF
+	var o := cars[k]
+	var reach := look + _chl[k]
+	var d := minf(_on_way(c, k), _in_front(ci, k))
+	var seen := d < reach
+	if not seen and (c.merges.is_empty() or o.merges.is_empty() or o.mode != "road"):
+		return INF
+	if c.pass_id != 0:
+		if _clock > c.pass_until:
+			c.pass_id = 0
+		elif c.pass_id == o.get_instance_id():
+			return INF
+	if _first(ci, k) >= 0:
+		return INF
+	if _o_w != 0:
+		var a := _o_a if ci < k else _o_b
+		var b := _o_b if ci < k else _o_a
+		if (_o_w < 0) == (ci < k) and not a[TrafficCar.M_HELD]:
+			var ahead: float = float(a[TrafficCar.M_DIST]) - float(b[TrafficCar.M_DIST])
+			if ahead < reach:
+				_mroom = ahead - _chl[k] - c.half_len
+	return d - _chl[k] - c.half_len if seen else INF
+
+
+## A ring of cars, each standing for the next, has no end by itself. _first() leaves no ring of two; this is for three
+## and more (a full roundabout, two junctions close together). From c along waits_for: if that comes back to c, the one
+## with the most room lets the car it waits for be and goes.
+func _open_ring(c: TrafficCar) -> void:
+	var by_id := {}
+	for q in cars:
+		by_id[q.get_instance_id()] = q
+	var o := c
+	var best := c
+	for step in cars.size():
+		if o.waits_t <= RING_WAIT or not by_id.has(o.waits_for):
+			return            # that one stands for something else, or has not stood for long
+		if o.waits_room > best.waits_room:
+			best = o
+		o = by_id[o.waits_for]
+		if o == c:
+			if best.waits_room == -INF:
+				return        # all at red lights: later
+			best.pass_id = best.waits_for
+			best.pass_until = _clock + 5.0
+			rings.append(step + 1)
+			for q in cars:
+				q.waits_t = 0.0
+			return
+
+
+## A car still in the middle of the signal junction at j, across our way (its instance id, 0 for none). One that stands
+## there for us does not count.
+func _box_busy(j: Vector2, back: float, f: Vector2, ci: int) -> int:
+	for k in _cp.size():
+		if k != ci and _cp[k].distance_squared_to(j) < back * back and absf(_cy[k] - _cy[ci]) < 3.0 and absf(_cf[k].dot(f)) < 0.7 and cars[k].mode == "road":
+			if cars[k].get_instance_id() == cars[ci].pass_id:
+				continue
+			if _cv[k] < STAND and (minf(_room(cars[k], k, ci, 8.0), _mroom) - 2.8) * 0.55 < STAND:
+				continue
+			return cars[k].get_instance_id()
+	return 0
 
 ## Is anything about to cross junction point j (from another direction) soon?
 func _conflict(j: Vector2, f: Vector2, ci: int, pp: Vector3) -> bool:
@@ -687,7 +920,7 @@ func ground_at(p: Vector2, y_hint: float) -> float:
 				bh = h
 	if not is_nan(bh):
 		return bh + TrafficCar.ROAD_LIFT
-	return Terrain.height(p.x, p.y)
+	return Terrain.ground(p.x, p.y)
 
 
 static func is_rb(road: Array) -> bool:
@@ -728,11 +961,11 @@ func links(p: Vector2) -> Array:
 			var b := Vector2(segs[o + 2], segs[o + 3])
 			var ow: int = road[4] if road.size() > 4 else 0
 			if a.distance_squared_to(p) < 0.04:
-				_ltouch.append([road, b])
+				_ltouch.append([road, b, ow <= 0])
 				if ow >= 0:
 					out.append({"a": a, "b": b, "ha": segs[o + 5], "hb": segs[o + 6], "road": road})
 			elif b.distance_squared_to(p) < 0.04:
-				_ltouch.append([road, a])
+				_ltouch.append([road, a, ow >= 0])
 				if ow <= 0:
 					out.append({"a": b, "b": a, "ha": segs[o + 6], "hb": segs[o + 5], "road": road})
 	return out
@@ -807,6 +1040,10 @@ func _annotate(prev: Dictionary, s: Dictionary) -> void:
 	if is_rb(prev.road) or is_rb(s.road):
 		return
 	var j: Vector2 = prev.b
+	s["mg"] = TrafficCar.lanes_of(prev.road) != TrafficCar.lanes_of(s.road)
+	for t in _ltouch:
+		if t[2] and (t[1] as Vector2).distance_squared_to(prev.a) > 0.04 and (t[1] as Vector2).distance_squared_to(s.b) > 0.04:
+			s["mg"] = true      # another road comes in here: see merge_order()
 	var key := jkey(j)
 	s["jp"] = key
 	var d0: Vector2 = (prev.b - prev.a).normalized()

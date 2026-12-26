@@ -253,26 +253,54 @@ static func castle_points(id: String) -> Array:
 		if not is_nan(cy):
 			low = minf(low, cy)
 	var foot := outer + nrm * 0.45
-	return [Vector3(foot.x, Terrain.height(foot.x, foot.y), foot.y), Vector3(mid.x, y, mid.y), low]
+	return [Vector3(foot.x, Terrain.ground(foot.x, foot.y), foot.y), Vector3(mid.x, y, mid.y), low]
 
 
 ## Waghorn's plinth (mission 2) and four sections of Rochester Castle's curtain wall (mission 8).
 func add_story_spots() -> void:
-	var gy := Terrain.height(STATUE_C.x, STATUE_C.y)
+	_add_waghorn()
+	for id in CASTLE_WALLS:
+		_add_castle(id)
+
+
+func _add_castle(id: String) -> void:
+	var w: Array = CASTLE_WALLS[id]
+	var along := Vector2(-(w[1] as Vector2).y, (w[1] as Vector2).x)
+	var pts := castle_points(id)
+	# the wall is solid (LmRochester); the small box, buried just under the walk, only holds the player up if the
+	# castle's model has not arrived yet
+	add_surface(id, pts[0], pts[1], {"text": "Climb the wall", "platform": Vector3(TOP_HALF * 2.0, 0.4, TOP_HALF * 2.0),
+		"platform_y": float(pts[2]) - 0.02, "platform_yaw": atan2(along.x, along.y), "width": 2.0})
+
+
+func _add_waghorn() -> void:
+	var gy := Terrain.ground(STATUE_C.x, STATUE_C.y)
 	var y0 := gy + 0.12
 	var foot := STATUE_C + Vector2(0.0, 2.15)
-	add_surface("waghorn", Vector3(foot.x, Terrain.height(foot.x, foot.y), foot.y),
+	add_surface("waghorn", Vector3(foot.x, Terrain.ground(foot.x, foot.y), foot.y),
 		Vector3(STATUE_C.x, y0 + 3.45, STATUE_C.y + 0.72),
 		{"text": "Climb the statue", "platform": Vector3(1.7, 0.4, 1.7),
 		"platform_center": Vector3(STATUE_C.x, 0.0, STATUE_C.y), "platform_yaw": 0.0, "width": 1.9})
-	for id in CASTLE_WALLS:
-		var w: Array = CASTLE_WALLS[id]
-		var along := Vector2(-(w[1] as Vector2).y, (w[1] as Vector2).x)
-		var pts := castle_points(id)
-		# the wall is solid (LmRochester); the small box, buried just under the walk, only holds the player up if the
-		# castle's model has not arrived yet
-		add_surface(id, pts[0], pts[1], {"text": "Climb the wall", "platform": Vector3(TOP_HALF * 2.0, 0.4, TOP_HALF * 2.0),
-			"platform_y": float(pts[2]) - 0.02, "platform_yaw": atan2(along.x, along.y), "width": 2.0})
+
+
+## Tile key's ground is in (main._tile_ready). The spots are added at start-up, before any tile, so Waghorn's stands on
+## the survey until now, and his statue on the ground as drawn: put the climb where the statue is.
+func tile_ready(key: String) -> void:
+	for id: String in CASTLE_WALLS:
+		if not surfaces.has(id) or climbing == id or on_top == id:
+			continue
+		var b: Vector3 = surfaces[id].base
+		if key == "%d_%d" % [floori(b.x / Terrain.TILE), floori(b.z / Terrain.TILE)]:
+			var was_on: bool = surfaces[id].enabled
+			_add_castle(id)
+			set_enabled(id, was_on)
+	if key != "%d_%d" % [floori(STATUE_C.x / Terrain.TILE), floori(STATUE_C.y / Terrain.TILE)] or not surfaces.has("waghorn"):
+		return
+	if climbing == "waghorn" or on_top == "waghorn":
+		return
+	var on: bool = surfaces.waghorn.enabled
+	_add_waghorn()
+	set_enabled("waghorn", on)
 
 
 # ---------- climbing ----------

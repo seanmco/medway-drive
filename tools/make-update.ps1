@@ -25,6 +25,13 @@ if (-not (Test-Path $godot)) { $godot = $godot.Replace($env:LOCALAPPDATA, "$HOME
 if (-not (Test-Path $godot)) { throw "Godot 4.8 not found at $godot" }
 $utf8 = New-Object Text.UTF8Encoding $false
 
+# the data made in advance (data\terrain\b_*.bin) must belong to these scripts and this map: an exported game cannot tell
+if (-not (Test-Path "$root\data\terrain\b_*.bin")) { throw "No baked tile data: run tools/ld_bake.gd -- bake first" }
+$check = @(& $godot --headless --path . --script res://tools/ld_bake.gd -- check)
+$checkExit = $LASTEXITCODE
+$check | Where-Object { $_ -like "BAKE check*" }
+if ($checkExit -ne 0 -or -not ($check -like "BAKE check*")) { throw "The baked tile data is old or could not be checked: run tools/ld_bake.gd -- bake, then try again" }
+
 function Set-Text($file, $pattern, $value) {
   $p = Join-Path $root $file
   $t = [IO.File]::ReadAllText($p, [Text.Encoding]::UTF8)

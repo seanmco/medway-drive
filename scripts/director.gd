@@ -91,6 +91,7 @@ extends Node
 const Settings = preload("res://scripts/settings.gd")
 const Phone = preload("res://scripts/phone.gd")
 const Figure = preload("res://scripts/figure.gd")
+const Layers = preload("res://scripts/layers.gd")
 const SPAWN_BACK := 3.0          # a figure spawned by a walk cue starts this far behind its mark
 const CAR_NEAR := 40.0           # ... or beside the player's car, if the car is this close to the mark
 
@@ -695,6 +696,17 @@ func _end(skipped: bool) -> void:
 
 # ---------------- marks ----------------
 
+## Height of what a figure stands on at x, z. Terrain.ground() gives the higher of two roads that share a point, up to
+## 0.8 m over the road that is drawn where they meet, so the real surface is felt for near it.
+func floor_y(x: float, z: float) -> float:
+	var y := Terrain.ground(x, z)
+	if not (game is Node3D) or not (game as Node3D).is_inside_tree():
+		return y
+	var q := PhysicsRayQueryParameters3D.create(Vector3(x, y + 0.9, z), Vector3(x, y - 1.2, z), Layers.SOLID)
+	var hit := (game as Node3D).get_world_3d().direct_space_state.intersect_ray(q)
+	return y if hit.is_empty() else float(hit.position.y)
+
+
 ## Turn any mark form into a Transform3D (see the format above).
 func mark(m: Variant, depth := 0) -> Transform3D:
 	if m is Transform3D:
@@ -713,7 +725,7 @@ func mark(m: Variant, depth := 0) -> Transform3D:
 		var d: Dictionary = m
 		var pos := _v3(d.get("pos", [0, 0, 0]))
 		if d.has("above_ground"):
-			pos.y = Terrain.height(pos.x, pos.z) + float(d.above_ground)
+			pos.y = floor_y(pos.x, pos.z) + float(d.above_ground)
 		var basis := Basis()
 		if d.has("look"):
 			var dir := _v3(d.look) - pos

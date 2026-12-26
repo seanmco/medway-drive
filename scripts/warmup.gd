@@ -84,6 +84,8 @@ var _lock_ms := 0
 var _model_paths: Array[String] = []
 var _models_listed := false
 var _settle := 0
+var _gate := 0                    # the first step that needs the spawn tiles
+var _tiles_in := false
 
 
 func setup(g: Node) -> void:
@@ -96,8 +98,9 @@ func finished() -> bool:
 	return done
 
 
-## One frame of warm-up. Returns true when everything has been drawn.
-func tick() -> bool:
+## One frame of warm-up. Returns true when everything has been drawn. While the spawn tiles are still being made
+## (tiles_in false) it does the steps that do not need them: the time limit counts from when they are in.
+func tick(tiles_in := true) -> bool:
 	if done:
 		return true
 	if not _started:
@@ -105,7 +108,10 @@ func tick() -> bool:
 	if is_instance_valid(_stage):
 		_stage.visible = true
 	var t0 := Time.get_ticks_usec()
-	if Time.get_ticks_msec() - _t0 > MAX_MS:
+	if tiles_in and not _tiles_in:
+		_tiles_in = true
+		_t0 = Time.get_ticks_msec()
+	if _tiles_in and Time.get_ticks_msec() - _t0 > MAX_MS:
 		stats.dropped = _queue.size() + (_steps.size() - _step)
 		_finish()
 		return true
@@ -121,7 +127,7 @@ func tick() -> bool:
 	if not _queue.is_empty():
 		_show_batch()
 		return false
-	while _step < _steps.size() and Time.get_ticks_usec() - t0 < STEP_US and _queue.size() < COLS * ROWS:
+	while _step < (_steps.size() if tiles_in else _gate) and Time.get_ticks_usec() - t0 < STEP_US and _queue.size() < COLS * ROWS:
 		if (_steps[_step] as Callable).call():
 			_step += 1
 	if _step >= _steps.size() and _queue.is_empty() and _shown.is_empty():
@@ -152,8 +158,9 @@ func _begin() -> void:
 	_holder.name = "WarmHolder"
 	_holder.visible = false
 	add_child(_holder)
-	_steps = [_census_start, _census_step, _fx_step, _car_step, _boat_step, _model_step, _made_start, _census_step, _fill_tables,
-		_material_step, _sound_step]
+	_steps = [_car_step, _fx_step, _boat_step, _model_step, _made_start, _census_step, _sound_step,
+		_census_start, _census_step, _fill_tables, _material_step]
+	_gate = 7
 	_styles = CarModel.STYLES.keys() + CarModel.TRAFFIC_ONLY.keys()
 
 
@@ -212,7 +219,7 @@ func _made_start() -> bool:
 
 func _census_step() -> bool:
 	var t0 := Time.get_ticks_usec()
-	var from_scene: bool = _step < 2
+	var from_scene: bool = _step >= _gate
 	while _scan_i < _scan.size() and Time.get_ticks_usec() - t0 < STEP_US:
 		var n = _scan[_scan_i]
 		_scan_i += 1
@@ -229,12 +236,11 @@ func _census_step() -> bool:
 
 
 ## One car style per call: a whole body with doors, lamps lit, and a wheel. CarModel's caches are shared with the
-## tile workers (parked cars), so the workers' lock is held; if a landmark job keeps it for long, the styles
-## that are left are dropped.
+## tile workers (parked cars), so their lock is held; if one keeps it for long, the styles that are left are dropped.
 func _car_step() -> bool:
 	if _styles.is_empty():
 		return true
-	var lock: Mutex = game.get("build_lock")
+	var lock: Mutex = game.get("park_lock")
 	if lock != null and not lock.try_lock():
 		if _lock_wait():
 			stats.dropped = int(stats.dropped) + _styles.size()

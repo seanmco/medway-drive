@@ -106,6 +106,19 @@ func setup(g: Node) -> void:
 		g.add_child(_dress)
 
 
+## Tile key's ground is in (main._tile_ready): the prompt and the signs, made at start-up on the survey, go to the
+## ground as drawn.
+func tile_ready(key: String) -> void:
+	if key != "%d_%d" % [floori(DOOR.x / Terrain.TILE), floori(DOOR.y / Terrain.TILE)] or _dress == null:
+		return
+	var it = game.get("interact")
+	if it != null and it.items.has(_prompt_id):
+		it.items[_prompt_id].pos = door_pos()
+	_dress.queue_free()
+	_dress = _make_dressing()
+	game.add_child(_dress)
+
+
 # ---------- the data (inside the story save) ----------
 
 ## {"owned": [{"style", "paint": [] or [r, g, b] linear, "damage", "mods": vehicle_mods.gd to_dict(), {} or missing:
@@ -419,11 +432,11 @@ func _ground_y(p: Vector2) -> float:
 		var n: Dictionary = game.nearest_road(p, 1)
 		if not n.is_empty() and n.has("h") and (n.point as Vector2).distance_to(p) < 12.0:
 			return float(n.h)
-	return Terrain.height(p.x, p.y)
+	return Terrain.ground(p.x, p.y)
 
 
 func door_pos() -> Vector3:
-	return Vector3(DOOR.x, Terrain.height(DOOR.x, DOOR.y) + 0.9, DOOR.y)
+	return Vector3(DOOR.x, Terrain.ground(DOOR.x, DOOR.y) + 0.9, DOOR.y)
 
 
 ## Where the player is (on foot or in the car), and how fast.
@@ -717,7 +730,7 @@ func menu_buttons() -> Array:
 func _make_dressing() -> Node3D:
 	var root := Node3D.new()
 	root.name = "LockUp"
-	var gy := Terrain.height(DOOR.x, DOOR.y)
+	var gy := Terrain.ground(DOOR.x, DOOR.y)
 	var board := Label3D.new()
 	board.text = "COTY'S\nLOCK-UP"
 	board.font_size = 64
@@ -739,7 +752,7 @@ func _make_dressing() -> Node3D:
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	bay.material_override = mat
 	bay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	bay.position = Vector3(BAY.x, Terrain.height(BAY.x, BAY.y) + 0.05, BAY.y)
+	bay.position = Vector3(BAY.x, Terrain.ground(BAY.x, BAY.y) + 0.05, BAY.y)
 	bay.rotation.y = atan2(BAY_DIR.x, BAY_DIR.y)
 	root.add_child(bay)
 	return root

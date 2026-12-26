@@ -116,6 +116,17 @@ var _scrape_rays: Array[RayCast3D] = []
 var _scrape_t := 0.0
 
 
+## N. Downforce is speed squared up to 120 m/s, faster than any car here drives; without the cap it outgrew the
+## air's drag and a falling car went on gaining speed for ever.
+const DOWNFORCE_MAX := 14400.0
+## The ground under the empty car is not loaded: it is frozen where it stands (main.gd _hold_parked_car()).
+const Layers = preload("res://scripts/layers.gd")
+var ground_hold := false
+var _hold_xf := Transform3D.IDENTITY
+var _ground := PackedFloat32Array()  # heights of the ground under the empty car (note_ground), empty when not known
+var _ground_at := Vector3.INF      # ... with the car here
+
+
 func _ready() -> void:
 	# no engine-default damping: it braked the car in proportion to speed and capped a hatchback near 40 mph.
 	# Air drag and rolling resistance are applied explicitly instead.
@@ -438,6 +449,11 @@ func place(pos: Vector3, dir: Vector3) -> void:
 	dir.y = 0.0
 	dir = dir.normalized()
 	global_transform = Transform3D(Basis.looking_at(-dir * FRONT, Vector3.UP), pos)
+	if ground_hold:
+		ground_hold = false       # somewhere else now
+		freeze = false
+	_ground.clear()
+	_ground_at = Vector3.INF
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	steer_angle = 0.0
@@ -445,6 +461,111 @@ func place(pos: Vector3, dir: Vector3) -> void:
 	repair()
 	_make_wheels()
 
+
+## Height of the ground (not another car) from `up` m over p to `down` m under it, NAN when there is none.
+func _ground_ray(p: Vector3, up: float, down: float) -> float:
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * up, p + Vector3.DOWN * down, collision_mask & ~Layers.CARS, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return NAN if hit.is_empty() else (hit.position as Vector3).y
+
+
+## Heights of the ground under a car at p: at its middle and at five points 0.6 m round it, NAN where there is none from
+## 1.5 m over p to 4 m under it. Bridge decks have hairline cracks: one ray alone went through and found the river 17 m
+## below. No straight crack takes more than two of these six.
+func _ground_rays(p: Vector3) -> PackedFloat32Array:
+	var out := PackedFloat32Array([_ground_ray(p, 1.5, 4.0)])
+	for k in 5:
+		out.append(_ground_ray(p + Vector3(0.6, 0.0, 0.0).rotated(Vector3.UP, 0.3 + k * TAU / 5.0), 1.5, 4.0))
+	return out
+
+
+## The middle one of the values that are not NAN; NAN when there is none.
+static func _middle(a: PackedFloat32Array) -> float:
+	var s := PackedFloat32Array()
+	for v in a:
+		if is_finite(v):
+			s.append(v)
+	s.sort()
+	return NAN if s.is_empty() else s[s.size() / 2]
+
+
+## While the empty car stands on loaded ground: remember how high that is. A car on its roof or its side has its origin
+## far higher over the ground than one on its wheels, so only the ground itself can say whether it has changed.
+func note_ground() -> void:
+	if global_position.distance_squared_to(_ground_at) < 0.0004:
+		return
+	_ground_at = global_position
+	_ground = _ground_rays(_ground_at)
+
+## Freeze the empty car where it stands: the ground under it has gone.
+func hold_for_ground() -> void:
+	if not ground_hold:
+		ground_hold = true
+		_hold_xf = global_transform
+		if _hold_xf.origin.distance_squared_to(_ground_at) > 0.01:
+			_ground.clear()      # it was moving and no ground was seen where it is now
+	if not freeze:
+		freeze = true
+		linear_velocity = Vector3.ZERO
+		angular_velocity = Vector3.ZERO
+
+
+## How far the held car must go up (or down, below 0) to stand on ground at height y.
+func _rise_to(y: float) -> float:
+	var was := _middle(_ground)
+	if is_finite(was):
+		return y - was
+	# not known what it stood on: by its shape. On its wheels the origin is at the ground, else the box touches it
+	if _hold_xf.basis.y.y > 0.7:
+		return y - _hold_xf.origin.y if absf(y - _hold_xf.origin.y) > 0.3 else 0.0
+	var low := INF
+	for x in [-0.5, 0.5]:
+		for h in [-0.5, 0.5]:
+			for z in [-0.5, 0.5]:
+				low = minf(low, (_hold_xf * (_box_node.transform * (_box.size * Vector3(x, h, z)))).y)
+	return y - low if y > low or y < low - 0.3 else 0.0
+
+
+## The ground is back: let the car go, as it was left; higher or lower only by as much as the ground itself is now. False
+## when what it stood on is not there (a deck that is still loading), unless `last` says that nothing more will come:
+## then it goes down (or up) to what there is.
+func wake_on_ground(last: bool) -> bool:
+	var now := _ground_rays(_hold_xf.origin)
+	var known := not is_nan(_middle(_ground))
+	# known ground: the change at the same points, if at least half of them have ground again
+	var change := PackedFloat32Array()
+	var had := 0
+	if known:
+		for k in now.size():
+			if is_finite(_ground[k]):
+				had += 1
+				if is_finite(now[k]):
+					change.append(now[k] - _ground[k])
+	var y := _middle(now)
+	var rise := 0.0
+	if known and change.size() * 2 >= had:
+		rise = _middle(change)
+	elif not known and is_finite(y):
+		rise = _rise_to(y)
+	elif not last:
+		return false
+	elif known or is_nan(_ground_ray(_hold_xf.origin, 1.5, 200.0)):
+		y = _ground_ray(_hold_xf.origin, 60.0, 200.0)
+		if is_nan(y):
+			return false
+		rise = _rise_to(y)
+	# else: not known what it stood on and nothing near, but ground further down. It is let go where it is, not put there
+	if absf(rise) > 0.3 and not last:
+		return false
+	if absf(rise) > 0.01:
+		_hold_xf.origin.y += rise + 0.03
+	global_transform = _hold_xf
+	ground_hold = false
+	freeze = false
+	_ground_at = Vector3.INF
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	return true
 
 func repair() -> void:
 	damage = 0.0
@@ -614,7 +735,7 @@ func _physics_process(delta: float) -> void:
 		# straight-line stability: the faster the car, the more it resists being spun about its upright axis
 		var up := global_transform.basis.y
 		apply_torque(-up * angular_velocity.dot(up) * inertia.y * 2.2 * clampf((spd - 12.0) / 25.0, 0.0, 1.0))
-	apply_central_force(Vector3.DOWN * spd * spd * 1.0)          # a little downforce
+	apply_central_force(Vector3.DOWN * minf(spd * spd, DOWNFORCE_MAX))   # a little downforce
 	CarModel.set_brake(_parts, brk > 1.0 or handbrake, 4.0)
 	if tyres.needs_apply():
 		tyres.apply(self, delta)      # after the wheels are set for the tick

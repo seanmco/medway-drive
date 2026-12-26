@@ -145,10 +145,10 @@ static func _done(k: Landmarks.Kit, name: String, far := false) -> Node3D:
 
 ## Highest ground along a line, so a long model never sinks into a bank.
 static func _ground(c: Vector2, ax: Vector2, half: float) -> float:
-	var g := Terrain.height(c.x, c.y)
+	var g := Terrain.ground(c.x, c.y)
 	for s in [-0.8, -0.4, 0.4, 0.8]:
 		var q: Vector2 = c + ax * (half * s)
-		g = maxf(g, Terrain.height(q.x, q.y))
+		g = maxf(g, Terrain.ground(q.x, q.y))
 	return g
 
 
@@ -232,7 +232,7 @@ static func _hull(k: Landmarks.Kit, L: float, B: float, h0: float, h1: float, m:
 ## and the painted royal arms over it. Maingate Road (4 m service road) runs through at u = 0.
 ## u runs along the Dock Road front (west to east), +v is outwards (south).
 static func _main_gate() -> Node3D:
-	var k := _kit(Vector2(-235.3, -196.0), Vector2(0.974, 0.225), Terrain.height(-235.3, -196.0) - 0.3)
+	var k := _kit(Vector2(-235.3, -196.0), Vector2(0.974, 0.225), Terrain.ground(-235.3, -196.0) - 0.3)
 	var B := "mt_gate"
 	for u: float in [-8.25, 8.25]:
 		k.box(u, 0, 0.5, 6.5, 13.0, 6.2, B)
@@ -721,20 +721,20 @@ static func _glb(file: String, nm: String, x: float, y: float, z: float, yaw: fl
 static func _dockyard() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Dockyard pack"
-	root.add_child(_glb("covered_slip.glb", "No. 3 Covered Slip", -204.3, Terrain.height(-204.3, -720.2), -720.2, 0.0))
+	root.add_child(_glb("covered_slip.glb", "No. 3 Covered Slip", -204.3, Terrain.ground(-204.3, -720.2), -720.2, 0.0))
 	root.add_child(_ropery())
-	root.add_child(_glb("dockyard_guard_house.glb", "The Guard House (Cafe)", -261.5, Terrain.height(-261.5, -326.15), -326.15,
-		1.2453, GUARD_FOOT, Terrain.height(-261.5, -326.15) + 4.4))
+	root.add_child(_glb("dockyard_guard_house.glb", "The Guard House (Cafe)", -261.5, Terrain.ground(-261.5, -326.15), -326.15,
+		1.2453, GUARD_FOOT, Terrain.ground(-261.5, -326.15) + 4.4))
 	root.add_child(_glb("slipway_apron.glb", "No. 3 slip mouth", -239.6, 1.3, -743.9, -0.588, [], 0.0, 600.0))
 	for a: Vector2 in [Vector2(-143.5, -679.6), Vector2(-126.9, -668.5)]:
-		root.add_child(_glb("slipway_apron.glb", "Slip hard standing", a.x, Terrain.height(a.x, a.y), a.y, -0.588, [], 0.0, 600.0))
+		root.add_child(_glb("slipway_apron.glb", "Slip hard standing", a.x, Terrain.ground(a.x, a.y), a.y, -0.588, [], 0.0, 600.0))
 	for b: Vector2 in DOCK_BOLLARDS:
-		root.add_child(_glb("bollard_dock.glb", "Quay bollard", b.x, Terrain.height(b.x, b.y), b.y, 0.0, [], 0.0, PROP_VIS))
+		root.add_child(_glb("bollard_dock.glb", "Quay bollard", b.x, Terrain.ground(b.x, b.y), b.y, 0.0, [], 0.0, PROP_VIS))
 	for c: Vector2 in DOCK_CAPSTANS:
-		root.add_child(_glb("capstan.glb", "Quay capstan", c.x, Terrain.height(c.x, c.y), c.y, 0.0, [], 0.0, PROP_VIS))
-	root.add_child(_glb("dock_crane.glb", "Quay crane", -251.0, Terrain.height(-251.0, -672.0), -672.0, 2.785, [], 0.0, 900.0))
-	root.add_child(_glb("anchor.glb", "Anchor, Main Gate", -240.0, Terrain.height(-240.0, -238.0), -238.0, 0.0, [], 0.0, PROP_VIS))
-	root.add_child(_glb("anchor.glb", "Anchor, slips", -150.0, Terrain.height(-150.0, -650.0), -650.0, 0.0, [], 0.0, PROP_VIS))
+		root.add_child(_glb("capstan.glb", "Quay capstan", c.x, Terrain.ground(c.x, c.y), c.y, 0.0, [], 0.0, PROP_VIS))
+	root.add_child(_glb("dock_crane.glb", "Quay crane", -251.0, Terrain.ground(-251.0, -672.0), -672.0, 2.785, [], 0.0, 900.0))
+	root.add_child(_glb("anchor.glb", "Anchor, Main Gate", -240.0, Terrain.ground(-240.0, -238.0), -238.0, 0.0, [], 0.0, PROP_VIS))
+	root.add_child(_glb("anchor.glb", "Anchor, slips", -150.0, Terrain.ground(-150.0, -650.0), -650.0, 0.0, [], 0.0, PROP_VIS))
 	return root
 
 
@@ -743,7 +743,7 @@ static func _dockyard() -> Node3D:
 static func _ropery() -> Node3D:
 	var root := Node3D.new()
 	root.name = "The Victorian Ropery"
-	var top := Terrain.height(ROPE_S.x, ROPE_S.y) + 15.5
+	var top := Terrain.ground(ROPE_S.x, ROPE_S.y) + 15.5
 	# [distance of the origin along the centreline, distance of the centre, file, yaw]
 	var pieces: Array = [[6.0, 3.0, "ropery_end.glb", ROPE_YAW + PI]]
 	for i in 6:
@@ -754,7 +754,7 @@ static func _ropery() -> Node3D:
 		var p: Vector2 = ROPE_S + ROPE_U * float(pc[0])
 		var c: Vector2 = ROPE_S + ROPE_U * float(pc[1])
 		var foot: Array = ROPE_FOOT if k == pieces.size() - 1 else []
-		root.add_child(_glb(String(pc[2]), "Ropery %d" % k, p.x, Terrain.height(c.x, c.y), p.y, float(pc[3]), foot, top))
+		root.add_child(_glb(String(pc[2]), "Ropery %d" % k, p.x, Terrain.ground(c.x, c.y), p.y, float(pc[3]), foot, top))
 	return root
 
 
@@ -779,7 +779,7 @@ static func warm() -> void:
 static func _fort_bastion() -> Node3D:
 	var x := -252.0
 	var z := 358.0
-	var n := _glb("fort_amherst_bastion.glb", "Fort Amherst bastion", x, Terrain.height(x, z), z, -1.2208)
+	var n := _glb("fort_amherst_bastion.glb", "Fort Amherst bastion", x, Terrain.ground(x, z), z, -1.2208)
 	if n.get_child_count() == 0:
 		return n
 	var model := n.get_child(0) as Node3D

@@ -6,6 +6,10 @@ extends RefCounted
 ## and across the road at every junction mouth (informal crossings), now and then mid-block on quiet streets,
 ## and wherever a mapped footway crosses a road (marked crossings when the map tags them).
 ## Pure data: safe to build on a worker thread (no scene access; Terrain.height is thread-safe).
+## Heights (2.1.1): a way's own heights are not where its surface is drawn. The tile builder eases paths beside or
+## over a road down to it, and beside a road with no pavement there is only the ground, so walkers went up to 2.5 m
+## up in the air (Chatham Hill) or sank in. Nodes now take the height of the surface drawn under them, and a link
+## that is not a straight slope carries that surface's height every PSTEP metres (foot_y()).
 ##
 ## INTEGRATION (main.gd, done by the integration agent; see also scripts/pedestrians.gd)
 ##   const WalkGraph = preload("res://scripts/walk_graph.gd")
@@ -29,6 +33,14 @@ const FSTEP := 10.0       # along a footway
 const CELL := 20.0        # node lookup grid
 const RCELL := 40.0       # road lookup grid (build only)
 const KERB := 0.12        # pavement top above the road surface
+const PSTEP := 1.2        # metres between the heights kept along a link
+const UP := 1.5           # a surface up to this far above the way's own height can be the one walked on
+const STEP_UP := 0.5      # where two lie one over the other, walkers stay on the one this near their last height
+const OFF_PAVE := 1.5     # no pavement line where the surface lies further than this below its road
+const MAX_STEP := 1.2     # a link with a drop or rise of more than this between two heights is not walkable
+const LAT := 0.5          # how far to either side walkers on a pavement spread (pedestrians.gd _lat) ...
+const LAT_OFF := 0.1      # ... and how much the surface there may differ before they keep off that side
+const FLAT := 0.03        # a link this near a straight slope all along keeps no heights
 const PAVE_OFF := 1.0     # pavement centre beyond the carriageway edge (the builder's pavement is 2 m wide)
 const JOIN_R := 14.0      # chain ends join other nodes this close (corners, footway ends)
 const MAX_CROSS_W := 15.0 # widest road crossed informally at a junction mouth
@@ -51,6 +63,8 @@ const K_PED := 2
 ## Link flags.
 const F_ROAD := 1      # crosses a car road: wait for a gap
 const F_MARKED := 2    # a mapped crossing (zebra, signals): traffic gives way
+const F_OFF_NEG := 4   # the surface steps up or down to the side: no sideways offset below 0 ...
+const F_OFF_POS := 8   # ... or none above 0 (offsets as pedestrians.gd counts them, along the link's direction)
 
 var key := ""
 var pos := PackedVector3Array()
@@ -59,6 +73,9 @@ var weight := PackedFloat32Array()     # spawn weight (0: never spawn here)
 var adj_start := PackedInt32Array()    # CSR: neighbours of i are adj[adj_start[i] .. adj_start[i + 1] - 1]
 var adj := PackedInt32Array()
 var adj_flag := PackedByteArray()
+var adj_prof := PackedInt32Array()     # per link: where its heights start in prof (they run from i to its neighbour; -1: straight)
+var adj_pn := PackedInt32Array()       # ... and how many steps there are (heights: one more); negative: read them backwards
+var prof := PackedFloat32Array()
 var grid := {}                         # Vector2i(floor(x / CELL), floor(z / CELL)) -> PackedInt32Array
 var crossing_mid := PackedVector3Array()   # middle of each crossing link (once per link)
 var crossing_marked := PackedByteArray()
@@ -70,6 +87,22 @@ var _rgrid := {}
 var _nb: Array = []                    # build-time neighbours: Array of Array[int]
 var _lf := {}                          # build-time link flags: (min << 20 | max) -> flag
 var _has_terrain := false
+var _bad := PackedByteArray()          # nodes with nothing to stand on (build only)
+var _alt := {}                         # nodes with two surfaces: the one not chosen (build only)
+var _lp := {}                          # build-time heights of links: key -> [start in prof, steps], from the lower node up
+var _sm: TriangleMesh = null           # the drawn roads, pavements, paths, banks and verge strips (build only)
+var _mask: Image = null                # where the ground is not drawn under tarmac ...
+var _mbytes := PackedByteArray()       # ... and its pixels, one or two bytes each (grey, or grey and alpha), if it has that format
+var _mstep := 0
+var _mw := 0
+var _n := 201
+var _res := 5.0
+var _gv := PackedVector3Array()        # the drawn ground's grid
+var _ti := 0
+var _tj := 0
+var _open := false
+var no_floor := 0                      # nodes and links left out for want of a surface to walk on
+var floor_ms := 0.0
 
 
 ## Build from a tile result (or anything with "segs" and "roads") and, optionally, the tile's raw features
@@ -160,9 +193,16 @@ func build(tile: Dictionary, feats: Array = [], tile_key := "") -> RefCounted:
 				fh.append(Terrain.height(q.x, q.y) if _has_terrain else 0.0)
 		var marked := str(tg.get("footway", "")) == "crossing" or tg.has("crossing")
 		_foot_chain(fp, fh, float(FOOT[fhw]), marked)
+	_open_floor(tile)
+	_floor_nodes()
 	_join_ends()
 	_crossings(sides)
+	_floor_links()
 	_finish()
+	_sm = null
+	_mask = null
+	_mbytes = PackedByteArray()
+	_gv = PackedVector3Array()
 	build_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	return self
 
@@ -350,7 +390,7 @@ func _add(q: Vector2, y: float, k: int, wt: float) -> int:
 
 
 func _link(a: int, b: int, flag := 0) -> void:
-	if a == b or a < 0 or b < 0:
+	if a == b or a < 0 or b < 0 or (not _bad.is_empty() and (_bad[a] == 1 or _bad[b] == 1)):
 		return
 	var lk := (mini(a, b) << 20) | maxi(a, b)
 	if _lf.has(lk):
@@ -447,7 +487,7 @@ func _join_ends() -> void:
 		tmp[c].append(i)
 	var ends := PackedInt32Array()
 	for i in pos.size():
-		if (_nb[i] as Array).size() <= 1:
+		if (_nb[i] as Array).size() <= 1 and (_bad.is_empty() or _bad[i] == 0):
 			ends.append(i)
 	for i in ends:
 		var p := pos[i]
@@ -529,6 +569,274 @@ func _crossings(sides: Array) -> void:
 				k += every
 
 
+# ---------- the surface under the feet ----------
+
+## Height of the feet at t (0..1) along link k (an index in adj) of node i.
+func foot_y(i: int, k: int, t: float) -> float:
+	var n := adj_pn[k]
+	if n == 0:
+		return lerpf(pos[i].y, pos[adj[k]].y, t)
+	return prof_y(adj_prof[k], n, t)
+
+
+func prof_y(o: int, n: int, t: float) -> float:
+	if n < 0:
+		n = -n
+		t = 1.0 - t
+	var f := clampf(t, 0.0, 1.0) * n
+	var a := mini(int(f), n - 1)
+	return lerpf(prof[o + a], prof[o + a + 1], f - a)
+
+
+## The surfaces the tile draws that a walker can stand on, as one search tree. Nothing to do for a tile without them
+## (a graph built from the road list only, tests): the ways' own heights stay.
+func _open_floor(tile: Dictionary) -> void:
+	var layers: Array = tile.get("layers", [])
+	var gd: Dictionary = tile.get("ground", {})
+	var kij := key.split("_")
+	if layers.size() <= TileBuilder.L_MAJOR or kij.size() != 2 or not kij[0].is_valid_int() or not kij[1].is_valid_int():
+		return
+	var t0 := Time.get_ticks_usec()
+	_ti = int(kij[0])
+	_tj = int(kij[1])
+	var f := PackedVector3Array()
+	for li in [TileBuilder.L_PAVE, TileBuilder.L_FOOT, TileBuilder.L_MINOR, TileBuilder.L_MAJOR]:
+		f.append_array(layers[li][0])
+	if tile.has("earth"):
+		f.append_array(tile["earth"][0])
+	var near: Array = gd.get("near", [PackedVector3Array(), null, null, PackedInt32Array()])
+	var v: PackedVector3Array = near[0]
+	var idx: PackedInt32Array = near[3]
+	var n := Terrain.n
+	_gv = v              # (empty past the edge of the survey: only the roads' own surfaces and banks there)
+	_open = true
+	# after the grid's own triangles and its skirts (Terrain.mesh_from) come the strips along the roads
+	var o := f.size()
+	var from := (n - 1) * (n - 1) * 6 + (n * 4 - 1) * 6
+	if idx.size() > from:
+		f.resize(o + idx.size() - from)
+		for k in range(from, idx.size()):
+			f[o] = v[idx[k]]
+			o += 1
+	if not f.is_empty():
+		_sm = TriangleMesh.new()
+		if not _sm.create_from_faces(f):
+			_sm = null
+	_mask = gd.get("asphalt")
+	_n = n
+	_res = Terrain.res
+	_mstep = 0
+	if _mask != null and _mask.get_format() in [Image.FORMAT_LA8, Image.FORMAT_L8, Image.FORMAT_R8]:
+		_mstep = 2 if _mask.get_format() == Image.FORMAT_LA8 else 1
+		_mw = _mask.get_width()
+		_mbytes = _mask.get_data()
+	floor_ms = (Time.get_ticks_usec() - t0) / 1000.0
+
+
+## Height of the topmost drawn surface at q no higher than `top`; -INF where there is none.
+func _floor(x: float, z: float, top: float) -> float:
+	var y := -INF
+	if _sm != null:
+		var hit := _sm.intersect_ray(Vector3(x, top, z), Vector3.DOWN)
+		if not hit.is_empty():
+			y = (hit["position"] as Vector3).y
+	var gx := x - _ti * Terrain.TILE
+	var gz := z - _tj * Terrain.TILE
+	if gx < 0.0 or gz < 0.0 or gx >= Terrain.TILE or gz >= Terrain.TILE:
+		# past the tile's edge: the neighbour draws the ground there
+		if y == -INF:
+			y = Terrain.height(x, z)
+		return y
+	if y > -INF and _mask != null:
+		if _mstep > 0:
+			var o := (int(gz * 2.0) * _mw + int(gx * 2.0)) * _mstep
+			if _mbytes[o] > 127 and (_mstep == 1 or _mbytes[o + 1] > 127):
+				return y      # the ground is not drawn here
+		else:
+			var c := _mask.get_pixel(int(gx * 2.0), int(gz * 2.0))
+			if c.r > 0.5 and c.a > 0.5:
+				return y
+	if _gv.is_empty():
+		return y
+	# the ground's 5 m grid, split as Terrain.mesh_height() has it
+	var n := _n
+	gx /= _res
+	gz /= _res
+	var a := mini(int(gx), n - 2)
+	var b := mini(int(gz), n - 2)
+	var k := b * n + a
+	gx -= a
+	gz -= b
+	var h10 := _gv[k + 1].y
+	var h01 := _gv[k + n].y
+	var g := 0.0
+	if gx + gz <= 1.0:
+		var h00 := _gv[k].y
+		g = h00 + gx * (h10 - h00) + gz * (h01 - h00)
+	else:
+		var h11 := _gv[k + n + 1].y
+		g = h11 + (1.0 - gx) * (h01 - h11) + (1.0 - gz) * (h10 - h11)
+	return maxf(y, g) if g <= top else y
+
+
+## The surface at a node: the topmost, unless that is only a patch lying over the one its links run on.
+func _node_floor(i: int) -> float:
+	var p := pos[i]
+	var hi := _floor(p.x, p.z, p.y + UP)
+	if hi <= p.y + 0.25:
+		return hi
+	var lo := _floor(p.x, p.z, hi - 0.02)
+	if lo < p.y - UP or hi - lo < 0.2:
+		return hi
+	var votes := 0
+	for j: int in _nb[i]:
+		var d := Vector2(pos[j].x - p.x, pos[j].z - p.z)
+		var l := d.length()
+		if l < 0.1:
+			continue
+		for m: float in [2.0, 4.0]:
+			var q := d * (minf(m, l) / l)
+			var y := _floor(p.x + q.x, p.z + q.y, hi + STEP_UP)
+			votes += 1 if absf(y - hi) < absf(y - lo) else -1
+	_alt[i] = lo if votes >= 0 else hi
+	return hi if votes >= 0 else lo
+
+
+## Stand every node on the surface. One with none, and a pavement line that runs in the air beside its road (over
+## the wall or the slope of an embankment), is left out with its links.
+func _floor_nodes() -> void:
+	if not _open:
+		return
+	var t0 := Time.get_ticks_usec()
+	_bad.resize(pos.size())
+	_bad.fill(0)
+	for i in pos.size():
+		var p := pos[i]
+		var y := _node_floor(i)
+		if y == -INF or (kind[i] != K_FOOT and y < p.y - OFF_PAVE):
+			_bad[i] = 1
+			weight[i] = 0.0
+			no_floor += 1
+			for j in _nb[i]:
+				(_nb[j] as Array).erase(i)
+				_lf.erase((mini(i, j) << 20) | maxi(i, j))
+			_nb[i] = []
+			continue
+		p.y = y
+		pos[i] = p
+	floor_ms += (Time.get_ticks_usec() - t0) / 1000.0
+
+
+## The surface's height along every link, kept where the link is not a straight slope. A link with a sudden drop or
+## rise in it (a retaining wall, a cutting's edge) is taken out.
+func _floor_links() -> void:
+	if not _open:
+		return
+	var t0 := Time.get_ticks_usec()
+	var got := {}                      # link key -> its heights, both ends included ([]: not walkable)
+	var again := {}
+	for lk: int in _lf:
+		var hs := _trace(lk)
+		got[lk] = hs
+		if hs.is_empty():
+			for i: int in [lk >> 20, lk & 0xFFFFF]:
+				if _alt.has(i):
+					again[i] = true
+	# a node with two surfaces, and a link that does not reach it on the one chosen: try the other
+	for i: int in again:
+		var lost := 0
+		for j: int in _nb[i]:
+			lost += 1 if (got[(mini(i, j) << 20) | maxi(i, j)] as PackedFloat32Array).is_empty() else 0
+		if lost == 0:
+			continue
+		var p := pos[i]
+		pos[i] = Vector3(p.x, _alt[i], p.z)
+		var now := {}
+		for j: int in _nb[i]:
+			var lk := (mini(i, j) << 20) | maxi(i, j)
+			now[lk] = _trace(lk)
+			lost -= 1 if (now[lk] as PackedFloat32Array).is_empty() else 0
+		if lost > 0:
+			got.merge(now, true)
+		else:
+			pos[i] = p
+	for lk: int in got:
+		var hs: PackedFloat32Array = got[lk]
+		var a := lk >> 20
+		var b := lk & 0xFFFFF
+		if hs.is_empty():
+			(_nb[a] as Array).erase(b)
+			(_nb[b] as Array).erase(a)
+			_lf.erase(lk)
+			no_floor += 1
+			continue
+		var n := hs.size() - 1
+		for s in range(1, n):
+			if absf(hs[s] - lerpf(hs[0], hs[n], float(s) / n)) > FLAT:
+				_lp[lk] = [prof.size(), n]
+				prof.append_array(hs)
+				break
+		var pa := pos[a]
+		var pb := pos[b]
+		if kind[a] == K_PAVE and kind[b] == K_PAVE and n > 2 and not _crosses_road(Vector2(pa.x, pa.z), Vector2(pb.x, pb.z)):
+			_lf[lk] = int(_lf[lk]) | _sides(pa, pb, hs, n)
+	floor_ms += (Time.get_ticks_usec() - t0) / 1000.0
+
+
+## Heights of the surface along a link, from its first node to its second; empty when it cannot be walked.
+func _trace(lk: int) -> PackedFloat32Array:
+	var pa := pos[lk >> 20]
+	var pb := pos[lk & 0xFFFFF]
+	var hs := _follow(pa, pb)
+	if hs.is_empty():
+		# where two surfaces part, the way back can find the one that leads through
+		hs = _follow(pb, pa)
+		hs.reverse()
+	return hs
+
+
+func _follow(pa: Vector3, pb: Vector3) -> PackedFloat32Array:
+	var n := maxi(1, ceili(Vector2(pb.x - pa.x, pb.z - pa.z).length() / PSTEP))
+	var hs := PackedFloat32Array()
+	hs.resize(n + 1)
+	hs[0] = pa.y
+	hs[n] = pb.y
+	var last := pa.y
+	for s in range(1, n + 1):
+		var y := pb.y
+		if s < n:
+			var p := pa.lerp(pb, float(s) / n)
+			# from just over the last height or the straight line, whichever is higher
+			y = _floor(p.x, p.z, maxf(p.y, last) + UP)
+			while y > last + STEP_UP:
+				# another surface hangs over this one (a bank's foot, a path beside): stay below it if that is nearer
+				var y2 := _floor(p.x, p.z, y - 0.02)
+				if y2 == -INF or absf(y2 - last) >= y - last:
+					break
+				y = y2
+			hs[s] = y
+		if absf(y - last) > MAX_STEP:      # (or no surface: -INF)
+			return PackedFloat32Array()
+		last = y
+	return hs
+
+## Which side of a pavement link walkers must keep off, because another surface lies over it or it drops away there.
+func _sides(pa: Vector3, pb: Vector3, hs: PackedFloat32Array, n: int) -> int:
+	var d := Vector2(pb.x - pa.x, pb.z - pa.z).normalized()
+	var out := 0
+	for q in 3:
+		var s := clampi(roundi(n * (0.2 + 0.3 * q)), 1, n - 1)
+		var p := pa.lerp(pb, float(s) / n)
+		for side in 2:
+			var bit := F_OFF_POS if side == 1 else F_OFF_NEG
+			if out & bit:
+				continue
+			var l := LAT if side == 1 else -LAT
+			if absf(_floor(p.x - d.y * l, p.z + d.x * l, hs[s] + UP) - hs[s]) > LAT_OFF:
+				out |= bit
+	return out
+
+
 func _finish() -> void:
 	var n := pos.size()
 	adj_start.resize(n + 1)
@@ -539,6 +847,8 @@ func _finish() -> void:
 	adj_start[n] = total
 	adj.resize(total)
 	adj_flag.resize(total)
+	adj_prof.resize(total)
+	adj_pn.resize(total)
 	# link flags: crossing a car road?
 	for lk in _lf:
 		var a: int = lk >> 20
@@ -557,7 +867,14 @@ func _finish() -> void:
 		for k in nb.size():
 			var j: int = nb[k]
 			adj[o + k] = j
-			adj_flag[o + k] = int(_lf[(mini(i, j) << 20) | maxi(i, j)])
+			var lk := (mini(i, j) << 20) | maxi(i, j)
+			var fl := int(_lf[lk])
+			if i > j and (fl & 12) in [4, 8]:
+				fl ^= 12     # the other way along, the sides change places
+			adj_flag[o + k] = fl
+			var lp = _lp.get(lk)
+			adj_prof[o + k] = -1 if lp == null else int(lp[0])
+			adj_pn[o + k] = 0 if lp == null else (int(lp[1]) if i < j else -int(lp[1]))
 	# small islands are never spawned on (walkers there would only pace up and down)
 	var comps := _components()
 	var counts := {}
@@ -573,6 +890,9 @@ func _finish() -> void:
 		grid[c].append(i)
 	_nb = []
 	_lf = {}
+	_lp = {}
+	_alt = {}
+	_bad = PackedByteArray()
 
 
 func _components() -> PackedInt32Array:

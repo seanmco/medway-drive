@@ -5,11 +5,14 @@ extends RefCounted
 ## Safe to call from worker threads.
 
 const TILE := 1000.0
+const PAD := 10               # rows of the tiles around that padded() adds on every side (TileBuilder._bank_foot, _fill_pits)
 static var info := {}
 static var res := 5.0
 static var n := 201
 static var water_level := 1.0
 static var _cache := {}
+static var _drawn := {}       # tile -> TileBuilder.Drawn of the tiles that have been built
+static var _grid_idx := {}   # vertices a side -> the grid's triangle indices (mesh_from)
 static var _mutex := Mutex.new()
 static var _ready := false
 
@@ -63,6 +66,7 @@ static func tile(i: int, j: int) -> PackedFloat32Array:
 static func forget(i: int, j: int) -> void:
 	_mutex.lock()
 	_cache.erase(Vector2i(i, j))
+	_drawn.erase(Vector2i(i, j))
 	_mutex.unlock()
 
 
@@ -83,6 +87,22 @@ static func height(x: float, z: float) -> float:
 	return lerpf(lerpf(h[k], h[k + 1], tx), lerpf(h[k + n], h[k + n + 1], tx), tz)
 
 
+## Height of the ground as it is drawn and stood on: fitted to the road and path edges and with their surfaces, where the
+## tile has been built (it is kept from TileBuilder.build to forget()); the survey's elsewhere. Use this, not height(),
+## to stand anything on the ground.
+static func ground(x: float, z: float) -> float:
+	_mutex.lock()
+	var d = _drawn.get(Vector2i(floori(x / TILE), floori(z / TILE)))
+	_mutex.unlock()
+	return height(x, z) if d == null else float(d.height(x, z))
+
+
+static func set_drawn(i: int, j: int, d: RefCounted) -> void:
+	_mutex.lock()
+	_drawn[Vector2i(i, j)] = d
+	_mutex.unlock()
+
+
 ## Land cover classes of tile (i, j): land_n x land_n bytes, 0 = none; names in info.classes (1-based).
 static func land(i: int, j: int) -> PackedByteArray:
 	var path := "res://data/terrain/l_%d_%d.bin" % [i,j]
@@ -100,24 +120,103 @@ static func mesh_arrays(i: int, j: int, step: int) -> Array:
 
 
 ## Height of the drawn ground mesh of tile (i, j) built from heights h (n x n): the grid's triangles split each
-## cell along the diagonal from (a + 1, b) to (a, b + 1), as mesh_from() and collision_from() lay them.
+## cell along the diagonal from (a + 1, b) to (a, b + 1), as mesh_from() and collision_from() lay them. h may also be
+## a padded() grid, which reaches PAD samples past the tile's edge.
 static func mesh_height(h: PackedFloat32Array, i: int, j: int, x: float, z: float) -> float:
-	if h.size() != n * n:
+	var big := h.size() == (n + 2 * PAD) * (n + 2 * PAD)
+	if not big and h.size() != n * n:
 		return height(x, z)
 	var fx := (x - i * TILE) / res
 	var fz := (z - j * TILE) / res
-	var a := clampi(floori(fx), 0, n - 2)
-	var b := clampi(floori(fz), 0, n - 2)
+	var m := n
+	if big:
+		m += 2 * PAD
+		fx += PAD
+		fz += PAD
+	var a := clampi(floori(fx), 0, m - 2)
+	var b := clampi(floori(fz), 0, m - 2)
 	var tx := clampf(fx - a, 0.0, 1.0)
 	var tz := clampf(fz - b, 0.0, 1.0)
-	var k := b * n + a
+	var k := b * m + a
 	if tx + tz <= 1.0:
-		return h[k] + tx * (h[k + 1] - h[k]) + tz * (h[k + n] - h[k])
-	return h[k + n + 1] + (1.0 - tx) * (h[k + n] - h[k + n + 1]) + (1.0 - tz) * (h[k + 1] - h[k + n + 1])
+		return h[k] + tx * (h[k + 1] - h[k]) + tz * (h[k + m] - h[k])
+	return h[k + m + 1] + (1.0 - tx) * (h[k + m] - h[k + m + 1]) + (1.0 - tz) * (h[k + 1] - h[k + m + 1])
+
+
+## mesh_height() on a padded() grid, at grid coordinates counted from its first row (metres from the tile's corner
+## / res + PAD): the stitching strips ask for it over a hundred thousand times a tile.
+static func ext_height(h: PackedFloat32Array, fx: float, fz: float) -> float:
+	var m := n + 2 * PAD
+	var a := clampi(int(fx), 0, m - 2)
+	var b := clampi(int(fz), 0, m - 2)
+	var tx := clampf(fx - a, 0.0, 1.0)
+	var tz := clampf(fz - b, 0.0, 1.0)
+	var k := b * m + a
+	if tx + tz <= 1.0:
+		var y := h[k]
+		return y + tx * (h[k + 1] - y) + tz * (h[k + m] - y)
+	var o := h[k + m + 1]
+	return o + (1.0 - tx) * (h[k + m] - o) + (1.0 - tz) * (h[k + 1] - o)
+
+
+## The survey heights of tile (i, j) with PAD more rows on every side from the tiles around it, row-major,
+## (n + 2 PAD) squared. Where there is no tile the edge row carries on. A vertex two or more tiles share takes the
+## lowest of their values (three in the whole map differ, by up to 0.3 m), so every tile has the same there.
+static func padded(i: int, j: int) -> PackedFloat32Array:
+	var t: Array = []
+	for dj in range(-1, 2):
+		for di in range(-1, 2):
+			t.append(tile(i + di, j + dj))
+	var own: PackedFloat32Array = t[4]
+	var out := PackedFloat32Array()
+	if own.size() != n * n:
+		return out
+	for gz in range(-PAD, n + PAD):
+		var dj := -1 if gz < 0 else (1 if gz >= n else 0)
+		var z := clampi(gz, 0, n - 1)
+		for di in range(-1, 2):
+			var got: PackedFloat32Array = t[(dj + 1) * 3 + di + 1]
+			var tz := gz - dj * (n - 1)
+			var from := got.size() == n * n
+			if not from:
+				# no tile there: the edge row of the one beside it, or this tile's own
+				got = t[3 + di + 1]
+				tz = z
+				from = got.size() == n * n
+			if di == 0:
+				out.append_array(got.slice(tz * n, tz * n + n))
+			elif from:
+				var x := n - 1 - PAD if di < 0 else 1
+				out.append_array(got.slice(tz * n + x, tz * n + x + PAD))
+			else:
+				var y := out[out.size() - 1] if di > 0 else own[z * n]
+				for x in PAD:
+					out.append(y)
+	var m := n + 2 * PAD
+	for k in n:
+		for e: Vector2i in [Vector2i(0, k), Vector2i(n - 1, k), Vector2i(k, 0), Vector2i(k, n - 1)]:
+			var y := own[e.y * n + e.x]
+			for dj in range(-1 if e.y == 0 else 0, 2 if e.y == n - 1 else 1):
+				for di in range(-1 if e.x == 0 else 0, 2 if e.x == n - 1 else 1):
+					var o: PackedFloat32Array = t[(dj + 1) * 3 + di + 1]
+					if o.size() == n * n:
+						y = minf(y, o[(e.y - dj * (n - 1)) * n + e.x - di * (n - 1)])
+			out[(e.y + PAD) * m + e.x + PAD] = y
+	return out
+
+
+## The tile's own n x n heights out of a padded() grid.
+static func unpadded(h: PackedFloat32Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var m := n + 2 * PAD
+	for z in n:
+		out.append_array(h.slice((z + PAD) * m + PAD, (z + PAD) * m + PAD + n))
+	return out
 
 
 ## The same mesh from given heights (TileBuilder fits the ground to the road edges first).
-static func mesh_from(h: PackedFloat32Array, i: int, j: int, step: int) -> Array:
+## ext: the same heights as a padded() grid, for the slope across the tile's edge (else the light breaks there).
+static func mesh_from(h: PackedFloat32Array, i: int, j: int, step: int, ext := PackedFloat32Array()) -> Array:
 	if h.is_empty():
 		return []
 	var m := (n - 1) / step + 1
@@ -131,23 +230,44 @@ static func mesh_from(h: PackedFloat32Array, i: int, j: int, step: int) -> Array
 	var ox := i * TILE
 	var oz := j * TILE
 	var d := res * step
+	var last := m - 1
+	var row := step * n
 	for b in m:
+		var sz := (2.0 if b > 0 and b < last else 1.0) * d
+		var o := b * m
+		var z := oz + b * d
+		var w := float(b) / last
 		for a in m:
-			var k := (b * step) * n + a * step
+			var k := b * row + a * step
 			var y := h[k]
-			v[b * m + a] = Vector3(ox + a * d, y, oz + b * d)
-			uv[b * m + a] = Vector2(float(a) / (m - 1), float(b) / (m - 1))
-			var hl := h[k - step] if a > 0 else y
-			var hr := h[k + step] if a < m - 1 else y
-			var hu := h[k - step * n] if b > 0 else y
-			var hd := h[k + step * n] if b < m - 1 else y
-			var sx := (2.0 if a > 0 and a < m - 1 else 1.0) * d
-			var sz := (2.0 if b > 0 and b < m - 1 else 1.0) * d
-			nr[b * m + a] = Vector3((hl - hr) / sx, 1.0, (hu - hd) / sz).normalized()
-	for b in m - 1:
-		for a in m - 1:
-			var k := b * m + a
-			idx.append_array(PackedInt32Array([k, k + 1, k + m, k + 1, k + m + 1, k + m]))
+			v[o + a] = Vector3(ox + a * d, y, z)
+			uv[o + a] = Vector2(float(a) / last, w)
+			var hu := h[k - row] if b > 0 else y
+			var hd := h[k + row] if b < last else y
+			if a > 0 and a < last:
+				nr[o + a] = Vector3((h[k - step] - h[k + step]) / (2.0 * d), 1.0, (hu - hd) / sz).normalized()
+			else:
+				nr[o + a] = Vector3((y - h[k + step] if a == 0 else h[k - step] - y) / d, 1.0, (hu - hd) / sz).normalized()
+	if step <= PAD and not ext.is_empty():
+		var w := n + 2 * PAD
+		for k in m:
+			for e: Vector2i in [Vector2i(0, k), Vector2i(m - 1, k), Vector2i(k, 0), Vector2i(k, m - 1)]:
+				var o := (e.y * step + PAD) * w + e.x * step + PAD
+				nr[e.y * m + e.x] = Vector3((ext[o - step] - ext[o + step]) / (2.0 * d), 1.0, (ext[o - step * w] - ext[o + step * w]) / (2.0 * d)).normalized()
+	# (the grid's triangles are the same for every tile: made once for each step)
+	_mutex.lock()
+	var got = _grid_idx.get(m)
+	_mutex.unlock()
+	if got == null:
+		for b in m - 1:
+			for a in m - 1:
+				var k := b * m + a
+				idx.append_array(PackedInt32Array([k, k + 1, k + m, k + 1, k + m + 1, k + m]))
+		_mutex.lock()
+		_grid_idx[m] = idx.duplicate()
+		_mutex.unlock()
+	else:
+		idx = (got as PackedInt32Array).duplicate()
 	# skirts: a 4 m curtain down from every edge
 	var edges := []
 	for a in m:
@@ -188,12 +308,17 @@ static func collision_from(h: PackedFloat32Array, i: int, j: int) -> PackedVecto
 	var oz := j * TILE
 	var o := 0
 	for b in n - 1:
+		var za := oz + b * res
+		var zb := za + res
+		var p10 := Vector3(ox, h[b * n], za)
+		var p11 := Vector3(ox, h[b * n + n], zb)
 		for a in n - 1:
 			var k := b * n + a
-			var p00 := Vector3(ox + a * res, h[k], oz + b * res)
-			var p10 := Vector3(ox + (a + 1) * res, h[k + 1], oz + b * res)
-			var p01 := Vector3(ox + a * res, h[k + n], oz + (b + 1) * res)
-			var p11 := Vector3(ox + (a + 1) * res, h[k + n + 1], oz + (b + 1) * res)
+			var x := ox + (a + 1) * res
+			var p00 := p10
+			var p01 := p11
+			p10 = Vector3(x, h[k + 1], za)
+			p11 = Vector3(x, h[k + n + 1], zb)
 			f[o] = p00; f[o + 1] = p10; f[o + 2] = p01
 			f[o + 3] = p10; f[o + 4] = p11; f[o + 5] = p01
 			o += 6

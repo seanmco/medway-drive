@@ -211,7 +211,7 @@ static func _point3(p, interior: String, no_height := false) -> Vector3:
 	if p is Array and (p as Array).size() == 2:
 		var x := float(p[0])
 		var z := float(p[1])
-		return Vector3(x, 0.0 if no_height else Terrain.height(x, z), z)
+		return Vector3(x, 0.0 if no_height else Terrain.ground(x, z), z)
 	if p is String and Interiors.DEFS.has(interior):
 		return _marker(interior, p)
 	return Vector3(INF, INF, INF)
@@ -755,7 +755,7 @@ func enter(s: Dictionary, i: int) -> int:
 		"photo":
 			var gh2 = _g("ghosts")
 			if gh2 != null:
-				var y := float(s.y) if s.has("y") else Terrain.height(float(s.x), float(s.z)) + 1.2
+				var y := float(s.y) if s.has("y") else Terrain.ground(float(s.x), float(s.z)) + 1.2
 				gh2.add_spot(str(s.spot), Vector3(float(s.x), y, float(s.z)), str(s.get("label", "")), float(s.get("max_dist", 60.0)))
 				st["photo_spot"] = str(s.spot)
 				_hook(gh2, "photo_taken", _on_photo)
@@ -1067,14 +1067,14 @@ func _crew_opts(s: Dictionary) -> Dictionary:
 			var a: Array = s[k]
 			var x := float(a[0])
 			var z := float(a[a.size() - 1])
-			o[k] = Vector3(x, Terrain.height(x, z), z)
+			o[k] = Vector3(x, Terrain.ground(x, z), z)
 	return o
 
 
 func _slot(d: Dictionary) -> Dictionary:
 	var o := {"id": str(d.id), "kind": str(d.kind)}
 	if d.has("x") and d.has("z"):
-		o["pos"] = Vector3(float(d.x), Terrain.height(float(d.x), float(d.z)), float(d.z))
+		o["pos"] = Vector3(float(d.x), Terrain.ground(float(d.x), float(d.z)), float(d.z))
 	if d.has("heading"):
 		o["yaw"] = deg_to_rad(float(d.heading))
 	if d.has("style"):
@@ -1108,7 +1108,7 @@ func _pos3(s: Dictionary, raw := false) -> Vector3:
 	var z := float(s.get("z", 0.0))
 	if s.has("y"):
 		return Vector3(x, float(s.y), z)
-	return Vector3(x, 0.0 if raw else Terrain.height(x, z), z)
+	return Vector3(x, 0.0 if raw else Terrain.ground(x, z), z)
 
 
 func _route3(route: Array, interior: String) -> Array:
@@ -1346,7 +1346,7 @@ func _search_begin(s: Dictionary) -> void:
 	for k in n:
 		var o: Dictionary = s.objects[k]
 		c += Vector2(float(o.x), float(o.z))
-		var y: float = float(o.y) + 0.9 if o.has("y") else Terrain.height(float(o.x), float(o.z)) + 0.9
+		var y: float = float(o.y) + 0.9 if o.has("y") else Terrain.ground(float(o.x), float(o.z)) + 0.9
 		_prompts.append(it.add({"pos": Vector3(float(o.x), y, float(o.z)), "text": str(o.get("prompt", s.get("prompt", "Search"))),
 			"hold": float(o.get("hold", s.get("hold", 1.5))), "radius": float(s.get("radius", 1.8)),
 			"callback": _on_search.bind(k, _tok)}))
@@ -1422,7 +1422,7 @@ func _loot_begin(s: Dictionary) -> void:
 				st.state[k] = 2 if bool(s.get("taken_counts", false)) else 1
 			_prompts.append(-1)
 			continue
-		var y: float = float(o.y) + 0.9 if o.has("y") else Terrain.height(float(o.x), float(o.z)) + 0.9
+		var y: float = float(o.y) + 0.9 if o.has("y") else Terrain.ground(float(o.x), float(o.z)) + 0.9
 		_prompts.append(it.add({"pos": Vector3(float(o.x), y, float(o.z)),
 			"text": str(o.get("prompt", "Take " + str(o.get("item", "it")).to_lower())), "hold": float(o.get("hold", 0.8)),
 			"radius": float(o.get("radius", 1.8)), "callback": _on_loot_take.bind(k, _tok)}))
@@ -1433,7 +1433,7 @@ func _loot_begin(s: Dictionary) -> void:
 	if str(s.get("at", "")) == "car" and car is Node3D:
 		lp["node"] = car
 	else:
-		lp["pos"] = Vector3(float(s.x), Terrain.height(float(s.x), float(s.z)) + 1.0, float(s.z))
+		lp["pos"] = Vector3(float(s.x), Terrain.ground(float(s.x), float(s.z)) + 1.0, float(s.z))
 	st["load_prompt"] = it.add(lp)
 	_prompts.append(int(st.load_prompt))
 	m.markers.erase("goal")

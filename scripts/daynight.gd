@@ -156,13 +156,16 @@ func _place_lights() -> void:
 			for h in t.get("heads", []):
 				var d: float = (h[0] as Vector3).distance_squared_to(p)
 				if d < 140.0 * 140.0:
-					best.append([d, h[0]])
+					best.append([d, h[0], h])
 	best.sort_custom(func(a, b): return a[0] < b[0])
 	for i in _lights.size():
 		var l := _lights[i]
 		if i < mini(n, best.size()):
 			l.position = (best[i][1] as Vector3) + Vector3(0, -0.4, 0)
-			l.light_energy = 2.8 * night
+			# a head may bring its own reach in metres and strength: [place, axis, length, width, reach, strength]
+			var h: Array = best[i][2]
+			l.omni_range = float(h[4]) if h.size() > 4 else 21.0
+			l.light_energy = 2.8 * night * (float(h[5]) if h.size() > 5 else 1.0)
 			l.visible = true
 		else:
 			l.visible = false

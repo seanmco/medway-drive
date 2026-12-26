@@ -106,32 +106,100 @@ func _init() -> void:
 		if absf(y) > 1e-6 and signf(y) != g0:
 			wrong += 1
 	check("strips_face_up", wrong == 0, "%d of %d reversed" % [wrong, (idx.size() - grid_idx) / 3])
-	# a street raised off the survey running over the tile's west edge: the edge row keeps the survey, which the
-	# next tile's grid also has there, so the two meet with no step
+	# a street raised off the survey running over the tile's west edge, which the map keeps in this tile's file only:
+	# both tiles fit their shared row to it, to the same heights, and each draws its half of the stitching strips
 	var cross := []
 	for k in 8:
 		cross.append(Vector2(985.0 + k * 6.0, 300.0 + k * 0.5))
 	var seam_data := [way({"highway": "residential", "name": "Seam Street"}, cross, 0.4)]
+	TileBuilder._bx_cache.clear()
+	TileBuilder._bx_tile("0_0", [])   # the next tile has nothing of its own
 	var sb: Dictionary = TileBuilder.build(seam_data, KEY)
+	var west: Dictionary = TileBuilder.build([], "0_0")
 	var sv: PackedVector3Array = sb.ground.near[0]
+	var wv: PackedVector3Array = west.ground.near[0]
 	var edge_bad := 0
-	var inner_moved := 0
+	var edge_moved := 0
 	for gz in m:
-		for gx in m:
-			var k := gz * m + gx
-			var d := absf(sv[k].y - raw[k])
-			if gx == 0 or gz == 0 or gx == m - 1 or gz == m - 1:
-				if d > 1e-4:
-					edge_bad += 1
-			elif d > 0.1:
-				inner_moved += 1
-	check("seam_rows_keep_survey", edge_bad == 0, str(edge_bad))
-	check("seam_street_still_fitted", inner_moved > 0, str(inner_moved))
-	var sf: PackedVector3Array = sb.ground.faces
+		if absf(sv[gz * m].y - wv[gz * m + m - 1].y) > 1e-5:
+			edge_bad += 1
+		if absf(sv[gz * m].y - raw[gz * m]) > 0.1:
+			edge_moved += 1
+	check("seam_rows_agree", edge_bad == 0, str(edge_bad))
+	check("seam_row_fitted", edge_moved > 0, str(edge_moved))
+	var lo_e := {}
+	var lo_w := {}
+	for f in [[sb, lo_e], [west, lo_w]]:
+		# (the grid's own triangles, first in the list: the strips follow)
+		for q: Vector3 in (f[0].ground.faces as PackedVector3Array).slice(0, (m - 1) * (m - 1) * 6):
+			if absf(q.x - 1000.0) < 0.01:
+				f[1][roundi(q.z)] = q.y
 	var cbad := 0
-	for k in sf.size():
-		if (absf(sf[k].x - 1000.0) < 0.01 or absf(sf[k].x - 2000.0) < 0.01 or absf(sf[k].z) < 0.01 or absf(sf[k].z - 1000.0) < 0.01) and absf(sf[k].y - Terrain.height(sf[k].x, sf[k].z)) > 1e-3:
+	for z in lo_e:
+		if absf(lo_e[z] - lo_w.get(z, INF)) > 1e-5:
 			cbad += 1
-	check("seam_collision_keeps_survey", cbad == 0, str(cbad))
+	check("seam_collision_agrees", lo_e.size() == m and cbad == 0, "%d of %d" % [cbad, lo_e.size()])
+	# no strip reaches over the edge, and the two halves lie at the same height on it, right across the verge
+	var over := 0
+	for part in [[sb, 1000.0, 2000.0], [west, 0.0, 1000.0]]:
+		var pv: PackedVector3Array = part[0].ground.near[0]
+		var pi: PackedInt32Array = part[0].ground.near[3]
+		for k in range(grid_idx, pi.size()):
+			if pv[pi[k]].x < part[1] - 1e-3 or pv[pi[k]].x > part[2] + 1e-3:
+				over += 1
+	check("seam_strips_cut_on_edge", over == 0, str(over))
+	var ge = Chk.Ground.new(sb.ground, 1000.0, 0.0)
+	var gw = Chk.Ground.new(west.ground, 0.0, 0.0)
+	var sl: TileBuilder.VergeLine = sb.verge[0]
+	var worst_step := 0.0
+	var looked := 0
+	for side: float in [-1.0, 1.0]:
+		for k in 8:
+			var z := 301.25 + side * (sl.outer.x + 0.03 + k * 0.25)
+			var a: float = ge.strip_height(Vector2(1000.001, z))
+			var b: float = gw.strip_height(Vector2(999.999, z))
+			if is_nan(a) != is_nan(b):
+				worst_step = INF
+			elif not is_nan(a):
+				looked += 1
+				worst_step = maxf(worst_step, absf(a - b))
+	check("seam_strips_meet", looked >= 10 and worst_step < 0.005, "%d places, %.4f m" % [looked, worst_step])
+	var rs: Dictionary = Chk.check(KEY, seam_data, sb)
+	var rw: Dictionary = Chk.check("0_0", [], west)
+	check("seam_street_flush_both_sides", rs.gap_spots + rs.raised_spots + rs.explained + rw.gap_spots + rw.raised_spots == 0, "%s %s" % [rs.spots, rw.spots.slice(0, 3)])
+	check("seam_neighbour_walked", rw.n > 10, str(rw.n))
+	# feet and wheels stand on the strips: the collision ground 0.3 m and 1 m beyond the street's edge is the drawn one
+	var gr = Chk.Ground.new(after.ground, 1000.0, 0.0)
+	var stand := 0.0
+	var off_drawn := 0.0
+	var drawn: RefCounted = TileBuilder.Drawn.make(1, 0, after.verge)
+	for i in range(1, street.p.size() - 2):
+		var c := (street.p[i] + street.p[i + 1]) * 0.5
+		var u := (street.p[i + 1] - street.p[i]).normalized()
+		for off: float in [-1.0, -0.3, 0.3, 1.0]:
+			var q := c + Vector2(-u.y, u.x) * (off + signf(off) * street.outer.x)
+			var top := -INF
+			for k in range(0, faces.size(), 3):
+				if absf(faces[k].x - q.x) < 8.0 and absf(faces[k].z - q.y) < 8.0:
+					var bc: Vector3 = Chk.Ground._bary(q, faces[k], faces[k + 1], faces[k + 2])
+					if minf(bc.x, minf(bc.y, bc.z)) >= -1e-4:
+						top = maxf(top, faces[k].y * bc.x + faces[k + 1].y * bc.y + faces[k + 2].y * bc.z)
+			stand = maxf(stand, absf(top - gr.height(q)))
+			off_drawn = maxf(off_drawn, absf(drawn.height(q.x, q.y) - gr.height(q)))
+	check("collision_on_the_drawn_verge", stand < 0.06, "%.3f" % stand)
+	check("drawn_height_is_the_drawn_ground", off_drawn < 0.05, "%.3f" % off_drawn)
+	# the ground stops under a road's own edge on both sides, whichever way it runs: no open slot beside it, no ground on it
+	var slot := 0
+	for dir: Vector2 in [Vector2(1, 0), Vector2(0, 1), Vector2(0.8, 0.6), Vector2(-0.6, 0.8)]:
+		var a := Vector2(500.13, 500.37)
+		var mg := {"asphalt": TileBuilder._asphalt_mask([[PackedVector2Array([a, a + dir * 40.0]), 6.5]], Vector2.ZERO), "near": after.ground.near}
+		var g2 = Chk.Ground.new(mg, 0.0, 0.0)
+		for s in range(2, 38):
+			for sd: float in [-1.0, 1.0]:
+				var e := a + dir * s
+				var nv := Vector2(-dir.y, dir.x) * sd
+				if g2.hidden(e + nv * 3.3) or not g2.hidden(e + nv * 3.1):
+					slot += 1
+	check("asphalt_mask_ends_at_the_edge", slot == 0, str(slot))
 	print("TEST road_terrain %s (%d failed)" % ["PASS" if failed == 0 else "FAIL", failed])
 	quit(1 if failed else 0)

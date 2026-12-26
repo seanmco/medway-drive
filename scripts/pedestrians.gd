@@ -12,7 +12,9 @@ extends Node3D
 ## get a full scripts/figure.gd figure from a pool of POOL_FIGS (64, two of each look); everyone else is one instance of a single MultiMesh (one
 ## draw call, colours from a palette in the shader). Each walker thinks 5 times a second (staggered: 1/12 of
 ## them each frame); moving them is a few float operations a frame. Car hit tests run each physics step only
-## for walkers next to a moving car. No per-frame allocation (people_near() returns a new array per call).
+## for walkers next to a moving car. Feet follow the drawn surface through the heights the walking graph keeps along
+## its links (2.1.1): one array read a frame. Only the few links that no graph holds (over a tile's edge, getting
+## up after a knock) are sampled with rays, once, when they are taken. No per-frame allocation (people_near() returns a new array per call).
 ## 2.0.0 skinned characters (docs/CHARACTERS.md): the looks are the eight reference pedestrians
 ## (figure.gd REF_LOOKS), 12 variations of them and 12 random outfits, each with its outfit, props and far
 ## stand-in set explicitly; the near figures are the Blender characters (LOD0 within 12 m, LOD1 to 40 m); the far
@@ -70,6 +72,7 @@ signal knocked(index: int, by_car: bool, speed: float)
 const WalkGraph = preload("res://scripts/walk_graph.gd")
 const Figure = preload("res://scripts/figure.gd")
 const Ragdoll = preload("res://scripts/ragdoll.gd")
+const Layers = preload("res://scripts/layers.gd")
 
 const MAX_WALKERS := 160
 const BASE_COUNT := 110.0
@@ -88,6 +91,9 @@ const NLOOKS := 32
 const HOT_R := 10.0
 const SHOT_R := 0.3              # m: how near a walker's middle line a bullet counts
 const SHOT_H := 1.75             # m: how tall a walker is to a bullet
+
+const RAY_STEP := 1.5            # m between the ground rays along a link that no graph holds
+const SIDE_EASE := 0.6           # m/s: how quickly walkers leave a side of the pavement they cannot use
 
 const S_FREE := 0
 const S_WALK := 1
@@ -193,6 +199,10 @@ var _t := PackedFloat32Array()
 var _spd := PackedFloat32Array()     # personal walking speed
 var _cur := PackedFloat32Array()     # speed this frame (for the figure)
 var _lat := PackedFloat32Array()
+var _latc := PackedFloat32Array()    # _lat as used now: eased to nothing where the pavement is not level across
+var _ps := PackedInt32Array()        # heights along the current link: start in the graph's prof, or -1: _own
+var _pn := PackedInt32Array()        # ... steps (negative: read backwards), 0: a straight slope
+var _own: Array[PackedFloat32Array] = []
 var _off := PackedVector2Array()
 var _offt := PackedVector2Array()
 var _dodge := PackedFloat32Array()
@@ -421,6 +431,10 @@ func _alloc() -> void:
 	_spd.resize(n)
 	_cur.resize(n)
 	_lat.resize(n)
+	_latc.resize(n)
+	_ps.resize(n)
+	_pn.resize(n)
+	_own.resize(n)
 	_dodge.resize(n)
 	_flee.resize(n)
 	_timer.resize(n)
@@ -829,6 +843,7 @@ func _spawn_at(slot: int, n: int) -> int:
 	_spd[i] = clampf(_rng.randfn(1.35, 0.17), 0.9, 1.85)
 	var k: int = g.kind[n]
 	_lat[i] = _rng.randf_range(-0.55, 0.55) if k == WalkGraph.K_PAVE else (_rng.randf_range(-1.8, 1.8) if k == WalkGraph.K_PED else _rng.randf_range(-0.25, 0.25))
+	_latc[i] = _lat[i]
 	_off[i] = Vector2.ZERO
 	_offt[i] = Vector2.ZERO
 	_dodge[i] = 0.0
@@ -850,6 +865,8 @@ func _spawn_at(slot: int, n: int) -> int:
 	if _state[i] == S_WALK:
 		_t[i] = _rng.randf() * 0.9   # start part way along
 	_pos[i] = _pa[i].lerp(_pb[i], _t[i])
+	if _pn[i] != 0:
+		_pos[i].y = _foot_y(i, _t[i])
 	_yaw[i] = atan2(-_dir[i].x, -_dir[i].y)
 	return i
 
@@ -873,7 +890,8 @@ func _free(i: int) -> void:
 
 # ---------- walking ----------
 
-func _set_link(i: int, slot_a: int, a: int, slot_b: int, b: int, flag: int) -> void:
+## k: the link's index in slot_a's graph, for the heights along it; -1 when it is in no graph.
+func _set_link(i: int, slot_a: int, a: int, slot_b: int, b: int, flag: int, k := -1) -> void:
 	var gb = _graphs[slot_b]
 	var pa: Vector3 = _pos[i] if a < 0 else (_graphs[slot_a].pos[a] as Vector3)
 	var pb: Vector3 = gb.pos[b]
@@ -890,6 +908,55 @@ func _set_link(i: int, slot_a: int, a: int, slot_b: int, b: int, flag: int) -> v
 	if l > 0.01:
 		_dir[i] = d / l
 	_t[i] = 0.0
+	if k >= 0:
+		var ga = _graphs[slot_a]
+		_ps[i] = ga.adj_prof[k]
+		_pn[i] = ga.adj_pn[k]
+	else:
+		_pn[i] = 0
+		_ray_link(i, l)
+
+
+## Height of the feet at t along walker i's link (only when _pn[i] is not 0).
+func _foot_y(i: int, t: float) -> float:
+	var n := _pn[i]
+	if n < 0:
+		n = -n
+		t = 1.0 - t
+	var f := clampf(t, 0.0, 1.0) * n
+	var a := mini(int(f), n - 1)
+	f -= a
+	if _ps[i] < 0:
+		var h := _own[i]
+		return lerpf(h[a], h[a + 1], f)
+	a += _ps[i]
+	var pr: PackedFloat32Array = _graphs[_g[i]].prof
+	return lerpf(pr[a], pr[a + 1], f)
+
+
+## Heights along a link that no graph holds: a ray every RAY_STEP metres, once.
+func _ray_link(i: int, l: float) -> void:
+	if l < RAY_STEP or not is_inside_tree():
+		return
+	var world := get_world_3d()
+	if world == null or world.direct_space_state == null:
+		return
+	var n := mini(ceili(l / RAY_STEP), 14)
+	var h := PackedFloat32Array()
+	h.resize(n + 1)
+	h[0] = _pa[i].y
+	h[n] = _pb[i].y
+	var q := PhysicsRayQueryParameters3D.new()
+	q.collision_mask = Layers.GROUND_MASK
+	for s in range(1, n):
+		var p := _pa[i].lerp(_pb[i], float(s) / n)
+		q.from = p + Vector3.UP * 1.0
+		q.to = p + Vector3.DOWN * 3.0
+		var hit := world.direct_space_state.intersect_ray(q)
+		h[s] = p.y if hit.is_empty() else (hit["position"] as Vector3).y
+	_own[i] = h
+	_ps[i] = -1
+	_pn[i] = n
 
 
 ## Choose where to go from node `cur` (in graph _g[i]), not back to `prev` unless it is a dead end.
@@ -915,7 +982,7 @@ func _pick_next(i: int, cur: int, prev: int, avoid_cross: bool) -> void:
 			return
 		if hi - lo >= 1:
 			var j0: int = g.adj[lo]
-			_set_link(i, slot, cur, slot, j0, g.adj_flag[lo])
+			_set_link(i, slot, cur, slot, j0, g.adj_flag[lo], lo)
 			_start_link(i)
 			return
 		_stand_at(i, slot, cur, 3.0)
@@ -927,7 +994,7 @@ func _pick_next(i: int, cur: int, prev: int, avoid_cross: bool) -> void:
 			continue
 		r -= _link_w(g, k, cp, j, din, avoid_cross)
 		if r <= 0.0 or k == hi - 1:
-			_set_link(i, slot, cur, slot, j, g.adj_flag[k])
+			_set_link(i, slot, cur, slot, j, g.adj_flag[k], k)
 			_start_link(i)
 			return
 
@@ -989,6 +1056,7 @@ func _stand_at(i: int, slot: int, n: int, secs: float) -> void:
 	_b[i] = n
 	_g[i] = slot
 	_flag[i] = 0
+	_pn[i] = 0
 	_state[i] = S_IDLE
 	_timer[i] = secs
 
@@ -1020,6 +1088,8 @@ func _move(i: int, dt: float) -> void:
 		if _flee[i] > 0.0:
 			_flee[i] -= dt
 		p = _pa[i].lerp(_pb[i], _t[i])
+	if _pn[i] != 0:
+		p.y = _foot_y(i, _t[i])
 	# keep to one side of the pavement, plus any jump aside
 	var o := _off[i]
 	if _dodge[i] > 0.0:
@@ -1030,6 +1100,11 @@ func _move(i: int, dt: float) -> void:
 	_off[i] = o
 	var d := _dir[i]
 	var l := _lat[i]
+	if (l < 0.0 and _flag[i] & WalkGraph.F_OFF_NEG) or (l > 0.0 and _flag[i] & WalkGraph.F_OFF_POS):
+		l = 0.0
+	if l != _latc[i]:
+		l = move_toward(_latc[i], l, SIDE_EASE * dt)
+		_latc[i] = l
 	p.x += -d.y * l + o.x
 	p.z += d.x * l + o.y
 	_pos[i] = p
@@ -1353,7 +1428,21 @@ func _turn_round(i: int) -> void:
 	var here := _pa[i].lerp(_pb[i], clampf(_t[i], 0.0, 1.0))
 	var a := _a[i]
 	var sa := _ga[i]
-	if a < 0:
+	if a < 0 or (a == _b[i] and sa == _g[i]):
+		return      # (getting up: on the way to the nearest node, not along a link)
+	var n := _pn[i]
+	if n != 0:
+		# the same link the other way, with the same heights read backwards
+		var fl := _flag[i]
+		if (fl & (WalkGraph.F_OFF_NEG | WalkGraph.F_OFF_POS)) in [WalkGraph.F_OFF_NEG, WalkGraph.F_OFF_POS]:
+			fl ^= WalkGraph.F_OFF_NEG | WalkGraph.F_OFF_POS
+		var t := clampf(_t[i], 0.0, 1.0)
+		var ps := _ps[i]
+		_reverse_link(i, fl)
+		_t[i] = 1.0 - t
+		_ps[i] = ps
+		_pn[i] = -n
+		_state[i] = S_WALK
 		return
 	_set_link(i, _g[i], _b[i], sa, a, _flag[i])
 	_pa[i] = here
@@ -1361,6 +1450,19 @@ func _turn_round(i: int) -> void:
 	_t[i] = 0.0
 	_state[i] = S_WALK
 
+
+func _reverse_link(i: int, flag: int) -> void:
+	var p := _pa[i]
+	_pa[i] = _pb[i]
+	_pb[i] = p
+	var n := _a[i]
+	_a[i] = _b[i]
+	_b[i] = n
+	n = _ga[i]
+	_ga[i] = _g[i]
+	_g[i] = n
+	_dir[i] = -_dir[i]
+	_flag[i] = flag
 
 ## Melee: knock whoever stands within radius of centre (the nearest). Returns the walker index or -1.
 func hit_person(centre: Vector3, radius: float, push: Vector3) -> int:

@@ -95,7 +95,7 @@ var interact: Node = null
 var state := FOOT
 var shells: Array[StaticBody3D] = []
 var parked_tiles := {}        # tile key -> {"node", "body", "cars": [[mmi, idx, local xf, style, paint, owner, taken]]}
-var _retry_tiles := {}        # tile key -> node, waiting for main.gd's build_lock
+var _retry_tiles := {}        # tile key -> node, waiting for main.gd's park_lock
 
 var _target := {}
 var _path: Array[Vector3] = []   # in the target car's space
@@ -546,9 +546,9 @@ static func _traffic_paint(c: Node) -> Color:
 ## (main thread).
 func register_parked_tile(key: String, node: Node3D) -> void:
 	forget_tile(key)
-	# CarModel._parked is filled by tile workers under main.gd's build_lock, which a worker may hold for a
-	# long time (landmark models): never wait for it on the main thread, retry next frame instead.
-	var lk = game.get("build_lock") if game else null
+	# CarModel._parked is filled by tile workers under main.gd's park_lock, which a worker may hold for a
+	# moment (loading a car): never wait for it on the main thread, retry next frame instead.
+	var lk = game.get("park_lock") if game else null
 	if lk is Mutex and not (lk as Mutex).try_lock():
 		_retry_tiles[key] = node
 		return

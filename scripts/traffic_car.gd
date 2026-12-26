@@ -38,6 +38,7 @@ var wheel_r := 0.34      # this car's wheel radius
 ## The drawn road surface and the bridge decks' collision surface lie about this far above the
 ## centreline heights in the route, so this is where the tyres' undersides belong.
 const ROAD_LIFT := 0.04
+const JUMP := 0.1        # m in one tick beyond the car's own speed: put there, not driven (_place)
 var wheels: Array[Node3D] = []
 
 # the vehicle type's size and driving numbers (CarModel style keys t_acc, t_dec, t_top)
@@ -58,6 +59,34 @@ var jwait := 0.0              # seconds spent waiting at the current give-way li
 var jwait_key := NO_KEY
 var jgo := NO_KEY             # signal junction the car is committed to (went on amber)
 var jstopped := NO_KEY        # counted once per junction for the test counters
+
+## Points ahead (or just passed) where cars come together, kept by find_merges(); Traffic.merge_order() says who goes
+## first. Each: [junction key, metres to it, where the road in comes from, where the road out goes to, lane offset
+## before, lane offset after, how far to the left the way out points, waiting behind a give-way line or a red or amber light, stuck short of it (stuck_t)].
+var merges: Array = []
+const M_DIST := 1
+const M_FROM := 2
+const M_TO := 3
+const M_LAT_IN := 4
+const M_LAT_OUT := 5
+const M_LEFT := 6
+const M_HELD := 7
+const M_STUCK := 8
+## Seconds it has stood for something that is not a merge (someone in the road, the player's car, a road block).
+var stuck_t := 0.0
+## The traffic car it stands for (instance id, 0 when it moves or stands for something else), the room to it and for how
+## long; and the one it may leave out of account until then (Traffic._open_ring).
+var waits_for := 0
+var waits_room := INF
+var waits_t := 0.0
+var pass_id := 0
+var pass_until := 0.0
+## The road ahead, kept by find_merges(): seg_key -> [metres to where that piece starts, lane offset on it].
+var way := {}
+const NO_SEG := Vector4i(-2147483647, 0, 0, 0)
+var on_seg := NO_SEG          # the piece the car is on now, how far along it and at what lane offset (_place)
+var on_d := 0.0
+var on_off := 0.0
 
 # special vehicles and the chase mode
 var special := false
@@ -170,6 +199,13 @@ func reuse(col: Color, lane: int) -> void:
 	jwait_key = NO_KEY
 	jgo = NO_KEY
 	jstopped = NO_KEY
+	merges = []
+	stuck_t = 0.0
+	waits_for = 0
+	waits_t = 0.0
+	pass_id = 0
+	way = {}
+	on_seg = NO_SEG
 	special = false
 	mode = "road"
 	chase_target = null
@@ -308,6 +344,40 @@ func junction_ahead(within: float) -> Array:
 	return []
 
 
+static func lanes_of(road: Array) -> int:
+	return 0 if road.size() <= 4 or int(road[4]) == 0 else maxi(1, road[5] if road.size() > 5 else 1)
+
+
+## Names a directed piece of road.
+static func seg_key(seg: Dictionary) -> Vector4i:
+	if not seg.has("sk"):
+		var a := Traffic.jkey(seg.a)
+		var b := Traffic.jkey(seg.b)
+		seg["sk"] = Vector4i(a.x, a.y, b.x, b.y)
+	return seg.sk
+
+
+## Fill `merges` with the merge points within `within` metres (segment key "mg", set by Traffic.next_seg), and `way`.
+func find_merges(within: float) -> void:
+	merges.clear()
+	way.clear()
+	var acc := -s
+	for i in route.size():
+		var seg: Dictionary = route[i]
+		way[seg_key(seg)] = [acc, _lane_offset(seg.road)]
+		if i > 0 and acc > -half_len - 3.0 and seg.get("mg", false):
+			var prev: Dictionary = route[i - 1]
+			var din: Vector2 = (prev.b as Vector2) - (prev.a as Vector2)
+			var out: Vector2 = ((seg.b as Vector2) - (seg.a as Vector2)).normalized()
+			var jk := int(seg.get("jk", 0))
+			var held := jk > 0 and acc - float(seg.jb) - half_len > -0.8 and (jk == 1 or sys.signal_state(seg.jp, seg.ja) != 0)
+			merges.append([Traffic.jkey(seg.a), acc, Traffic.jkey(prev.a), Traffic.jkey(seg.b), _lane_offset(prev.road),
+				_lane_offset(seg.road), out.dot(Vector2(din.y, -din.x).normalized()), held, stuck_t > 2.0 and acc > 0.0])
+		acc += _len(seg)
+		if acc > within:
+			break
+
+
 func fwd2() -> Vector2:
 	return f2
 
@@ -333,6 +403,8 @@ func drive(dt: float) -> void:
 	var was := speed
 	speed = move_toward(speed, target_speed, acc * dt)
 	s += speed * dt
+	for m: Array in merges:
+		m[M_DIST] -= speed * dt      # both cars of a pair must see the same order, whichever looked last
 	_brake(speed < was - 0.01 or speed < 0.3)
 	# drop segments well behind, add more ahead
 	while route.size() > 2 and s > _len(route[0]) + 12.0:
@@ -369,6 +441,9 @@ func _place(dt: float) -> void:
 	cur_rb = Traffic.is_rb(road)
 	f2 = dir
 	var off := _lane_offset(road)
+	on_seg = seg_key(here[3])
+	on_d = (here[0] as Vector2).distance_to(here[3].a)
+	on_off = off
 	var c: Vector2 = here[0] + Vector2(dir.y, -dir.x) * off
 	# speed humps: slow down for one and ride over it
 	limit = minf(limit, SpeedHumps.limit(road, c, dir))
@@ -376,7 +451,15 @@ func _place(dt: float) -> void:
 	var up_r := SpeedHumps.lift(road, c - dir * 1.3)
 	var pos := Vector3(c.x, (here[1] as float) + ROAD_LIFT + (up_f + up_r) * 0.5, c.y)
 	var f3 := Vector3(dir.x, ((p1[1] as float) - (p0[1] as float)) / 8.0 + (up_f - up_r) / 2.6, dir.y).normalized()
-	global_transform = Transform3D(Basis.looking_at(-f3, Vector3.UP), pos)
+	var to := Transform3D(Basis.looking_at(-f3, Vector3.UP), pos)
+	# Turning round at a dead end, or a lane that lies elsewhere on the next piece of road, moves the car metres in one
+	# tick. The physics engine reads that as speed (over 1000 m/s) and flung a car it touched off the map. A body set to
+	# kinematic anew takes its next place without a speed.
+	var turned := (to.basis.z - global_transform.basis.z).length() * half_len
+	if pos.distance_to(global_position) + turned > speed * dt + JUMP:
+		PhysicsServer3D.body_set_mode(get_rid(), PhysicsServer3D.BODY_MODE_STATIC)
+		PhysicsServer3D.body_set_mode(get_rid(), PhysicsServer3D.BODY_MODE_KINEMATIC)
+	global_transform = to
 	if not _far:
 		for w in wheels:
 			w.rotation.x += speed * dt / wheel_r

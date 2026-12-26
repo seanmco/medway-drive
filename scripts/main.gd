@@ -46,10 +46,16 @@ const VoicePlayer = preload("res://scripts/voice_player.gd")
 const Inventory = preload("res://scripts/inventory.gd")
 const Shop = preload("res://scripts/shop.gd")
 const Warmup = preload("res://scripts/warmup.gd")
+const Unstick = preload("res://scripts/unstick.gd")
 ## Medway Drive: streams 1 km map tiles around the car, builds them on worker threads,
 ## and runs the camera, HUD, menu and the automatic test (--autotest).
 
 const TILE := 1000.0
+## Lanes beside a higher road where the coarse solid ground of the bank stands in the lane although it is drawn clear: the car
+## ignores that ground there and stands on the road's own solid. Per tile: x, z, x, z of a stretch and the reach to each side.
+const LOW_LANES := {"-2_9": [-1253.9, 9226.0, -1254.3, 9210.4, 4.1, -1252.6, 9156.0, -1251.0, 9130.5, 4.1,
+	-1251.0, 9130.5, -1248.8, 9110.6, 4.1, -1248.8, 9110.6, -1245.8, 9090.8, 4.1, -1245.8, 9090.8, -1242.5, 9071.1, 4.1,
+	-1242.5, 9071.1, -1239.6, 9054.0, 4.1]}
 const PAINTS := [["Factory colour", ""], ["White", "#ececec"], ["Black", "#111214"], ["Silver", "#a8adb3"], ["Grey", "#4a4e54"],
 	["Blue", "#1d4fa8"], ["Red", "#a3121a"], ["Yellow", "#e6b800"], ["Orange", "#e0601a"], ["Green", "#1f5a3a"]]
 const SPOTS := [
@@ -65,7 +71,8 @@ const SPOTS := [
 
 var load_r := 2600.0
 var unload_r := 3400.0
-var max_jobs := 4
+var max_jobs := 4                 # tiles being made at once behind a loading screen, and
+var play_jobs := 2                # while the game is being played
 var high_quality := true          # true on High and Ultra
 var quality := 2                  # 0 Low, 1 Medium, 2 High, 3 Ultra
 const QUALITY_NAMES := ["Low", "Medium", "High", "Ultra"]
@@ -73,7 +80,8 @@ const QUALITY_NAMES := ["Low", "Medium", "High", "Ultra"]
 var meta := {}
 var index := {}
 var tiles := {}
-var jobs := 0
+var jobs := 0                     # tiles asked for and not ready yet (made, or waiting for their collision)
+var building := 0                 # those of them that a worker has
 var car: Car
 var traffic: Traffic
 var daynight: DayNight
@@ -193,6 +201,7 @@ var voice: Node = null                # scripts/voice_player.gd
 var inventory: Node = null            # scripts/inventory.gd
 var shop: Node = null                 # scripts/shop.gd (Lantern & Lever Hardware)
 var warmup: Node3D = null             # scripts/warmup.gd: shaders, car shapes and sounds made behind the first loading screen
+var unstick: Node = null              # scripts/unstick.gd: R on foot
 var _scene_auto_input := false
 var _spawn_yaw := NAN                # Continue: turn the car to this heading when the spawn ends
 var _spawn_on_foot := false          # Continue: step out of the car when the spawn ends
@@ -203,7 +212,14 @@ var story_spots := {"old_fire_station_parking": [LmChatham.FIRE_STATION_PARKING,
 
 
 func _ready() -> void:
-	max_jobs = clampi(OS.get_processor_count() - 2, 2, 6)
+	# Tile tasks are high priority: the engine runs only 3 in 10 of its threads on low priority ones (4 of 16, 2 of 8,
+	# 1 of 4), however many are asked for. At least one thread always stays free for the engine's own work.
+	var cores := OS.get_processor_count()
+	var pool := int(ProjectSettings.get_setting("threading/worker_pool/max_threads", -1))
+	if pool > 0: cores = mini(cores, pool)
+	max_jobs = clampi(cores - 2, 1, 6)
+	_closing = false
+	play_jobs = clampi(cores / 3, 1, 4)
 	Terrain.setup()
 	water_level = Terrain.water_level
 	meta = JSON.parse_string(FileAccess.get_file_as_string("res://data/meta.json"))
@@ -235,7 +251,9 @@ func _ready() -> void:
 	_perf_setup()
 	tiles["global"] = {"state": "loading", "keep": true, "i": 0, "j": 0}
 	jobs += 1
-	WorkerThreadPool.add_task(_job.bind("global"))
+	building += 1
+	_worker(_job.bind("global"), true)
+	_menu_focus(menu)
 	autotest = "--autotest" in OS.get_cmdline_user_args()
 	if autotest:
 		_run_autotest()
@@ -363,7 +381,7 @@ func _setup_world(mask_tex: Texture2D) -> void:
 	car = Car.new()
 	add_child(car)
 	nav = Nav.new()
-	WorkerThreadPool.add_task(nav.load_all)
+	_worker(nav.load_all)
 	traffic = Traffic.new()
 	traffic.game = self
 	add_child(traffic)
@@ -719,8 +737,11 @@ var retiring:Array[Node]=[]
 var stage_us := {}                  # main-thread time spent on each part of adding a tile
 var _frame_stage := {}              # stage_us totals at the start of this frame (bench slow-frame trace)
 var _lap_t := 0
-var col_queue: Array = []          # [tile key, layer, mask, faces] waiting to become collision
-var build_lock := Mutex.new()
+var col_queue := {}                # tile key -> its pieces [layer, mask, faces] waiting to become collision, last first
+var build_lock := Mutex.new()      # the landmark models' shared materials and meshes
+var park_lock := Mutex.new()       # CarModel's shared tables (parked cars); apart, so no tile waits for a landmark
+var _dropped := {}                 # tiles left behind while a worker has them: it stops at its next step
+var _drop_lock := Mutex.new()
 var retire_peak:=0
 var attach_peak:=0
 func _retire_tick() -> void:
@@ -735,8 +756,46 @@ func _retire_tick() -> void:
 		if Time.get_ticks_usec()-begin>=1250: break
 	retire_peak=maxi(retire_peak,Time.get_ticks_usec()-begin)
 
+## Closing. The workers run functions of this node and often wait for this thread to run their rendering commands, so
+## the node must not go, and this thread must not simply wait, while they are at it: the process hung or crashed.
+## Whatever closes the game (the window, quit(), a test's end) comes through _exit_tree().
+static var _closing := false       # the workers stop at their next step (static: also read after the node has gone)
+const CLOSE_WAIT := 3000           # ms
+var _work: Array[int] = []         # the tasks given to the engine's threads
+
+func _worker(what: Callable, high := false) -> void:
+	for i in range(_work.size() - 1, -1, -1):
+		if WorkerThreadPool.is_task_completed(_work[i]):
+			WorkerThreadPool.wait_for_task_completion(_work[i])      # done: this only gives its memory back
+			_work.remove_at(i)
+	_work.append(WorkerThreadPool.add_task(what, high))
+
+
+func _working() -> bool:
+	for id in _work:
+		if not WorkerThreadPool.is_task_completed(id): return true
+	for id in interiors._requested:       # the engine loads these on its own threads
+		if ResourceLoader.load_threaded_get_status(String(Interiors.DEFS[id].model)) == ResourceLoader.THREAD_LOAD_IN_PROGRESS: return true
+	return false
+
+func _stop_workers() -> void:
+	_closing = true
+	var t0 := Time.get_ticks_msec()
+	while _working():
+		_rs_flush("rs queue")
+		OS.delay_usec(500)
+		if Time.get_ticks_msec() - t0 > CLOSE_WAIT and not autotest and get_tree().get_script() == null:
+			# A tile can take 10 s to work out and cannot be stopped half way. Everything is saved by now: end here.
+			# (Not in a test: it would lose its exit code. It waits.)
+			OS.kill(OS.get_process_id())
+	for id in _work:
+		WorkerThreadPool.wait_for_task_completion(id)
+	_work.clear()
+
+
 func _exit_tree() -> void:
 	_shot_wait()
+	_stop_workers()
 	if _probe_rid.is_valid():
 		RenderingServer.free_rid(_probe_rid)
 		_probe_rid = RID()
@@ -767,8 +826,13 @@ func _update_tiles() -> void:
 				if not aerial and not waiting_spawn and d>260:
 					priority=0.4*d+0.6*_rect_dist(i,j,p+_vehicle_velocity().limit_length(36)*10.0)
 				want.append([priority, key, i, j])
+	var elsewhere := 0                 # tiles still being made for the place a loading screen has left
 	for key in tiles.keys():
 		var t: Dictionary = tiles[key]
+		if t.state == "loading" and not t.has("node") and not t.has("keep"):
+			var far := _rect_dist(t.i, t.j, p)
+			if waiting_spawn and far > 840.0: elsewhere += 1
+			_drop(key, not aerial and far > unload_r)
 		if aerial and _rect_dist(t.i,t.j,held_pos)<750.0: continue
 		if not t.has("keep") and t.state == "ready" and _rect_dist(t.i, t.j, p) > unload_r:
 			var old:Node=t.node
@@ -779,12 +843,36 @@ func _update_tiles() -> void:
 			pedestrians.remove_tile(key)
 			tiles.erase(key)
 	want.sort_custom(func(a, b): return a[0] < b[0])
+	var most := play_jobs
+	if waiting_spawn or aerial or streaming_hold:
+		most = max_jobs + mini(elsewhere, maxi(0, mini(3, OS.get_processor_count() - 2 - max_jobs)))
 	for w in want:
-		if jobs >= max_jobs:
+		# (a tile waiting for the main thread to add its collision has given its worker back; not too many of those)
+		if building >= most or jobs >= most + 8:
+			break
+		# the loading screen waits for the tiles within 700 m: more than four at once would slow those down
+		if waiting_spawn and w[0] >= 700.0 and building >= 4:
 			break
 		tiles[w[1]] = {"state": "loading", "i": w[2], "j": w[3]}
 		jobs += 1
-		WorkerThreadPool.add_task(_job.bind(w[1]))
+		building += 1
+		_worker(_job.bind(w[1]), true)
+
+
+func _drop(key: String, gone: bool) -> void:
+	if _dropped.has(key) == gone:      # only this thread writes the table
+		return
+	_drop_lock.lock()
+	if gone: _dropped[key] = true
+	else: _dropped.erase(key)
+	_drop_lock.unlock()
+
+
+func _is_dropped(key: String) -> bool:
+	_drop_lock.lock()
+	var gone := _dropped.has(key)
+	_drop_lock.unlock()
+	return gone
 
 
 ## What each worker is doing right now (tile key -> phase), for the tracer: a slow "rs queue" is the main thread
@@ -816,6 +904,10 @@ func _lap(stage: String) -> void:
 ## not in the scene yet. The main thread only has to attach the result and add collision a piece at a time,
 ## so a new tile never holds up a frame.
 func _job(key: String) -> void:
+	if _closing: return
+	if _is_dropped(key):
+		_job_done.call_deferred(key, {})
+		return
 	var path := "res://data/tiles/global.json" if key == "global" else "res://data/tiles/t_%s.json" % key
 	var t0 := Time.get_ticks_msec()
 	_ph(key, "read")
@@ -824,13 +916,26 @@ func _job(key: String) -> void:
 	var t1 := Time.get_ticks_msec()
 	_ph(key, "build")
 	var res := TileBuilder.build(data if data is Array else [], key)
+	if _closing: return
+	if _is_dropped(key):
+		_ph(key, "")
+		_job_done.call_deferred(key, {})
+		return
 	SpeedHumps.apply(res, data if data is Array else [], key)      # before _prebuild() makes meshes and bodies of it
+	LmSvHooFronts.tidy(key, res)
+	if _closing: return
 	# pavements, footways and crossings for the pedestrians (1.7.0)
 	if key != "global":
-		res["walk"] = WalkGraph.new().build(res, data if data is Array else [], key)
+		res["walk"] = WalkGraph.new().build(res, LmRochA.walk_feats(data, key) if data is Array else [], key)
+	LmRochD.apply(res, data if data is Array else [], key)      # Rochester High Street's shared pieces: needs the walk graph, and comes before _prebuild()
+	LmSvBlueBoar.apply(res, key)      # Blue Boar Lane car park: after it, for it lies on the finished ground
+	if _closing: return
 	var t2 := Time.get_ticks_msec()
 	res["pre"] = _prebuild(key, res)
 	res["stage_ms"] = {"read": t_parse, "build": t2 - t1, "meshes and models": Time.get_ticks_msec() - t2}
+	if _closing:
+		(res.pre.node as Node).free()
+		return
 	res["ms"] = Time.get_ticks_msec() - t0
 	_ph(key, "")
 	_job_done.call_deferred(key, res)
@@ -845,25 +950,59 @@ static func _chunks(faces: PackedVector3Array, max_tris := COL_TRIS) -> Array:
 	var out: Array = []
 	if faces.is_empty():
 		return out
-	var cells := {}
-	for i in range(0, faces.size() - 2, 3):
-		var c := (faces[i] + faces[i + 1] + faces[i + 2]) / 3.0
-		var k := Vector2i(floori(c.x / 200.0), floori(c.z / 200.0))
-		if not cells.has(k):
-			cells[k] = PackedInt32Array()
-		cells[k].append(i)
+	var cells := _runs(faces, 200.0)
+	var most := max_tris * 3
 	for k in cells:
-		var idx: PackedInt32Array = cells[k]
+		var runs: PackedInt32Array = cells[k]
 		var piece := PackedVector3Array()
-		for n in idx.size():
-			var i := idx[n]
-			piece.append(faces[i]); piece.append(faces[i + 1]); piece.append(faces[i + 2])
-			if piece.size() >= max_tris * 3:
+		for r in range(0, runs.size(), 2):
+			var a := runs[r]
+			var b := runs[r + 1]
+			while b - a >= most - piece.size():
+				var m := a + most - piece.size()
+				piece.append_array(faces.slice(a, m))
 				out.append(piece)
 				piece = PackedVector3Array()
+				a = m
+			if a < b:
+				piece.append_array(faces.slice(a, b))
 		if not piece.is_empty():
 			out.append(piece)
 	return out
+
+
+## Triangles sorted into squares by their middle: square -> [first vertex, last + 1] of each run of neighbours in the
+## list that lie in it. Most of a tile's triangles are listed next to others of the same square.
+static func _runs(v: PackedVector3Array, side: float) -> Dictionary:
+	var cells := {}
+	var x0 := INF
+	var x1 := -INF
+	var z0 := INF
+	var z1 := -INF
+	var from := 0
+	var k := Vector2i.ZERO
+	var size := v.size() / 3 * 3
+	for i in range(0, size, 3):
+		var c := (v[i] + v[i + 1] + v[i + 2]) / 3.0
+		if c.x >= x0 and c.x < x1 and c.z >= z0 and c.z < z1:
+			continue
+		if i > from:
+			if not cells.has(k):
+				cells[k] = PackedInt32Array()
+			cells[k].append(from)
+			cells[k].append(i)
+		from = i
+		k = Vector2i(floori(c.x / side), floori(c.z / side))
+		x0 = k.x * side
+		x1 = x0 + side
+		z0 = k.y * side
+		z1 = z0 + side
+	if size > from:
+		if not cells.has(k):
+			cells[k] = PackedInt32Array()
+		cells[k].append(from)
+		cells[k].append(size)
+	return cells
 
 
 ## Distance rings for a tile's buildings: one wall mesh and one roof mesh per 250 m block, so the camera
@@ -953,28 +1092,17 @@ func _add_building_blocks(node: Node3D, w: Array, r: Array, spans: PackedInt32Ar
 
 ## Triangles (v, n, c, three entries each) sorted into 250 m blocks by their middle.
 static func _split_blocks(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray) -> Dictionary:
-	var idx := {}
-	for i in range(0, v.size() - 2, 3):
-		var m := (v[i] + v[i + 1] + v[i + 2]) / 3.0
-		var k := Vector2i(floori(m.x / 250.0), floori(m.z / 250.0))
-		if not idx.has(k):
-			idx[k] = PackedInt32Array()
-		idx[k].append(i)
+	var cells := _runs(v, 250.0)
 	var out := {}
-	for k in idx:
-		var tris: PackedInt32Array = idx[k]
+	for k in cells:
+		var runs: PackedInt32Array = cells[k]
 		var bv := PackedVector3Array()
 		var bn := PackedVector3Array()
 		var bc := PackedColorArray()
-		bv.resize(tris.size() * 3)
-		bn.resize(tris.size() * 3)
-		bc.resize(tris.size() * 3)
-		for t in tris.size():
-			var i := tris[t]
-			for e in 3:
-				bv[t * 3 + e] = v[i + e]
-				bn[t * 3 + e] = n[i + e]
-				bc[t * 3 + e] = c[i + e]
+		for r in range(0, runs.size(), 2):
+			bv.append_array(v.slice(runs[r], runs[r + 1]))
+			bn.append_array(n.slice(runs[r], runs[r + 1]))
+			bc.append_array(c.slice(runs[r], runs[r + 1]))
 		out[k] = [bv, bn, bc]
 	return out
 
@@ -1144,15 +1272,38 @@ func _prebuild(key: String, res: Dictionary) -> Dictionary:
 	# parked cars share a mesh cache with the other workers
 	_pace()
 	_ph(key, "parked")
-	build_lock.lock()
+	park_lock.lock()
 	_add_parked(node, res.get("parked", PackedFloat32Array()), PackedVector3Array())
-	build_lock.unlock()
+	park_lock.unlock()
 	return {"node": node, "mats": tmats, "cols": cols}
 
 
 ## Landmark models and bridge dressing for a tile, made after the tile itself so that driving can start
 ## as soon as the roads and ground are in; they arrive a moment later, nearest tile first.
 var model_jobs := 0
+var model_queue: Array = []        # [tile key, landmarks] of the tiles whose models are still to be made
+var _models_on := false            # a worker is making some
+
+## One worker makes the models, a tile at a time, the nearest first. (A task for every tile left all but one of them
+## waiting for build_lock, each holding a thread that could have been making a tile.)
+func _next_models() -> void:
+	while not _models_on and not model_queue.is_empty():
+		var p := _focus()
+		var best := 0
+		var bd := INF
+		for k in model_queue.size():
+			var t: Dictionary = tiles.get(model_queue[k][0], {})
+			var d := -1.0 if t.is_empty() else _rect_dist(t.i, t.j, p)
+			if d < bd:
+				bd = d
+				best = k
+		var m: Array = model_queue.pop_at(best)
+		if not tiles.has(m[0]):
+			model_jobs -= 1            # the tile has gone
+			continue
+		_models_on = true
+		_worker(_models_job.bind(m[0], m[1]))
+
 
 func _models_job(key: String, landmarks: Array) -> void:
 	var node := Node3D.new()
@@ -1168,12 +1319,12 @@ func _models_job(key: String, landmarks: Array) -> void:
 		node.add_child(extra)
 	mt["bridges"] = Time.get_ticks_msec() - m0
 	var makers := LandmarkSets.factories(key)
-	if key=="-2_-1": makers.append(Landmarks.historic_fronts)
 	if key=="-2_0": makers.append(Landmarks.eastgate)
 	if key=="2_0": makers.append(Landmarks.priestfield)
 	for lm in landmarks:
 		makers.append(Landmarks.make.bind(lm[0],lm[1],lm[2],lm[3] if lm.size()>3 else 0.0,lm[4] if lm.size()>4 else 0.0))
 	for maker in makers:
+		if _closing: break
 		m0 = Time.get_ticks_msec()
 		_ph("m" + key, str(maker))
 		# a factory entry is normally a Callable; a ready-made node is accepted too
@@ -1184,19 +1335,23 @@ func _models_job(key: String, landmarks: Array) -> void:
 			for part in built:
 				if part is Node: node.add_child(part)
 		elif built is Node: node.add_child(built)
-		# between two models: let the main thread take this one's uploads, and let a tile that is waiting to make
-		# its parked cars have the lock
+		# between two models: let the main thread take this one's uploads
 		if pace_workers and playing and not waiting_spawn and not aerial:
 			build_lock.unlock()
 			_pace()
 			build_lock.lock()
 	build_lock.unlock()
+	if _closing:
+		node.free()
+		return
 	_ph("m" + key, "")
 	_models_done.call_deferred(key, node, waited, Time.get_ticks_msec() - t0 - waited, mt)
 
 
 func _models_done(key: String, node: Node3D, waited: int, took: int, mt: Dictionary) -> void:
 	model_jobs -= 1
+	_models_on = false
+	_next_models()
 	if not tiles.has(key) or not tiles[key].has("node") or not is_instance_valid(tiles[key].node):
 		node.free()
 		return
@@ -1266,21 +1421,23 @@ func _await_models(limit_ms := 60000) -> void:
 
 ## Main thread: attach the finished tile, then queue its collision pieces.
 func _job_done(key: String, res: Dictionary) -> void:
-	var pre: Dictionary = res.pre
-	var node: Node3D = pre.node
+	building -= 1
+	_drop(key, false)
+	var pre: Dictionary = res.get("pre", {})      # empty: the worker stopped, the tile was left behind
+	var node: Node3D = pre.get("node")
 	if not tiles.has(key):
 		jobs -= 1
-		node.free()
+		if node != null: node.free()
 		return
 	# a result for somewhere the player has already left (a teleport, a fast run) is dropped
 	var stale: Dictionary = tiles[key]
-	if not stale.has("keep") and not aerial and _rect_dist(stale.i, stale.j, _focus()) > unload_r:
+	if node == null or (not stale.has("keep") and not aerial and _rect_dist(stale.i, stale.j, _focus()) > unload_r):
 		car_entry.forget_tile(key)
 		pedestrians.remove_tile(key)
 		tiles.erase(key)
 		Terrain.forget(stale.i, stale.j)
 		jobs -= 1
-		node.free()
+		if node != null: node.free()
 		return
 	_lap_t = Time.get_ticks_usec()
 	var later := _split_heavy(node)
@@ -1312,9 +1469,14 @@ func _job_done(key: String, res: Dictionary) -> void:
 	t.node = node
 	t.pending = (pre.cols as Array).size()
 	t.res = res
-	for c in pre.cols:
-		col_queue.append([key, c[0], c[1], c[2]])
-	if t.pending == 0:
+	(pre.cols as Array).reverse()
+	# the models can be made from now on: they need the ground as drawn, not its collision
+	model_jobs += 1
+	model_queue.append([key, res.get("landmarks", [])])
+	_next_models()
+	if t.pending > 0:
+		col_queue[key] = pre.cols
+	else:
 		_tile_ready(key)
 
 
@@ -1369,35 +1531,60 @@ func _pump_attach(budget: int) -> void:
 		attach_head = 0
 
 
+var _col_us := 2000                # what _pump_collision() may take of a frame while playing
+
+func _col_waiting() -> int:
+	var k := 0
+	for a: Array in col_queue.values():
+		k += a.size()
+	return k
+
+
+## The tile whose collision comes next: the nearest one, and tiles with none waiting are left out.
+func _col_next() -> String:
+	var best := ""
+	var bd := INF
+	var p := _focus()
+	for key: String in col_queue.keys():
+		if not tiles.has(key) or not tiles[key].has("node"):
+			col_queue.erase(key)
+			continue
+		var d := -1.0 if tiles[key].has("keep") else _rect_dist(tiles[key].i, tiles[key].j, p)
+		if d < bd:
+			bd = d
+			best = key
+	return best
+
+
 ## A few collision pieces per frame, nearest tile first, inside a small time budget.
 func _pump_collision() -> void:
 	_pump_attach(60000 if waiting_spawn or not playing else 2000)
 	if col_queue.is_empty():
 		return
 	var t0 := Time.get_ticks_usec()
-	# 2 ms a frame while playing (a piece is about 1 ms); 8 ms while the car is held at the edge of a tile that
+	# 2 ms a frame while playing (a piece is about 1 ms), up to 4 while frames are in time (_process); 8 ms while the car is held at the edge of a tile that
 	# is still loading ("Loading road"), which is a pause already; a whole frame's worth behind the loading screen
-	var budget := 60000 if waiting_spawn or not playing else (8000 if streaming_hold else 2000)
-	while not col_queue.is_empty() and Time.get_ticks_usec() - t0 < budget:
-		var c: Array = col_queue.pop_front()
-		var key: String = c[0]
-		if not tiles.has(key) or not tiles[key].has("node"):
-			continue
+	var budget := 60000 if waiting_spawn or not playing else (8000 if streaming_hold else _col_us)
+	var key := _col_next()
+	while key != "" and Time.get_ticks_usec() - t0 < budget:
+		var c: Array = (col_queue[key] as Array).pop_back()
 		_lap_t = Time.get_ticks_usec()
 		var body := StaticBody3D.new()
-		body.collision_layer = c[1]
-		body.collision_mask = c[2]
+		body.collision_layer = c[0]
+		body.collision_mask = c[1]
 		var cs := CollisionShape3D.new()
 		var sh := ConcavePolygonShape3D.new()
 		sh.backface_collision = true
-		sh.set_faces(c[3])
+		sh.set_faces(c[2])
 		cs.shape = sh
 		body.add_child(cs)
 		(tiles[key].node as Node3D).add_child(body)
 		_lap("collision piece")
 		tiles[key].pending -= 1
 		if tiles[key].pending <= 0:
+			col_queue.erase(key)
 			_tile_ready(key)
+			key = _col_next()
 
 
 func _tile_ready(key: String) -> void:
@@ -1409,11 +1596,12 @@ func _tile_ready(key: String) -> void:
 	t.mats = res.pre.mats
 	for m in t.mats:
 		_apply_cuts(m)
-	t.below = res.below
+	t.below = res.below + PackedFloat32Array(LOW_LANES.get(key, []))
+	t.tubes = res.get("tubes", PackedFloat32Array())
 	t.segs = res.segs
 	t.roads = res.roads
 	t.grid = res.grid
-	t.heads = res.get("heads", [])
+	t.heads = res.get("heads", []) + LmRochC.lamp_heads(key)
 	t.state = "ready"
 	_lap("tile ready cuts")
 	if key != "global":
@@ -1426,10 +1614,10 @@ func _tile_ready(key: String) -> void:
 		else:
 			pedestrians.add_tile(key, t)
 		_lap("people tile")
+		_reground(key)
+		_lap("reground")
 	t.ms = res.ms
 	jobs -= 1
-	model_jobs += 1
-	WorkerThreadPool.add_task(_models_job.bind(key, res.get("landmarks", [])))
 	if autotest and waiting_spawn and "--verbose" in OS.get_cmdline_user_args():
 		print("STARTUP tile %s ready at %d ms: built in %d ms on a worker (%s) build %s" % [key, Time.get_ticks_msec(), res.ms, res.get("stage_ms", {}), res.get("build_ms", {})])
 
@@ -1511,7 +1699,7 @@ func _start(i: int) -> void:
 	_reset_world_people()
 	var s: Array = SPOTS[i]
 	spawn_point = Vector3((s[3] - meta.lon0) * meta.lonm, 0.0, -(s[2] - meta.lat0) * meta.latm)
-	spawn_point.y = Terrain.height(spawn_point.x, spawn_point.z)
+	spawn_point.y = Terrain.ground(spawn_point.x, spawn_point.z)
 	place_lbl.text = s[0]
 	waiting_spawn = true
 	playing = true
@@ -1544,6 +1732,7 @@ func _show_menu() -> void:
 	car.freeze = true
 	menu.visible = true
 	hud.visible = false
+	_menu_focus(menu)
 
 
 ## Hold the right mouse button and drag to look around the car; let go and the view eases back.
@@ -1583,7 +1772,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			_close_credits()
 		elif settings_panel.visible:
 			_close_settings()
-		elif playing:
+		elif playing and not load_screen.is_visible_in_tree():      # paused, loading would stand still behind its screen
 			_pause()
 	elif not playing:
 		return
@@ -1607,6 +1796,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			car_entry.vehicle.unstick()      # off the mud and back on the water
 		elif not waiting_spawn:
 			snap_car_to_road(Vector2(car.global_position.x, car.global_position.z), 6)
+	elif e.is_action_pressed("reset_car"):
+		unstick.press(e)
 	elif e.is_action_pressed("graphics"):
 		quality = (quality + 1) % QUALITY.size()
 		_apply_quality()
@@ -1817,7 +2008,7 @@ func _place_robson(node: Node3D, s: Array) -> void:
 	var pos: Vector3 = s[0]
 	var nrm: Vector3 = s[1]
 	var at := pos + nrm * 1.5 + (nrm.cross(Vector3.UP)).normalized() * 1.5
-	at.y = Terrain.height(at.x, at.z) if Terrain.available() else pos.y - 3.4
+	at.y = Terrain.ground(at.x, at.z) if Terrain.available() else pos.y - 3.4
 	robson = Landmarks.robson()
 	robson.transform = Transform3D(Basis.looking_at(-nrm, Vector3.UP), at)
 	node.add_child(robson)
@@ -1849,7 +2040,7 @@ var _parked_check := {}           # tile keys whose parked-car boxes (car_entry)
 ## (seed 1500: Bryant Street, Deanwood Drive, Elmstone Road, Gorse Avenue). It can also read back stale data
 ## while the render thread has not caught up. The real placements are kept on each batch ("parked_xfs") and
 ## the boxes and car_entry's records are set from those. Runs again for a tile car_entry registers later (its
-## retry when build_lock is busy), until each registered body carries the "boxes_ok" mark.
+## retry when park_lock is busy), until each registered body carries the "boxes_ok" mark.
 func _check_parked_boxes() -> void:
 	for key in _parked_check.keys():
 		if car_entry.parked_tiles.has(key):
@@ -1934,6 +2125,9 @@ func _add_parked(node: Node3D, pk: PackedFloat32Array, col: PackedVector3Array) 
 		node.add_child(body)
 
 
+var _memorial: Node3D = null       # the naval memorial, and where it was made
+var _memorial_at := Vector3.ZERO
+
 func _point_landmarks() -> void:
 	if _points_done or nav == null or not nav.ready or not Terrain.available():
 		return
@@ -1941,8 +2135,19 @@ func _point_landmarks() -> void:
 	for p in nav.places:
 		if p[0] == "Chatham Naval Memorial":
 			var q: Vector2 = p[2]
-			add_child(Landmarks.naval_memorial(q, Terrain.height(q.x, q.y)))
+			_memorial_at = Vector3(q.x, Terrain.ground(q.x, q.y), q.y)
+			_memorial = Landmarks.naval_memorial(q, _memorial_at.y)
+			add_child(_memorial)
 			break
+
+
+## What is made at start-up, before any tile, stands on the survey: move it to the ground as drawn once that is in.
+func _reground(key: String) -> void:
+	for m in [climb, garage, shop]:
+		if m != null:
+			m.tile_ready(key)
+	if _memorial != null and key == "%d_%d" % [floori(_memorial_at.x / Terrain.TILE), floori(_memorial_at.z / Terrain.TILE)]:
+		_memorial.position.y = Terrain.ground(_memorial_at.x, _memorial_at.z) - _memorial_at.y
 
 
 ## If the frame rate stays low on high quality, switch to fast graphics once (F switches back).
@@ -2097,7 +2302,7 @@ func _perf_frame() -> void:
 				total, " (shot)" if _pf_shot else "", phys, _pf_nphys, (_pf_draw0 - _pf_proc0) / 1000.0, (now - _pf_draw0) / 1000.0,
 				total - phys - (now - _pf_proc0) / 1000.0, pipes - _pf_pipe,
 				pedestrians.last_us / 1000.0 if pedestrians else 0.0, traffic.last_us / 1000.0 if traffic else 0.0,
-				jobs, model_jobs, col_queue.size(), attach_queue.size() - attach_head, st, sy])
+				jobs, model_jobs, _col_waiting(), attach_queue.size() - attach_head, st, sy])
 	if playing and not waiting_spawn and not _pf_marks:
 		_perf_place_marks()
 	if _pf_marks:
@@ -2173,6 +2378,8 @@ func _process(dt: float) -> void:
 	_rs_epoch += 1
 	_rs_flush("rs queue")
 	if not retiring.is_empty(): _retire_tick()
+	if dt < 0.018: _col_us = mini(4000, _col_us + 50)
+	else: _col_us = clampi(int(dt * 120000.0), 2000, 4000) if dt < 0.04 else 2000      # an eighth of a longer frame, and no more in a slow one
 	_pump_collision()
 	if not _parked_check.is_empty(): _check_parked_boxes()
 	if bench_time>0:
@@ -2187,7 +2394,7 @@ func _process(dt: float) -> void:
 			print("SLOW %.0f ms: stages %s process %.1f physics %.1f nav %.1f objects %d draws %d jobs %d models %d coll %d" % [(now - bench_time) / 1000.0, st,
 				Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 				Performance.get_monitor(Performance.TIME_NAVIGATION_PROCESS) * 1000.0,
-				int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)), int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)), jobs, model_jobs, col_queue.size()])
+				int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)), int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)), jobs, model_jobs, _col_waiting()])
 		for k in stage_us: _frame_stage[k] = stage_us[k][0]
 		bench_time=now
 		# what the renderer is being asked to draw, to see where the frame time goes
@@ -2236,6 +2443,8 @@ func _process(dt: float) -> void:
 			var frac := float(n_ready) / float(maxi(n_all, 1)) if have else 0.0
 			load_bar.value = maxf(load_bar.value, lerpf(load_bar.value, 0.08 + frac * 0.92, minf(1.0, dt * 3.0)))
 			load_tip.text = LOAD_TIPS[int(load_t / 5.0) % LOAD_TIPS.size()]
+		if not all_ready and warmup != null and not warmup.done and load_screen.is_visible_in_tree():
+			warmup.tick(false)      # what does not need the tiles is done while the workers make them
 		if all_ready and have and warmup != null and not warmup.done and load_screen.is_visible_in_tree():
 			# the first loading screen stays up a little longer while every kind of surface is drawn once (warmup.gd).
 			# Only behind the screen: a spawn without one (_visit, a test, the HUD hidden) never shows the warm-up's copies.
@@ -2246,8 +2455,8 @@ func _process(dt: float) -> void:
 			load_screen.visible = false
 			if not snap_car_to_road(Vector2(spawn_point.x, spawn_point.z), 15, spawn_point.y):
 				car.place(spawn_point + Vector3.UP * 0.6, Vector3.FORWARD)
-			if not is_nan(_spawn_yaw):
-				# Continue from a save: face the saved heading
+			if not is_nan(_spawn_yaw) and not _spawn_on_foot:
+				# Continue from a save: face the saved heading (saved on foot it is the player's: the car stays along the road)
 				car.place(car.global_position, Vector3(sin(_spawn_yaw), 0.0, cos(_spawn_yaw)))
 				cam_dir = car.fwd()
 				_snap_camera()
@@ -2413,7 +2622,7 @@ func _update_camera(dt: float) -> void:
 		if car_below and cam.global_position.y > cp.y + 4.0:
 			cam.global_position.y = cp.y + 4.0
 		elif not car_below:
-			var gy := maxf(Terrain.height(cam.global_position.x, cam.global_position.z), water_level) + 0.5
+			var gy := maxf(Terrain.ground(cam.global_position.x, cam.global_position.z), water_level) + 0.5
 			if cam.global_position.y < gy:
 				cam.global_position.y = gy
 	cam.look_at(look, Vector3.UP)
@@ -2651,7 +2860,12 @@ func _setup_ui() -> void:
 	cred.add_theme_font_size_override("font_size", 17)
 	cred.pressed.connect(func() -> void: _open_credits())
 	opts.add_child(cred)
-	vb.add_child(_label("W / Up  accelerate     S / Down  brake, tap again to reverse     A D / Left Right  steer     Space  handbrake\nC  camera     R  back onto the road     F  graphics preset     Esc  menu     Gamepad: triggers and left stick\nE  get out / in     On foot: WASD walk, Shift run, Space jump, mouse punch / block     J  start a job     P  phone     Backspace  give up a job     F5  save\nI  inventory     L  torch (on foot)     H  horn     N  radio station     U  tuning (free roam)     Shift  nitrous     Left mouse  roof gun", 15, Color(0.8, 0.82, 0.85)))
+	var leave := Button.new()
+	leave.text = "Exit game"
+	leave.add_theme_font_size_override("font_size", 17)
+	leave.pressed.connect(_exit_game)
+	opts.add_child(leave)
+	vb.add_child(_label("W / Up  accelerate     S / Down  brake, tap again to reverse     A D / Left Right  steer     Space  handbrake\nC  camera     R  back onto the road or path     F  graphics preset     Esc  menu     Gamepad: triggers and left stick\nE  get out / in     On foot: WASD walk, Shift run, Space jump, mouse punch / block     J  start a job     P  phone     Backspace  give up a job     F5  save\nI  inventory     L  torch (on foot)     H  horn     N  radio station     U  tuning (free roam)     Shift  nitrous     Left mouse  roof gun", 15, Color(0.8, 0.82, 0.85)))
 	var credit := _label("Map data © OpenStreetMap contributors, ODbL. Contains Environment Agency information © Environment Agency and/or database right, and OS data © Crown copyright and database right 2026 (Open Government Licence).", 13, Color(0.6, 0.63, 0.66))
 	credit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART      # one long line made the whole panel wider than a 1280 window
 	credit.custom_minimum_size = Vector2(760, 0)
@@ -3062,15 +3276,15 @@ func _drive_suite() -> void:
 	if "--hooks" in OS.get_cmdline_user_args():
 		await _spawn_at(Vector2(4435.9, 4140.5))
 		var p0 := car.global_position
-		var v1 := spawn_mission_vehicle("test_van", "van", Vector3(p0.x + 8.0, Terrain.height(p0.x + 8.0, p0.z), p0.z), 0.5)
+		var v1 := spawn_mission_vehicle("test_van", "van", Vector3(p0.x + 8.0, Terrain.ground(p0.x + 8.0, p0.z), p0.z), 0.5)
 		# a later frame, as a mission retry would be: v1's box is in the physics world by then
 		await get_tree().physics_frame
 		await get_tree().physics_frame
-		var v2 := spawn_mission_vehicle("test_van", "van", Vector3(p0.x + 9.0, Terrain.height(p0.x + 9.0, p0.z), p0.z), 0.5)
+		var v2 := spawn_mission_vehicle("test_van", "van", Vector3(p0.x + 9.0, Terrain.ground(p0.x + 9.0, p0.z), p0.z), 0.5)
 		await get_tree().process_frame
 		var found: Dictionary = car_entry.find_car(v2.global_position + v2.global_transform.basis.x * 2.0) if v2 else {}
 		# v2 overlaps where v1 stood: it must stand on the street, not on v1's roof (v1 is freed only at frame end)
-		var lift2: float = v2.global_position.y - Terrain.height(v2.global_position.x, v2.global_position.z) if v2 else INF
+		var lift2: float = v2.global_position.y - Terrain.ground(v2.global_position.x, v2.global_position.z) if v2 else INF
 		var ok_spawn: bool = v2 != null and not is_instance_valid(v1) and found.get("node") == v2 and absf(lift2) < 1.0
 		print("TEST hooks spawn_mission_vehicle %s at %s, %.2f m above the ground (found %s)" % ["PASS" if ok_spawn else "FAIL", v2.global_position if v2 else Vector3.ZERO, lift2, found.get("kind", "nothing")])
 		var ok_bad := spawn_mission_vehicle("x", "bus", p0, 0.0) == null
@@ -3330,7 +3544,7 @@ func _spawn_at(p: Vector2) -> void:
 	_release_stream_hold()
 	traffic.clear()
 	_reset_world_people()
-	spawn_point = Vector3(p.x, Terrain.height(p.x, p.y), p.y)
+	spawn_point = Vector3(p.x, Terrain.ground(p.x, p.y), p.y)
 	car.freeze = true
 	car.global_position = spawn_point + Vector3.UP * 0.6
 	waiting_spawn = true
@@ -3642,7 +3856,7 @@ func _turning_test() -> void:
 		for mode in ["forward", "reverse"]:
 			car.freeze = false
 			car.auto_input = true
-			car.place(Vector3(c.x, Terrain.height(c.x, c.y) + 1.6, c.y - 12.0), Vector3(0.9086, 0, 0.4175))
+			car.place(Vector3(c.x, Terrain.ground(c.x, c.y) + 1.6, c.y - 12.0), Vector3(0.9086, 0, 0.4175))
 			car.steer_in = 0.0
 			car.throttle_in = 0.0
 			car.brake_in = 0.0
@@ -3694,7 +3908,7 @@ func _onfoot_test() -> void:
 	await get_tree().create_timer(1.0).timeout
 	await _shot("onfoot_3_stopped")
 	var p1 := player.global_position
-	var ground := Terrain.height(p1.x, p1.z)
+	var ground := Terrain.ground(p1.x, p1.z)
 	var moved := Vector2(p1.x - p0.x, p1.z - p0.z).length()
 	var ok: bool = car_entry.camera_on_foot() and moved > 1.0 and p1.y > ground - 1.0 and p1.y < ground + 4.0
 	print("TEST onfoot %s on_foot=%s moved=%.2f m height above terrain=%.2f m" % ["PASS" if ok else "FAIL", car_entry.camera_on_foot(), moved, p1.y - ground])
@@ -3728,7 +3942,7 @@ func _shot_list(path: String) -> void:
 		await _spawn_at(q)
 		await _await_models()
 		await get_tree().create_timer(1.0).timeout
-		var gy := Terrain.height(q.x, q.y)
+		var gy := Terrain.ground(q.x, q.y)
 		var target := Vector3(q.x, gy + float(opt.get("ty", 4.0)), q.y)
 		var game_cam := false
 		var extra: Array = []          # nodes made for this picture, freed after it
@@ -3736,7 +3950,7 @@ func _shot_list(path: String) -> void:
 			var iid := str(opt.inside)
 			var pr: Dictionary = (Interiors.DEFS[iid].portals as Dictionary)
 			var door: Vector2 = pr[pr.keys()[0]].out
-			car_entry.start_on_foot(Vector3(door.x, Terrain.height(door.x, door.y), door.y), 0.0)
+			car_entry.start_on_foot(Vector3(door.x, Terrain.ground(door.x, door.y), door.y), 0.0)
 			var t0 := Time.get_ticks_msec()
 			while not interiors.is_built(iid) and Time.get_ticks_msec() - t0 < 20000:
 				await get_tree().process_frame
@@ -3876,7 +4090,7 @@ func _landmark_shots() -> void:
 func _visit(label: String, at: Vector3, shot: String) -> void:
 	traffic.clear()
 	_reset_world_people()
-	at.y += Terrain.height(at.x, at.z)   # heights given above the ground
+	at.y += Terrain.ground(at.x, at.z)   # heights given above the ground
 	spawn_point = at
 	cam_mode = 0
 	car.freeze = true
@@ -3904,7 +4118,7 @@ func _visit(label: String, at: Vector3, shot: String) -> void:
 		var cp := car.global_position
 		set_process(false)
 		cam.global_position = cp + Vector3(-70, 0.0, 50)
-		cam.global_position.y = maxf(Terrain.height(cam.global_position.x, cam.global_position.z), water_level) + 3.0
+		cam.global_position.y = maxf(Terrain.ground(cam.global_position.x, cam.global_position.z), water_level) + 3.0
 		cam.look_at(cp + Vector3(0, -4, 0))
 		await get_tree().create_timer(0.3).timeout
 		await _shot(shot + "_side")
@@ -3991,9 +4205,44 @@ func _check_stream_edge() -> void:
 		traffic.set_physics_process(false)
 		_message("Loading road…")
 
+## The car left behind (the player on foot or in a boat) must not fall through the map when the tiles under it unload:
+## it is frozen while any of them is away and let go on the ground once they are back.
+func _hold_parked_car() -> void:
+	if car == null or not playing or waiting_spawn or aerial or streaming_hold:
+		return
+	if not car.ground_hold and car_entry.driving() and not car_entry.in_boat():
+		return
+	var p := car.global_position
+	for x in [-3.0, 3.0]:
+		for z in [-3.0, 3.0]:
+			var key := "%d_%d" % [floori((p.x + x) / TILE), floori((p.z + z) / TILE)]
+			if index.has(key) and tiles.get(key, {}).get("state", "") != "ready":
+				car.hold_for_ground()
+				return
+	if car.ground_hold:
+		car.wake_on_ground(jobs == 0 and model_jobs == 0)
+	else:
+		car.note_ground()
+
+
+## Is height y up on the ground over a tunnel, not down in it? u, v: the ends of the cutting or tunnel piece asked about, c: the
+## nearest point of its middle line. False for an open cutting, where no ground is drawn over the road; but the round end of its
+## band reaches over the tunnel that begins there.
+func _over_tunnel(tubes: PackedFloat32Array, u: Vector2, v: Vector2, c: Vector2, y: float) -> bool:
+	var at_end := c.distance_squared_to(u) < 1e-4 or c.distance_squared_to(v) < 1e-4
+	for o in range(0, tubes.size(), 7):      # (ax az bx bz half ha hb)
+		var a := Vector2(tubes[o], tubes[o + 1])
+		var b := Vector2(tubes[o + 2], tubes[o + 3])
+		if (a == u and b == v) or (at_end and (c.distance_squared_to(a) < 0.0025 or c.distance_squared_to(b) < 0.0025)):
+			return y > lerpf(tubes[o + 5], tubes[o + 6], clampf(a.distance_to(c) / maxf(a.distance_to(b), 0.001), 0.0, 1.0)) + OVER_TUNNEL
+	return false
+const OVER_TUNNEL := 3.0      # m over the lane: Works.structure() makes a tunnel only where the ground lies more than that over it
+
+
 func _physics_process(_dt: float) -> void:
 	if perf_ms > 0.0: _pf_mark("(before)", true)
 	_rs_flush("rs queue")
+	_hold_parked_car()
 	_lap_t = Time.get_ticks_usec()
 	if car!=null and playing and not waiting_spawn and not aerial and (not car.freeze or streaming_hold) and car_entry.driving() and not car_entry.in_boat():
 		_check_stream_edge()
@@ -4012,7 +4261,7 @@ func _physics_process(_dt: float) -> void:
 			var b: PackedFloat32Array = t.below
 			for i in range(0, b.size(), 5):
 				var c := Geometry2D.get_closest_point_to_segment(q, Vector2(b[i], b[i + 1]), Vector2(b[i + 2], b[i + 3]))
-				if q.distance_to(c) < b[i + 4]:
+				if q.distance_to(c) < b[i + 4] and not _over_tunnel(t.tubes, Vector2(b[i], b[i + 1]), Vector2(b[i + 2], b[i + 3]), c, p.y):
 					inside = true
 					break
 			if inside:
@@ -4095,6 +4344,10 @@ class KeyCatcher extends Node:
 		main._catch_input(e)
 
 
+const EXIT_ASK := "Exit without saving?"
+var exit_btn: Button
+
+
 func _build_overlays(layer: CanvasLayer) -> void:
 	layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	var kc := KeyCatcher.new()
@@ -4106,10 +4359,12 @@ func _build_overlays(layer: CanvasLayer) -> void:
 	pause_menu = _overlay(layer)
 	var pv := _overlay_box(pause_menu, 420)
 	pv.add_child(_label("Paused", 40, paint))
-	for item in [["Resume", _resume], ["Save game", _save_game], ["Settings", _open_settings.bind(true)], ["Back to the start menu", _quit_to_menu]]:
+	for item in [["Resume", _resume], ["Save game", _save_game], ["Settings", _open_settings.bind(true)], ["Back to the start menu", _quit_to_menu], ["Exit game", _exit_pressed]]:
 		var b := _menu_button(item[0], paint)
 		b.pressed.connect(item[1])
 		pv.add_child(b)
+		if item[0] == "Exit game":
+			exit_btn = b
 	# settings screen
 	settings_panel = _overlay(layer)
 	var sv := _overlay_box(settings_panel, 820)
@@ -4312,13 +4567,39 @@ static func credits_bbcode(md: String) -> String:
 	return "\n".join(out)
 
 
+var _focus_back: Control = null      # what had the focus when settings or credits opened
+var _focus_quiet := false
+
+
+## A menu that opens gives its first button the focus (back: the button the player left it by), without the tick, so
+## that arrows, Tab and gamepad work at once. A key held from play presses nothing: buttons want a new press.
+func _menu_focus(root: Control, back := false) -> void:
+	var to: Control = null
+	if back and is_instance_valid(_focus_back) and root.is_ancestor_of(_focus_back) and _focus_back.is_visible_in_tree():
+		to = _focus_back
+	else:
+		for b in root.find_children("", "BaseButton", true, false):
+			if (b as Control).is_visible_in_tree():
+				to = b
+				break
+	if to != null:
+		_focus_quiet = true
+		to.grab_focus()
+		_focus_quiet = false
+
+
 func _open_credits() -> void:
+	_focus_back = get_viewport().gui_get_focus_owner()
+	menu.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED      # the arrows stay off the menu underneath
 	credits_panel.visible = true
+	_menu_focus(credits_panel)
 
 
 func _close_credits() -> void:
 	credits_panel.visible = false
 	_ui_sound("back")
+	menu.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+	_menu_focus(menu, true)
 
 
 func _overlay(layer: CanvasLayer) -> Control:
@@ -4425,7 +4706,9 @@ func _pause() -> void:
 	orbit_held = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = true
+	exit_btn.text = "Exit game"
 	pause_menu.visible = true
+	_menu_focus(pause_menu)
 
 
 func _resume() -> void:
@@ -4438,6 +4721,20 @@ func _resume() -> void:
 		player.capture_mouse(true)
 
 
+## Pause menu: the first press asks, the second one leaves, so that a slip does not lose unsaved progress.
+func _exit_pressed() -> void:
+	if exit_btn.text == EXIT_ASK:
+		_exit_game()
+	else:
+		exit_btn.text = EXIT_ASK
+
+
+## Leave as the close button of the window does: everything that listens for it saves first (scripts/missions.gd).
+func _exit_game() -> void:
+	get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
+	get_tree().quit()
+
+
 func _quit_to_menu() -> void:
 	_resume()
 	_show_menu()
@@ -4446,16 +4743,21 @@ func _quit_to_menu() -> void:
 func _open_settings(from_pause := false) -> void:
 	_settings_from_pause = from_pause
 	_refresh_keys()
+	_focus_back = get_viewport().gui_get_focus_owner()
+	menu.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
 	pause_menu.visible = false
 	settings_panel.visible = true
+	_menu_focus(settings_panel)
 
 
 func _close_settings() -> void:
 	_ui_sound("back")
 	rebinding = ""
 	settings_panel.visible = false
+	menu.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
 	if _settings_from_pause:
 		pause_menu.visible = true
+	_menu_focus(pause_menu if _settings_from_pause else menu, true)
 
 
 ## Window mode, size and v-sync from the settings file.
@@ -4506,6 +4808,7 @@ func _setup_story() -> void:
 	weapons.player_hit.connect(func(_d: float, hp: float) -> void: _message("You're hit! Health %d" % ceili(hp)))
 	wanted.cleared.connect(func() -> void: weapons.heal_player())
 	missions = Missions.new(); missions.name = "Missions"; add_child(missions); missions.setup(self)
+	unstick = Unstick.new(); unstick.name = "Unstick"; add_child(unstick); unstick.setup(self)
 	garage = Garage.new(); garage.name = "Garage"; add_child(garage); garage.setup(self)
 	if police_armed: police_armed.hook_garage(garage)
 	# after the lock-up, so that Esc reaches the tuning bay before the lock-up's menu under it
@@ -4605,7 +4908,7 @@ func _ui_sound(kind: String) -> void:
 
 
 func _ui_focus_sound() -> void:
-	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+	if not _focus_quiet and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_ui_sound("select")
 
 
@@ -5087,7 +5390,7 @@ func _street_furniture(res: Dictionary) -> Node3D:
 			var sgn := 1.0 if (count % 2 == 0 or model == "bus_shelter") else -1.0
 			var q := a.lerp(b, t) + left * sgn * off
 			var y := lerpf(segs[o + 5], segs[o + 6], t) + 0.12
-			if _prop_clear(q, ri, segs, roads, grid) and absf(y - Terrain.height(q.x, q.y)) < 2.5:
+			if LmSvHooFronts.prop_ok(q) and _prop_clear(q, ri, segs, roads, grid) and absf(y - Terrain.height(q.x, q.y)) < 2.5:
 				var face := -left * sgn            # the working face (+Z) looks at the road
 				var xf := Transform3D(Basis(Vector3.UP, atan2(face.x, face.y)), Vector3(q.x, y, q.y))
 				_prop_add(out, model, xf)
@@ -5111,7 +5414,7 @@ func _street_furniture(res: Dictionary) -> Node3D:
 		var island := r - float(rg[3]) * 0.5 - 1.0
 		if r < 9.0 or r > 45.0 or spread > r * 0.3 or island < 2.5:
 			continue
-		var y := Terrain.height(c.x, c.y)
+		var y := Terrain.ground(c.x, c.y)
 		for k in 4:
 			var dir := Vector2.from_angle(k * PI * 0.5 + 0.4)
 			var q := c + dir * island

@@ -277,7 +277,7 @@ func _first_portal(id: String) -> String:
 
 ## Ground height at an outside point: a physics ray when the world there is loaded, else the LIDAR terrain.
 func _ground(x: float, z: float) -> float:
-	var t := Terrain.height(x, z)
+	var t := Terrain.ground(x, z)
 	var w := _world()
 	if w != null:
 		var q := PhysicsRayQueryParameters3D.create(Vector3(x, t + 6.0, z), Vector3(x, t - 6.0, z), Layers.SOLID)
@@ -324,7 +324,7 @@ func _door_y(id: String, portal: String) -> float:
 	if _out_ground.has(key):
 		return float(_out_ground[key])
 	var o: Vector2 = DEFS[id].portals[portal].out
-	return Terrain.height(o.x, o.y)
+	return Terrain.ground(o.x, o.y)
 
 
 # ------------------------------------------------------------------------------------------- markers
@@ -776,7 +776,7 @@ func _build_outside() -> void:
 		for pn in DEFS[id].portals:
 			var p: Dictionary = DEFS[id].portals[pn]
 			var o: Vector2 = p.out
-			var y := Terrain.height(o.x, o.y)
+			var y := Terrain.ground(o.x, o.y)
 			var key := id + "/" + String(pn)
 			_out_ground[key] = y
 			if interact != null and not _out_prompts.has(key):
@@ -913,7 +913,7 @@ static func _front_ground(p: Dictionary, half: float, wall: float, out := 0.0) -
 	for i in 13:
 		for j in 5:
 			var q := o + right * lerpf(x0, x1, i / 12.0) - dir * lerpf(wall, z1, j / 4.0)
-			best = maxf(best, Terrain.height(q.x, q.y))
+			best = maxf(best, Terrain.ground(q.x, q.y))
 	return best + 0.03
 
 
