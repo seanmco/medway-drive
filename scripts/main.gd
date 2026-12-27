@@ -48,6 +48,8 @@ const Shop = preload("res://scripts/shop.gd")
 const Warmup = preload("res://scripts/warmup.gd")
 const Unstick = preload("res://scripts/unstick.gd")
 const PlaySettings = preload("res://scripts/play_settings.gd")
+const Stats = preload("res://scripts/stats.gd")
+const FrameLimit = preload("res://scripts/frame_limit.gd")
 const Menu = preload("res://scripts/menu.gd")
 const LoadScreen = preload("res://scripts/menu_loading.gd")
 ## Medway Drive: streams 1 km map tiles around the car, builds them on worker threads,
@@ -139,7 +141,7 @@ var place_lbl: Label
 var msg_lbl: Label
 var load_screen: Control           # scripts/menu_loading.gd
 var load_bar: ProgressBar
-var fps_lbl: Label
+var stats: Control                 # scripts/stats.gd: frames a second and the like, in the corner
 var minimap: Control
 var big_map: Control = null
 var nav: Nav = null
@@ -2249,7 +2251,8 @@ var _auto_done := false
 func _auto_quality() -> void:
 	if aerial or autotest or _auto_done or quality == 0 or waiting_spawn:
 		return
-	_slow_t = _slow_t + 0.1 if Engine.get_frames_per_second() < 38 else maxf(0.0, _slow_t - 0.05)
+	# (few frames because of a limit are not a reason for simpler graphics)
+	_slow_t = _slow_t + 0.1 if Engine.get_frames_per_second() < FrameLimit.too_few(38.0) and not play_settings.limits.background else maxf(0.0, _slow_t - 0.05)
 	if _slow_t > 6.0:
 		_auto_done = true
 		quality -= 1
@@ -2848,9 +2851,9 @@ func _setup_ui() -> void:
 	msg_lbl.offset_top = 90
 	msg_lbl.visible = false
 	hud.add_child(msg_lbl)
-	fps_lbl = _label("", 14, Color(1, 1, 1, 0.7))
-	fps_lbl.position = Vector2(22, 58)
-	hud.add_child(fps_lbl)
+	stats = Stats.new()
+	hud.add_child(stats)
+	stats.setup(self)
 
 	nav_box = PanelContainer.new()
 	nav_box.add_theme_stylebox_override("panel", _box(Color(0.08, 0.3, 0.6, 0.92), Color.WHITE, 2, 10))
@@ -2933,7 +2936,7 @@ func _update_hud() -> void:
 		if t.state == "loading":
 			loading += 1
 	_auto_quality()
-	fps_lbl.text = "%d fps%s" % [Engine.get_frames_per_second(), ("  ·  building %d tiles" % loading) if loading > 0 else ""]
+	stats.building = loading
 	minimap.queue_redraw()
 	if _mm_overlay:
 		_mm_overlay.queue_redraw()

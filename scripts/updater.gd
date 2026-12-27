@@ -59,6 +59,8 @@ func _on_manifest(result: int, code: int, _h: PackedStringArray, body: PackedByt
 	_http.request_completed.connect(_on_pack)
 	_http.download_file = DIR + "/download.tmp"
 	_http.timeout = 0.0
+	# one piece is fetched in every frame: at the usual 64 KB a frame limit would hold the download back
+	_http.download_chunk_size = 1 << 20
 	_say("Version %s · downloading version %s…" % [current, m.version])
 	if _http.request(str(m.pck)) != OK:
 		_say("Version %s · download failed" % current)

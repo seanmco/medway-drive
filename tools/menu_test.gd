@@ -160,9 +160,11 @@ func _run() -> void:
 		reach(w + " story")
 		m.open_start()
 		m.show_screen("settings")
-		for t in 5:
+		for t in m.Rows.TABS.size():
 			m._open_tab(t)
 			await fits(w + " settings %d" % t)
+			if m.Rows.TABS[t] == "Display":
+				ok((m._parts.rows as Control).get_global_rect().grow(1).encloses(m._parts["row_%d" % (m._rows.size() - 1)].get_global_rect()), w + ": Display shows Back to standard without scrolling")
 			for r in m._rows.size():
 				if m._rows[r].type == "head": continue
 				m._parts["row_%d" % r].grab_focus()
@@ -252,7 +254,7 @@ func _keys() -> void:
 	ok(int(m._rows[1].get.call()) == 3 or int(m._rows[1].get.call()) == 1, "click on a choice's arrow")
 	await key(KEY_ESCAPE)
 	# keys: a new one, and one that is taken
-	await click("tab_3")
+	await click("tab_%d" % m.Rows.TABS.find("Controls"))
 	for r in m._rows.size():
 		if m._rows[r].id == "accelerate": m._parts["row_%d" % r].grab_focus()
 	await key(KEY_ENTER)

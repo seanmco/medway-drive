@@ -9,8 +9,9 @@ const Controls = preload("res://scripts/controls.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const PlaySettings = preload("res://scripts/play_settings.gd")
 const Look = preload("res://scripts/menu_look.gd")
+const Stats = preload("res://scripts/stats.gd")
 
-const TABS := ["Display", "Sound", "Gameplay", "Controls", "Accessibility"]
+const TABS := ["Display", "Sound", "Gameplay", "Stats", "Controls", "Accessibility"]
 const SIZES := ["1280x720", "1600x900", "1920x1080", "2560x1440", "3840x2160"]
 const LIMITS := [0, 30, 60, 90, 120, 144]
 const DAYS := [12.0, 24.0, 48.0, 96.0, 0.0]
@@ -54,6 +55,16 @@ static func rows(tab: String, game: Node, menu: Node) -> Array:
 				return _choice(id, text, help, options, 0, func() -> int: return int(_of("graphics", id, 0)), func(i: int) -> void:
 					Settings.set_value("graphics", id, i)
 					game._apply_quality())
+			var limit := func(id: String, text: String, help: String) -> Dictionary:
+				var std: int = PlaySettings.FrameLimit.LIMITS[id]
+				var list := LIMITS.duplicate()
+				if not PlaySettings.FrameLimit._of(id) in list:        # typed into the file by hand
+					list.append(PlaySettings.FrameLimit._of(id))
+					list.sort()
+				return _choice(id, text, help, list.map(func(n) -> String: return "None" if n == 0 else str(n)), list.find(std),
+					func() -> int: return maxi(0, list.find(PlaySettings.FrameLimit._of(id))), func(i: int) -> void:
+						Settings.set_value("graphics", id, list[i])
+						apply(game))
 			return [
 				_choice("mode", "Display mode", "A window, or the whole screen. After a change you have 15 seconds to keep it.", ["In a window", "Full screen", "Exclusive full screen"], 0,
 					func() -> int: return int(Settings.get_value("display", "mode")), func(i: int) -> void: menu.change_display("mode", i)),
@@ -63,10 +74,9 @@ static func rows(tab: String, game: Node, menu: Node) -> Array:
 					func(on: bool) -> void:
 						Settings.set_value("display", "vsync", on)
 						DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if on else DisplayServer.VSYNC_DISABLED)),
-				_choice("fps_limit", "Frame limit", "The most frames a second. A limit keeps a laptop cooler and quieter.", LIMITS.map(func(n) -> String: return "None" if n == 0 else str(n)), 0,
-					func() -> int: return maxi(0, LIMITS.find(int(_of("graphics", "fps_limit", 0)))), func(i: int) -> void:
-						Settings.set_value("graphics", "fps_limit", LIMITS[i])
-						apply(game)),
+				limit.call("fps_limit", "Frame limit", "The most frames a second. A limit keeps a laptop cooler and quieter."),
+				limit.call("menu_limit", "Limit in menus", "The most frames a second in the start menu and the pause menu. Driving is not affected."),
+				limit.call("back_limit", "Limit in the background", "The most frames a second while another window is in front."),
 				_slider("brightness", "Brightness", "Makes the whole game lighter or darker.", 0.7, 1.4, 0.05, 1.0, func() -> float: return float(_of("graphics", "brightness", 1.0)),
 					func(v: float) -> void:
 						Settings.set_value("graphics", "brightness", v)
@@ -82,9 +92,6 @@ static func rows(tab: String, game: Node, menu: Node) -> Array:
 				gfx.call("scale", "Resolution scale", "Draws the town smaller and sharpens it. The quickest way to more frames.", ["As the preset", "50%", "67%", "80%", "100%"]),
 				gfx.call("traffic", "Traffic", "How many cars are on the roads. Costs the processor, not the graphics card.", ["As the preset", "Few", "More", "Most"]),
 				_play("trees", "Trees", "How far away trees keep their leaves, and how far off they are drawn at all.", ["Nearer", "Standard", "Further"], game),
-				_flag("show_fps", "Show the frame rate", "A small counter in the corner while you play.", true, func() -> bool: return bool(_of("graphics", "show_fps", true)), func(on: bool) -> void:
-					Settings.set_value("graphics", "show_fps", on)
-					apply(game)),
 			]
 		"Sound":
 			var out := []
@@ -123,6 +130,10 @@ static func rows(tab: String, game: Node, menu: Node) -> Array:
 				_play("driving_help", "Driving help", "How much the car keeps itself from sliding and spinning. Less lets the tail out.", ["Less", "Standard", "More"], game),
 				_play("manual", "Gears", "Change gear yourself with X and Z (see Controls). For a gamepad, choose two buttons there first.", ["Automatic", "I change gear"], game),
 			]
+		"Stats":
+			return Stats.STATS.keys().map(func(id: String) -> Dictionary:
+				var s: Array = Stats.STATS[id]
+				return _choice("stat_" + id, s[2], s[3], Stats.MODES, Stats.STANDARD[id], func() -> int: return Stats.read(id), func(i: int) -> void: game.stats.put(id, i)))
 		"Controls":
 			var out := [
 				_slider("deadzone", "Gamepad stick dead zone", "Raise it if the car pulls to one side with the stick let go.", 0.02, 0.4, 0.01, 0.12, func() -> float: return float(Settings.get_value("controls", "deadzone")),

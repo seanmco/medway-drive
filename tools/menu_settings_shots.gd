@@ -80,7 +80,7 @@ func _tabs(tag: String) -> void:
 		m._open_tab(i)
 		m._enter_rows()
 		await shot("tab_%d%s" % [i, tag])
-		if i == 3:
+		if m.Rows.TABS[i] == "Controls":
 			m.rebinding = "horn"
 			m._new_input(["b", JOY_BUTTON_X], "X")
 			await shot("ask_button" + tag)

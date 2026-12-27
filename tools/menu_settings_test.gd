@@ -572,8 +572,8 @@ func _older_rows() -> void:
 	ok(Engine.max_fps == 90, "frame limit")
 	put("fps_limit", 0)
 	ok(Engine.max_fps == 0, "no frame limit")
-	put("show_fps", 0)
-	ok(not g.fps_lbl.visible, "frame rate hidden")
+	put("stat_fps", 0)
+	ok(not g.stats.visible, "frame rate hidden")
 	for t in [["shadows", 1, func() -> bool: return near(g.sun.directional_shadow_max_distance, 110.0)], ["view", 1, func() -> bool: return near(g.load_r, 1350.0 * 0.75) and near(g.cam.far, 1350.0 * 0.75 + 200.0)],
 			["reflections", 1, func() -> bool: return not g.env.ssr_enabled], ["scale", 1, func() -> bool: return near(root.scaling_3d_scale, 0.5)], ["preset", 0, func() -> bool: return g.quality == 0 and near(root.scaling_3d_scale, 0.5) and not g.env.ssr_enabled]]:
 		put(t[0], t[1])

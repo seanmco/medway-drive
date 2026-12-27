@@ -657,7 +657,8 @@ func _process(dt: float) -> void:
 	_town_drawn()
 	if mode == "start" and view.ready_now and screen != "car" and not _keep_still:
 		_live_frames += 1
-		_slow = _slow + dt if dt > 1.0 / 24.0 and (Engine.max_fps == 0 or Engine.max_fps > 29) else maxf(0.0, _slow - dt)
+		# (a limit is not a slow computer, and neither is one that has another window in front)
+		if not game.play_settings.limits.background: _slow = _slow + dt if dt > 1.0 / Rows.PlaySettings.FrameLimit.too_few(24.0) else maxf(0.0, _slow - dt)
 		_keep_still = _slow > 5.0
 	if _live_frames > 12: back_still.modulate.a = move_toward(back_still.modulate.a, 1.0 if _keep_still else 0.0, minf(dt, 0.05) * 0.7)
 	back_still.visible = mode == "start" and back_still.modulate.a > 0.0 and screen != "car"
@@ -1071,7 +1072,7 @@ func _build_rows() -> void:
 	sc.follow_focus = true
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	put(sc, x, 88, w, 88)
-	sc.size.y = floorf((Look.px(_dh) - Look.px(88 + 88)) / float(Look.px(46))) * Look.px(46)      # whole rows only
+	sc.size.y = floorf((Look.px(_dh) - Look.px(88 + 70)) / float(Look.px(46))) * Look.px(46)      # whole rows only
 	_parts["rows"] = sc
 	_style_bar(sc.get_v_scroll_bar())
 	var keys: bool = Rows.TABS[_tab] == "Controls"
@@ -1103,7 +1104,7 @@ func _build_rows() -> void:
 	for id in ids: link(id, "left", "tab_%d" % _tab)
 	for k in Rows.TABS.size(): link("tab_%d" % k, "right", "row_0")
 	link("done", "right", "row_0")
-	if focused() == null or focused().kind != "row": _parts.help.text = {"Controls": "Every key, with the gamepad's button beside it."}.get(Rows.TABS[_tab], "")
+	if focused() == null or focused().kind != "row": _parts.help.text = {"Controls": "Every key, with the gamepad's button beside it.", "Stats": "Numbers and lines in the corner while you play. What is off costs nothing."}.get(Rows.TABS[_tab], "")
 
 
 func _style_bar(bar: VScrollBar) -> void:

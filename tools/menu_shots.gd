@@ -96,7 +96,7 @@ func _run() -> void:
 	if want.call("settings"):
 		m.open_start()
 		m.show_screen("settings")
-		for i in 5:
+		for i in m.Rows.TABS.size():
 			m._open_tab(i)
 			if i == 0: m._parts["row_5"].grab_focus()
 			else: m._enter_rows()

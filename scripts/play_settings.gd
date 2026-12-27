@@ -10,6 +10,7 @@ extends Node
 ## main.gd: PlaySettings.after_quality(self) at the end of _apply_quality(), and one node made at the end of _ready().
 
 const Settings = preload("res://scripts/settings.gd")
+const FrameLimit = preload("res://scripts/frame_limit.gd")
 
 ## name -> [section, key, standard value]
 const ALL := {
@@ -59,12 +60,12 @@ const TEXT_K := [1.0, 1.2, 1.45, 1.8]
 const MENU_TEXT_K := [1.0, 1.1, 1.18, 1.25]
 const AA := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X]
 
-static var _limited := false        # Engine.max_fps was set here (a limit from the command line is left alone)
 static var _ui_k := 1.0             # how much larger than drawn the words and gauges are now
 static var _sprint_on := false
 static var _aim_on := false
 
 var game: Node = null
+var limits: Node = null              # scripts/frame_limit.gd
 var _filter: CanvasLayer = null
 var _trauma := 0.0                  # 0..1: how hard the last knock was, dying away
 var _was_v := Vector3.ZERO
@@ -214,11 +215,9 @@ static func after_quality(g: Node) -> void:
 		vp.scaling_3d_scale = k
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if k < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
 	if _pick("traffic") > 0 and g.traffic: g.traffic.max_cars = [0, 12, 45, 70][clampi(_pick("traffic"), 0, 3)]
-	var most := _pick("fps_limit")
-	if most > 0 or _limited: Engine.max_fps = maxi(most, 0)
-	_limited = most > 0
+	var me: Node = g.get("play_settings")
+	if me != null and me.limits != null: me.limits.reload()
 	g.env.adjustment_brightness = clampf(float(Settings.read("graphics", "brightness", 1.0)), 0.5, 2.0)
-	if g.fps_lbl: g.fps_lbl.visible = bool(Settings.read("graphics", "show_fps", true))
 
 
 ## [mesh, from, to] for the full trees and the simple crowns, as main.gd builds a tile.
@@ -250,6 +249,10 @@ func setup(g: Node) -> void:
 	game = g
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	load_all()
+	limits = FrameLimit.new()
+	limits.name = "FrameLimit"
+	add_child(limits)
+	limits.setup(g)
 	get_window().size_changed.connect(_fit_text)
 	if game.weapons:
 		game.weapons.shot.connect(func(who: Node, _a: Vector3, _b: Vector3) -> void: if who == game.player: buzz(0.25, 0.45, 0.12))

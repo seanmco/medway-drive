@@ -190,7 +190,7 @@ func _waiting_key() -> void:
 	for t in ["tab", "row", "nothing"]:
 		m.open_start()
 		m.show_screen("settings")
-		await click("tab_3")
+		await click("tab_%d" % m.Rows.TABS.find("Controls"))
 		var r := _row_of("accelerate")
 		m._parts["row_%d" % r].grab_focus()
 		await frames(3)
@@ -211,7 +211,7 @@ func _waiting_key() -> void:
 	# another key's row: that one waits then, and only that one
 	m.open_start()
 	m.show_screen("settings")
-	await click("tab_3")
+	await click("tab_%d" % m.Rows.TABS.find("Controls"))
 	var a := _row_of("accelerate")
 	m._parts["row_%d" % a].grab_focus()
 	await frames(3)
@@ -439,7 +439,7 @@ func _pausing() -> void:
 	ok(m.screen == "pause" and ps._filter.visible, "and while paused")
 	ok(not g.hud.visible or not (g.hud.get_parent() as CanvasLayer).visible, "the gauges are put away as before")
 	await click("settings")
-	m._open_tab(4)
+	m._open_tab(m.Rows.TABS.find("Accessibility"))
 	await frames(2)
 	ok(m.screen == "settings" and ps._filter.visible, "and on the settings page")
 	await _pass(0.6)

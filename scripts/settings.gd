@@ -57,9 +57,11 @@ static func fits(v: Variant, def: Variant) -> bool:
 
 ## What a number may be, by "section/key"; every volume is 0 to 1.
 const RANGES := {"graphics/preset": [0, 3], "story/subtitle_size": [0, 2], "controls/deadzone": [0.0, 0.9], "display/mode": [0, 2],
-	"world/day_minutes": [0.0, 1440.0], "world/start_hour": [0.0, 24.0]}
+	"world/day_minutes": [0.0, 1440.0], "world/start_hour": [0.0, 24.0],
+	"graphics/menu_limit": [0, 1000], "graphics/back_limit": [0, 1000],
+	"stats/fps": [0, 3], "stats/frame": [0, 3], "stats/low": [0, 3], "stats/cpu": [0, 3], "stats/gpu": [0, 3], "stats/mem": [0, 3], "stats/vmem": [0, 3]}
 ## Kept in the file without a standard value above, and read straight from it by the modules they belong to.
-const LOOSE := {"world": {"pedestrians": 1.0, "blood": true}, "gameplay": {"reduce_flashes": false}}
+const LOOSE := {"graphics": {"menu_limit": 60, "back_limit": 30}, "stats": {"fps": 1, "frame": 0, "low": 0, "cpu": 0, "gpu": 0, "mem": 0, "vmem": 0}, "world": {"pedestrians": 1.0, "blood": true}, "gameplay": {"reduce_flashes": false}}
 
 
 ## Is what the file says under this key something the game can work with?
@@ -90,6 +92,9 @@ static func _upgrade(had_file: bool) -> void:
 	# 2.3.0 split the town sounds off the Ambience volume: Places starts at the player's own Ambience level
 	if had_file and _cfg.has_section_key("sound", "Ambience") and not _cfg.has_section_key("sound", "Places"):
 		_cfg.set_value("sound", "Places", _cfg.get_value("sound", "Ambience"))
+	# 2.3.1 made "Show the frame rate" one of the stats: off stays off (the old key stays for an older release)
+	if _cfg.has_section_key("graphics", "show_fps") and not _cfg.has_section_key("stats", "fps") and fits(_cfg.get_value("graphics", "show_fps"), true):
+		_cfg.set_value("stats", "fps", int(bool(_cfg.get_value("graphics", "show_fps"))))
 	for section in DEFAULTS:
 		for key in DEFAULTS[section]:
 			if not _cfg.has_section_key(section, key) or not _sound(section, key, DEFAULTS[section][key]):
