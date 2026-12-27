@@ -101,6 +101,7 @@ extends RefCounted
 ##   TileBuilder.build's pending_buildings; tag "_g" (ground, decimetres) is used for the base height when present.
 ## ---------------------------------------------------------------------------------------------------------
 
+const MeshArrays := preload("res://scripts/mesh_arrays.gd")
 const TAGS: Array[String] = ["house", "terrace", "semidetached_house"]
 
 ## Model sizes in metres, local space after glTF import: x along the street (centred), front wall at z = 0,
@@ -185,7 +186,9 @@ static func _load() -> void:
 				if key != "":
 					mesh.surface_set_material(s, LmChatham._m(key))
 		_mesh[nm] = mesh
-		_bare[nm] = _trim(mesh, xf)
+		var file := String(md["file"]).get_basename()
+		_bare[nm] = _trim(mesh, xf, MeshArrays.of(file, 0, mi.mesh))
+		MeshArrays.done(file)
 		_xf[nm] = xf
 		_far[nm] = _stand_in(md)
 		inst.free()
@@ -193,10 +196,10 @@ static func _load() -> void:
 
 ## A copy of a model without its front garden: every triangle reaching more than TRIM_Z in front of the
 ## front wall (z > TRIM_Z in model space) is left out; bays, steps and porches stay. Same materials.
-static func _trim(mesh: Mesh, xf: Transform3D) -> ArrayMesh:
+static func _trim(mesh: Mesh, xf: Transform3D, arrays: Array) -> ArrayMesh:
 	var out := ArrayMesh.new()
 	for s in mesh.get_surface_count():
-		var arr := mesh.surface_get_arrays(s)
+		var arr: Array = arrays[s]
 		var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
 		if idx.is_empty():

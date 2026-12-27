@@ -8,6 +8,7 @@ extends Control
 ## also offers screen_markers() for any other overlay.
 
 const Settings = preload("res://scripts/settings.gd")
+const PlaySettings = preload("res://scripts/play_settings.gd")
 
 const GOLD := Color(1.0, 0.82, 0.25)
 const SPEAKER_COLS := {"Mags": "#7fdc8f", "Kit": "#6ec3ff", "Dispatch": "#ffd23f", "Passenger": "#f0f0f0", "Sam": "#ff9b6b"}
@@ -196,7 +197,7 @@ func refresh_sub() -> void:
 	var col: String = eng.speaker_colour(who)          # the cast colour, as the director and the phone use
 	if col == "":
 		col = SPEAKER_COLS.get(who, "#ffd23f")
-	sub_lbl.text = "[center]%s%s[/center]" % ["" if who == "" else "[b][color=%s]%s:[/color][/b] " % [col, _esc(who)], _esc(str(s.text))]
+	sub_lbl.text = "[center]%s[/center]" % PlaySettings.on_band("%s%s" % ["" if who == "" else "[b][color=%s]%s:[/color][/b] " % [col, _esc(who)], _esc(str(s.text))])
 
 
 func toast(from: String, text: String) -> void:

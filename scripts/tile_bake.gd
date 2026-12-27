@@ -9,7 +9,7 @@ extends RefCounted
 ## One object a build, used by one worker thread.
 
 const DIR := "res://data/terrain/b_%d_%d.bin"
-const FORMAT := 2
+const FORMAT := 3
 const SCRIPTS := ["res://scripts/tile_builder.gd", "res://scripts/terrain.gd", "res://scripts/tile_bake.gd"]
 
 static var use := not ("--nobake" in OS.get_cmdline_user_args())
@@ -508,6 +508,26 @@ func note_station(h: PackedFloat32Array, i: int, j: int, p_in: Vector2, e: Vecto
 						return
 	strip.append(ASK)
 
+
+# ---- the footways' solid floor where the ground is ignored (Works.foot_floor): its triangles as they are
+
+## The buildings count too (room to stand under them), so this fits only where the house models are loaded, as in the game.
+func foot_floor(works, foot: PackedVector3Array, faces: PackedVector3Array, dg, blocks: Array) -> void:
+	if works._all.is_empty() and works.below.is_empty():
+		return
+	var over := PackedInt64Array([data["ways"], hash(foot), hash(faces), hash(dg.h), hash(dg.relaid), hash(works.colli.v), hash(works.sp),
+		hash(works._all), hash(works.below), hash(works.cuts), hash(works.cut_h), hash(works.cut_segs), works.next_lanes, hash(works.rails),
+		hash(works.soft_own), hash(works.walk_own), hash(works.track_own), works.owner_id, int(works.owner_car)])
+	for b: PackedVector3Array in blocks:
+		over.append(hash(b))
+	var key := hash(over)
+	if not rec and _same("floor", key):
+		works.colli.v.append_array(data["floor"][1])
+		return
+	var before: int = works.colli.v.size()
+	works.foot_floor(foot, faces, dg, blocks)
+	if rec:
+		data["floor"] = [key, works.colli.v.slice(before)]
 
 ## After a build that was recorded: what to write.
 func made() -> Dictionary:

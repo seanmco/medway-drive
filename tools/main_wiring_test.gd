@@ -44,12 +44,11 @@ func _run() -> void:
 		if n.get_script() == load("res://scripts/mission_ui.gd"):
 			ui = n
 	check("story_hud_fills_window", ui != null and ui.size.x > 0.0 and ui.size.is_equal_approx(g.get_viewport().get_visible_rect().size), str(ui.size) if ui != null else "none")
-	check("version", str(ProjectSettings.get_setting("application/config/version")) == "2.1.0")
+	check("version", str(ProjectSettings.get_setting("application/config/version")) == "2.3.0")
 	# the picker: every listed car but the patrol car and the 1.x hatch
 	var names := {}
-	for ob in g.menu.find_children("", "OptionButton", true, false):
-		for i in ob.item_count:
-			names[ob.get_item_text(i)] = true
+	for k in g.menus.Cars.styles():
+		names[CarModel.STYLES[k].name] = true
 	var short := []
 	for k in CarModel.STYLES:
 		var want: bool = k != "hatch" and not CarModel.STYLES[k].get("unlisted", false)
@@ -116,7 +115,7 @@ func _run() -> void:
 	g._on_player_down()
 	check("down_ends_chase", int(g.wanted.level) == 0 and float(g.weapons.player_hp) > 5.0)
 	g._show_menu()
-	check("menu", not g.playing and g.menu.visible)
+	check("menu", not g.playing and g.menu.visible and g.menus.screen == "start")
 	g.big_map.visible = true
 	g.big_map.queue_redraw()
 	for i in 3:

@@ -25,6 +25,7 @@ extends Node
 ## =========================================================================================================
 
 const Layers = preload("res://scripts/layers.gd")
+const PlaySettings = preload("res://scripts/play_settings.gd")
 
 signal flashed(site: String, mph: int, limit: int)
 signal fined(amount: int)
@@ -168,6 +169,8 @@ func flash(id: String, speed_ms: float) -> void:
 	if _event_running():
 		return                # a trial or a sprint: the picture is taken, nothing comes of it
 	var line := "Speed camera: %d in a %d" % [mph, limit]
+	if PlaySettings.kmh:       # the signs say mph: the limit is worked over with the speed
+		line = "Speed camera: %d km/h in a %d" % [roundi(speed_ms * 3.6), roundi(PlaySettings.from_mph(limit))]
 	if story:
 		var paid := _charge(FINE)
 		if paid > 0:

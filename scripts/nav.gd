@@ -23,6 +23,9 @@ var streets := []
 var _grid := {}                          # 200 m cells -> node ids
 
 const SPEEDS := [27.0, 15.0, 12.5, 9.0, 5.0]   # m/s used to cost each class
+const ACROSS := 6.0        # metres a road square to the car's heading counts as farther away
+const FOLLOW_AHEAD := 60.0 # how far along the route the car can have got since the last look
+const REJOIN := 12.0       # within this of a later part of the route, driving along it, the car has taken a short cut
 
 
 func load_all() -> void:
@@ -136,27 +139,26 @@ func route(p: Vector2, fwd: Vector2, q: Vector2) -> Dictionary:
 	var n := nodes.size()
 	var m := e_a.size()
 	var count := pts.size()
-	var s := _split(a)
-	var t := _split(b)
-	if a.e == b.e and s >= n and t >= n:
-		var forward: bool = a.k < b.k or (a.k == b.k and a.d <= b.d)
-		var first := a if forward else b
-		var last := b if forward else a
-		var part := pts.slice(first.k+1,last.k+1)
-		part.insert(0,first.point)
-		part.append(last.point)
-		_link(a.e,s if forward else t,t if forward else s,part)
+	var kept := {}      # junction -> its links before the split
+	var s: int
+	var t: int
+	if a.e == b.e:
+		var a_first: bool = a.k < b.k or (a.k == b.k and a.d <= b.d)
+		var ids := _split(a.e, [a, b] if a_first else [b, a], kept)
+		s = ids[0 if a_first else 1]
+		t = ids[1 if a_first else 0]
+	else:
+		s = _split(a.e, [a], kept)[0]
+		t = _split(b.e, [b], kept)[0]
 	var result := _search(a.point,fwd,b.point,s,t)
-	for i in range(e_a.size()-1,m-1,-1):
-		for u in [e_a[i],e_b[i]]:
-			adj[u].resize(adj[u].size()-1)
+	for u in kept:
+		adj[u] = kept[u]
 	for arr in [e_a,e_b,e_cls,e_name,e_dir,e_len,e_p0,e_pn]:
 		arr.resize(m)
 	pts.resize(count)
 	adj.resize(n)
 	nodes.resize(n)
 	return result
-
 
 func snap(p: Vector2, heading := Vector2.ZERO) -> Dictionary:
 	var best := {}
@@ -174,7 +176,10 @@ func snap(p: Vector2, heading := Vector2.ZERO) -> Dictionary:
 					if v.length_squared()<0.001: continue
 					var q := Geometry2D.get_closest_point_to_segment(p,pts[k],pts[k+1])
 					var cost := p.distance_to(q)
-					if heading.dot(v.normalized())*e_dir[e] < -0.4: cost += 5.0
+					var along := heading.dot(v.normalized())
+					if along*e_dir[e] < -0.4: cost += 5.0
+					# a road that crosses over, under or at a junction is not the one the car is on
+					cost += absf(heading.cross(v.normalized())) * ACROSS
 					if cost < score:
 						score = cost
 						best = {"e":e,"k":k,"point":q,"d":pts[k].distance_to(q)}
@@ -182,21 +187,83 @@ func snap(p: Vector2, heading := Vector2.ZERO) -> Dictionary:
 	return best
 
 
-func _split(hit: Dictionary) -> int:
-	var e: int = hit.e
-	for u in [e_a[e],e_b[e]]:
-		if nodes[u].distance_to(hit.point)<0.1: return u
-	var id := nodes.size()
-	nodes.append(hit.point)
-	adj.append(PackedInt32Array())
-	var left := pts.slice(e_p0[e],hit.k+1)
-	var right := pts.slice(hit.k+1,e_p0[e]+e_pn[e])
-	if left[-1] != hit.point: left.append(hit.point)
-	if right[0] != hit.point: right.insert(0,hit.point)
-	_link(e,e_a[e],id,left)
-	_link(e,id,e_b[e],right)
-	return id
+## Where the car is on `line`: x = the piece (point x to point x + 1), y = metres off it, z = metres along that piece.
+## `at` is the z of the last look (the line starts with the piece found then). Only the next FOLLOW_AHEAD metres
+## count, so a later part of the route that crosses over or under this road is not taken for it.
+static func follow(line: PackedVector2Array, at: float, cp: Vector2) -> Vector3:
+	var best := Vector3(0, INF, 0)
+	var score := INF
+	var start := -at      # of piece i, metres ahead of the last look
+	for i in line.size() - 1:
+		if i > 0 and start > FOLLOW_AHEAD:
+			break
+		var a := line[i]
+		var L := a.distance_to(line[i + 1])
+		var b := line[i + 1]
+		if start + L > FOLLOW_AHEAD:
+			b = a.lerp(b, clampf((FOLLOW_AHEAD - start) / L, 0.0, 1.0))
+		var q := Geometry2D.get_closest_point_to_segment(cp, a, b)
+		var d := q.distance_to(cp)
+		var z := a.distance_to(q)
+		var sc := d + maxf(start + z, 0.0) * 0.05   # of two parts as near, the next one
+		if sc < score:
+			score = sc
+			best = Vector3(i, d, z)
+		start += L
+	return best
 
+
+## The nearest later part of the route the car is driving along, as follow() gives it (y = INF if there is none).
+static func rejoin(line: PackedVector2Array, cp: Vector2, fwd: Vector2) -> Vector3:
+	var best := Vector3(0, INF, 0)
+	for i in line.size() - 1:
+		var q := Geometry2D.get_closest_point_to_segment(cp, line[i], line[i + 1])
+		var d := q.distance_to(cp)
+		if d < minf(best.y, REJOIN) and (line[i + 1] - line[i]).normalized().dot(fwd) > 0.7:
+			best = Vector3(i, d, line[i].distance_to(q))
+	return best
+
+## Cuts link e at `hits` (in order from its first end) and returns the junction id of each. The whole link leaves the
+## graph for this search: with it still there a route could run to the next junction and back over its own start.
+func _split(e: int, hits: Array, kept: Dictionary) -> PackedInt32Array:
+	var ids := PackedInt32Array()
+	var from := e_a[e]
+	var line := PackedVector2Array([pts[e_p0[e]]])
+	var next := e_p0[e] + 1
+	var cut := false
+	for hit in hits:
+		var at: Vector2 = hit.point
+		if nodes[e_a[e]].distance_to(at) < 0.1:
+			ids.append(e_a[e])
+			continue
+		if nodes[e_b[e]].distance_to(at) < 0.1:
+			ids.append(e_b[e])
+			continue
+		if not cut:
+			cut = true
+			for u in [e_a[e], e_b[e]]:
+				if not kept.has(u):
+					kept[u] = (adj[u] as PackedInt32Array).duplicate()
+				var rest := PackedInt32Array()
+				for o in adj[u]:
+					if o != e: rest.append(o)
+				adj[u] = rest
+		var id := nodes.size()
+		nodes.append(at)
+		adj.append(PackedInt32Array())
+		line.append_array(pts.slice(next, hit.k + 1))
+		next = hit.k + 1
+		if line.size() > 1 and line[-1].distance_to(at) < 0.05: line[-1] = at
+		else: line.append(at)
+		_link(e, from, id, line)
+		from = id
+		line = PackedVector2Array([at])
+		ids.append(id)
+	if cut:
+		if next < e_p0[e] + e_pn[e] - 1 and line[0].distance_to(pts[next]) < 0.05: next += 1
+		line.append_array(pts.slice(next, e_p0[e] + e_pn[e]))
+		_link(e, from, e_b[e], line)
+	return ids
 
 func _link(e:int,a:int,b:int,line:PackedVector2Array) -> void:
 	var length := 0.0

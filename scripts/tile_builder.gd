@@ -371,6 +371,7 @@ class Works:
 	var conc := Solid.new()    # concrete and steel
 	var earth := Solid.new()   # grassy embankment slopes
 	var tube := Solid.new()    # tunnel lining
+	var tube_floor := PackedFloat32Array()      # per triangle of it: the height of the tunnel's road there
 	var glow := Solid.new()    # tunnel light strips
 	var colli := Solid.new()   # extra collision faces (road surfaces, decks, parapets, walls)
 	var cuts := PackedFloat32Array()    # open cuttings, ax az bx bz radius: the ground is cut away here
@@ -1145,13 +1146,17 @@ class Works:
 				bake.clear(self, s[0], s[1])
 			else:
 				_clear_lanes(s[0])
+		# a tunnel's lining gives way where a slip road runs into the bore (its collision is gone above)
+		_clear_lanes(tube, tube_floor)
 
 	## Drop the parts of a structure surface that stand on or poke up through a car road's carriageway (its
 	## own road's too, on the inside of a bend): anything over the road surface (from just under it, as coplanar
 	## grass would fight it) on a face that starts less than 3 m over the road, so a wall standing in the road
 	## goes from its foot to its top while a deck or parapet passing well over the road stays. Faces touching a
 	## lane are split down to about half a metre, so a slope or wall keeps everything that stands clear of it.
-	func _clear_lanes(s: Solid) -> void:
+	## floors (a tunnel's lining): the height of the tunnel's own road at each triangle. A road that passes over the tunnel does not
+	## run through it, though its tarmac may lie level with the ceiling.
+	func _clear_lanes(s: Solid, floors := PackedFloat32Array()) -> void:
 		if car_segs.is_empty() or s.v.is_empty():
 			return
 		var ov := PackedVector3Array()
@@ -1167,6 +1172,11 @@ class Works:
 			var base := minf(a.y, minf(b.y, c.y))
 			# (only those whose carriageway, 0.4 m in from its edge, comes near it)
 			var cl := cands(a, b, c, 0.0, -1, -0.35)
+			if not floors.is_empty():
+				var through := PackedInt32Array()
+				for si in cl:
+					if sp[si * SP + 9] < floors[i / 3] + 4.0: through.append(si)
+				cl = through
 			if cl.is_empty():
 				ov.append(a); ov.append(b); ov.append(c)
 				on.append(n[i]); on.append(n[i]); on.append(n[i])
@@ -1323,7 +1333,9 @@ class Works:
 			ctri(a, c, d)
 
 	## the driving surface, for physics: the car rides on the road itself, not the terrain under it
-	func road_collision(p: PackedVector2Array, hts: PackedFloat32Array, w: float) -> void:
+	## lv (way tag _lv, only the Medway Tunnel's slip roads): past the road's ends the round pad falls with the slope but does not
+	## rise. There it stood across the lane of the next, level stretch as a step of 0.3 m.
+	func road_collision(p: PackedVector2Array, hts: PackedFloat32Array, w: float, lv := false) -> void:
 		var h := w * 0.5
 		for i in p.size() - 1:
 			var a := p[i]
@@ -1345,7 +1357,13 @@ class Works:
 				var a1 := TAU * (k + 1) / 12.0
 				var o0 := Vector2(cos(a0), sin(a0)) * h
 				var o1 := Vector2(cos(a1), sin(a1)) * h
-				ctri(V(p[i], hts[i] + 0.04), V(p[i] + o0, TileBuilder.prof(p, hts, i, o0.dot(dir)) + 0.04), V(p[i] + o1, TileBuilder.prof(p, hts, i, o1.dot(dir)) + 0.04))
+				var y0 := TileBuilder.prof(p, hts, i, o0.dot(dir))
+				var y1 := TileBuilder.prof(p, hts, i, o1.dot(dir))
+				if lv and (i == 0 or i == p.size() - 1):
+					var out := -1.0 if i == 0 else 1.0
+					if o0.dot(dir) * out > 0.0: y0 = minf(y0, hts[i])
+					if o1.dot(dir) * out > 0.0: y1 = minf(y1, hts[i])
+				ctri(V(p[i], hts[i] + 0.04), V(p[i] + o0, y0 + 0.04), V(p[i] + o1, y1 + 0.04))
 
 	var ways := PackedFloat32Array()    # ax az bx bz ha hb half: every road, path and railway of the tile, decks and tunnels too
 	var has_pave := false               # the road about to be passed to structure() has pavements
@@ -2667,6 +2685,7 @@ class Works:
 			quad(glow, V(a + l0, ha + ceil_h - 0.03), V(b + l0, hb + ceil_h - 0.03), V(b + l1, hb + ceil_h - 0.03), V(a + l1, ha + ceil_h - 0.03), Vector3.DOWN, Color.WHITE)
 		var c := nr * hw
 		quad(tube, V(a + c, ha + ceil_h), V(b + c, hb + ceil_h), V(b - c, hb + ceil_h), V(a - c, ha + ceil_h), Vector3.DOWN, roof, true)
+		while tube_floor.size() < tube.v.size() / 3: tube_floor.append(minf(ha, hb))
 		below.append_array(PackedFloat32Array([a.x, a.y, b.x, b.y, hw + 0.5]))
 		tubes.append_array(PackedFloat32Array([a.x, a.y, b.x, b.y, hw, ha, hb]))
 
@@ -3739,16 +3758,17 @@ static func build(feats: Array, key := "") -> Dictionary:
 				continue
 			if not ROAD.has(hw):
 				if FOOT.has(hw):
-					flats[L_FOOT].ribbon(p, FOOT[hw], foot, false, hts, true)
+					var fw: float = float(t["_w"]) * 0.1 if t.has("_w") else float(FOOT[hw])      # (a footbridge may be wider)
+					flats[L_FOOT].ribbon(p, fw, foot, false, hts, true)
 					if not is_bridge and not is_tunnel:
 						verge_lines.append(_verge_line(t, p, hts, key))
 					# a footway belongs to no car road: its decks, slopes and walls give way to every carriageway
 					var keep_id := works.owner_id
 					works.owner_id = -1
-					works.structure(p, hts, FOOT[hw], is_bridge, false, false, false)
+					works.structure(p, hts, fw, is_bridge, false, false, false)
 					works.owner_id = keep_id
 					if is_bridge:
-						works.road_collision(p, hts, FOOT[hw])
+						works.road_collision(p, hts, fw)
 				continue
 			ease_grade(p,hts)
 			if lift != null:
@@ -3810,7 +3830,7 @@ static func build(feats: Array, key := "") -> Dictionary:
 			if raised:
 				works.owner_car = true
 				works.add_car_line(p, hts, w * 0.5)
-				works.road_collision(p, hts, deck_w)
+				works.road_collision(p, hts, deck_w, t.has("_lv"))
 				works.owner_car = false
 				works.has_pave = has_pave
 				works.ceil_h = float(t["_c"]) * 0.1 if t.has("_c") else Works.TOP
@@ -4192,7 +4212,13 @@ static func build(feats: Array, key := "") -> Dictionary:
 		blocks.append_array(houses["col"])
 	elif houses.has("col"):
 		blocks.append(houses["col"])
-	works.foot_floor(flats[L_FOOT].v, ground.get("faces", PackedVector3Array()), dg, blocks)      # (last: the ground was fitted and checked without it)
+	tl = Time.get_ticks_msec()
+	# (last: the ground was fitted and checked without it)
+	if works.bake != null:
+		works.bake.foot_floor(works, flats[L_FOOT].v, ground.get("faces", PackedVector3Array()), dg, blocks)
+	else:
+		works.foot_floor(flats[L_FOOT].v, ground.get("faces", PackedVector3Array()), dg, blocks)
+	tm["foot floor"] = Time.get_ticks_msec() - tl
 	return {"build_ms": tm, "detail":[detail.v,detail.n,detail.c],"ground": ground,"layers": layers, "walls": [walls.v, walls.n, walls.c, walls.uv], "roofs": [roofs.v, roofs.n, roofs.c], "bspans": bspans,
 		"trees": trees, "segs": segs, "roads": roads, "grid": grid, "signs": signs, "landmarks": landmarks,
 		"conc": [works.conc.v, works.conc.n, works.conc.c], "earth": [works.earth.v, works.earth.n, works.earth.c],

@@ -60,13 +60,16 @@ func set_profile(profile_name: String, streams: Array) -> void:
 
 
 ## Gearbox model for a driven car: speed (m/s, signed), the car's top speed, throttle 0..1.
-func drive(speed: float, top_speed: float, throttle: float, dt: float) -> void:
+## box: the gear the player has chosen himself (0 = first), or -1.
+func drive(speed: float, top_speed: float, throttle: float, dt: float, box := -1) -> void:
 	var v := absf(speed)
 	var top := maxf(top_speed, 5.0)
 	_shift_t = maxf(0.0, _shift_t - dt)
 	var g_top: float = top * GEAR_TOP[gear]
 	var wheel_rpm := v / g_top * _red
-	if gear < 4 and wheel_rpm > _red * UPSHIFT and throttle > 0.05:
+	if box >= 0:
+		if mini(box, 4) != gear: _change_gear(mini(box, 4))
+	elif gear < 4 and wheel_rpm > _red * UPSHIFT and throttle > 0.05:
 		_change_gear(gear + 1)
 	elif gear > 0 and wheel_rpm < _red * DOWNSHIFT:
 		_change_gear(gear - 1)

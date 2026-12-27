@@ -44,6 +44,7 @@ extends Node
 
 const Layers = preload("res://scripts/layers.gd")
 const Settings = preload("res://scripts/settings.gd")
+const PlaySettings = preload("res://scripts/play_settings.gd")
 
 signal shot(shooter: Node, from: Vector3, to: Vector3)
 signal hit(target: Node, pos: Vector3, damage: float, shooter: Node)
@@ -238,18 +239,20 @@ func _physics_process(dt: float) -> void:
 	if can != _hud_shown:
 		_hud_shown = can
 		_layer.visible = can
+	var aim := PlaySettings.aiming(not can)      # held, or pressed once (settings)
 	if not can:
 		return
 	var w: Dictionary = WEAPONS[player_weapon]
 	var want := Input.is_action_pressed("fire") if w.auto else Input.is_action_just_pressed("fire")
 	if want:
-		player_fire(Input.is_action_pressed("aim"))
+		player_fire(aim)
 	var mag := mag_of(game.player, player_weapon)
 	var res := int(player_inv.get(player_weapon, 0))
-	var key := mag * 100003 + res * 7 + player_weapon.hash()
+	var says := aim and PlaySettings.aim_press       # pressed once, nothing else shows that he is aiming
+	var key := mag * 100003 + res * 7 + player_weapon.hash() + int(says)
 	if key != _ammo_key:          # rebuild the string only when it changes
 		_ammo_key = key
-		_ammo.text = "%s  %d | %d" % [w.name, mag, res]
+		_ammo.text = "%s%s  %d | %d" % ["Aiming   " if says else "", w.name, mag, res]
 
 
 ## The player is on foot in play (the only time the player's weapons are read). Not while player.control_enabled

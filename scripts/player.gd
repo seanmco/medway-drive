@@ -101,6 +101,7 @@ extends CharacterBody3D
 
 const Figure = preload("res://scripts/figure.gd")
 const Layers = preload("res://scripts/layers.gd")
+const PlaySettings = preload("res://scripts/play_settings.gd")
 
 signal jumped
 signal landed(fall_speed: float)
@@ -373,7 +374,7 @@ func _physics_process(delta: float) -> void:
 	var jump := false
 	if control_enabled:
 		inp = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-		sprint = Input.is_action_pressed("sprint")
+		sprint = PlaySettings.sprinting(inp != Vector2.ZERO)      # held, or pressed once (settings)
 		slow = Input.is_action_pressed("walk")
 		jump = Input.is_action_just_pressed("jump")
 		if Input.is_action_just_pressed("crouch"):

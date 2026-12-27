@@ -1,6 +1,8 @@
 extends Node
 ## R on foot: "back onto the path". A player on foot who is wedged (a low subway, between a bank and a wall) is put on
 ## the nearest pavement or mapped path with room to stand, or, where there is none, on the edge of the nearest road.
+## Where that is further than NEAR, he goes back a few steps instead, to the last place he stood on well (player.gd keeps
+## them), or to open ground close by; if the key comes again soon near there, that did not help and it is the path after all.
 ## main.gd calls press() from _unhandled_input when "reset_car" is pressed and nobody is at the wheel.
 ##
 ## Where he may be put: open sky above (so not in a building, a subway or a tunnel), solid ground, room for the whole
@@ -13,6 +15,11 @@ const Layers = preload("res://scripts/layers.gd")
 const Controls = preload("res://scripts/controls.gd")
 const REACH := 60.0
 const REACH_WANTED := 5.0
+const NEAR := 8.0
+const AGAIN := 60.0            # s, and AGAIN_R metres, in which a second press counts as "that did not help"
+const AGAIN_R := 20.0
+const STEPS := 2.0             # so far back at least
+const OPEN := 15.0             # so far open ground is looked for
 const RISE := 3.0
 const CALM := 8.0              # s since the last shot near him or blow he gave or took
 const SHOT_NEAR := 60.0
@@ -23,6 +30,9 @@ const HEAD := 1.95             # m of free height a place must have
 var game: Node = null
 var _t := 0.0
 var _hot_at := -100.0
+var _back_t := -1000.0         # when and where he was last sent back a few steps
+var _back_at := Vector3.INF
+var _path := Vector3.INF         # and the path he would have been put on
 var _shape := CapsuleShape3D.new()
 
 
@@ -60,8 +70,24 @@ func press(e: InputEvent) -> void:
 			return
 	var why := refused()
 	if why == "":
+		var p: Vector3 = game.player.global_position
 		var at := find()
-		if at.is_finite():
+		var back := []
+		var again: bool = _t - _back_t < AGAIN and _back_at.distance_to(p) < AGAIN_R
+		if again and not at.is_finite():
+			at = _path
+		if not again and (not at.is_finite() or at.distance_to(p) > NEAR):
+			back = steps_back()
+			if back.is_empty():
+				back = open_ground(p, minf(OPEN, at.distance_to(p) - STEPS) if at.is_finite() else OPEN)
+		if not back.is_empty():
+			_back_t = _t
+			_back_at = back[0]
+			_path = at
+			game.player.set_below(back[1])
+			game.player.place(back[0], game.player.yaw)
+			game._message("Back a few steps.")
+		elif at.is_finite():
 			game.player.set_below(_below(at, _bands(at, 1.0, "below")))
 			game.player.place(at, game.player.yaw)
 			game._message("Back on the path.")
@@ -120,6 +146,69 @@ func _foe_near(at: Vector3) -> bool:
 		if f != null and int(f.target) == int(m.player_id) and m.hostile(f, me) and not m.is_down(f.id) and (f.body as Node3D).global_position.distance_to(at) < FOE_NEAR:
 			return true
 	return false
+
+
+## The last place he walked over that is STEPS away, off the carriageways, with room and a way out: [place, below], or [].
+func steps_back() -> Array:
+	var pl: CharacterBody3D = game.player
+	var p := pl.global_position
+	var reach := REACH_WANTED if game.wanted.level > 0 or (game.stealth != null and game.stealth.active) else REACH
+	var was: bool = pl.below
+	var out := []
+	for k in range(pl._safe.size() - 1, -1, -1):
+		var at: Vector3 = pl._safe[k][0]
+		var d := at.distance_to(p)
+		if d < STEPS or d > reach or absf(at.y - p.y) > RISE:
+			continue
+		var road := false
+		for w in game.pedestrians._graphs:
+			road = road or (w != null and w.on_carriageway(Vector2(at.x, at.z), 0.2))
+		if road:
+			continue
+		pl.set_below(pl._safe[k][1])
+		if pl._room(at) and pl._way_out(at):
+			out = [at, pl._safe[k][1]]
+			break
+	pl.set_below(was)
+	return out
+
+
+## The nearest open ground beside the roads within far, a place with a step to go on and a way out: [place, below], or [].
+func open_ground(p: Vector3, far: float) -> Array:
+	var pl: CharacterBody3D = game.player
+	if game.wanted.level > 0 or (game.stealth != null and game.stealth.active):
+		far = minf(far, REACH_WANTED)
+	var graphs := []
+	for w in game.pedestrians._graphs:
+		if w != null:
+			graphs.append(w)
+	var below := _bands(p, far + 2.0, "below")
+	var tubes := _bands(p, far + 2.0, "tubes")
+	var was: bool = pl.below
+	var out := []
+	var r := STEPS
+	while r <= far and out.is_empty():
+		for k in 16:
+			var d := Vector3(cos(TAU * k / 16.0), 0.0, sin(TAU * k / 16.0))
+			var q := p + d * r
+			# (the ground may lie up to RISE higher or lower there; _stand looks from 1 m over a place to 0.6 m under it)
+			for dy: float in [0.0, 1.2, -1.2, 2.4, -2.4]:
+				var at := _stand(q + Vector3(0, dy, 0), graphs, below, tubes)
+				if not at.is_finite() or absf(at.y - p.y) > RISE:
+					continue
+				var on := _stand(at + d, graphs, below, tubes)
+				if not on.is_finite() or absf(on.y - at.y) > 0.6:
+					continue
+				var b := _below(at, below)
+				pl.set_below(b)
+				if pl._room(at) and pl._way_out(at):
+					out = [at, b]
+				break
+			if not out.is_empty():
+				break
+		r += 1.0
+	pl.set_below(was)
+	return out
 
 
 ## The nearest place to stand, or Vector3.INF.

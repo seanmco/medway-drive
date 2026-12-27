@@ -37,6 +37,8 @@ extends Node
 ## - Sight: four times a second each unit within SIGHT m casts one ray (Layers.SIGHT_MASK: buildings, ground,
 ##   hedges; cars and people do not block) from its roof to the player. Beyond SIGHT_ALL_ROUND m a unit does
 ##   not see straight behind itself (REAR_BLIND). A clear ray tells wanted.note_seen().
+## - A sat-nav route that leads round the block (one-way streets) while the unit stands on the way he went is not
+##   taken: the unit follows his track as far as he was seen (_take_track).
 ## - Search: not seen, units drive to where the player was last seen plus SEARCH_LEAD s of his speed then
 ##   (at most SEARCH_LEAD_MAX m), then cruise the roads around it (TrafficCar "road" mode, ordinary traffic
 ##   speeds). Out of sight long enough and the wanted level drains (wanted.gd); at level 0 the units switch the
@@ -171,6 +173,7 @@ var rams := 0                 # contacts a unit drove into (PITs not included)
 var rams_at := [0, 0, 0, 0, 0, 0]
 var pits := 0
 var pit_warns := 0
+var tracked := 0              # times a unit followed his track, not the sat nav's way round (_take_track)
 ## [{"car": TrafficCar, "bar": Node3D, "state": "patrol"|"chase"|"search"|"leave", "sees": bool, "t": float,
 ##   "foot": index into _foot or -1, "sub": "follow"|"box_front"|"pit_line"|"pit_warn"|"pit_go", "aim": Node3D,
 ##   "cap": float, "road": String, ...}]
@@ -207,6 +210,13 @@ var _pit_gap_t := 0.0
 var _trail := PackedVector2Array()   # where the player drove, a point every TRAIL_STEP m (bends to brake for)
 const TRAIL_STEP := 3.0
 const TRAIL_MAX := 80
+# the way he went, as far as he was seen: a unit takes it when the sat nav would send it round the block (_take_track)
+var _track := PackedVector2Array()
+var _was_on_foot := false
+const TRACK_NEAR := 12.0       # metres: the unit is on his track when this near to it
+const TRACK_WORTH := 60.0      # metres the sat nav's way must be longer than the track ...
+const TRACK_TIMES := 1.5       # ... and this many times as long
+const TRACK_ROAD := 14.0       # metres: his track counts only where it keeps this near to a road
 
 
 func setup(g: Node) -> void:
@@ -272,6 +282,7 @@ func clear() -> void:
 	_still_t = 0.0
 	_pit_gap_t = 0.0
 	_trail.clear()
+	_track.clear()
 
 
 func foot_count() -> int:
@@ -395,6 +406,7 @@ func _ai(dt: float) -> void:
 		_seen_now = true
 	if _seen_now:
 		_seen_vel = _pvel
+		_track = _trail
 		if wanted != null:
 			wanted.note_seen(pp)
 	if wanted != null and wanted.last_known != Vector3.INF:
@@ -665,6 +677,7 @@ func _drive_units(dt: float) -> void:
 		if mv.length() > 60.0:
 			mv = Vector2.ZERO        # a teleport
 			_trail.clear()
+			_track.clear()
 		var old_f := _pfwd
 		_pvel = _pvel.lerp(mv, 0.35)
 		if _pvel.length() > 2.0:
@@ -676,13 +689,17 @@ func _drive_units(dt: float) -> void:
 		_pturn = lerpf(_pturn, old_f.angle_to(_pfwd) / dt, 0.2)
 	_pp_prev = pp
 	var p2 := Vector2(pp.x, pp.z)
+	var on_foot := _player_on_foot()
+	if on_foot != _was_on_foot:
+		_was_on_foot = on_foot
+		_trail.clear()           # a car does not follow where he walked
+		_track.clear()
 	if _trail.is_empty() or _trail[_trail.size() - 1].distance_to(p2) >= TRAIL_STEP:
 		_trail.append(p2)
 		if _trail.size() > TRAIL_MAX:
 			_trail.remove_at(0)
 	_still_t = _still_t + dt if _pvel.length() < BOX_SPEED else 0.0
 	var level: int = wanted.level if wanted != null else 0
-	var on_foot := _player_on_foot()
 	var pc := Vector2(pp.x, pp.z)
 	for u in units:
 		var c: TrafficCar = u.car
@@ -704,6 +721,9 @@ func _drive_units(dt: float) -> void:
 		if String(u.sub) != "follow":
 			_place_aim(u, pp, level)
 		if c.mode == "chase":
+			if c._repath > float(u.get("repath", 0.0)) and not on_foot:
+				_take_track(u)
+			u.repath = c._repath
 			_govern(u, level)
 		if not on_foot:
 			_check_touch(u, pc, level)
@@ -767,6 +787,51 @@ func _place_aim(u: Dictionary, pp: Vector3, _level: int) -> void:
 		elif sub == "pit_warn" and float(u.sub_t) >= PIT_WARN:
 			_set_sub(u, "pit_go")
 	aim.global_position = Vector3(slot.x + lead.x * AIM_LEAD, pp.y, slot.y + lead.y * AIM_LEAD)
+
+
+## The unit has just got a new sat-nav route (TrafficCar). At a junction the player, or the point ahead of him that
+## a searching unit makes for, can lie nearest to a one-way side street: the route then leads round the block, and a
+## unit that had him in plain sight turned round and lost him. When it stands on the way he went and that way is
+## much shorter, it follows him: his track up to where he was last seen, then on to the target.
+func _take_track(u: Dictionary) -> void:
+	var c: TrafficCar = u.car
+	var path: PackedVector2Array = c._path
+	var t: Node3D = c.chase_target
+	var n := _track.size()
+	if path.size() < 2 or n < 2 or String(u.sub) != "follow" or t == null or (t != _target and t != _player_node()):
+		return
+	var p := Vector2(c.global_position.x, c.global_position.z)
+	var tp := Vector2(t.global_position.x, t.global_position.z)
+	var way := 0.0
+	for i in range(1, path.size()):
+		way += path[i - 1].distance_to(path[i])
+	if way < TRACK_WORTH:
+		return
+	# the last place where his track passes the unit
+	var i0 := n - 1
+	while i0 >= 0 and p.distance_to(_track[i0]) > TRACK_NEAR:
+		i0 -= 1
+	if i0 < 0:
+		return
+	while i0 > 0 and p.distance_to(_track[i0 - 1]) < p.distance_to(_track[i0]):
+		i0 -= 1
+	var mine := PackedVector2Array([p])
+	var length := 0.0
+	for i in range(i0 + 1, n):
+		length += mine[mine.size() - 1].distance_to(_track[i])
+		mine.append(_track[i])
+	length += mine[mine.size() - 1].distance_to(tp)
+	mine.append(tp)
+	if way < length + TRACK_WORTH or way < length * TRACK_TIMES:
+		return
+	# only along roads (he may have come over a field, a car park or water)
+	for i in range(i0, n, 5):
+		var d := _track[mini(i + 1, n - 1)] - _track[maxi(i - 1, 0)]
+		if traffic.seg_near(_track[i], d.normalized() if d.length() > 0.1 else c.f2, TRACK_ROAD).is_empty():
+			return
+	c._path = mine
+	c._pi = 0
+	tracked += 1
 
 
 ## Speed governor for a chasing unit: sets chase_top for this frame.
@@ -1063,7 +1128,7 @@ func _spawn_unit(pp: Vector3, level: int) -> void:
 	var u := {"car": c, "bar": _take_bar(c), "state": "patrol", "sees": false, "t": 0.0, "foot": -1,
 		"sub": "follow", "sub_t": 0.0, "aim": null, "cap": road_cap(_road_under(c), level), "jp": PackedVector2Array(),
 		"jv": PackedFloat32Array(), "pkey": Vector3.INF, "touch": false, "pit_cd": 4.0, "pit_side": 1,
-		"back_t": 0.0, "vel": Vector2.ZERO, "last_q": Vector2(INF, INF)}
+		"back_t": 0.0, "vel": Vector2.ZERO, "last_q": Vector2(INF, INF), "repath": 0.0}
 	units.append(u)
 	if armed != null:
 		armed.unit_spawned(u, kind)

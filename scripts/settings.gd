@@ -14,12 +14,12 @@ const SLOTS := 3
 ## Sound buses under Master (2.0.0, scripts/audio/audio_manager.gd): "Cars" became "SFX" and "World" became
 ## "Ambience" (settings version 2 carries the old volumes over); "Voices" keeps its name because
 ## scripts/voice_player.gd hangs its Phone and VoiceCar buses under it.
-const BUSES := ["Music", "SFX", "Voices", "Ambience"]
+const BUSES := ["Music", "SFX", "Voices", "Ambience", "Places"]
 
 const DEFAULTS := {
 	"graphics": {"preset": 2},
 	"car": {"style": "civic", "paint": 0},
-	"sound": {"Master": 0.8, "Music": 0.7, "SFX": 0.9, "Voices": 1.0, "Ambience": 0.8, "mute_unfocused": true},
+	"sound": {"Master": 0.8, "Music": 0.7, "SFX": 0.9, "Voices": 1.0, "Ambience": 0.8, "Places": 0.8, "mute_unfocused": true},
 	"gameplay": {"torch_battery": false},
 	"story": {"subtitles": true, "subtitle_size": 1},
 	"controls": {"deadzone": 0.12},
@@ -39,7 +39,36 @@ static func cfg() -> ConfigFile:
 
 
 static func get_value(section: String, key: String) -> Variant:
-	return cfg().get_value(section, key, DEFAULTS.get(section, {}).get(key))
+	return read(section, key, DEFAULTS.get(section, {}).get(key))
+
+
+## A value from the file, or def when there is none or it is of the wrong kind: the file can be damaged or edited by hand.
+static func read(section: String, key: String, def: Variant) -> Variant:
+	var v = cfg().get_value(section, key, def)
+	return v if fits(v, def) else def
+
+
+## Can v be used where def is? Yes and no, whole numbers and fractions pass for each other; nothing else does.
+static func fits(v: Variant, def: Variant) -> bool:
+	if def is bool or def is int or def is float:
+		return (v is bool or v is int or v is float) and is_finite(float(v))
+	return def == null or typeof(v) == typeof(def)
+
+
+## What a number may be, by "section/key"; every volume is 0 to 1.
+const RANGES := {"graphics/preset": [0, 3], "story/subtitle_size": [0, 2], "controls/deadzone": [0.0, 0.9], "display/mode": [0, 2],
+	"world/day_minutes": [0.0, 1440.0], "world/start_hour": [0.0, 24.0]}
+## Kept in the file without a standard value above, and read straight from it by the modules they belong to.
+const LOOSE := {"world": {"pedestrians": 1.0, "blood": true}, "gameplay": {"reduce_flashes": false}}
+
+
+## Is what the file says under this key something the game can work with?
+static func _sound(section: String, key: String, def: Variant) -> bool:
+	var v = _cfg.get_value(section, key, def)
+	if not fits(v, def): return false
+	if def is bool or not (def is int or def is float): return true
+	var most: Array = [0.0, 1.0] if section == "sound" else RANGES.get(section + "/" + key, [-INF, INF])
+	return float(v) >= most[0] and float(v) <= most[1]
 
 
 static func set_value(section: String, key: String, value: Variant) -> void:
@@ -49,7 +78,7 @@ static func set_value(section: String, key: String, value: Variant) -> void:
 
 ## Bring a settings file from any earlier release up to VERSION; fill in anything missing with the defaults.
 static func _upgrade(had_file: bool) -> void:
-	var v := int(_cfg.get_value("meta", "version", 0))
+	var v := whole(_cfg.get_value("meta", "version", 0))
 	# version 0 is every release before 1.4.0: same keys as version 1, just no version number
 	if v > VERSION:
 		push_warning("settings file is from a newer release (%d); keeping what this release understands" % v)
@@ -58,10 +87,17 @@ static func _upgrade(had_file: bool) -> void:
 		for pair in [["Cars", "SFX"], ["World", "Ambience"]]:
 			if _cfg.has_section_key("sound", pair[0]) and not _cfg.has_section_key("sound", pair[1]):
 				_cfg.set_value("sound", pair[1], _cfg.get_value("sound", pair[0]))
+	# 2.3.0 split the town sounds off the Ambience volume: Places starts at the player's own Ambience level
+	if had_file and _cfg.has_section_key("sound", "Ambience") and not _cfg.has_section_key("sound", "Places"):
+		_cfg.set_value("sound", "Places", _cfg.get_value("sound", "Ambience"))
 	for section in DEFAULTS:
 		for key in DEFAULTS[section]:
-			if not _cfg.has_section_key(section, key):
+			if not _cfg.has_section_key(section, key) or not _sound(section, key, DEFAULTS[section][key]):
 				_cfg.set_value(section, key, DEFAULTS[section][key])
+	for section in LOOSE:
+		for key in LOOSE[section]:
+			if _cfg.has_section_key(section, key) and not _sound(section, key, LOOSE[section][key]):
+				_cfg.erase_section_key(section, key)
 	_cfg.set_value("meta", "version", VERSION)
 	if had_file or v != VERSION:
 		_cfg.save(PATH)
@@ -132,10 +168,15 @@ static func save_slot(slot: int, data: Dictionary) -> bool:
 	return true
 
 
+## A whole number out of a file that may be damaged; 0 for what is none.
+static func whole(v: Variant) -> int:
+	return int(v) if v is bool or v is int or v is String or (v is float and is_finite(v)) else 0
+
+
 ## Bring a story save from any earlier release up to SAVE_VERSION; anything missing gets the fresh value.
 static func upgrade_save(d: Dictionary) -> Dictionary:
 	var fresh := new_save()
-	var v := int(d.get("version", 1))
+	var v := whole(d.get("version", 1))
 	if v > SAVE_VERSION:
 		push_warning("story save is from a newer release (%d); keeping what this release understands" % v)
 	for k in fresh:
@@ -159,9 +200,11 @@ static func upgrade_save(d: Dictionary) -> Dictionary:
 	for k in fresh.stats:
 		if not d.stats.has(k):
 			d.stats[k] = fresh.stats[k]
-	d.money = int(d.money)
-	d.mission = int(d.mission)
-	d.checkpoint = int(d.checkpoint)
+	if typeof(d.time) != TYPE_STRING:
+		d.time = ""
+	d.money = whole(d.money)
+	d.mission = maxi(0, whole(d.mission))
+	d.checkpoint = maxi(0, whole(d.checkpoint))
 	d["version"] = SAVE_VERSION
 	return d
 

@@ -12,7 +12,11 @@ extends SceneTree
 ##     after its warning;
 ##   - boxing in and a bust when the player stops at levels 1 and 2, with no rams;
 ##   - escaping: a player who drives off hard loses the police at levels 1 to 4;
-##   - people: a chasing unit stops short of a person standing in its path.
+##   - people: a chasing unit stops short of a person standing in its path;
+##   - his track: a unit in sight of him does not turn away because the sat nav leads round the block;
+##   - the pursuit again in RUNS more fixed runs a level: every bound holds for the average (rams and PITs at levels 1
+##     and 2: none in any run), and at most MISS_MAX single runs a level may miss one.
+##   options after "--": --only-many (just the last two), --levels=1,2 (the levels of those runs)
 ## Prints "TEST <name> PASS/FAIL ..." lines and "TEST police_feel PASS/FAIL (n failed)". No files written.
 
 const Wanted = preload("res://scripts/wanted.gd")
@@ -26,6 +30,9 @@ const DT := 1.0 / 30.0
 const P_STYLE := "civic"
 const P_BRAKE := 7.0          # m/s2 the scripted player brakes at (car.gd brake assist 7.5)
 const LANE := 1.7             # metres left of the centreline
+const RUNS := 10              # pursuits a level in pursuit_many()
+const MISS_MAX := 1           # single runs of them that may miss a bound
+const SPOTS := [START, Vector2(-1300.0, 300.0), Vector2(-600.0, 400.0), Vector2(-300.0, 1300.0), Vector2(300.0, 200.0)]
 
 
 class FakeGame extends Node3D:
@@ -420,11 +427,17 @@ func run_all() -> void:
 		for k in 4:
 			people_test()
 		return
+	if OS.get_cmdline_user_args().has("--only-many"):
+		track_test()
+		pursuit_many()
+		return
 	pursuit()
 	box_in()
 	escape()
 	people_test()
 	speeds()
+	track_test()
+	pursuit_many()
 	print("TEST info: simulated %.0f s in %.1f s" % [sim_t, (Time.get_ticks_msec() - t0) / 1000.0])
 
 
@@ -707,3 +720,127 @@ func speeds() -> void:
 	var p99 := lat_samples[int(lat_samples.size() * 0.99)] if not lat_samples.is_empty() else 0.0
 	check("police corner within the player's grip", p95 <= Police.A_LAT * 1.15,
 		"sideways g p95 %.1f, p99 %.1f m/s2 (player grip %.1f m/s2), %d samples" % [p95, p99, p_alat, lat_samples.size()])
+
+
+## The place where a unit lost him (26 Dec 2026): he drives north-east through the junction at (-102, 869), where the
+## nearest road to him is for a moment a one-way side street, and the sat nav's way to him leads 230 m round the block.
+## A unit 57 m behind him on the same road must go on after him; if his way there was not along roads, it must not.
+func track_test() -> void:
+	reset(1, "stop")
+	w.frozen = true
+	pol.can_bust = false
+	var from := Vector2(-138.0, 826.0)
+	var to := Vector2(-100.0, 869.0)
+	var c: TrafficCar = null
+	for k in 200:
+		sim(0.1)
+		if not pol.units.is_empty():
+			c = pol.units[0].car
+			break
+	if c == null or not pol.has_method("_take_track"):
+		check("a unit in sight of him is not sent round the block", false, "no unit, or police.gd has no _take_track()")
+		return
+	var u: Dictionary = pol.units[0]
+	var f := (to - from).normalized()
+	c.global_position = Vector3(from.x, tr.ground_at(from, p_y), from.y)
+	c.f2 = f
+	c.set_chase(car)
+	u.state = "chase"
+	u.sub = "follow"
+	car.global_position = Vector3(to.x, tr.ground_at(to, p_y), to.y)
+	var way := PackedVector2Array([Vector2(-150.0, 806.0), Vector2(-137.1, 821.1), Vector2(-125.6, 838.0), Vector2(-102.3, 869.2)])
+	var track := PackedVector2Array()
+	for i in way.size() - 1:
+		var steps := int(way[i].distance_to(way[i + 1]) / 3.0)
+		for k in steps:
+			track.append(way[i].lerp(way[i + 1], float(k) / steps))
+	var nav_way: PackedVector2Array = tr.road_path(from, f, to)
+	c._path = nav_way
+	pol._track = track
+	pol._take_track(u)
+	var got := _length(c._path)
+	check("a unit in sight of him is not sent round the block", _length(nav_way) > 150.0 and got < 80.0 and (c._path[2] - from).dot(f) > 0.0,
+		"the sat nav's way %.0f m, taken %.0f m (%.0f m straight)" % [_length(nav_way), got, from.distance_to(to)])
+	# the same, but he came over open ground: 30 m of his track lie away from any road
+	var off := Vector2.INF
+	for r in range(15, 120, 5):
+		for k in 16:
+			var q := from.lerp(to, 0.5) + Vector2.from_angle(TAU * k / 16.0) * r
+			if off == Vector2.INF and tr.seg_near(q, f, 25.0).is_empty():
+				off = q
+	var wild := track.duplicate()
+	for i in range(wild.size() - 11, wild.size() - 1):
+		wild[i] = off
+	c._path = nav_way
+	pol._track = wild
+	pol._take_track(u)
+	var l_off := from.distance_to(off) + off.distance_to(to)
+	check("his track over open ground is not taken", off != Vector2.INF and _length(nav_way) > maxf(l_off + 60.0, l_off * 1.5) and c._path == nav_way,
+		"open ground at %s, %.0f m that way" % [str(off.round()), l_off])
+	pol._track = PackedVector2Array()
+	w.frozen = false
+	pol.can_bust = true
+
+
+func _length(line: PackedVector2Array) -> float:
+	var l := 0.0
+	for i in range(1, line.size()):
+		l += line[i - 1].distance_to(line[i])
+	return l
+
+
+## pursuit() in RUNS more fixed runs a level, from five places: one run alone is a matter of luck.
+func pursuit_many() -> void:
+	pol.can_bust = false
+	var levels := [1, 2, 3, 4, 5]
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--levels="):
+			levels = Array(a.substr(9).split(",")).map(func(x): return int(x))
+	var early0 := pit_early
+	for level in levels:
+		var dur := 120.0
+		var most := 60.0 / float(Police.PIT_GAP[level]) + 0.5 if level > 2 else 0.0
+		var ram_max := 0.5 if level > 2 else 0.0
+		var near_sum := 0.0
+		var worst := 1.0
+		var rams := 0
+		var pits := 0
+		var far_runs := 0
+		var ram_runs := 0
+		var pit_runs := 0
+		for k in RUNS:
+			rng.seed = 1000 + k
+			pol._rng.seed = 2000 + k
+			seed(3000 + k)
+			reset(level, "law", SPOTS[k % SPOTS.size()])
+			w.frozen = true
+			engage(120.0)
+			var r0: int = pol.rams
+			var p0: int = pol.pits
+			var near_t := 0.0
+			var t := 0.0
+			while t < dur:
+				step()
+				t += DT
+				for u in pol.units:
+					if (u.car as TrafficCar).global_position.distance_to(car.global_position) < 60.0:
+						near_t += DT
+						break
+			var share := near_t / dur
+			near_sum += share
+			worst = minf(worst, share)
+			rams += pol.rams - r0
+			pits += pol.pits - p0
+			far_runs += int(share <= 0.5)
+			ram_runs += int((pol.rams - r0) / (dur / 60.0) > ram_max)
+			pit_runs += int((pol.pits - p0) / (dur / 60.0) > most)
+		var mins := RUNS * dur / 60.0
+		var miss := 0 if level <= 2 else MISS_MAX
+		check("level %d, %d runs: a unit keeps near him" % [level, RUNS], near_sum / RUNS > 0.5 and far_runs <= MISS_MAX,
+			"within 60 m %.0f%% of the time on average, worst run %.0f%%, %d runs at half or less (at most %d allowed)" % [100.0 * near_sum / RUNS, 100.0 * worst, far_runs, MISS_MAX])
+		check("level %d, %d runs: rams and PITs %s" % [level, RUNS, "none" if level <= 2 else "rare"],
+			rams / mins <= ram_max and pits / mins <= most and ram_runs <= miss and pit_runs <= miss,
+			"%.2f rams/min and %.2f PITs/min on average (at most %.1f and %.1f), single runs above that: %d and %d (at most %d allowed)" % [rams / mins, pits / mins, ram_max, most, ram_runs, pit_runs, miss])
+	check("every PIT of those runs came after its warning", pit_early == early0, "%d early" % (pit_early - early0))
+	w.frozen = false
+	pol.can_bust = true

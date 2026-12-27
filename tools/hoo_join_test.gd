@@ -102,9 +102,9 @@ func _houses() -> void:
 	var rule := 0
 	for key: String in K.Data.HOUSES:
 		for r: Array in K.Data.HOUSES[key]:
-			if r[12]:
+			if r[12] != "":
 				rule += 1
-				if not K.HOO_WIDE:
+				if K.off(r):
 					continue
 			if (r[10] as String).ends_with(";y"):
 				continue                # made by the fronts

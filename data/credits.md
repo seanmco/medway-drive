@@ -27,6 +27,16 @@ pub chatter, trains and marsh wind.
 The three radio stations (Tideline 97.3, Slipway Soul 101.9 and Hulk Beats 88.6) are invented, and their music is
 composed procedurally by the game. No real songs, artists or stations are used.
 
+## Sounds of places
+
+The sounds of streets, water, woods, stations, factories and weather (`assets/audio/pl_*.ogg`) were made for this game
+by its own code (`tools/place_sounds.cs`). Most are pure synthesis: sine waves, filtered noise and simple models of
+bells, bubbles, engines and struck metal. Shop and house doors, gates, creaks, pallets, dropped metal, footsteps in mud
+and on shingle, and the car's handbrake, belt and gear stick are layered from altered recordings in **Kenney**'s Impact
+Sounds and RPG Audio packs (CC0 1.0, see above). The crowds are made by the code from buzzes and filters: no real voice
+was recorded or used, and they say no words. The bells, the station chime, the ice-cream van's tune and the bass line
+behind the bar door are the game's own.
+
 ## Voices
 
 The story's spoken lines were rendered through the owner's own Voice Studio, from one "Medway Drive" character

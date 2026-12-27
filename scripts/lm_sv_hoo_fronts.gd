@@ -62,7 +62,7 @@ const GARS := [
 	[1939.9, -3890.4, -0.600, -0.800, 3.2, 5.6, 0, "#5a3b2c"]]
 
 # the middle of Knights Road: x, z (its heights come from the tiles, see tidy())
-const ROAD: Array[float] = [
+const K_ROAD: Array[float] = [
 	2246.4, -3752.5, 2238.8, -3751.6, 2231.3, -3750.8, 2223.7, -3749.9, 2216.1, -3749.1, 2208.6, -3748.2, 2201, -3747.3, 2193.4, -3746.5, 2185.8, -3745.6, 2178.3, -3744.8,
 	2170.7, -3743.9, 2163.7, -3743.2, 2156.7, -3742.4, 2149.7, -3741.7, 2143.3, -3740.8, 2137, -3739.9, 2130.6, -3739, 2124.1, -3738, 2117.5, -3737, 2111, -3736,
 	2105, -3734.8, 2099.1, -3733.5, 2093.1, -3732.3, 2087.4, -3730.6, 2081.7, -3729, 2076, -3727.3, 2070.1, -3725.4, 2064.2, -3723.6, 2059, -3721.8, 2053.8, -3720.1,
@@ -86,7 +86,7 @@ const ROAD: Array[float] = [
 	2056.8, -4082.7, 2062.2, -4088.3, 2067.7, -4093.9]
 
 # P0 x, z, along x, z, width, to the road x, z, house from t to t, 5 x distance to the footway
-const PLOTS := {
+const K_PLOTS := {
 	"17929,-36141": [1795.3, -3621.1, -1.000, -0.024, 17.1, 0.024, -1.000, 0.13, 0.87, 7.3, 7.3, 7.3, 7.3, 7.3],
 	"17853,-36446": [1775.1, -3644.9, 0.999, 0.033, 17.2, -0.033, 0.999, 0.17, 0.59, 4.9, 4.9, 4.9, 4.8, 4.8],
 	"17637,-36238": [1778.2, -3623.5, -1.000, -0.025, 17.3, 0.025, -1.000, 0.13, 0.88, 5.4, 5.4, 5.4, 5.4, 5.4],
@@ -202,7 +202,7 @@ const PLOTS := {
 	"18282,-36224": [1829.1, -3622.4, -1.000, -0.023, 16.2, 0.023, -1.000, 0.05, 0.86, 5.3, 5.3, 5.3, 5.3, 5.3],
 	"18102,-36156": [1812.6, -3622.8, -1.000, -0.016, 16.9, 0.016, -1.000, 0.14, 0.86, 5.3, 5.2, 5.3, 5.3, 5.4]}
 
-const SPEC := {
+const K_SPEC := {
 	"17929,-36141": "gry:.0-.3 yel:.31-.86:.85 con:.87-1:6 bush:.4:.7:1.7 bush:.56:.8:1.4 /pgr:0:.9 bin:.95:1",
 	"17853,-36446": "cbl:-.4-.74:1.8 shed:.62:.5:1.25 shdg:.38:.5:1.3 shr:.76-1:1.1:.15 shr:.76-1:.9:.4 bush:.2:.5:2.1",
 	"17637,-36238": "con:.0-.48 yel:.5-.8:.55 bal:.5 bal:.81 bal:.98 con:.83-.97:8 gab:.9:8:#ece9e2 bush:.65:.3:.9 bush:.3:.95:.8",
@@ -309,7 +309,7 @@ const SPEC := {
 	"21172,-37187": "old:.0-.2:.85 shr:.0-.2:1.5:.3 gat:.22-.48:1.15 blk!:.22-.48 blk:.5-.76 /red:.49:.9 /pdg:.8:1.65",
 	"20466,-36907": "pbr:.0-.32:1 con:.34-.6 yel:.62-1:.6 /pan:.33:1 rsh:.65-1:3.1:.3 bush:.9:.6:3.6:r bush:.72:.5:3.2:r",
 	"20093,-36732": "hed:.02-.34:2.3 gat:.36-.42:1.1 pth:.36-.42 old:.44-1:.5 bush:.9:.35:2.3:r bush:.6:.9:.9",
-	"19888,-36580": "hed:.0-.24:1.2 old:.26-1:.55 tree:.8:.45:7 shr:.6-.95:1.2:.3:y pth:.4-.45",
+	"19888,-36580": "hed:.13-.24:1.2 old:.26-1:.55 tree:.8:.45:7 shr:.6-.95:1.2:.3:y pth:.4-.45",
 	"19310,-36251": "buf:.0-1:0:-.12~1",
 	"19041,-36230": "pan:.0-.84:1.15 con:.87-1:3 /pan:.86:1.1",
 	"18837,-36177": "con:.0-.14 pth:.17-.23 pan:.24-.52:1.1 con:.55-1 /pan:.53:1.1 /pan:.15:1.1",
@@ -319,7 +319,7 @@ const SPEC := {
 	"18102,-36156": "hed:.05-.62:1 gry:.66-.97 pgr:.98-1:.9 pth:.0-.04"}
 
 # lamps: kind, x, z. swan = green swan neck, plain = grey, arm = blue with a long arm. The last ones are filled in by spacing.
-const LAMPS := [
+const K_LAMPS := [
 	["swan", 1629.2, -3706.9], ["swan", 1634.0, -3737.5], ["swan", 1662.8, -3746.2], ["swan", 1723.0, -3789.5], ["swan", 1825.6, -3853.9],
 	["swan", 1890.5, -3880.3], ["swan", 1698.1, -3630.6], ["swan", 1860.0, -3850.1], ["swan", 1927.0, -3891.0], ["swan", 1989.1, -4002.2],
 	["swan", 2148.7, -3748.6], ["swan", 2054.8, -3726.5], ["swan", 1903.4, -3645.8], ["swan", 1798.1, -3623.2],
@@ -327,7 +327,7 @@ const LAMPS := [
 	["plain", 2126.5, -3731.9], ["plain", 2093.6, -3726.8], ["plain", 2023.7, -3701.7], ["plain", 2066.0, -3735.0], ["arm", 2063.0, -4082.5],
 	["swan", 1834.3, -3639.4], ["plain", 1948.0, -3669.0], ["swan", 1791.5, -3821.1], ["swan", 1946.8, -3919.0], ["swan", 1976.0, -3944.0], ["plain", 2186.0, -3741.0]]
 # telegraph poles in the order the wire runs; 1 = keep the place exactly (on a green), 2 = first of a new line
-const POLES := [
+const K_POLES := [
 	[2235.9, -3766.8, 0], [2241.3, -3747.3, 0], [2221.4, -3741.6, 1], [2197.0, -3740.8, 0], [2116.5, -3731.6, 0], [2076.9, -3715.8, 1], [2056.5, -3728.8, 0], [1995.3, -3684.1, 0],
 	[1940.0, -3666.7, 0], [1893.0, -3632.8, 0], [1819.0, -3629.0, 0], [1792.2, -3638.8, 0], [1652.8, -3641.5, 0], [1631.7, -3630.5, 1],
 	[1609.0, -3699.0, 1], [1637.5, -3740.0, 0], [1690.0, -3781.5, 1], [1758.7, -3821.8, 0], [1785.7, -3835.4, 0], [1790.3, -3820.7, 0], [1826.4, -3836.2, 0], [1864.5, -3864.1, 0],
@@ -358,9 +358,9 @@ const RUNS := [
 	["red", 1.15, 2206.5, -3753.7, 2218.0, -3754.9, 2229.0, -3756.2], ["shr", 0.7, 2208.0, -3755.0, 2228.0, -3757.3], ["red", 0.85, 2236.0, -3760.5, 2237.0, -3765.0, 2236.2, -3772.0, 2235.4, -3780.0],
 	["pnb", 1.3, 1885.2, -3862.4, 1888.4, -3863.8, 1890.6, -3863.2, 1892.2, -3860.8, 1894.6, -3856.4, 1899.0, -3847.6, 1902.6, -3840.4], ["lbd", 0.75, 1906.2, -3873.3, 1901.6, -3871.0, 1899.9, -3869.4, 1900.2, -3867.2, 1901.6, -3864.6], ["pnd", 1.8, 1901.6, -3864.6, 1904.6, -3858.8, 1909.0, -3850.2], ["ptp", 1.5, 2055.2, -3734.0, 2052.8, -3740.5, 2050.4, -3747.4],
 	["pbr", 1.4, 2067.8, -3734.0, 2065.4, -3741.0, 2063.0, -3748.0], ["pan", 1.5, 1941.3, -3899.1, 1944.2, -3895.9, 1941.4, -3892.9], ["rhw", 2.8, 1946.6, -3920.2, 1949.4, -3924.2], ["rhw", 2.8, 1950.2, -3925.4, 1953.4, -3930.2, 1956.4, -3935.4, 1959.1, -3940.4, 1959.3, -3942.2, 1957.9, -3943.6, 1953.6, -3945.1, 1948.8, -3947.0], ["pier", 1.35, 1949.4, -3924.2], ["pier", 1.35, 1950.2, -3925.4],
-	["ptp", 1.2, 2156.0, -3735.9, 2157.4, -3729.0, 2158.9, -3722.0], ["tim", 0.75, 1811.0, -3638.9, 1807.6, -3639.5, 1805.6, -3641.2, 1804.8, -3644.0, 1804.8, -3650.0, 1805.0, -3657.0], ["cbg", 1.95, 1822.6, -3639.0, 1838.4, -3638.6], ["ivy", 1.95, 1826.0, -3638.9, 1833.6, -3638.7], ["ivy", 1.95, 1829.0, -3638.8, 1834.6, -3638.7], ["cbw", 1.8, 1752.2, -3640.5, 1761.6, -3640.3], ["cbr", 1.8, 1761.6, -3640.3, 1766.8, -3640.1], ["cbw", 1.8, 1766.8, -3640.1, 1768.3, -3640.0],
+	["ptp", 1.2, 2158.9, -3728.7, 2160.4, -3721.7], ["tim", 0.75, 1811.0, -3638.9, 1807.6, -3639.5, 1805.6, -3641.2, 1804.8, -3644.0, 1804.8, -3650.0, 1805.0, -3657.0], ["cbg", 1.95, 1822.6, -3639.0, 1838.4, -3638.6], ["ivy", 1.95, 1826.0, -3638.9, 1833.6, -3638.7], ["ivy", 1.95, 1829.0, -3638.8, 1834.6, -3638.7], ["cbw", 1.8, 1752.2, -3640.5, 1761.6, -3640.3], ["cbr", 1.8, 1761.6, -3640.3, 1766.8, -3640.1], ["cbw", 1.8, 1766.8, -3640.1, 1768.3, -3640.0],
 	["old", 0.6, 2174.4, -3751.6, 2174.0, -3757.0, 2173.4, -3763.0], ["ypc", 0.55, 1996.6, -4046.5, 2000.2, -4043.4, 2003.6, -4040.6, 2007.4, -4037.3],
-	["red", 0.85, 2002.7, -4028.9, 2000.6, -4029.6, 1997.1, -4031.2, 1993.4, -4034.1], ["old", 0.5, 1993.5, -3680.6, 1995.8, -3676.0, 1999.0, -3669.0], ["hed", 1.1, 1980.0, -3673.6, 1982.4, -3668.6, 1986.0, -3661.0],
+	["red", 0.85, 2002.7, -4028.9, 2000.6, -4029.6, 1997.1, -4031.2, 1993.4, -4034.1], ["old", 0.5, 1993.5, -3680.6, 1996.1, -3675.9, 1999.4, -3668.8], ["hed", 1.1, 1980.0, -3673.6, 1982.4, -3668.6, 1986.0, -3661.0],
 	["cbl", 2.35, 1768.4, -3824.9, 1765.4, -3832.4, 1761.4, -3841.4], ["hed", 2.3, 1772.6, -3853.0, 1776.2, -3845.2, 1780.2, -3837.6, 1784.4, -3835.8, 1789.4, -3837.6], ["shr", 2.7, 1775.4, -3851.0, 1779.0, -3843.0, 1783.4, -3839.0]]
 # grass banks beside a road: height at the top, then top x, z, foot x, z, ... from one end to the other
 const SLOPES := [
@@ -382,7 +382,16 @@ const PAINT := [
 const TIDY_X0 := 1595.0
 const TIDY_X1 := 2262.0
 const TIDY_Z0 := -4115.0
-const TIDY_Z1 := -3605.0
+const TIDY_Z1 := -3550.0
+
+# The same tables for the streets of LmSvHooKnights.WIDE, by rule (tools/sv_hoo_bake.gd), behind those of Knights Road.
+const Wide := preload("res://scripts/lm_sv_hoo_wide_data.gd")
+static var STREETS: Array = Wide.STREET.keys().filter(func(s): return LmSvHooKnights.HOO_WIDE or s in LmSvHooKnights.WIDE)
+static var ROAD: Array[float] = _with(K_ROAD, "road")
+static var PLOTS: Dictionary = _with(K_PLOTS, "plots")
+static var SPEC: Dictionary = _with(K_SPEC, "spec")
+static var LAMPS: Array = _with(K_LAMPS, "lamps")
+static var POLES: Array = _with(K_POLES, "poles")
 
 # walls: brick colour, coping colour, ends in piers
 const WALLS := {"red": ["#714637", "#643f34", true], "yel": ["#82694c", "#755d43", true], "old": ["#60483b", "#553f35", true], "dkc": ["#744636", "#4a4b52", true],
@@ -403,11 +412,24 @@ static var _memo_by := -1    # the thread whose gather() is under way: it asks f
 static var _memo_y := {}     # ... the height of each, and ...
 static var _memo_near := {}  # ... the triangles of _drawn in each 4 m square
 static var _parts := {}      # part name -> mesh
+static var _read := {}       # part name -> its surfaces' arrays
+const MeshArrays := preload("res://scripts/mesh_arrays.gd")
 static var _mats := {}
 static var _flat := {}       # part -> [vertices, normals, colours, all colours white], three to a triangle
 
 
 # ---------------------------------------------------------------- the road and the ground
+
+static func _with(own: Variant, what: String) -> Variant:
+	var out = own.duplicate()
+	for s: String in STREETS:
+		if own is Dictionary:
+			out.merge(Wide.STREET[s][what])
+		else:
+			for e in Wide.STREET[s][what]:
+				out.append(e)
+	return out
+
 
 static func _road_index() -> void:
 	_mx.lock()
@@ -458,8 +480,8 @@ static func road_at(p: Vector2) -> Vector4:
 		var h1 := rh[at_i + 1]
 		if is_nan(h0) or is_nan(h1):
 			# a piece of the road in a tile that is not built yet
-			h0 = Seam.ROAD_H[at_i] * 0.01
-			h1 = Seam.ROAD_H[at_i + 1] * 0.01
+			h0 = Seam.ROAD_H[at_i] * 0.01 if at_i < Seam.ROAD_H.size() else Terrain.height(ROAD[at_i * 2], ROAD[at_i * 2 + 1])
+			h1 = Seam.ROAD_H[at_i + 1] * 0.01 if at_i + 1 < Seam.ROAD_H.size() else Terrain.height(ROAD[at_i * 2 + 2], ROAD[at_i * 2 + 3])
 		out.z = lerpf(h0, h1, at_u)
 	return out
 
@@ -490,7 +512,7 @@ static func _road_heights(key: String, res: Dictionary) -> void:
 	_mx.lock()
 	var rh := _rh.duplicate()
 	for l in lines:
-		if l.name != "Knights Road":
+		if l.name != "Knights Road" and l.name not in STREETS:
 			continue
 		for i in rh.size():
 			var q := Vector2(ROAD[i * 2], ROAD[i * 2 + 1])
@@ -901,17 +923,23 @@ static func _setup() -> void:
 	_mats["lawn"] = lawn
 	var ps: PackedScene = load("res://assets/models/hoo_fronts.glb")
 	var root := ps.instantiate()
+	var at := -1
 	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		var src := mi.mesh as ArrayMesh
 		var mesh := ArrayMesh.new()
+		at += 1
+		var read := MeshArrays.of("hoo_fronts", at, src)
 		var key := ""
 		for s in src.get_surface_count():
 			key = src.surface_get_material(s).resource_name
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, src.surface_get_arrays(s))
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, read[s])
 			mesh.surface_set_material(s, _mats.get(key, _mats.parts))
 		mesh.set_meta("key", key)
 		_parts[String(mi.name)] = mesh
+		_read[String(mi.name)] = read
+		Landmarks.pace(400.0)
 	root.free()
+	MeshArrays.done("hoo_fronts")
 
 
 ## Everything of one 125 m cell, gathered and then turned into nodes.
@@ -1920,9 +1948,7 @@ static func _shape(part: String) -> Array:
 	if _flat.has(part):
 		return _flat[part]
 	var out := [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), true]
-	var mesh: Mesh = _parts[part]
-	for s in mesh.get_surface_count():
-		var arr := mesh.surface_get_arrays(s)
+	for arr: Array in _read[part]:
 		for j: int in arr[Mesh.ARRAY_INDEX]:
 			out[0].append(arr[Mesh.ARRAY_VERTEX][j])
 			out[1].append(arr[Mesh.ARRAY_NORMAL][j])

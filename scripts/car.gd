@@ -14,6 +14,7 @@ const Spec = preload("res://scripts/vehicle_spec.gd")
 const Mods = preload("res://scripts/vehicle_mods.gd")
 const BoostModel = preload("res://scripts/boost.gd")
 const TyreDamage = preload("res://scripts/tyre_damage.gd")
+const PlaySettings = preload("res://scripts/play_settings.gd")
 
 ## A sill or valance is touching the road: where (world), how fast the car is going (m/s), how deep (m).
 ## Sent at most every SCRAPE_EVERY s while it scrapes, for sparks and the scrape sound.
@@ -337,6 +338,33 @@ func _check_scrape(delta: float, spd: float) -> void:
 			scraped.emit(hit, spd, deep)
 
 
+## Does the player change gear (settings: Gears)? Not while a menu, a scene or a test has the car: then it does it itself.
+func manual_box() -> bool:
+	return PlaySettings.manual and driver_present and not auto_input
+
+
+## Up and down a gear by the player's own hand. Down only as far as the engine can take at this speed.
+func _change_gear() -> void:
+	if not manual_box() or not InputMap.has_action(&"gear_up"):
+		return
+	if Input.is_action_just_pressed(&"gear_up"):
+		gear = mini(gear + 1, spec.gear_tops.size() - 1)
+	if Input.is_action_just_pressed(&"gear_down") and gear > 0:
+		if absf(linear_velocity.dot(fwd())) < maxf(top_speed, 5.0) * spec.gear_tops[gear - 1] * 1.05:
+			gear -= 1
+
+
+## Share of the engine's push that is there in this gear: none past the red line (the top gear has no such end), little
+## when the gear is too high for the speed. 1 when the car changes gear itself: it is never in the wrong one.
+func gear_pull(v: float) -> float:
+	if not manual_box():
+		return 1.0
+	var share := absf(v) / (maxf(top_speed, 5.0) * spec.gear_tops[gear])
+	if share >= 1.0 and gear < spec.gear_tops.size() - 1:
+		return 0.0
+	return 1.0 if gear == 0 else lerpf(0.2, 1.0, clampf(share / 0.38, 0.0, 1.0))
+
+
 ## Engine speed and gear for the HUD and the turbo: the same five-speed box as the engine sound
 ## (share of top speed at the top of each gear, up at 90% of the redline, down at 38%).
 func _update_rpm(v: float, delta: float) -> void:
@@ -346,7 +374,9 @@ func _update_rpm(v: float, delta: float) -> void:
 	var last := spec.gear_tops.size() - 1
 	gear = clampi(gear, 0, last)
 	var wheel_rpm := av / (top * spec.gear_tops[gear]) * red
-	if gear < last and wheel_rpm > red * 0.9 and throttle_in > 0.05:
+	if manual_box():
+		if v < -0.5: gear = 0
+	elif gear < last and wheel_rpm > red * 0.9 and throttle_in > 0.05:
 		gear += 1
 	elif gear > 0 and wheel_rpm < red * 0.38:
 		gear -= 1
@@ -604,6 +634,7 @@ func _read_input() -> void:
 	handbrake = Input.is_action_pressed("handbrake")
 	# nitrous (2.1): the action is in scripts/controls.gd once the integrator has added its row
 	nos_in = boost != null and InputMap.has_action(&"nos") and Input.is_action_pressed(&"nos")
+	_change_gear()
 
 
 ## Godot 4.8 leaves NaN velocities in this body when it is frozen between physics ticks (a key, a button, a timer): the
@@ -623,6 +654,10 @@ func _keep_finite() -> void:
 		global_transform = _good_xf
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
+
+
+## Set by main.gd when a start or a teleport puts the car down: it keeps still, on a hill too, until the player drives.
+var rest := false
 
 
 func _physics_process(delta: float) -> void:
@@ -650,6 +685,8 @@ func _physics_process(delta: float) -> void:
 		_read_input()
 	var v := linear_velocity.dot(fwd())
 	var spd := linear_velocity.length()
+	if rest and (auto_input or throttle_in > 0.01 or brake_in > 0.01 or spd > 3.0):
+		rest = false         # the player drives off, or something has run into it
 	var eng := 0.0
 	var brk := 0.0
 	var braking := 0.0   # 0..1, how hard the driver is braking (for the brake assist below)
@@ -661,13 +698,13 @@ func _physics_process(delta: float) -> void:
 		_step_boost(throttle_in if (v >= -0.5 and brake_in <= 0.01) else 0.0, nos_in, delta)
 		pmul = boost.mul
 		if boost.nos_w > 0.0:
-			push = minf(boost.nos_w / maxf(v, NOS_V_MIN), mass * NOS_LAUNCH_A)
+			push = minf(boost.nos_w / maxf(v, NOS_V_MIN), mass * NOS_LAUNCH_A) * gear_pull(v)
 	if throttle_in > 0.01:
 		if v < -0.5:
 			brk = 30.0 * throttle_in
 			braking = throttle_in
 		else:
-			eng = minf(mass * launch_a, power_w * pmul / maxf(v, 1.0)) * throttle_in
+			eng = minf(mass * launch_a, power_w * pmul / maxf(v, 1.0)) * throttle_in * gear_pull(v)
 			if push > 0.0:
 				# the gas goes through the driven tyres: past what they can put down they spin
 				var grip_n := mass * launch_a * TRACTION
@@ -686,7 +723,7 @@ func _physics_process(delta: float) -> void:
 		elif v > -8.0:
 			eng = -3800.0 * brake_in
 	if throttle_in <= 0.01 and brake_in <= 0.01:
-		brk = 0.8   # engine braking when coasting
+		brk = 0.8 if not rest else 30.0   # engine braking when coasting; put down somewhere, it waits on its brakes
 	# Full lock gives a real kerb-to-kerb turning circle (about 10.5 m across; a little more for the long,
 	# wide sports cars). Above walking pace the wheels turn only as far as the tyres can hold: the angle
 	# that would pull more sideways g than the grip allows is never asked for, so the car stays planted
@@ -694,7 +731,7 @@ func _physics_process(delta: float) -> void:
 	var base := spec.wheelbase()
 	var lock := atan(base / spec.turn_radius)
 	var hold := (4.0 if v < -0.3 else 8.5 * grip)
-	var max_steer := minf(lock, atan(base * hold / maxf(spd * spd, 1.0)) * 1.15)
+	var max_steer := minf(lock, atan(base * hold / maxf(spd * spd, 1.0)) * 1.15 * PlaySettings.LOCK[PlaySettings.driving_help])
 	var goal := steer_in * max_steer
 	var rate := 4.0 if absf(goal) > absf(steer_angle) and signf(goal) == signf(steer_angle) else 6.0
 	rate /= 1.0 + spd * 0.035                      # slower hands at speed
@@ -727,16 +764,22 @@ func _physics_process(delta: float) -> void:
 		apply_central_force(-flat.normalized() * mass * 7.5 * brake_mul * braking * clampf(spd / 2.0, 0.0, 1.0))
 	elif throttle_in <= 0.01 and brake_in <= 0.01 and spd > 0.3 and spd < 1.5:
 		apply_central_force(-linear_velocity * mass * 1.5)          # roll to a stop instead of creeping
+	if rest and _on_ground():
+		# braked wheels still creep down a hill (about 1.5 cm a second): take the pull of the slope away
+		var up_axis := global_transform.basis.y
+		var pull := Vector3.DOWN * 9.8
+		var slide := linear_velocity - up_axis * linear_velocity.dot(up_axis)
+		apply_central_force(-(pull - up_axis * pull.dot(up_axis)) * mass - slide * mass * 6.0)
 	# keep the car from sliding sideways too freely (tyre grip the raycast model lacks)
 	var side := global_transform.basis.x
 	var lat := linear_velocity.dot(side)
 	if not handbrake and _on_ground():
-		apply_central_force(-side * lat * mass * 2.5)
+		apply_central_force(-side * lat * mass * 2.5 * PlaySettings.HOLD[PlaySettings.driving_help])
 		# straight-line stability: the faster the car, the more it resists being spun about its upright axis
 		var up := global_transform.basis.y
-		apply_torque(-up * angular_velocity.dot(up) * inertia.y * 2.2 * clampf((spd - 12.0) / 25.0, 0.0, 1.0))
+		apply_torque(-up * angular_velocity.dot(up) * inertia.y * 2.2 * PlaySettings.STEADY[PlaySettings.driving_help] * clampf((spd - 12.0) / 25.0, 0.0, 1.0))
 	apply_central_force(Vector3.DOWN * minf(spd * spd, DOWNFORCE_MAX))   # a little downforce
-	CarModel.set_brake(_parts, brk > 1.0 or handbrake, 4.0)
+	CarModel.set_brake(_parts, (brk > 1.0 and not rest) or handbrake, 4.0)
 	if tyres.needs_apply():
 		tyres.apply(self, delta)      # after the wheels are set for the tick
 

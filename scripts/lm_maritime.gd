@@ -758,10 +758,11 @@ static func _ropery() -> Node3D:
 	return root
 
 
+const MeshArrays := preload("res://scripts/mesh_arrays.gd")
 static var _bastion_shapes: Array = []     # the bastion's collision, one ConcavePolygonShape3D per mesh
 
-## Reads the bastion's triangles for its collision. Called at start-up (Interiors.setup): a mesh is read back off the
-## graphics card, which from a model worker stopped the game for up to three frames as the tile came in.
+## The bastion's triangles for its collision. Called at start-up (Interiors.setup): without its arrays file the mesh is read
+## back off the graphics card, which from a model worker stopped the game for up to three frames as the tile came in.
 static func warm() -> void:
 	if not _bastion_shapes.is_empty():
 		return
@@ -770,7 +771,14 @@ static func warm() -> void:
 		return
 	var inst := ps.instantiate()
 	for mi in inst.find_children("*", "MeshInstance3D", true, false):
-		_bastion_shapes.append((mi as MeshInstance3D).mesh.create_trimesh_shape())
+		var faces := PackedVector3Array()
+		for a: Array in MeshArrays.of("fort_amherst_bastion", _bastion_shapes.size(), (mi as MeshInstance3D).mesh):
+			for i in (a[Mesh.ARRAY_INDEX] as PackedInt32Array):
+				faces.append((a[Mesh.ARRAY_VERTEX] as PackedVector3Array)[i])
+		var sh := ConcavePolygonShape3D.new()
+		sh.set_faces(faces)
+		_bastion_shapes.append(sh)
+	MeshArrays.done("fort_amherst_bastion")
 	inst.free()
 
 

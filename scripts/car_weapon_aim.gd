@@ -43,6 +43,7 @@ var look_pitch := 0.0
 var pad := false                     # the last aiming input came from the pad
 var assist := 0.55                   # 0..1
 var sensitivity := 1.0
+var stick_speed := 1.0               # settings: right stick speed
 var manage_mouse := true             # captures the mouse while active
 
 var _moved := Vector2.ZERO           # mouse travel since the last tick, in screen halves
@@ -79,7 +80,7 @@ func tick(dt: float, cam: Camera3D, weapons: Node3D, on: bool) -> void:
 	if manage_mouse and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED      # back from the pause menu
 	var view := cam.get_viewport().get_visible_rect().size
-	var stick := _stick()
+	var stick := _stick() * stick_speed
 	if stick != Vector2.ZERO:
 		pad = true
 	var fire := _held(&"gun_fire")

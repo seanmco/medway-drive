@@ -34,7 +34,8 @@ const COLS := 16
 const ROWS := 8
 const DIST := 5.0                 # metres in front of the camera
 const SHOW_FRAMES := 3            # frames each batch stays up
-const STEP_US := 8000             # work per frame, so the loading screen keeps moving
+const STEP_US := 8000             # work per frame, so the loading screen keeps moving ...
+const STEP_MOST := 40000          # ... but a quarter of a frame that is long anyway (the workers' uploads), up to this
 const MAX_MS := 9000
 const LOCK_WAIT_MS := 4000        # patience for the workers' build lock (car shapes, landmark materials)
 const MODEL_DIR := "res://assets/models"
@@ -83,8 +84,14 @@ var _quad: ArrayMesh = null
 var _lock_ms := 0
 var _model_paths: Array[String] = []
 var _models_listed := false
+var _loaded: Array = []           # [path, PackedScene] from _load_models(), waiting for this thread
+var _load_lock := Mutex.new()
 var _settle := 0
 var _gate := 0                    # the first step that needs the spawn tiles
+var _slice := STEP_US             # this frame's share of work
+var _last := 0
+var _filled := false              # _fill_tables has run
+var _ids := {}                    # material's instance id -> _shader_id()
 var _tiles_in := false
 
 
@@ -108,6 +115,8 @@ func tick(tiles_in := true) -> bool:
 	if is_instance_valid(_stage):
 		_stage.visible = true
 	var t0 := Time.get_ticks_usec()
+	_slice = clampi((t0 - _last) / 4, STEP_US, STEP_MOST) if _last > 0 else STEP_US
+	_last = t0
 	if tiles_in and not _tiles_in:
 		_tiles_in = true
 		_t0 = Time.get_ticks_msec()
@@ -124,10 +133,13 @@ func tick(tiles_in := true) -> bool:
 			if is_instance_valid(p):
 				p.queue_free()
 		_shown.clear()
-	if not _queue.is_empty():
+	# (all that the steps find is shown together: a batch for every few finds took four frames each, and while a landmark
+	# job makes its models a frame is a tenth of a second)
+	var most := _steps.size() if tiles_in else _gate
+	if not _queue.is_empty() and (_step >= most or _queue.size() >= COLS * ROWS):
 		_show_batch()
 		return false
-	while _step < (_steps.size() if tiles_in else _gate) and Time.get_ticks_usec() - t0 < STEP_US and _queue.size() < COLS * ROWS:
+	while _step < most and Time.get_ticks_usec() - t0 < _slice and _queue.size() < COLS * ROWS:
 		if (_steps[_step] as Callable).call():
 			_step += 1
 	if _step >= _steps.size() and _queue.is_empty() and _shown.is_empty():
@@ -158,9 +170,9 @@ func _begin() -> void:
 	_holder.name = "WarmHolder"
 	_holder.visible = false
 	add_child(_holder)
-	_steps = [_car_step, _fx_step, _boat_step, _model_step, _made_start, _census_step, _sound_step,
-		_census_start, _census_step, _fill_tables, _material_step]
-	_gate = 7
+	_steps = [_car_step, _fx_step, _boat_step, _model_step, _made_start, _census_step, _sound_step, _fill_tables, _material_step,
+		_census_start, _census_step, _late_materials]
+	_gate = 9
 	_styles = CarModel.STYLES.keys() + CarModel.TRAFFIC_ONLY.keys()
 
 
@@ -176,6 +188,7 @@ func _finish() -> void:
 		_holder.queue_free()
 	_skels.clear()
 	_scan.clear()
+	_ids.clear()
 	stats.ms = Time.get_ticks_msec() - _t0
 	stats.pipelines = _pipelines() - _pipes0
 	stats.kinds = _seen.size()
@@ -220,7 +233,7 @@ func _made_start() -> bool:
 func _census_step() -> bool:
 	var t0 := Time.get_ticks_usec()
 	var from_scene: bool = _step >= _gate
-	while _scan_i < _scan.size() and Time.get_ticks_usec() - t0 < STEP_US:
+	while _scan_i < _scan.size() and Time.get_ticks_usec() - t0 < _slice:
 		var n = _scan[_scan_i]
 		_scan_i += 1
 		if not is_instance_valid(n) or (is_instance_valid(_stage) and _stage.is_ancestor_of(n)):
@@ -305,12 +318,16 @@ func _model_step() -> bool:
 			if n.ends_with(".glb") and not seen.has(n):
 				seen[n] = true
 				_model_paths.append(MODEL_DIR + "/" + n)
+		game._worker(_load_models.bind(_model_paths.duplicate()))
 	var t0 := Time.get_ticks_usec()
-	while not _model_paths.is_empty() and Time.get_ticks_usec() - t0 < STEP_US:
-		var path: String = _model_paths.pop_back()
-		if not ResourceLoader.exists(path):
-			continue
-		var ps := load(path) as PackedScene
+	while not _model_paths.is_empty() and Time.get_ticks_usec() - t0 < _slice:
+		_load_lock.lock()
+		var got: Array = _loaded.pop_front() if not _loaded.is_empty() else []
+		_load_lock.unlock()
+		if got.is_empty():
+			break              # not in yet: the next frame
+		_model_paths.pop_back()
+		var ps := got[1] as PackedScene
 		if ps == null:
 			continue
 		_models.append(ps)
@@ -322,6 +339,17 @@ func _model_step() -> bool:
 			_holder.add_child(inst)
 			stats.models += 1
 	return _model_paths.is_empty()
+
+
+## Worker: every model, one after another. Not on the main thread (until 2.3 it was): its load() can wait for a worker that
+## has the same file in hand for a landmark, while that worker waits for the main thread to take its uploads, both for ever.
+func _load_models(paths: Array) -> void:
+	for path: String in paths:
+		if game._closing: return
+		var ps = load(path) if ResourceLoader.exists(path) else null
+		_load_lock.lock()
+		_loaded.append([path, ps])
+		_load_lock.unlock()
 
 
 ## Ask the landmark scripts to make their named materials now (they would on their first model otherwise).
@@ -337,7 +365,22 @@ func _fill_tables() -> bool:
 			if m.name == MAT_FILLERS[path] and (m.args as Array).is_empty():
 				scr.call(MAT_FILLERS[path])
 				break
+	_filled = true
 	if lock != null:
+		lock.unlock()
+	return true
+
+
+## Materials made since then by the landmark jobs of the tiles that are in. A job that is still busy is not waited for (it
+## holds the lock for up to seconds, and the tables of all the landmark scripts are filled already).
+func _late_materials() -> bool:
+	if not _filled and not _fill_tables():
+		return false
+	var lock: Mutex = game.get("build_lock")
+	if lock == null:
+		return _material_step()
+	if lock.try_lock():
+		_material_step()
 		lock.unlock()
 	return true
 
@@ -388,7 +431,7 @@ func _sound_step() -> bool:
 		_sounds = audio.preload_names()
 		_sound_i = 0
 	var t0 := Time.get_ticks_usec()
-	while _sound_i < _sounds.size() and Time.get_ticks_usec() - t0 < STEP_US:
+	while _sound_i < _sounds.size() and Time.get_ticks_usec() - t0 < _slice:
 		audio.stream(_sounds[_sound_i])
 		_sound_i += 1
 		stats.sounds += 1
@@ -397,9 +440,16 @@ func _sound_step() -> bool:
 
 # ---------- copies ----------
 
-static func _shader_id(m: Material) -> String:
+func _shader_id(m: Material) -> String:
 	if m == null:
 		return "-"
+	var id := m.get_instance_id()
+	if not _ids.has(id):
+		_ids[id] = _shader_kind(m)
+	return _ids[id]
+
+
+static func _shader_kind(m: Material) -> String:
 	if m is ShaderMaterial:
 		var sh: Shader = (m as ShaderMaterial).shader
 		return "s%d" % (sh.get_rid().get_id() if sh != null else 0)
@@ -418,7 +468,7 @@ static func _shader_id(m: Material) -> String:
 	return "m%d" % m.get_instance_id()
 
 
-static func _mesh_kind(mesh: Mesh, gi: GeometryInstance3D, mi: MeshInstance3D) -> String:
+func _mesh_kind(mesh: Mesh, gi: GeometryInstance3D, mi: MeshInstance3D) -> String:
 	var parts := PackedStringArray()
 	for s in mesh.get_surface_count():
 		var fmt := 0

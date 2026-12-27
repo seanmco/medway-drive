@@ -20,14 +20,17 @@ const FRONTS := ["17387,-36518", "20361,-40349", "21495,-37201", "21738,-37591",
 ## Garages the Street View pictures show: flat roof, door, brick.
 const SEEN := {"21738,-37591": [false, 3, 0], "17387,-36518": [true, 11, 10], "20361,-40349": [true, 6, 0], "21495,-37201": [true, 0, 11]}
 ## The rule for the rest of Hoo: only these streets (at least a quarter of their houses have one of the sizes below, and
-## each runs into Knights Road or into one that does); type -> [least width, most, least depth, most].
+## each runs into Knights Road or into one that does); types by by_size().
 const STREETS := ["Knights Road", "Wylie Road", "Robson Drive", "Walters Road", "St Johns Road", "Miskin Road", "Trubridge Road", "Aveling Close", "Knights Close"]
-const RULE := {"d": [11.8, 14.0, 6.95, 7.88], "d4": [26.0, 29.6, 7.3, 8.05], "a": [12.2, 13.8, 7.88, 8.32], "b": [12.2, 13.3, 8.32, 9.05],
-	"b2": [17.4, 19.6, 8.3, 9.7], "c": [18.5, 22.4, 6.6, 7.3], "f": [26.0, 28.6, 8.5, 9.3]}
+## What the LIDAR surface model says of the roofs (tools/hoo_roofs.ps1): outline -> [type, gable left of the middle, end the
+## additions are not at]. Only for houses with a front gable and for blocks grown together.
+const ROOFS := preload("res://tools/hoo_roofs.gd").ROOFS
 
 var roads := []
 var all := {}
 var done_small := {}
+var tried := []             # [type seen from the street, type by the rule, outline, width, depth]
+var homes := []             # every house put down: [key, type, front middle, facing, width, depth, additions, source]
 
 
 static func area(r: PackedVector2Array) -> float:
@@ -35,6 +38,65 @@ static func area(r: PackedVector2Array) -> float:
 	for i in r.size():
 		s += r[i].cross(r[(i + 1) % r.size()])
 	return absf(s) * 0.5
+
+
+## The front of an outline seen along -n: [middle of the front, n, its width, the depth of the plain house behind it, 1.0].
+## Additions stand behind or beside: the front is what lies within 0.45 m of the foremost line, the depth nearly the
+## least of the columns behind it.
+static func body(ring: PackedVector2Array, n: Vector2) -> Array:
+	var t := Vector2(n.y, -n.x)
+	var u0 := INF; var u1 := -INF; var v1 := -INF; var v0 := INF
+	for q in ring:
+		u0 = minf(u0, q.dot(t)); u1 = maxf(u1, q.dot(t)); v1 = maxf(v1, q.dot(n)); v0 = minf(v0, q.dot(n))
+	var a := INF
+	var b := -INF
+	var deeps := []
+	var u := u0 + 0.05
+	while u < u1:
+		var hi := -INF
+		var back := -INF
+		for i in ring.size():
+			var p := ring[i]
+			var q := ring[(i + 1) % ring.size()]
+			var pu := p.dot(t) - u
+			var qu := q.dot(t) - u
+			if (pu < 0.0) == (qu < 0.0):
+				continue
+			var v := lerpf(p.dot(n), q.dot(n), pu / (pu - qu))
+			if v > hi:
+				back = hi
+				hi = v
+			else:
+				back = maxf(back, v)
+		if hi > v1 - 0.45:
+			a = minf(a, u)
+			b = maxf(b, u)
+			if hi - back > 6.0:
+				deeps.append(hi - back)
+		u += 0.1
+	deeps.sort()
+	var deep: float = deeps[deeps.size() * 15 / 100] if not deeps.is_empty() else 0.0       # (corners cut by the turned rows are thinner)
+	return [t * (a + b) * 0.5 + n * v1, n, b - a + 0.1, deep, 1.0]
+
+
+## The type for a front w wide and d deep, "" when none has that size; "?" = a block with additions on two sides.
+static func by_size(w: float, d: float) -> String:
+	if w > 25.8 and w < 28.9:
+		return "d4" if d > 7.2 and d < 8.1 else ("f" if d > 8.2 and d < 9.4 else "")
+	if w > 18.4 and w < 22.5 and d > 6.5 and d < 7.4:
+		return "c"
+	if w > 17.3 and w < 19.7 and d > 8.3 and d < 9.7:
+		return "b2"
+	if w > 14.7 and w < 16.3 and d >= 8.0 and d < 8.6:
+		return "e"              # the wide hipped pair; the nearest type is the hipped one, stretched
+	if w > 11.8 and w < 14.2:
+		if d > 6.9 and d < 7.85:
+			return "d"
+		if d >= 7.85 and d < 9.15:
+			return "b" if d - 0.6 * (w - 13.0) > 8.45 else "a"
+	if w > 14.4 and w < 17.6 and d > 9.5 and d < 13.0:
+		return "?"
+	return ""
 
 
 static func rect(ring: PackedVector2Array) -> Array:
@@ -212,6 +274,12 @@ static func by_hand(s: String) -> Array:
 	return out
 
 
+## For tools/hoo_roofs.ps1: a front whose roof the LIDAR should look at.
+func _ask(key: String, type: String, b: Array) -> void:
+	if "--ask" in OS.get_cmdline_user_args():
+		print("ASK;%s;%s;%.2f;%.2f;%.4f;%.4f;%.2f;%.2f" % [key, type, b[0].x, b[0].y, b[1].x, b[1].y, b[2], b[3]])
+
+
 static func hs(n: float) -> float:
 	var v := sin(n * 12.9898 + 78.233) * 43758.5453
 	return v - floor(v)
@@ -227,18 +295,21 @@ static func pick(v: float, table: Array) -> int:
 
 
 ## Colours and parts for a house nobody has looked at, from its position only, in the shares seen on Knights Road.
-static func look(type: String, street: String, s: float) -> Array:
+static func look(type: String, street: String, s: float, at: Vector2) -> Array:
 	var tiles := [[0, 0.36], [1, 0.3], [2, 0.18], [8, 0.06], [4, 0.05], [5, 0.05]] if type in ["d", "d4"] else [[0, 0.6], [2, 0.25], [1, 0.15]]
 	var doors := [[0, 0.5], [1, 0.12], [2, 0.08], [3, 0.08], [7, 0.07], [4, 0.05], [6, 0.05], [11, 0.05]]
 	var rl := pick(hs(s + 1.0), tiles)
 	var rr := rl if hs(s + 2.0) < 0.68 else pick(hs(s + 3.0), tiles)
-	var b := 2 if street in ["Miskin Road", "Trubridge Road"] and type in ["a", "b", "b2"] else pick(hs(s + 4.0), [[0, 0.68], [4, 0.16], [1, 0.08], [3, 0.08]])
+	# one builder, one load of bricks: houses within 60 m or so share theirs
+	var b := pick(hs(floorf(at.x / 60.0) * 3.1 + floorf(at.y / 60.0) * 7.7), [[2, 0.5], [8, 0.3], [0, 0.2]]) if street in ["Miskin Road", "Trubridge Road"] else pick(hs(s + 4.0), [[0, 0.68], [4, 0.16], [1, 0.08], [3, 0.08]])
 	var fl := pick(hs(s + 7.0), [[0, 0.9], [1, 0.05], [2, 0.05]])
 	var fr := pick(hs(s + 8.0), [[0, 0.9], [1, 0.05], [2, 0.05]])
 	var o: Array = []
 	if type in ["a", "b", "b2", "f"]:
 		o.append("hC" if hs(s + 9.0) < 0.75 else "gC")
-	elif type in ["d", "d4", "e"]:
+	elif type == "e":
+		o.append_array(["hL", "hR"] if hs(s + 10.0) < 0.6 else ["bL", "hR"])
+	elif type in ["d", "d4"]:
 		var q := hs(s + 10.0)
 		if q < 0.1: o.append("hL")
 		elif q < 0.2: o.append("gR")
@@ -299,6 +370,17 @@ func _init() -> void:
 			force = true
 		var left := ring
 		var types := c[1].to_lower().split("+")
+		if types.size() == 1:
+			# the rule asked about the houses that were looked at
+			var bd := body(ring, fit(ring, types[0], want, force)[1]) if SIZE.has(types[0]) else []
+			if not bd.is_empty():
+				if types[0] in ["a", "b"]:
+					_ask(c[0], types[0], bd)
+				var says := by_size(bd[2], bd[3])
+				if says == "" and area(ring) < 215.0:
+					var pair := fit(ring, "d", want, false)
+					says = "d" if not pair.is_empty() and pair[4] > 0.965 else ""
+				tried.append([types[0], says, c[0], bd[2], bd[3]])
 		for ti in types.size():
 			var ty: String = types[ti]
 			if c[0] == "19819,-40035" and ty == "t1": ty = "tg"
@@ -329,6 +411,7 @@ func _init() -> void:
 	# the rule
 	var counts := {}
 	var seen := {}
+	var left_over := {}
 	for key: String in blds:
 		if done.has(key) or done_small.has(key) or key == "22715,-36948":
 			continue
@@ -345,37 +428,53 @@ func _init() -> void:
 			continue
 		var r := rect(ring)
 		var want: Vector2 = (nr[1] - ctr).normalized()
+		var dirs: Array = [r[1], -r[1], Vector2(-r[1].y, r[1].x), Vector2(r[1].y, -r[1].x)]
+		dirs.sort_custom(func(x, y): return x.dot(want) > y.dot(want))
 		var ty := ""
 		var ft: Array = []
-		if A / (r[2] * r[3]) > 0.93:
-			for k: String in RULE:
-				var q: Array = RULE[k]
-				if r[2] >= q[0] and r[2] <= q[1] and r[3] >= q[2] and r[3] <= q[3]:
-					ty = k
-		if ty != "":
-			ft = fit(ring, ty, want, false)
-		elif A < 215.0:
-			# a pair with additions: the outline must hold a whole pair, with less than 1 m2 in 30 over its edge
-			var best := 0.0
-			for k: String in (["d", "a", "b"] if nr[0] not in ["Miskin Road", "Trubridge Road"] else ["a", "b"]):
-				var tr := fit(ring, k, want, false)
-				if not tr.is_empty() and tr[4] > 0.965 and tr[4] * tr[2] * tr[3] - (4.0 if k == "a" else 0.0) > best:
-					best = tr[4] * tr[2] * tr[3]
-					ty = k
-					ft = tr
+		for n: Vector2 in dirs.slice(0, 2):
+			if ty == "" and n.dot(want) > 0.3:
+				ft = body(ring, n)
+				ty = by_size(ft[2], ft[3])
+		if ty in ["a", "b", "?"]:
+			_ask(key, ty, ft)
+		if ty == "?":
+			# the plain house of 12.7 or 13.4 m at one end of the block, an addition beside it: which, the roof tells
+			var roof: Array = ROOFS.get(key, ["b", 0, 1])
+			ty = roof[0]
+			var w := 13.4 if ty == "a" else 12.7
+			var side := (float(ft[2]) - w) * 0.5 * float(roof[2])
+			ft = [ft[0] - Vector2(ft[1].y, -ft[1].x) * side, ft[1], w, 8.2 if ty == "a" else 8.6, 1.0]
+		elif ty == "" and A < 215.0 and nr[0] not in ["Miskin Road", "Trubridge Road"]:
+			# the common tile-hung pair with additions: the outline must hold nearly all of it
+			ft = fit(ring, "d", want, false)
+			if not ft.is_empty() and ft[4] > 0.965:
+				ty = "d"
+		if ty == "":
+			left_over[nr[0]] = left_over.get(nr[0], []) + ["%s %.1fx%.1f" % [key, ft[2] if not ft.is_empty() else 0.0, ft[3] if not ft.is_empty() else 0.0]]
 		if ty == "" or ft.is_empty():
 			continue
 		var s := hs(ctr.x * 0.173 + ctr.y * 0.311) * 100.0
 		var mir := "1" if ty in ["b", "b2", "c"] and _towards_corner(ctr, ft) < 0.0 else "0"
-		var lk := look(ty, nr[0], s)
+		if ROOFS.has(key) and ty == "b":
+			mir = str(ROOFS[key][1])
+		var lk := look(ty, nr[0], s, ctr)
 		_row(rows, csv, b, key, ty, mir, ft, lk, annexes(ring, ft, [], hs(ctr.x)), nr[0], "rule", true)
 		counts[ty] = counts.get(ty, 0) + 1
 		counts[nr[0]] = counts.get(nr[0], 0) + 1
 	print("rule: ", counts, " of ", seen)
+	for k in left_over:
+		print("no type: ", k, " ", left_over[k])
+	var right := tried.filter(func(e): return ("d" if e[0] == "dq" else e[0]) == e[1])
+	print("rule against the survey of Knights Road: %d of %d right" % [right.size(), tried.size()])
+	for e in tried:
+		if e not in right:
+			print("   seen %s, rule '%s' %s %.1f x %.1f" % e)
+	_streets()
 	var out := PackedStringArray()
 	out.append("extends RefCounted")
 	out.append("## Written by tools/sv_hoo_bake.gd from the tile data and tools/sv_hoo_table.txt. Do not edit by hand.")
-	out.append("## tile -> houses: [first x, first z (tenths of a metre), type, front middle x, z, facing x, z, width, depth, 0 (its height is asked of the ground), colours and parts, additions, from the rule]")
+	out.append("## tile -> houses: [first x, first z (tenths of a metre), type, front middle x, z, facing x, z, width, depth, 0 (its height is asked of the ground), colours and parts, additions, street when from the rule, else empty]")
 	out.append("const HOUSES := {")
 	for k in TILES:
 		out.append("\t\"%s\": [" % k)
@@ -399,6 +498,16 @@ func _terrace(rows: Dictionary, csv: Array) -> void:
 		var br: Array = [[9, 7], [10, 5], [7, 10], [5, 7], [10, 7], [7, 5]][i]
 		var dr: Array = [[0, 6], [1, 0], [3, 4], [0, 0], [6, 1], [0, 3]][i]
 		_row(rows, csv, b, "22715,-36948", "v", "0", [f, n, 9.55, 8.0, 1.0], ["2", "2", br[0], br[1], dr[0], dr[1], 0, 0, ""], [], "Bell's Lane", "survey", i == 0)
+
+
+## Two maps joined: these lie across one another, or across a house, as mapped. Moved apart (one made narrower): outline ->
+## [front middle x, z, facing x, z, width]. Never left out: the map's own building would stand there again, some as a tower.
+const APART := {
+	"20611,-34563": [2060.41, -3456.43, 0.1192, -0.9929, 2.61], "20566,-34568": [2057.59, -3456.54, 0.2119, -0.9773, 3.06],
+	"20477,-34643": [2046.12, -3471.62, -0.0294, -0.9996, 3.50], "20414,-34709": [2042.73, -3470.95, -0.0712, -0.9975, 3.41],
+	"21751,-35520": [2174.04, -3551.70, 0.2334, 0.9724, 3.08], "21678,-35583": [2170.67, -3551.25, 0.2113, 0.9774, 3.67],
+	"19559,-41521": [1949.26, -4159.21, -0.6234, -0.7819, 4.08], "19441,-41567": [1944.79, -4157.69, -0.6234, -0.7819, 4.26],
+	"21100,-34719": [2111.28, -3482.23, -0.1806, -0.9836, 5.90]}
 
 
 ## Small garages and sheds round these streets: the map gives most of them no height, and as houses they came out as towers.
@@ -454,6 +563,11 @@ func _outhouses(rows: Dictionary, csv: Array) -> int:
 		else:
 			tok += " g%.2f/%d" % [w * 0.5, col]
 		var f := ctr + n * d * 0.5
+		if APART.has(key):
+			var q: Array = APART[key]
+			f = Vector2(q[0], q[1])
+			n = Vector2(q[2], q[3])
+			w = q[4]
 		_row(rows, csv, b, key, "out", "0", [f, n, w, d, 1.0], ["2", "2", brick, brick, col, col, 0, 0, "y" if key in FRONTS else ""], [["annex_flat" if flat else "annex_gaf", snappedf(-w * 0.5, 0.01), snappedf(w * 0.5, 0.01), 0.0, snappedf(d, 0.01), 0, tok]], "-", "small", true)
 		done_small[key] = true
 		count += 1
@@ -493,7 +607,8 @@ func _row(rows: Dictionary, csv: Array, b: Array, key: String, ty: String, mir: 
 	var lks := PackedStringArray()
 	for e in lk: lks.append(str(e))
 	rows[b[2]].append("[%s, %s, \"%s\", %.2f, %.2f, %.4f, %.4f, %.2f, %.2f, 0, \"%s\", %s, %s]" % [p[0], p[1], name, f.x, f.y, n.x, n.y, ft[2], ft[3],
-		";".join(lks), _ax(ax), "true" if src == "rule" else "false"])
+		";".join(lks), _ax(ax), "\"%s\"" % (street if src == "rule" else "")])
+	homes.append([key, ty, f, n, float(ft[2]), float(ft[3]), ax, src])
 	csv.append(",".join([p[0], p[1], "%.0f" % c.x, "%.0f" % c.y, street, src, ty.to_upper(), mir, "%.1f" % ft[2], "%.1f" % ft[3], "%.2f" % ft[4], lks[0], lks[1], lks[2], lks[3], lks[4], lks[5], lks[6], lks[7], lks[8].replace(",", "/"), str(ax.size())]))
 	var solid := [box(f, n, -ft[2] * 0.5, ft[2] * 0.5, 0.0, ft[3])]
 	for a in ax:
@@ -512,3 +627,208 @@ func _row(rows: Dictionary, csv: Array, b: Array, key: String, ty: String, mir: 
 				print("OVERLAP %.1f m2 %s with %s %s" % [inter(all[o][0], q), key, o, all[o][1].building])
 	if ft[4] < 0.93 and src != "small":
 		print("poor fit %.2f  %s %s" % [ft[4], key, ty])
+
+# ---------------------------------------------------------------- the front gardens of the other streets
+
+## road, plots, spec, lamps and poles of every street but Knights Road -> scripts/lm_sv_hoo_wide_data.gd, in the form of the
+## tables of lm_sv_hoo_fronts.gd.
+func _streets() -> void:
+	var out := PackedStringArray(["extends RefCounted",
+		"## Written by tools/sv_hoo_bake.gd from the tile data. Do not edit by hand. Front gardens by rule for the other streets of the",
+		"## Knights Road estate, in the form of the tables of lm_sv_hoo_fronts.gd (ROAD, PLOTS, SPEC, LAMPS, POLES).", "const STREET := {"])
+	for street: String in STREETS:
+		if street == "Knights Road":
+			continue
+		var line := _line(street)
+		if line.is_empty():
+			continue
+		var road := PackedStringArray()
+		for q in line:
+			road.append("%.1f, %.1f" % [q.x, q.y])
+		var mine := homes.filter(func(h): return h[1] not in ["out", "v", "p"] and near_road((h[2] as Vector2) + h[3] * 2.0)[0] == street and (h[7] == "rule" or _far(h[2] + h[3] * 6.0, _line("Knights Road")) > 14.0))
+		var plots := PackedStringArray()
+		var specs := PackedStringArray()
+		var gaps := []
+		for h: Array in mine:
+			var p := _frame(h, mine, line)
+			if p.is_empty():
+				continue
+			var nums := PackedStringArray()
+			for v in p:
+				nums.append(str(snappedf(v, 0.001)))
+			plots.append("\t\t\"%s\": [%s]" % [h[0], ", ".join(nums)])
+			specs.append("\t\t\"%s\": \"%s\"" % [h[0], _garden(h, p)])
+			for e in [0.0, 1.0]:
+				var c: Vector2 = Vector2(p[0], p[1]) + Vector2(p[2], p[3]) * p[4] * e + Vector2(p[5], p[6]) * (p[9] if e == 0.0 else p[13])
+				gaps.append(c)
+		var posts := _posts(line, gaps)
+		out.append("\t\"%s\": {" % street)
+		out.append("\t\"road\": [%s]," % ", ".join(road))
+		out.append("\t\"plots\": {\n%s}," % ",\n".join(plots))
+		out.append("\t\"spec\": {\n%s}," % ",\n".join(specs))
+		out.append("\t\"lamps\": [%s]," % ", ".join(posts[0]))
+		out.append("\t\"poles\": [%s]}," % ", ".join(posts[1]))
+		print("street %s: %d houses, %d plots, %d lamps, %d poles" % [street, mine.size(), plots.size(), posts[0].size(), posts[1].size()])
+	out.append("}")
+	FileAccess.open("res://scripts/lm_sv_hoo_wide_data.gd", FileAccess.WRITE).store_string("\n".join(out) + "\n")
+
+
+## The pieces of a road in one line.
+func _line(street: String) -> PackedVector2Array:
+	var parts := []
+	for rd in roads:
+		if rd[0] == street:
+			parts.append((rd[1] as PackedVector2Array).duplicate())
+	var out := PackedVector2Array()
+	if parts.is_empty():
+		return out
+	out = parts.pop_front()
+	var grown := true
+	while grown:
+		grown = false
+		for p: PackedVector2Array in parts:
+			var turned := p.duplicate()
+			turned.reverse()
+			for q: PackedVector2Array in [p, turned]:
+				if not grown and q[0].distance_to(out[-1]) < 0.3:
+					out.append_array(q.slice(1)); grown = true
+				elif not grown and q[-1].distance_to(out[0]) < 0.3:
+					var o := q.slice(0, q.size() - 1)
+					o.append_array(out)
+					out = o; grown = true
+			if grown:
+				parts.erase(p)
+				break
+	return out
+
+
+static func _far(p: Vector2, line: PackedVector2Array) -> float:
+	var d := INF
+	for i in line.size() - 1:
+		d = minf(d, Geometry2D.get_closest_point_to_segment(p, line[i], line[i + 1]).distance_to(p))
+	return d
+
+
+## A plot: as far along the front as this house is the nearest, no more than 5 m past its walls.
+func _frame(h: Array, mine: Array, line: PackedVector2Array) -> Array:
+	var n: Vector2 = h[3]
+	var t := Vector2(n.y, -n.x)
+	var reach := func(p: Vector2) -> float:
+		var s := 0.0
+		while s < 45.0:
+			if _far(p + n * s, line) <= 5.5:
+				return s
+			s += 0.1
+		return 99.0
+	var ends := []
+	for side in [-1.0, 1.0]:
+		var m := 5.0
+		while m > 0.2:
+			var c: Vector2 = h[2] + t * side * (h[4] * 0.5 + m)
+			var s: float = reach.call(c)
+			var ok := s < 45.0
+			for o: Array in mine:
+				if o[0] == h[0]:
+					continue
+				for at in [c, c + n * minf(s, 45.0)]:
+					# the wall of the other house nearest to it must be further than the own one
+					var ot := Vector2(o[3].y, -o[3].x)
+					var near := Geometry2D.get_closest_point_to_segment(at, o[2] - ot * o[4] * 0.5, o[2] + ot * o[4] * 0.5)
+					var own := Geometry2D.get_closest_point_to_segment(at, h[2] - t * h[4] * 0.5, h[2] + t * h[4] * 0.5)
+					if near.distance_to(at) < own.distance_to(at) + 0.3:
+						ok = false
+			for k: String in all:
+				if k != h[0] and all[k][0][0].distance_to(c) < 40.0 and area(all[k][0]) > 9.0 and Geometry2D.is_point_in_polygon(c - n, all[k][0]):
+					ok = false
+			if ok:
+				break
+			m -= 0.25
+		ends.append(maxf(m, 0.2))
+	var w: float = h[4] + ends[0] + ends[1]
+	var p0: Vector2 = h[2] - t * (h[4] * 0.5 + ends[0])
+	var out := [p0.x, p0.y, t.x, t.y, w, n.x, n.y, ends[0] / w, 1.0 - ends[1] / w]
+	for i in 5:
+		out.append(reach.call(p0 + t * w * i * 0.25))
+	return out if out[11] > 2.0 and out[11] < 22.0 else []
+
+
+## What stands there. A pair has two homes: each has its own drive at its outer end (just over half are paved right across),
+## the rest behind a low wall, now and then a hedge or a fence. Shares as counted on this estate's streets, places by chance.
+func _garden(h: Array, p: Array) -> String:
+	var s := hs(p[0] * 0.173 + p[1] * 0.311) * 100.0
+	var w: float = p[4]
+	var out := PackedStringArray()
+	var wall: String = ["red", "old", "yel", "red"][int(hs(s + 1.0) * 3.99)]
+	for right in [false, true]:
+		var k := s + (50.0 if right else 0.0)
+		var q := func(t: float) -> String: return "%.3f" % (1.0 - t if right else t)
+		var span := func(a: float, b: float) -> String: return "%.3f-%.3f" % ([1.0 - b, 1.0 - a] if right else [a, b])
+		var past: float = (1.0 - p[8] if right else p[7]) * w          # metres beside the house
+		var pave := pick(hs(k + 2.0), [[0, 0.4], [1, 0.27], [2, 0.18], [3, 0.15]])
+		var kind: String = ["con", "blk", "gry", "tar"][pave]
+		var gate := 0.0             # an addition with a garage door on that side: how far back
+		for a: Array in h[6]:
+			if a[5] == 1 and (a[1] > 0.0) == right and a[3] > 0.0:
+				gate = a[3]
+		var t1 := 0.44
+		if hs(k + 3.0) < 0.5:
+			out.append("%s:%s" % [kind, span.call(0.012, 0.44)])
+			if hs(k + 4.0) < 0.35:
+				out.append("/%s:%s:0.6:0-0.8" % [wall, q.call(0.005)])
+		else:
+			t1 = clampf(maxf(past, 2.7) / w, 0.1, 0.24)
+			var on := gate if gate > 0.0 else (5.0 if past > 2.5 else 0.0)
+			out.append("%s:%s%s" % [kind, span.call(0.012, t1), ":%.1f" % on if on > 0.0 and past > 2.4 else ""])
+			var f := hs(k + 5.0)
+			if f < 0.68:
+				out.append("%s:%s:%.2f" % [wall, span.call(t1 + 0.015, 0.45), 0.5 + 0.35 * hs(k + 6.0)])
+			elif f < 0.8:
+				out.append("hed:%s:%.2f" % [span.call(t1 + 0.015, 0.45), 1.0 + 0.5 * hs(k + 6.0)])
+			elif f < 0.92:
+				out.append("%s:%s:1.1" % [["pan", "ptp", "pgr"][int(hs(k + 6.0) * 2.99)], span.call(t1 + 0.015, 0.45)])
+			if hs(k + 7.0) < 0.6:
+				out.append("bush:%s:%.2f:%.1f" % [q.call(lerpf(t1 + 0.06, 0.38, hs(k + 8.0))), 0.3 + 0.4 * hs(k + 9.0), 0.8 + 0.9 * hs(k + 10.0)])
+			out.append("pth:%s" % span.call(0.455, 0.5))
+		if hs(k + 11.0) < 0.3:
+			out.append("bin:%s:0.93" % q.call(t1 * 0.5 + 0.2))
+	if hs(s + 12.0) < 0.55:
+		out.append("/%s:0.5:0.6:0-0.75" % wall)
+	return " ".join(out)
+
+
+## Lamps along the outer side of the street, poles along the other, each at the end of a plot, never before a drive.
+func _posts(line: PackedVector2Array, gaps: Array) -> Array:
+	var out := [PackedStringArray(), PackedStringArray()]
+	var run := []
+	for c: Vector2 in gaps:
+		var at := 0.0
+		var best := INF
+		var where := 0.0
+		var side := 0.0
+		for i in line.size() - 1:
+			var q := Geometry2D.get_closest_point_to_segment(c, line[i], line[i + 1])
+			if q.distance_to(c) < best:
+				best = q.distance_to(c)
+				where = at + q.distance_to(line[i])
+				side = signf((line[i + 1] - line[i]).cross(c - q))
+			at += line[i].distance_to(line[i + 1])
+		if best < 9.0 and where > 12.0 and where < _length(line) - 12.0:
+			run.append([where, side, c])
+	run.sort_custom(func(x, y): return x[0] < y[0])
+	for e in [[1.0, 34.0], [-1.0, 38.0]]:
+		var last := -INF
+		for r in run:
+			if r[1] == e[0] and r[0] - last > e[1]:
+				last = r[0]
+				if e[0] > 0.0:
+					out[0].append("[\"%s\", %.1f, %.1f]" % ["plain" if hs(r[0]) < 0.6 else "swan", r[2].x, r[2].y])
+				else:
+					out[1].append("[%.1f, %.1f, 0]" % [r[2].x, r[2].y])
+	return out
+
+
+static func _length(line: PackedVector2Array) -> float:
+	var s := 0.0
+	for i in line.size() - 1:
+		s += line[i].distance_to(line[i + 1])
+	return s

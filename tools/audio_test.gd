@@ -125,7 +125,7 @@ func _test_synth() -> void:
 
 func _test_buses() -> void:
 	var missing := []
-	for b in ["Music", "SFX", "Voices", "Ambience"]:
+	for b in ["Music", "SFX", "Voices", "Ambience", "Places"]:
 		var i := AudioServer.get_bus_index(b)
 		if i == -1 or AudioServer.get_bus_send(i) != &"Master":
 			missing.append(b)
@@ -368,19 +368,26 @@ func _test_frame_cost(mgr: Node) -> void:
 	mgr.traffic_audio.police = pol
 	mgr.ambience.night_override = 0.6
 	var dt := 1.0 / 60.0
+	mgr.preload_all()      # as scripts/warmup.gd does behind the loading screen
 	for i in 120:      # warm up: voices taken, beds started, gear settled
 		mgr.tick(dt, Vector3.ZERO)
-	var played0: int = mgr.played
-	var objs0 := Performance.get_monitor(Performance.OBJECT_COUNT)
-	var nodes0 := Performance.get_monitor(Performance.OBJECT_NODE_COUNT)
-	var t0 := Time.get_ticks_usec()
 	var frames := 600
+	var t0 := Time.get_ticks_usec()
 	for i in frames:
 		mgr.tick(dt, Vector3.ZERO)
 	var us := float(Time.get_ticks_usec() - t0) / frames
+	# objects: the sounds of places go on choosing, but start no player, whose playback objects are no leak
+	mgr.place_sounds.dry = true
+	var played0: int = mgr.played
+	var objs0 := Performance.get_monitor(Performance.OBJECT_COUNT)
+	var nodes0 := Performance.get_monitor(Performance.OBJECT_NODE_COUNT)
+	for i in frames:
+		mgr.tick(dt, Vector3.ZERO)
 	var objs1 := Performance.get_monitor(Performance.OBJECT_COUNT)
 	var nodes1 := Performance.get_monitor(Performance.OBJECT_NODE_COUNT)
 	var new_shots: int = mgr.played - played0
+	mgr.place_sounds.reset()
+	mgr.place_sounds.dry = false
 	check("no_alloc_per_frame", objs1 - objs0 <= new_shots and nodes1 == nodes0,
 			"objects %+d (one-shots started %d), nodes %+d over %d frames" % [objs1 - objs0, new_shots, nodes1 - nodes0, frames])
 	check("frame_cost", us < 300.0, "%.1f us per frame (budget 300 us)" % us)

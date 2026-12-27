@@ -41,6 +41,9 @@ const ACTIONS := [
 	["nos", "Nitrous", [KEY_SHIFT], [], [JOY_BUTTON_X], [], "drive"],
 	# tuning overlay in free roam (2.1, scripts/tuning_ui.gd _input)
 	["tune", "Tuning (free roam)", [KEY_U], [], [JOY_BUTTON_RIGHT_STICK], [], "drive"],
+	# settings: Gears, "I change gear" (scripts/car.gd _change_gear). Every gamepad button has a use in the car already
+	["gear_up", "Gear up", [KEY_X], [], [], [], "drive"],
+	["gear_down", "Gear down", [KEY_Z], [], [], [], "drive"],
 	# on foot (player.gd ACTIONS, interact.gd)
 	["move_forward", "Walk forward", [KEY_W, KEY_UP], [], [], [JOY_AXIS_LEFT_Y, -1.0], "foot"],
 	["move_back", "Walk back", [KEY_S, KEY_DOWN], [], [], [JOY_AXIS_LEFT_Y, 1.0], "foot"],
@@ -116,12 +119,59 @@ static func _saved_keys(action: String) -> Variant:
 		return null
 	var v = c.get_value("controls", action)
 	var out: Array = []
+	var list: Array = v if v is Array else [v]
+	for k in list:
+		if not Settings.fits(k, 0): return null       # a damaged file: the standard keys
+		if int(k) != 0:
+			out.append(int(k))
+	return out
+
+
+## The saved gamepad inputs of an action, or null when it keeps its defaults: [["b", button], ["a", axis, direction], ...]
+## under "pad_" and the action's name. A release before 2.3 does not know them and leaves them be.
+static func _saved_pad(action: String) -> Variant:
+	var c := Settings.cfg()
+	if not c.has_section_key("controls", "pad_" + action):
+		return null
+	var v = c.get_value("controls", "pad_" + action)
+	var out := []
 	if v is Array:
-		for k in v:
-			if int(k) != 0:
-				out.append(int(k))
-	elif int(v) != 0:
-		out.append(int(v))
+		for p in v:
+			if p is Array and p.size() == 2 and str(p[0]) == "b" and Settings.fits(p[1], 0): out.append(p)
+			elif p is Array and p.size() == 3 and str(p[0]) == "a" and Settings.fits(p[1], 0) and Settings.fits(p[2], 0): out.append(p)
+			else: return null                           # a damaged file: the standard buttons
+	else: return null
+	return out
+
+
+## Has the player given this key to something that is live together with the action? Then a default does not take it
+## back: that matters for an action that is new since his file was written.
+static func _given_away(action: String, key: int) -> bool:
+	for a in ACTIONS:
+		if clash(action, a[0]):
+			var s = _saved_keys(a[0])
+			if s != null and key in s:
+				return true
+	return false
+
+
+static func _pad_event(p: Array) -> InputEvent:
+	if str(p[0]) == "b":
+		var jb := InputEventJoypadButton.new()
+		jb.button_index = int(p[1])
+		return jb
+	var jm := InputEventJoypadMotion.new()
+	jm.axis = int(p[1])
+	jm.axis_value = signf(float(p[2]))
+	return jm
+
+
+static func _pad_list(action: String) -> Array:
+	var out := []
+	if InputMap.has_action(action):
+		for ev in InputMap.action_get_events(action):
+			if ev is InputEventJoypadButton: out.append(["b", int((ev as InputEventJoypadButton).button_index)])
+			elif ev is InputEventJoypadMotion: out.append(["a", int((ev as InputEventJoypadMotion).axis), signf((ev as InputEventJoypadMotion).axis_value)])
 	return out
 
 
@@ -136,6 +186,7 @@ static func setup() -> void:
 		var saved = _saved_keys(name)
 		var keys: Array = a[2] if saved == null else saved
 		for k in keys:
+			if saved == null and _given_away(name, k): continue
 			var ev := InputEventKey.new()
 			ev.physical_keycode = k
 			InputMap.action_add_event(name, ev)
@@ -143,6 +194,10 @@ static func setup() -> void:
 			var me := InputEventMouseButton.new()
 			me.button_index = mb
 			InputMap.action_add_event(name, me)
+		var pads = _saved_pad(name)
+		if pads != null:
+			for p in pads: InputMap.action_add_event(name, _pad_event(p))
+			continue
 		for b in a[4]:
 			var jb := InputEventJoypadButton.new()
 			jb.button_index = b
@@ -186,6 +241,65 @@ static func key_name(action: String) -> String:
 	return mouse if mouse != "" else "-"
 
 
+const PAD_BUTTONS := {JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y", JOY_BUTTON_BACK: "View", JOY_BUTTON_START: "Menu",
+	JOY_BUTTON_LEFT_STICK: "L stick press", JOY_BUTTON_RIGHT_STICK: "R stick press", JOY_BUTTON_LEFT_SHOULDER: "LB", JOY_BUTTON_RIGHT_SHOULDER: "RB",
+	JOY_BUTTON_DPAD_UP: "D-pad up", JOY_BUTTON_DPAD_DOWN: "D-pad down", JOY_BUTTON_DPAD_LEFT: "D-pad left", JOY_BUTTON_DPAD_RIGHT: "D-pad right"}
+
+
+static func pad_input_name(p: Array) -> String:
+	if str(p[0]) == "b": return String(PAD_BUTTONS.get(int(p[1]), "Button %d" % int(p[1])))
+	var plus := float(p[2]) > 0.0
+	match int(p[1]):
+		JOY_AXIS_TRIGGER_LEFT: return "LT"
+		JOY_AXIS_TRIGGER_RIGHT: return "RT"
+		JOY_AXIS_LEFT_X: return "L stick right" if plus else "L stick left"
+		JOY_AXIS_LEFT_Y: return "L stick down" if plus else "L stick up"
+		JOY_AXIS_RIGHT_X: return "R stick right" if plus else "R stick left"
+		JOY_AXIS_RIGHT_Y: return "R stick down" if plus else "R stick up"
+	return "Axis %d" % int(p[1])
+
+
+## The gamepad's button for an action, for the settings screen.
+static func pad_name(action: String) -> String:
+	var l := _pad_list(action)
+	return "-" if l.is_empty() else pad_input_name(l[0])
+
+
+## What else has this input (a key's code, or a gamepad input as in _saved_pad) at the same time as the action: the
+## labels of all that would lose it.
+static func users(action: String, what: Variant) -> PackedStringArray:
+	var out := PackedStringArray()
+	for a in ACTIONS:
+		if not clash(action, a[0]) or not InputMap.has_action(a[0]): continue
+		if what is Array:
+			if what in _pad_list(a[0]): out.append(a[1])
+		else:
+			for ev in InputMap.action_get_events(a[0]):
+				if ev is InputEventKey and (ev as InputEventKey).physical_keycode == int(what): out.append(a[1])
+	return out
+
+
+static func _set_pad(action: String, list: Array) -> void:
+	for ev in InputMap.action_get_events(action):
+		if ev is InputEventJoypadButton or ev is InputEventJoypadMotion:
+			InputMap.action_erase_event(action, ev)
+	for p in list: InputMap.action_add_event(action, _pad_event(p))
+	Settings.cfg().set_value("controls", "pad_" + action, list)
+
+
+## Give an action another gamepad button, trigger or stick direction (keys and mouse stay). As with keys, whatever is live
+## at the same time loses it, and what that keeps is saved too.
+static func rebind_pad(action: String, p: Array) -> void:
+	for a in ACTIONS:
+		if clash(action, a[0]) and InputMap.has_action(a[0]):
+			var l := _pad_list(a[0])
+			if p in l:
+				l.erase(p)
+				_set_pad(a[0], l)
+	_set_pad(action, [p])
+	Settings.cfg().save(Settings.PATH)
+
+
 ## Rebind an action's keyboard key (mouse and gamepad inputs stay). The key is taken from any other action that
 ## can be live at the same time (clash()); actions in other contexts keep it (W walks on foot and accelerates).
 ## What the other action keeps is saved too, so a reload does not hand the key back to both.
@@ -218,6 +332,8 @@ static func reset_defaults() -> void:
 	for a in ACTIONS:
 		if Settings.cfg().has_section_key("controls", a[0]):
 			Settings.cfg().erase_section_key("controls", a[0])
+		if Settings.cfg().has_section_key("controls", "pad_" + a[0]):
+			Settings.cfg().erase_section_key("controls", "pad_" + a[0])
 	Settings.cfg().save(Settings.PATH)
 	setup()
 

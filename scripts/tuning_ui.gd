@@ -31,6 +31,7 @@ const Spec = preload("res://scripts/vehicle_spec.gd")
 const Mods = preload("res://scripts/vehicle_mods.gd")
 const BoostModel = preload("res://scripts/boost.gd")
 const Guns = preload("res://scripts/car_weapons.gd")
+const PlaySettings = preload("res://scripts/play_settings.gd")
 
 signal opened
 signal closed
@@ -66,6 +67,7 @@ const MPH := 2.23694
 const V30 := 13.4112              # m/s
 const V60 := 26.8224
 const V70 := 31.2928
+const KMH_MARKS := [50.0 / 3.6, 100.0 / 3.6, 110.0 / 3.6]     # the same three when speed is in km/h
 const ROAD_DT := 1.0 / 120.0      # the game's physics tick
 const ROAD_MAX_S := 90.0
 const SETTLE_S := 1.5             # s after a fit that the settling body cannot take damage
@@ -141,6 +143,7 @@ static func sprint(spec: Spec, mods: Mods = null, nos := false) -> Dictionary:
 		if mods.turbo_stage > 0 or mods.has_nos():
 			boost = BoostModel.new()
 			boost.setup(mods.turbo_stage, spec.is_small_engine(), mods.nos_capacity, mods.nos_capacity, mods.nos_shot_kw)
+	var marks: Array = KMH_MARKS if PlaySettings.kmh else [V30, V60, V70]
 	var red := spec.redline_rpm
 	var last := spec.gear_tops.size() - 1
 	var gear := 0
@@ -181,11 +184,11 @@ static func sprint(spec: Spec, mods: Mods = null, nos := false) -> Dictionary:
 			force -= mass * 0.13          # tyre rolling resistance
 		v = maxf(0.0, v + force / mass * ROAD_DT)
 		t += ROAD_DT
-		if t30 < 0.0 and v >= V30:
+		if t30 < 0.0 and v >= marks[0]:
 			t30 = t
-		if t60 < 0.0 and v >= V60:
+		if t60 < 0.0 and v >= marks[1]:
 			t60 = t
-		if t70 < 0.0 and v >= V70:
+		if t70 < 0.0 and v >= marks[2]:
 			t70 = t
 	return {"zero_sixty": t60, "thirty_seventy": (t70 - t30) if t70 >= 0.0 and t30 >= 0.0 else -1.0, "top_run": v}
 
@@ -228,14 +231,16 @@ static func rolling_text(spec: Spec, mods: Mods = null) -> String:
 	var lines := PackedStringArray()
 	lines.append("Rolling road: %s\n" % spec.display_name)
 	lines.append("Power:  " + _pair("%d bhp" % roundi(a.power_bhp), "%d bhp" % roundi(b.power_bhp)))
-	lines.append("0-60 mph:  " + _pair(_secs(a.zero_sixty), _secs(b.zero_sixty)))
-	lines.append("30-70 mph:  " + _pair(_secs(a.thirty_seventy), _secs(b.thirty_seventy)))
-	lines.append("Top speed:  " + _pair("%d mph" % roundi(a.top_mph), "%d mph" % roundi(b.top_mph)))
+	var pull := "50-110" if PlaySettings.kmh else "30-70"
+	var u := PlaySettings.unit()
+	lines.append("0-%s %s:  " % ["100" if PlaySettings.kmh else "60", u] + _pair(_secs(a.zero_sixty), _secs(b.zero_sixty)))
+	lines.append("%s %s:  " % [pull, u] + _pair(_secs(a.thirty_seventy), _secs(b.thirty_seventy)))
+	lines.append("Top speed:  " + _pair("%d %s" % [roundi(PlaySettings.from_mph(a.top_mph)), u], "%d %s" % [roundi(PlaySettings.from_mph(b.top_mph)), u]))
 	var extra := PackedStringArray()
 	if float(b.boost_psi) > 0.0:
 		extra.append("Boost %d psi, full in %.1f s%s" % [roundi(b.boost_psi), float(b.spool_s), " (runs hot)" if b.runs_hot else ""])
 	if float(b.nos_s) > 0.0:
-		extra.append("Nitrous %d kW for %d s: 30-70 in %s" % [roundi(b.nos_kw), roundi(b.nos_s), _secs(b.nos_thirty_seventy)])
+		extra.append("Nitrous %d kW for %d s: %s in %s" % [roundi(b.nos_kw), roundi(b.nos_s), pull, _secs(b.nos_thirty_seventy)])
 	if absf(float(b.drop_mm)) >= 1.0:
 		extra.append("Ride %+d mm, camber %.1f deg" % [-roundi(b.drop_mm), float(b.camber_deg)])
 	if float(b.grip) > 1.0:

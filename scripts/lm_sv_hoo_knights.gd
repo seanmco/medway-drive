@@ -13,10 +13,13 @@ class_name LmSvHooKnights
 ## Joining: LandmarkSets.skipped() asks skipped(p0); LandmarkSets.factories() appends factories(key).
 
 const Data := preload("res://scripts/lm_sv_hoo_knights_data.gd")
+const MeshArrays := preload("res://scripts/mesh_arrays.gd")
 const Seam = preload("res://scripts/lm_sv_hoo_seam.gd")        # the ground of a neighbour tile that is not built yet
-## The same house types on the rest of the estate too, by outline size (143 more houses on seven streets). Off until the
-## owner has judged it; false leaves Knights Road itself and the small garages and sheds.
+## The same house types on the rest of the estate too, by outline size and roof (tools/sv_hoo_bake.gd), with front gardens by
+## rule (lm_sv_hoo_wide_data.gd). WIDE = the streets that have them; HOO_WIDE = all that the rule knows. Off until the
+## owner has judged the first street.
 const HOO_WIDE := false
+const WIDE: Array[String] = ["Miskin Road"]
 
 ## First points of the mapped outlines of Knights Road that these models replace. skipped() knows them and those of the
 ## rule, by tile, so the long list is not walked for every building of the map.
@@ -68,10 +71,16 @@ const SIGNS := ["CONVENIENCE STORE", "HAIR STUDIO", "CHEMIST", "HOT FOOD", "FUNE
 const SIGN_COL := ["#1d2f6b", "#30343a", "#f2f2ee", "#3a2010", "#d9d2bd", "#f4ead0"]
 
 static var _mesh := {}          # model -> [Mesh, its AABB]
+static var _arr := {}           # model -> its arrays, kept: asking the mesh for them reads them back off the graphics card, and every worker and frame waits for that
 static var _mat: ShaderMaterial
 static var _skip := {}
 static var _floors := {}        # front middle -> floor height
 static var _lock := Mutex.new()        # skipped() is asked by several tile workers
+
+
+## A house by the rule on a street that has not been switched on. (r[12] = its street, empty for the surveyed ones)
+static func off(r: Array) -> bool:
+	return r[12] != "" and not HOO_WIDE and r[12] not in WIDE
 
 
 ## True for a building whose first mapped point is p0 when a model here stands in its place.
@@ -83,7 +92,7 @@ static func skipped(p0: Vector2) -> bool:
 		var s := {}
 		for k: String in Data.HOUSES:
 			for r: Array in Data.HOUSES[k]:
-				if HOO_WIDE or not r[12]:
+				if not off(r):
 					s[Vector2i(r[0], r[1])] = true
 		_skip = s
 	_lock.unlock()
@@ -153,14 +162,17 @@ static func _load() -> void:
 		push_warning("LmSvHooKnights: sv_hoo_houses.glb did not load")
 		return
 	var inst := ps.instantiate()
+	var at := -1
 	for mi: MeshInstance3D in inst.find_children("*", "MeshInstance3D", true, false):
 		# one surface a model: the material key becomes UV.y
 		var v := PackedVector3Array()
 		var n := PackedVector3Array()
 		var uv := PackedVector2Array()
 		var ix := PackedInt32Array()
+		at += 1
+		var got := MeshArrays.of("sv_hoo_houses", at, mi.mesh)
 		for s in mi.mesh.get_surface_count():
-			var a := mi.mesh.surface_get_arrays(s)
+			var a: Array = got[s]
 			var src := mi.mesh.surface_get_material(s)
 			var kind: float = 5.0 if mi.name.begins_with("tread") else kinds.get(src.resource_name if src else "", 4.0)
 			var base := v.size()
@@ -180,7 +192,10 @@ static func _load() -> void:
 		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 		am.surface_set_material(0, _mat)
 		_mesh[String(mi.name)] = am
+		_arr[String(mi.name)] = arr
+		Landmarks.pace(400.0)
 	inst.free()
+	MeshArrays.done("sv_hoo_houses")
 
 
 ## Lanterns by the front doors that no street lamp lights (away: distance of a point to the nearest lamp), as lamp heads
@@ -190,7 +205,7 @@ static func door_lamps(key: String, away: Callable) -> Array:
 	for r: Array in Data.HOUSES.get(key, []):
 		var type := (r[2] as String).trim_suffix("_m")
 		var doors: Array = DOORS.get(type, [])
-		if doors.is_empty() or r[12]:
+		if doors.is_empty() or off(r):
 			continue
 		var n := Vector2(r[5], r[6])
 		var t := Vector2(n.y, -n.x)
@@ -244,7 +259,7 @@ static func _tile(key: String) -> Node3D:
 	var cells := {}
 	var faces := PackedVector3Array()
 	for r: Array in Data.HOUSES[key]:
-		if r[12] and not HOO_WIDE:
+		if off(r):
 			continue
 		if (r[10] as String).ends_with(";y") and ResourceLoader.exists("res://scripts/lm_sv_hoo_fronts.gd"):
 			continue                # that script makes this garage
@@ -364,7 +379,7 @@ static func _merge(parts: Dictionary, mid: Vector3, kind: String) -> ArrayMesh:
 		if not _mesh.has(nm):
 			continue
 		var mesh: ArrayMesh = _mesh[nm if kind == "near" else nm + "_far"]
-		var arr := mesh.surface_get_arrays(0)
+		var arr: Array = _arr[nm if kind == "near" else nm + "_far"]
 		var mv: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var mix: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
 		var at := PackedVector2Array()

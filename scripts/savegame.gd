@@ -199,7 +199,7 @@ static func delete_save() -> void:
 ## replaced. Add a step here for every VERSION raise (see settings.gd for the same rule).
 static func upgrade(d: Dictionary) -> Dictionary:
 	var fresh_d := fresh()
-	var v := int(d.get("version", 0))
+	var v := int(d.get("version", 0)) if _is_num(d.get("version", 0)) else 0
 	if v > VERSION:
 		push_warning("game save is from a newer release (%d); keeping what this release understands" % v)
 	# 0 -> 1: saves written before the version key existed (none were released; kept as the pattern)
@@ -215,7 +215,7 @@ static func upgrade(d: Dictionary) -> Dictionary:
 		var kit = d.inventory.get("story")
 		d["free_roam"] = kit is Dictionary and (kit as Dictionary).is_empty()
 	# 2.0 saves (no "mods") hold a kerb car's paint as plain sRGB, every other paint as linear: make it linear
-	if d.get("car") is Dictionary and not d.car.has("mods") and d.car.get("paint") is Array and d.car.paint.size() == 3:
+	if d.get("car") is Dictionary and not d.car.has("mods") and d.car.get("paint") is Array and d.car.paint.size() == 3 and d.car.paint.all(_is_num):
 		for h in KERB_PAINT_2_0:
 			var kc := Color(h)
 			if absf(kc.r - float(d.car.paint[0])) < 0.002 and absf(kc.g - float(d.car.paint[1])) < 0.002 and absf(kc.b - float(d.car.paint[2])) < 0.002:
@@ -227,7 +227,8 @@ static func upgrade(d: Dictionary) -> Dictionary:
 			d[k] = fresh_d[k]
 		elif fresh_d[k] is Dictionary:
 			for k2 in fresh_d[k]:
-				if not (d[k] as Dictionary).has(k2):
+				# missing, or damaged: every value has the kind it has in a new save
+				if not (d[k] as Dictionary).has(k2) or typeof(d[k][k2]) != typeof(fresh_d[k][k2]) and not (_is_num(d[k][k2]) and _is_num(fresh_d[k][k2])):
 					d[k][k2] = fresh_d[k][k2]
 	d.place.x = float(d.place.x)
 	d.place.y = float(d.place.y)
@@ -242,7 +243,7 @@ static func upgrade(d: Dictionary) -> Dictionary:
 	d.story.checkpoint = int(d.story.checkpoint)
 	if typeof(d.story.done) != TYPE_ARRAY:
 		d.story.done = []
-	if typeof(d.car.paint) != TYPE_ARRAY or not ((d.car.paint as Array).is_empty() or (d.car.paint as Array).size() == 3):
+	if typeof(d.car.paint) != TYPE_ARRAY or not ((d.car.paint as Array).is_empty() or (d.car.paint as Array).size() == 3 and (d.car.paint as Array).all(_is_num)):
 		d.car.paint = []
 	d.car.style = String(d.car.style)
 	if typeof(d.car.get("mods")) != TYPE_DICTIONARY:
@@ -257,7 +258,7 @@ static func upgrade(d: Dictionary) -> Dictionary:
 		d.weapons.inv = {}
 	var inv := {}
 	for id in d.weapons.inv:
-		inv[String(id)] = int(d.weapons.inv[id])     # JSON gives floats back
+		if _is_num(d.weapons.inv[id]): inv[String(id)] = int(d.weapons.inv[id])     # JSON gives floats back
 	d.weapons.inv = inv
 	d.weapons.current = String(d.weapons.current)
 	d.play_seconds = int(d.play_seconds)

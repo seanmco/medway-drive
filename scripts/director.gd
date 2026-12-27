@@ -89,6 +89,7 @@ extends Node
 ## figure costs one transform a frame; each figure is the figure.gd rig (about 18 meshes near, one far).
 
 const Settings = preload("res://scripts/settings.gd")
+const PlaySettings = preload("res://scripts/play_settings.gd")
 const Phone = preload("res://scripts/phone.gd")
 const Figure = preload("res://scripts/figure.gd")
 const Layers = preload("res://scripts/layers.gd")
@@ -478,7 +479,9 @@ func _loading() -> bool:
 
 func _process(dt: float) -> void:
 	if active and _loading():
+		if _ui: _skip_hint.visible = false      # nothing to skip yet: the key does nothing behind the loading screen
 		return
+	if active and _ui and cur != null: _skip_hint.visible = cur.skippable
 	if active and cur != null and cur.skippable and since_start > SKIP_GRACE and InputMap.has_action(SKIP_ACTION) \
 			and Input.is_action_just_pressed(SKIP_ACTION):
 		skip()
@@ -654,7 +657,7 @@ func _start(r: Run) -> void:
 		_ctl_saved = pl.get("control_enabled")
 		pl.set("control_enabled", false)     # no walking off mid-scene
 	if _ui:
-		_skip_hint.visible = r.skippable
+		_skip_hint.visible = r.skippable and not _loading()
 		_skip_hint.text = "[%s] skip" % _key_name()
 	_apply_fade()
 	scene_started.emit(r.id)
@@ -800,9 +803,9 @@ func _show_sub(who: String, text: String) -> void:
 	_sub.add_theme_font_size_override("bold_font_size", size)
 	var body := text.replace("[", "[lb]")
 	if who != "":
-		_sub.text = "[center][b][color=#%s]%s:[/color][/b] %s[/center]" % [speaker_colour(who).to_html(false), speaker_name(who).replace("[", "[lb]"), body]
+		_sub.text = "[center]%s[/center]" % PlaySettings.on_band("[b][color=#%s]%s:[/color][/b] %s" % [speaker_colour(who).to_html(false), speaker_name(who).replace("[", "[lb]"), body])
 	else:
-		_sub.text = "[center]%s[/center]" % body
+		_sub.text = "[center]%s[/center]" % PlaySettings.on_band(body)
 	_sub.visible = true
 
 

@@ -4,7 +4,9 @@ extends SceneTree
 ##   godot --headless --path . --script res://tools/ld_bake.gd -- [bake|check|size] [tiles...]   (no tiles: all)
 ## bake: builds each tile and writes its file, then builds it again from the file and compares every part; a tile that does
 ## not come out the same loses its file. --part=n/m: only every m-th tile from the n-th (0 to m - 1), so that m processes can
-## share the work; --jobs=k: so many tiles at a time in each. check: only the stamps and the inputs (no build): exits 1 if any file is old.
+## share the work; --jobs=k: so many tiles at a time in each. It also makes assets/models/*_arrays.res (scripts/mesh_arrays.gd). check: only the stamps and the inputs (no build): exits 1 if any file is old.
+const HouseKit = preload("res://scripts/house_kit.gd")
+const MeshArrays = preload("res://scripts/mesh_arrays.gd")
 var keys := []
 var lock := Mutex.new()
 var sums := {}
@@ -27,6 +29,8 @@ func _init() -> void:
 	var t := Time.get_ticks_msec()
 	var bakes = TileBuilder.TileBake
 	if what == "check":
+		for f: String in MeshArrays.FILES:
+			if not MeshArrays.fresh(f): bad.append(f + "_arrays.res")
 		for k: String in keys:
 			var p := _path(k)
 			if not FileAccess.file_exists(p):
@@ -38,6 +42,11 @@ func _init() -> void:
 		print("BAKE check: ", keys.size(), " tiles, ", left, " without a file, ", bad.size(), " OLD ", bad)
 		quit(1 if bad.size() > 0 else 0)
 		return
+	var first := true
+	for s in a: first = first and (not s.begins_with("--part=") or s.begins_with("--part=0/"))
+	for f: String in MeshArrays.FILES if first else []:      # (the models' triangles: a moment's work, and one process does it)
+		if not MeshArrays.fresh(f) and not MeshArrays.make(f): bad.append(f + "_arrays.res")
+	HouseKit.warm()      # (as in the game: the houses are solid, too)
 	bakes.keep = true
 	bakes.use = true
 	# (what an earlier run finished stays; the big tiles first, a few dozen at a time)

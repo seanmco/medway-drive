@@ -297,12 +297,17 @@ func _at(d: float) -> Array:
 
 
 func _lane_offset(road: Array) -> float:
+	return lane_offset(road, lane_pick)
+
+
+## Metres to the left of the road's middle at which a car drives (`pick` = lane from the left on a one-way road).
+static func lane_offset(road: Array, pick := 0) -> float:
 	var w: float = road[3]
 	var ow: int = road[4] if road.size() > 4 else 0
 	if ow == 0:
 		return w * 0.25
 	var n: int = maxi(1, road[5] if road.size() > 5 else 1)
-	var k := mini(lane_pick, n - 1)
+	var k := mini(pick, n - 1)
 	return w * 0.5 - (k + 0.5) * w / n
 
 

@@ -54,6 +54,7 @@ extends Node
 ##        audio.ambience.marsh_probe = func(pos) -> float: ...  # 0..1 open marsh (Hoo, Riverside, Lower Halstow)
 ##        for p in pub_positions: audio.ambience.add_pub(p)     # pubs from the OSM amenity=pub points
 ##        for b in rail_bridges: audio.ambience.add_rail_bridge(b[0], b[1])   # Rochester rail bridge etc.
+##    All seven are set by audio.connect_places() from data/terrain/sound.bin (sound_places.gd), which main.gd calls.
 ##    Without road_probe the hum follows the number of traffic cars within 120 m.
 ## 4. Settings menu (main.gd sound tab): the slider loop becomes
 ##        for bus in ["Master", "Music", "SFX", "Voices", "Ambience"]:  labels "All sound", "Music", "Effects",
@@ -83,6 +84,10 @@ const VehicleAudio = preload("res://scripts/audio/vehicle_audio.gd")
 const TrafficAudio = preload("res://scripts/audio/traffic_audio.gd")
 const Ambience = preload("res://scripts/audio/ambience.gd")
 const Radio = preload("res://scripts/audio/radio.gd")
+const Places = preload("res://scripts/audio/places.gd")
+const Details = preload("res://scripts/audio/details.gd")
+const PlaceTable = preload("res://scripts/audio/place_table.gd")
+const SoundPlaces = preload("res://scripts/audio/sound_places.gd")
 const Settings = preload("res://scripts/settings.gd")
 
 const BUS_MUSIC := "Music"
@@ -91,9 +96,10 @@ const BUS_SFX := "SFX"
 ## VoiceCar buses under it.
 const BUS_VOICE := "Voices"
 const BUS_AMBIENCE := "Ambience"
-const BUSES := ["Music", "SFX", "Voices", "Ambience"]
+const BUS_PLACES := "Places"
+const BUSES := ["Music", "SFX", "Voices", "Ambience", "Places"]
 ## Settings keys (section "sound") this module reads; settings.gd should carry them as defaults (INTEGRATION 1).
-const DEFAULT_VOLUMES := {"Master": 0.8, "Music": 0.7, "SFX": 0.9, "Voices": 1.0, "Ambience": 0.8}
+const DEFAULT_VOLUMES := {"Master": 0.8, "Music": 0.7, "SFX": 0.9, "Voices": 1.0, "Ambience": 0.8, "Places": 0.8}
 const KEY_MUTE_UNFOCUSED := "mute_unfocused"
 const DUCK_DB := -8.0
 
@@ -107,9 +113,14 @@ const FOOT := {
 	"grass": ["footstep_grass_000", "footstep_grass_001", "footstep_grass_002", "footstep_grass_003", "footstep_grass_004"],
 	"gravel": ["footstep00", "footstep01", "footstep02", "footstep03", "footstep04"],
 	"wood": ["footstep_wood_000", "footstep_wood_001", "footstep_wood_002", "footstep_wood_003", "footstep_wood_004"],
-	"metal": ["impactPlate_light_000", "impactPlate_light_001", "impactPlate_light_002", "impactPlate_light_003", "impactPlate_light_004"],
+	"metal": ["pl_step_metal_0", "pl_step_metal_1", "pl_step_metal_2", "pl_step_metal_3"],
+	"mud": ["pl_step_mud_0", "pl_step_mud_1", "pl_step_mud_2", "pl_step_mud_3"],
+	"puddle": ["pl_step_puddle_0", "pl_step_puddle_1", "pl_step_puddle_2", "pl_step_puddle_3"],
+	"shingle": ["pl_step_shingle_0", "pl_step_shingle_1", "pl_step_shingle_2", "pl_step_shingle_3"],
 	"carpet": ["footstep_carpet_000", "footstep_carpet_001", "footstep_carpet_002", "footstep_carpet_003", "footstep_carpet_004"],
 }
+## dB: the recordings are not equally loud (gravel and wood 5 dB over concrete), and a step off the path must not jump out.
+const FOOT_DB := {"gravel": -5.0, "wood": -5.0, "metal": -6.0}
 const PUNCH_LIGHT := ["impactPunch_medium_000", "impactPunch_medium_001", "impactPunch_medium_002", "impactPunch_medium_003", "impactPunch_medium_004"]
 const PUNCH_HEAVY := ["impactPunch_heavy_000", "impactPunch_heavy_001", "impactPunch_heavy_002", "impactPunch_heavy_003", "impactPunch_heavy_004"]
 const FALLS := ["impactSoft_heavy_000", "impactSoft_heavy_001", "impactSoft_heavy_002", "impactSoft_heavy_003", "impactSoft_heavy_004"]
@@ -127,6 +138,9 @@ var vehicle_audio: VehicleAudio
 var traffic_audio: TrafficAudio
 var ambience: Ambience
 var radio: Radio
+var place_sounds: Places           # the sounds of where the player is (places.gd, place_table.gd)
+var details: Details               # handbrake, bumps, stones under the car (details.gd)
+var places: SoundPlaces = null     # what kind of place each point of the map is (connect_places)
 var surface_probe: Callable:
 	set(v):
 		surface_probe = v
@@ -240,6 +254,12 @@ func setup(g: Node = null, read_settings := true) -> void:
 	radio = Radio.new()
 	add_child(radio)
 	radio.setup(self)
+	place_sounds = Places.new()
+	add_child(place_sounds)
+	place_sounds.setup(self)
+	details = Details.new()
+	add_child(details)
+	details.setup(self, place_sounds)
 	if game != null:
 		_hook(game)
 
@@ -272,6 +292,12 @@ func _hook(g: Node) -> void:
 	if ph != null and ph.has_signal("texted") and not ph.has_method("make_ping"):
 		ph.texted.connect(_on_texted)     # phone.gd 1.5.0 has its own ping; only hook a phone without one
 	_hook_2_1(g)
+
+
+## Tell the ambience, the tyres and the footsteps where they are, from the map. False if the map's sound file is missing.
+func connect_places() -> bool:
+	places = SoundPlaces.new()
+	return places.setup(self, game)
 
 
 ## 2.1 (each optional): the police helicopter, roadblock cones, speed cameras, time trials, the night meet and the
@@ -335,7 +361,7 @@ func stream(sound: String) -> AudioStream:
 	if _cache.has(sound):
 		return _cache[sound]
 	var s: AudioStream = stream_file(sound)
-	if s == null and not sound.begins_with("radio_station"):
+	if s == null and not sound.begins_with("radio_station") and not sound.begins_with("pl_"):
 		s = Synth.to_wav(Synth.make(sound), Synth.is_loop(sound))
 	_cache[sound] = s
 	return s
@@ -348,7 +374,7 @@ func stream_file(sound: String) -> AudioStream:
 		if ResourceLoader.exists(path):
 			var s = load(path)
 			if s is AudioStreamOggVorbis:
-				(s as AudioStreamOggVorbis).loop = Synth.is_loop(sound)
+				(s as AudioStreamOggVorbis).loop = Synth.is_loop(sound) or PlaceTable.is_loop(sound)
 			if s is AudioStream:
 				return s
 	return null
@@ -375,7 +401,7 @@ func preload_all() -> void:
 func preload_names() -> PackedStringArray:
 	var seen := {}
 	var out := PackedStringArray()
-	var lists: Array = [Synth.all_names()]
+	var lists: Array = [Synth.all_names(), PlaceTable.all_files()]
 	lists.append_array(FOOT.values())
 	lists.append_array([PUNCH_LIGHT, PUNCH_HEAVY, FALLS, HIT_LIGHT, HIT_MED, HIT_HEAVY, GLASS, WOOD, UI.values()])
 	for list in lists:
@@ -464,8 +490,10 @@ func ui(kind: String) -> void:
 
 
 func footstep(pos: Vector3, surface := "pavement", running := false) -> void:
+	if place_sounds != null:
+		surface = place_sounds.underfoot(surface, pos)      # marsh mud, shingle, wet pavement
 	var list: Array = FOOT.get(surface, FOOT.pavement)
-	play_at(_pick(list), pos, (-6.0 if running else -11.0) + (-6.0 if surface == "metal" else 0.0),
+	play_at(_pick(list), pos, (-6.0 if running else -11.0) + float(FOOT_DB.get(surface, 0.0)),
 			_rng.randf_range(0.92, 1.08))
 
 
@@ -547,7 +575,7 @@ func duck(on: bool) -> void:
 	if on == _ducked:
 		return
 	_ducked = on
-	for b in [BUS_AMBIENCE]:
+	for b in [BUS_AMBIENCE, BUS_PLACES]:
 		var i := AudioServer.get_bus_index(b)
 		if i == -1:
 			continue
@@ -669,6 +697,8 @@ func tick(dt: float, lis: Vector3) -> void:
 	vehicle_audio.update(dt)
 	traffic_audio.update(dt, lis, listener_v)
 	ambience.update(dt, lis)
+	place_sounds.update(dt, lis)      # after ambience: it sets the old beds back to fit
+	details.update(dt)
 	radio.update(dt)
 	# breathing fades in and out
 	_breath_hold = maxf(0.0, _breath_hold - dt)

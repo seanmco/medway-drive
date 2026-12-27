@@ -575,12 +575,16 @@ func register_parked_tile(key: String, node: Node3D) -> void:
 			body.collision_mask = 0
 			node.add_child(body)
 		var lift := Transform3D(Basis(), Vector3(0, _box_mid(style), 0))
+		# (main.gd's own lists: asking the MultiMesh reads each batch back off the graphics card, up to a third of a second a tile)
+		var xfs = mmi.get_meta("parked_xfs") if mmi.has_meta("parked_xfs") else null
+		var cols = mmi.get_meta("parked_cols") if mmi.has_meta("parked_cols") else null
 		for i in mm.instance_count:
-			var lx: Transform3D = mmi.transform * mm.get_instance_transform(i)
+			var lx: Transform3D = mmi.transform * (xfs[i] if xfs != null else mm.get_instance_transform(i))
+			var paint: Color = cols[i] if cols != null else mm.get_instance_color(i)
 			var owner := body.create_shape_owner(body)
 			body.shape_owner_add_shape(owner, _box_shape(style))
 			body.shape_owner_set_transform(owner, lx * lift)
-			cars.append([mmi, i, lx, style, mm.get_instance_color(i).srgb_to_linear(), owner, false])
+			cars.append([mmi, i, lx, style, paint.srgb_to_linear(), owner, false])
 	if body:
 		parked_tiles[key] = {"node": node, "body": body, "cars": cars}
 

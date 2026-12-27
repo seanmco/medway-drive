@@ -13,6 +13,7 @@ const EngineSound = preload("res://scripts/audio/engine_sound.gd")
 const HIT_DV := 3.0           # m/s change of velocity in one frame (beyond gravity) that counts as a collision
 const HIT_COOLDOWN := 0.25
 const SURFACE_EVERY := 0.25   # s between surface probes
+const TYRE_VOL := {"gravel": 1.2, "block": 0.5}   # block paving drums less than setts; the rest 1
 const INDICATOR_HALF := 0.37  # s between tick and tock
 const EXHAUST_DB := 4.5       # a straight-through exhaust over the standard one (at 6 the whole mix clipped)
 const EXHAUST_HZ := Vector2(6000.0, 16000.0)   # the engine's far-off dullness (players' filter), by exhaust_tone
@@ -32,6 +33,8 @@ var scrape: AudioStreamPlayer3D
 ## Callable(pos: Vector3) -> String: "asphalt" | "gravel" | "grass" | "cobble" (anything else counts as asphalt).
 var surface_probe: Callable = Callable()
 var surface := "asphalt"
+var _surf_next := "asphalt"   # what the last probe said: a change counts when two in a row say the same
+var _surf_fade := 1.0         # 0..1: the new surface comes in over a fifth of a second
 var horn_on := false
 var indicator := 0            # -1 left, 1 right, 2 hazards, 0 off
 var hits := 0                 # collisions heard (tests)
@@ -213,7 +216,7 @@ func update(dt: float) -> void:
 			engine.set_rpm(_boat_rpm, absf(thr))
 		else:
 			var top := float(v.get("top_speed")) if v.get("top_speed") != null else 50.0
-			engine.drive(fs, top, thr, dt)
+			engine.drive(fs, top, thr, dt, int(v.gear) if v.has_method("manual_box") and v.manual_box() else -1)
 	_parts(v, running, spd, dt)
 	# surface
 	_surf_t -= dt
@@ -222,10 +225,15 @@ func update(dt: float) -> void:
 		var s := "asphalt"
 		if surface_probe.is_valid():
 			s = str(surface_probe.call(v.global_position))
-		if s != surface:
+		if s != surface and s == _surf_next:
+			var now := _tyre_sound(s)
+			if now != _tyre_sound(surface):
+				tyre.stream = mgr.stream(now)
+				skid.stream = mgr.stream("skid_asphalt" if now == "tyre_asphalt" or now == "tyre_cobble" else "tyre_gravel")
+				_surf_fade = 0.0
 			surface = s
-			tyre.stream = mgr.stream(_tyre_sound(s))
-			skid.stream = mgr.stream("skid_asphalt" if _tyre_sound(s) == "tyre_asphalt" or s == "cobble" else "tyre_gravel")
+		_surf_next = s
+	_surf_fade = minf(1.0, _surf_fade + dt * 5.0)
 	if is_boat:
 		var wet: bool = v.get("in_water") == true
 		_loop(slap, (0.25 + 0.75 * clampf(spd / 8.0, 0.0, 1.0)) if wet else 0.0, 0.8 + spd / 30.0)
@@ -242,7 +250,7 @@ func update(dt: float) -> void:
 						contact = true
 						min_skid = minf(min_skid, w.get_skidinfo())
 		var roll := clampf(spd / 22.0, 0.0, 1.0) if contact else 0.0
-		_loop(tyre, roll * (1.2 if surface == "gravel" else 1.0), clampf(0.6 + spd / 30.0, 0.5, 2.0))
+		_loop(tyre, roll * _surf_fade * float(TYRE_VOL.get(surface, 1.0)), clampf(0.6 + spd / 30.0, 0.5, 2.0))
 		var lat := absf(lv.dot(v.global_basis.x))
 		var slip := maxf((1.0 - min_skid) * 1.3, clampf((lat - 2.0) / 6.0, 0.0, 1.0))
 		if v.get("handbrake") == true:
@@ -280,7 +288,7 @@ func _tyre_sound(s: String) -> String:
 	match s:
 		"gravel", "dirt", "track": return "tyre_gravel"
 		"grass", "mud", "sand": return "tyre_grass"
-		"cobble", "cobbles", "sett": return "tyre_cobble"
+		"cobble", "cobbles", "sett", "block": return "tyre_cobble"
 	return "tyre_asphalt"
 
 
