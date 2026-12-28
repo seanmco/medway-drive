@@ -19,7 +19,7 @@ const Seam = preload("res://scripts/lm_sv_hoo_seam.gd")        # the ground of a
 ## rule (lm_sv_hoo_wide_data.gd). WIDE = the streets that have them; HOO_WIDE = all that the rule knows. Off until the
 ## owner has judged the first street.
 const HOO_WIDE := false
-const WIDE: Array[String] = ["Miskin Road"]
+const WIDE: Array[String] = ["Miskin Road", "Wylie Road"]
 
 ## First points of the mapped outlines of Knights Road that these models replace. skipped() knows them and those of the
 ## rule, by tile, so the long list is not walked for every building of the map.
@@ -46,12 +46,16 @@ const SKIP: Array[Vector2] = [
 	Vector2(2061.8, -4073.9), Vector2(2082.0, -4060.7),
 ]
 
+## Two houses with a model of their own (assets/models/sv_hoo_special.glb, tools/blender/sv_hoo_special.py), more detailed than
+## the types and measured one by one; place, size and colours still come from the table. First point of the outline -> model.
+const SPECIAL := {Vector2i(19245, -37278): "sa", Vector2i(16248, -36120): "sb"}
+
 const NEAR_M := 190.0
 const FAR_M := 760.0
 const CELL := 128.0
 const MODEL := {"d": [13.6, 7.6], "d4": [27.4, 7.6], "a": [13.4, 8.0], "b": [12.8, 8.5], "b2": [18.4, 8.9], "c": [20.0, 7.0], "e": [12.2, 7.8], "f": [27.2, 8.8],
 	"p": [43.4, 17.8], "g": [11.0, 8.4], "k": [9.6, 11.4], "j": [10.6, 7.4], "t": [14.7, 8.4], "t1": [9.0, 8.2], "tg": [5.5, 8.8],
-	"dq": [13.6, 7.6], "d3": [21.8, 7.6], "k2": [12.1, 10.1], "v": [9.5, 8.0]}
+	"dq": [13.6, 7.6], "d3": [21.8, 7.6], "k2": [12.1, 10.1], "v": [9.5, 8.0], "h": [15.4, 8.4], "sa": [27.2, 7.6], "sb": [15.4, 7.9]}
 ## Height of the walls for collision.
 const TOP := {"p": 9.0, "k": 3.0, "j": 3.4, "k2": 3.2}
 ## Where porches go: type -> [left x, right x, shared x, its width, front line z for L and C, for R]
@@ -59,14 +63,16 @@ const PORCH := {"d": [-5.75, 5.75, 0.0, 3.0, 0.0, 0.0], "d4": [-12.65, 12.65, 0.
 	"b2": [-3.6, 3.15, -3.42, 1.35, -0.95, -0.95], "c": [-1.35, 0.35, -0.5, 3.2, 0.0, 0.0], "e": [-5.1, 5.1, 0.0, 2.0, 0.0, 0.0], "t": [-1.3, 1.3, 0.0, 4.0, 0.0, 0.0], "t1": [0.0, 0.0, 0.0, 2.0, 0.0, 0.0],
 	"dq": [-5.75, 5.75, 0.0, 3.0, 0.0, 0.0], "d3": [-9.85, 9.85, 0.0, 3.0, 0.0, 0.0]}
 ## Chimneys that differ from house to house: type -> [their places, z, height of the foot]
-const CHIM := {"a": [[-2.75, 2.75], -4.35, 6.75], "b": [[-2.3, 2.9], -5.3, 6.65], "b2": [[-4.4, 4.6], -5.6, 6.5], "c": [[3.8], -3.7, 6.0], "f": [[-8.4, -2.9, 2.9, 8.4], -5.2, 6.3]}
-## Front doors: type -> [x, how far behind the front line], for the steps up to them.
+const CHIM := {"a": [[-2.75, 2.75], -4.35, 6.75], "b": [[-2.3, 2.9], -5.3, 6.65], "b2": [[-4.4, 4.6], -5.6, 6.5], "c": [[3.8], -3.7, 6.0], "h": [[-3.6, 3.6], -5.1, 6.4], "f": [[-8.4, -2.9, 2.9, 8.4], -5.2, 6.3]}
+## Front doors: type -> [x, how far behind the front line], for the steps up to them. A third number: the door is in the left (-1)
+## or right (1) end wall, x metres back from the front (a model without a mirrored version).
 const DOORS := {"d": [[-5.75, 0.0], [5.75, 0.0]], "dq": [[-5.75, 0.0], [5.75, 0.0]], "d3": [[-9.85, 0.0], [-2.6, 0.0], [9.85, 0.0]], "d4": [[-12.65, 0.0], [-5.8, 0.0], [5.8, 0.0], [12.65, 0.0]],
 	"a": [[-0.72, 0.0], [0.72, 0.0]], "b": [[-1.05, 0.95]], "b2": [[-3.65, 0.95], [3.15, 0.95]], "c": [[-1.35, 0.0], [0.35, 0.0]], "e": [[-5.1, 0.0], [5.1, 0.0]],
 	"f": [[-5.25, 0.9], [-0.75, 0.9], [0.75, 0.9], [5.25, 0.9]], "g": [[-0.3, -1.35]], "k": [[1.55, 0.0]], "k2": [[2.2, 0.0]], "t": [[-1.3, 0.0], [1.3, 0.0]], "t1": [[0.0, 0.0]], "tg": [[1.6, 0.0]],
-	"v": [[-0.95, 0.0], [0.95, 0.0]]}
+	"v": [[-0.95, 0.0], [0.95, 0.0]], "h": [[-2.45, 0.95], [2.45, 0.95]],
+	"sa": [[-11.95, 0.0], [-5.95, 0.0], [6.05, 0.0], [12.0, 0.0]], "sb": [[2.9, 0.0, -1.0], [5.05, 0.0, -1.0], [2.9, 0.0, 1.0], [5.05, 0.0, 1.0]]}
 ## The front slope for solar panels: height and depth of the eaves line, rise a metre, slope length
-const SLOPE := {"d": [5.02, -0.5, 0.56, 3.6], "dq": [5.02, -0.5, 0.56, 3.6], "d4": [5.02, -0.5, 0.56, 3.6], "a": [5.08, 0.0, 0.6625, 4.5], "b": [5.08, -0.95, 0.7, 4.4], "b2": [5.08, -0.95, 0.64, 4.4], "c": [5.05, 0.0, 0.61, 3.9], "e": [5.05, 0.0, 0.52, 4.0], "f": [5.08, -0.9, 0.6, 4.4]}
+const SLOPE := {"sa": [5.0, -0.42, 0.6, 3.6], "d": [5.02, -0.5, 0.56, 3.6], "dq": [5.02, -0.5, 0.56, 3.6], "d4": [5.02, -0.5, 0.56, 3.6], "a": [5.08, 0.0, 0.6625, 4.5], "b": [5.08, -0.95, 0.7, 4.4], "b2": [5.08, -0.95, 0.64, 4.4], "c": [5.05, 0.0, 0.61, 3.9], "e": [5.05, 0.0, 0.52, 4.0], "f": [5.08, -0.9, 0.6, 4.4]}
 const SIGNS := ["CONVENIENCE STORE", "HAIR STUDIO", "CHEMIST", "HOT FOOD", "FUNERAL DIRECTORS", "FOOD & WINE"]
 const SIGN_COL := ["#1d2f6b", "#30343a", "#f2f2ee", "#3a2010", "#d9d2bd", "#f4ead0"]
 
@@ -157,9 +163,14 @@ static func _load() -> void:
 	_mat.set_shader_parameter("stone_tex", load("res://assets/tex/castle_wall_slates/col.jpg"))
 	_mat.set_shader_parameter("stone_mean", Color(Landmarks.TEX_MEAN["castle_wall_slates"]))
 	var kinds := {"ch_brick_old": 0.0, "ch_tile": 1.0, "tint_hung": 2.0, "glass": 3.0, "tint_paint": 4.0}
-	var ps: PackedScene = load("res://assets/models/sv_hoo_houses.glb")
+	for file: String in ["sv_hoo_houses", "sv_hoo_special"]:
+		_load_file(file, kinds)
+
+
+static func _load_file(file: String, kinds: Dictionary) -> void:
+	var ps: PackedScene = load("res://assets/models/%s.glb" % file)
 	if ps == null:
-		push_warning("LmSvHooKnights: sv_hoo_houses.glb did not load")
+		push_warning("LmSvHooKnights: %s.glb did not load" % file)
 		return
 	var inst := ps.instantiate()
 	var at := -1
@@ -170,7 +181,7 @@ static func _load() -> void:
 		var uv := PackedVector2Array()
 		var ix := PackedInt32Array()
 		at += 1
-		var got := MeshArrays.of("sv_hoo_houses", at, mi.mesh)
+		var got := MeshArrays.of(file, at, mi.mesh)
 		for s in mi.mesh.get_surface_count():
 			var a: Array = got[s]
 			var src := mi.mesh.surface_get_material(s)
@@ -195,7 +206,7 @@ static func _load() -> void:
 		_arr[String(mi.name)] = arr
 		Landmarks.pace(400.0)
 	inst.free()
-	MeshArrays.done("sv_hoo_houses")
+	MeshArrays.done(file)
 
 
 ## Lanterns by the front doors that no street lamp lights (away: distance of a point to the nearest lamp), as lamp heads
@@ -203,7 +214,7 @@ static func _load() -> void:
 static func door_lamps(key: String, away: Callable) -> Array:
 	var out := []
 	for r: Array in Data.HOUSES.get(key, []):
-		var type := (r[2] as String).trim_suffix("_m")
+		var type: String = SPECIAL.get(Vector2i(r[0], r[1]), (r[2] as String).trim_suffix("_m"))
 		var doors: Array = DOORS.get(type, [])
 		if doors.is_empty() or off(r):
 			continue
@@ -221,6 +232,8 @@ static func door_lamps(key: String, away: Callable) -> Array:
 			if op.substr(0, 1) in ["g", "b"] and not op.contains("=") and type != "g":
 				ahead = 1.4 - float(d[1])           # a porch: its lantern is outside
 		var p := m + t * x + n * ahead
+		if d.size() > 2:
+			p = m + t * float(d[2]) * (float(r[7]) * 0.5 + 0.14) - n * float(d[0])
 		var hi := -INF
 		for k in 5:
 			var q := m + t * float(r[7]) * (k * 0.25 - 0.5) + n * 0.7
@@ -263,7 +276,7 @@ static func _tile(key: String) -> Node3D:
 			continue
 		if (r[10] as String).ends_with(";y") and ResourceLoader.exists("res://scripts/lm_sv_hoo_fronts.gd"):
 			continue                # that script makes this garage
-		var full: String = r[2]
+		var full: String = SPECIAL.get(Vector2i(r[0], r[1]), r[2])
 		var type := full.trim_suffix("_m")
 		var mir := -1.0 if full.ends_with("_m") else 1.0
 		var size: Array = MODEL.get(type, [r[7], r[8]])
@@ -476,6 +489,21 @@ static func _steps(cells: Dictionary, at: Transform3D, x: float, z: float, lk: A
 ## Steps at the doors of the type itself, but for those an addition or a new face covers.
 static func _doors(cells: Dictionary, at: Transform3D, type: String, mir: float, sx: float, ops: String, adds: Array, side: Callable) -> void:
 	for d: Array in DOORS.get(type, []):
+		if d.size() > 2:
+			# in an end wall
+			if type == "sb" and d[2] < 0.0:
+				# the ground falls away along this end: one level path on a low brick base past both doors; the garden path (lm_sv_hoo_fronts.gd) climbs evenly to it
+				if d == DOORS[type][0]:
+					var half: float = MODEL[type][0] * sx * 0.5
+					var lo := 0.0
+					for i in 5:
+						lo = minf(lo, minf(_low(at, -half - 1.25, -1.6 * i), _low(at, -half, -1.6 * i)))
+					var l: Array = side.call(false)
+					_put(cells, "tread", at * Transform3D(Basis.from_scale(Vector3(1.3, 0.1 - lo + 0.3, 6.6)), Vector3(-half - 0.65, 0.1, -6.4)), l[0], l[1])
+				continue
+			_steps(cells, at * Transform3D(Basis(Vector3.UP, float(d[2]) * PI * 0.5), Vector3(float(d[2]) * MODEL[type][0] * sx * 0.5, 0.0, 0.0)),
+				float(d[0]) * float(d[2]), 0.0, side.call(d[2] > 0.0))
+			continue
 		var x: float = d[0] * mir * sx
 		var z: float = -d[1]
 		var covered := false

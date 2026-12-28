@@ -451,6 +451,32 @@ def type_f(m, W=27.2, D=8.8):
     gable_roof(m, -h, h, yr, D, ze, zr)
 
 
+def type_h(m, W=15.4, D=8.4):
+    """Pair with a projecting gable at each end; between them two upper windows that break the eaves and one tiled hood over both doors."""
+    h, yr = W / 2, 0.95
+    ze, zr = 4.95, 7.3
+    walls(m, -h, h, yr, D, ze)
+    for s in (-1, 1):
+        gable_wall(m, s * h, yr, D, ze, zr, s)
+        g0, g1 = sorted((s * h, s * (h - 4.5)))
+        c = (g0 + g1) / 2
+        walls(m, g0, g1, 0, yr, ze, skip="tub")
+        front_gable(m, c, g1 - g0, 0, yr + 2.8, ze, 1.75)
+        window(m, c, 3.5, 1.7, 1.15, 3, top=0.35)
+        window(m, c, 0.9, 2.0, 1.3, 3, top=0.38)
+        door(m, s * 2.45, at=yr, glazed=0.4)
+        window(m, s * 1.05, 0.95, 1.4, 1.25, 2, at=yr, top=0.38)
+        window(m, s * 1.55, 3.7, 1.25, 1.15, 2, at=yr)
+        front_gable(m, s * 1.55, 1.7, yr, yr + 1.4, ze, 0.45, 0.12, wall=PAINT, wpart=WHITE)
+        window(m, 4.4, 3.6, 0.8, 1.0, 1, "l" if s < 0 else "r", s * h)
+        window(m, 3.2, 0.95, 0.8, 1.2, 1, "l" if s < 0 else "r", s * h)
+        for x in (1.9, 5.6):
+            window(m, s * x, 3.52, 1.5, 1.1, 2, "b", D); window(m, s * x, 0.95, 1.6, 1.2, 2, "b", D)
+        pipe(m, s * 3.1, yr, 0, 4.7)
+    lean(m, -3.2, 3.2, yr, 0.95, 2.95, 0.55)
+    gable_roof(m, -h, h, yr, D, ze, zr)
+
+
 def bow(m, cx, y, z0, w, h, d=0.5, segs=5):
     """Shallow curved bay window with a white base and flat head."""
     pts = []
@@ -1017,7 +1043,7 @@ def part_gporch_b(m):
 
 PARTS = ("annex_lean", "annex_gab", "annex_gx", "annex_half", "annex_gaf", "annex_dx", "annex_dxh", "annex_bend", "annex_side", "annex_fall", "annex_port", "annex_dorm", "patch", "upatch",
          "hpan", "hpanu", "hwin", "bay", "pdoor", "tread", "chim", "rlight", "awning", "gabhood", "gporch_w", "gporch_b")
-TYPES = {"d": type_d, "dq": lambda m: type_d(m, quad=True), "d3": lambda m: type_d(m, 21.8, 3), "k2": type_k2, "v": type_v, "d4": lambda m: type_d(m, 27.4, 4), "a": type_a, "b": type_b, "b2": type_b2, "c": type_c, "e": type_e, "f": type_f,
+TYPES = {"d": type_d, "dq": lambda m: type_d(m, quad=True), "d3": lambda m: type_d(m, 21.8, 3), "k2": type_k2, "v": type_v, "d4": lambda m: type_d(m, 27.4, 4), "a": type_a, "b": type_b, "b2": type_b2, "c": type_c, "e": type_e, "f": type_f, "h": type_h,
          "p": type_p, "g": type_g, "k": type_k, "j": type_j, "t": type_t, "t1": type_t1, "tg": type_tg,
          "hood": part_hood, "glazed": part_glazed, "brick": part_brick, "canopy": part_canopy, "pent": part_pent, "solar": part_solar,
          "annex_flat": part_annex_flat, "annex_hip": part_annex_hip, "annex_two": part_annex_two, "gdoor": part_gdoor, "win": part_win}

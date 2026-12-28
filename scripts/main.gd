@@ -13,6 +13,8 @@ const CarEntry = preload("res://scripts/car_entry.gd")
 const Interact = preload("res://scripts/interact.gd")
 const Ragdoll = preload("res://scripts/ragdoll.gd")
 const Pedestrians = preload("res://scripts/pedestrians.gd")
+const Crossings = preload("res://scripts/crossings.gd")
+var crossings: Node3D = null         # scripts/crossings.gd: draws zebras, signal crossings, refuges, dropped kerbs
 const WalkGraph = preload("res://scripts/walk_graph.gd")
 const Melee = preload("res://scripts/melee.gd")
 const Wanted = preload("res://scripts/wanted.gd")
@@ -399,6 +401,9 @@ func _setup_world(mask_tex: Texture2D) -> void:
 	ragdolls = Ragdoll.new(); ragdolls.name = "Ragdolls"; add_child(ragdolls); ragdolls.setup(self)
 	pedestrians = Pedestrians.new(); pedestrians.name = "Pedestrians"; add_child(pedestrians); pedestrians.setup(self)
 	traffic.set_people_provider(pedestrians.people_near)
+	traffic.set_crossing_provider(pedestrians.must_give_way)
+	traffic.ped_stage = pedestrians.junction_stage
+	crossings = Crossings.new(); crossings.name = "Crossings"; add_child(crossings); crossings.setup(self)
 	pedestrians.set_density(float(Settings.cfg().get_value("world", "pedestrians", 1.0)))
 	if quality == 0:
 		pedestrians.max_count = 80
@@ -894,6 +899,7 @@ func _update_tiles() -> void:
 			Terrain.forget(t.i, t.j)
 			car_entry.forget_tile(key)
 			pedestrians.remove_tile(key)
+			crossings.remove_tile(key)
 			tiles.erase(key)
 	want.sort_custom(func(a, b): return a[0] < b[0])
 	var most: int = play_jobs if not _behind_menu() else menus.view.workers
@@ -1493,6 +1499,7 @@ func _job_done(key: String, res: Dictionary) -> void:
 	if node == null or (not stale.has("keep") and not aerial and _rect_dist(stale.i, stale.j, _focus()) > unload_r):
 		car_entry.forget_tile(key)
 		pedestrians.remove_tile(key)
+		crossings.remove_tile(key)
 		tiles.erase(key)
 		Terrain.forget(stale.i, stale.j)
 		jobs -= 1
@@ -1688,6 +1695,7 @@ func _tile_ready(key: String) -> void:
 		_lap("parked car boxes")
 		if res.has("walk"):
 			pedestrians.add_tile(key, res.walk)
+			crossings.add_tile(key, res.walk)
 		else:
 			pedestrians.add_tile(key, t)
 		_lap("people tile")

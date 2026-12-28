@@ -8,12 +8,12 @@ const TILES := ["1_-4", "2_-4", "1_-5", "2_-5"]
 const SIZE := {
 	"d": [[13.6, 7.65], [12.2, 7.2]], "d4": [[27.4, 7.65], [25.8, 7.8]], "a": [[13.4, 8.0], [12.5, 8.2], [15.6, 8.1]], "b": [[12.8, 8.55], [13.2, 7.7]],
 	"b2": [[18.4, 8.9], [17.6, 9.2]], "c": [[20.0, 7.0], [19.0, 7.1]], "e": [[12.2, 7.7]], "f": [[27.2, 8.8]], "p": [[43.4, 17.8]],
-	"g": [[11.0, 8.4]], "k": [[9.6, 11.4], [11.4, 9.6]], "j": [[10.6, 7.4]], "t": [[14.7, 8.4]], "t1": [[9.0, 8.2]], "tg": [[5.5, 8.8]],
+	"g": [[11.0, 8.4]], "k": [[9.6, 11.4], [11.4, 9.6]], "j": [[10.6, 7.4]], "h": [[15.4, 8.4]], "t": [[14.7, 8.4]], "t1": [[9.0, 8.2]], "tg": [[5.5, 8.8]],
 	"dq": [[13.6, 7.65]], "d3": [[21.8, 7.7]], "k2": [[12.1, 10.1]]}
 ## the model's own size
 const MODEL := {"d": [13.6, 7.6], "d4": [27.4, 7.6], "a": [13.4, 8.0], "b": [12.8, 8.5], "b2": [18.4, 8.9], "c": [20.0, 7.0], "e": [12.2, 7.8], "f": [27.2, 8.8],
 	"p": [43.4, 17.8], "g": [11.0, 8.4], "k": [9.6, 11.4], "j": [10.6, 7.4], "t": [14.7, 8.4], "t1": [9.0, 8.2], "tg": [5.5, 8.8],
-	"dq": [13.6, 7.6], "d3": [21.8, 7.6], "k2": [12.1, 10.1], "v": [9.5, 8.0]}
+	"dq": [13.6, 7.6], "d3": [21.8, 7.6], "k2": [12.1, 10.1], "v": [9.5, 8.0], "h": [15.4, 8.4]}
 ## Small garages and sheds that scripts/lm_sv_hoo_fronts.gd also makes (its SKIP): marked "y", and left to it when it is there.
 const FRONTS := ["17387,-36518", "20361,-40349", "21495,-37201", "21738,-37591", "18149,-36131", "17876,-38024", "18760,-36671", "18204,-36614", "16416,-36706", "16587,-36666",
 	"20636,-40462", "19486,-36925", "19507,-38715", "17274,-37551", "18266,-38042", "19430,-39742", "19903,-40607", "18885,-38332", "20513,-40571"]
@@ -22,8 +22,53 @@ const SEEN := {"21738,-37591": [false, 3, 0], "17387,-36518": [true, 11, 10], "2
 ## The rule for the rest of Hoo: only these streets (at least a quarter of their houses have one of the sizes below, and
 ## each runs into Knights Road or into one that does); types by by_size().
 const STREETS := ["Knights Road", "Wylie Road", "Robson Drive", "Walters Road", "St Johns Road", "Miskin Road", "Trubridge Road", "Aveling Close", "Knights Close"]
+## Wylie Road as seen from the street (looked at only, Oct 2026 and older views): outline -> [type, 1 = mirrored, colours and parts
+## as in look(), additions by hand, front garden (empty: by _garden()),
+## the house so many metres to the right of where its outline has it]. The rule is right for 34 of the 39; what it cannot know
+## are plain gabled pairs of the size of the tile-hung ones, the side of one gable, and the pair with two gables (h).
 ## What the LIDAR surface model says of the roofs (tools/hoo_roofs.ps1): outline -> [type, gable left of the middle, end the
 ## additions are not at]. Only for houses with a front gable and for blocks grown together.
+const WYLIE := {
+	"18040,-36834": ["d", 0, "0;0;2;2;4;3;0;0;", "", "tim:.02-.97:.6 pth:.14-.2 pth:.84-.9 bush:.3:.8:1 bush:.45:.85:.8 bush:.62:.8:1.1 bush:.72:.7:.8"],
+	"18078,-36857": ["d", 0, "0;0;2;2;0;0;0;0;gL", "", "con:.02-.4 /red:.41:.8:0-.6 red:.42-.55:.8 gat:.56-.62:.9 pth:.56-.62 red:.63-.97:.8 bush:.75:.35:1.1 bush:.9:.5:1.4"],
+	"18334,-36677": ["d", 0, "0;0;2;2;4;0;0;0;", "", "tim:.02-.97:.6 pth:.14-.19 pth:.66-.71 rl:.66:.8 /pdk:.985:1.7:.6-1"],
+	"18329,-36762": ["d4", 0, "0/14;0/14;2;2;0;1;0;0;", "lean 10.2 13.7 -1.2 0.05 d0.6/1 w2.3/1.5", "con:.02-.22 old:.235-.265:.9 con:.28-.48 /pgr:.5:.9:0-.8 pth:.55-.58 pdk:.6-.84:.7 bush:.66:.3:.9 bush:.72:.35:1 bush:.79:.3:.8 pth:.86-.9"],
+	"18220,-36940": ["d4", 0, "0/14;0/14;2;2;0;0;0;0;", "", "con:.02-.22 /pdk:.23:1:0-.4 con:.24-.46 /pgr:.52:1.1:0-.9 blk:.53-.73 /pic:.75:.9:0-.8 gry:.77-.98"],
+	"18764,-36916": ["d", 0, "0;0;2;2;0;1;0;0;", "lean -0.9 6.75 -1.3 0.05 t7 w2.6/3.0 d6.9/1", "gry:.02-.38 old:.41-.47:.6 tan:.5-.97 /pgr:.985:1.1:.3-1"],
+	"18624,-37147": ["d", 0, "0;0;2;2;0;0;0;0;", "", "blk:.02-.45 cbl:.47-.7:.9 tim:.72-.97:.6 spik:.52:.7:2.4 bush:.62:.7:1.8 pth:.8-.85"],
+	"18624,-37247": ["d", 0, "0;0;2;2;0;0;0;0;gR", "", "con:.02-.3 red:.32-.48:.6 bush:.4:.4:1.1 blk:.5-.96 /ptp:.985:1.1"],
+	"18872,-36977": ["d", 0, "2;2;8;8;2;0;0;0;", "", "con:.02-.55 gry:.57-.97 bin:.05:.93 bin:.55:.95 /pgr:.005:1.7:.4-1"],
+	"18956,-37038": ["d", 0, "2;2;2;2;0;0;0;0;", "", "con:.02-.13 cbr:.16-.97:1.3 bush:.3:.5:2 bush:.45:.4:1.6 bush:.62:.6:1.3 redt:.5:.7:3"],
+	"18777,-37331": ["d", 0, "0;0;2;2;0;0;0;0;", "", "gry:.02-.56 /pbr:.01:1.7:.6-1 pgr:.6-.9:1 bush:.7:.5:1.2 bush:.8:.35:1 pth:.92-.97"],
+	"19118,-37122": ["d", 0, "0;2;2;2;0;1;0;0;", "", "con:.02-.45 /pgr:.0:1.6:.3-1 hed:.5-.75:.9 con:.78-.97"],
+	"18961,-37359": ["d", 0, "0;0;2;2;0;0;0;0;", "", ""],
+	"19118,-37454": ["d", 0, "2;2;2;2;0;1;0;0;", "", "soi!!:.12-.5 bush:.2:.6:1.5 bush:.33:.35:.9 bush:.44:.7:1.1 con:.55-.97"],
+	"19245,-37278": ["d4", 0, "2/14;2/14;3;3;12;7;0;0;r=5.1", "", "tim:.06-.27:.7 bush:.1:.75:1.2 bush:.24:.62:2.1 /rdp:.3:.85:0-.75 con:.31-.5 /rdp:.51:.85:0-.75 rdp:.51-.62:.85 bush:.55:.35:.8 pgr:.63-.71:.75 peb:.76-.97"],
+	"19266,-37542": ["d", 0, "2;2/13;2;2;0;0;0;0;", "", "con:.02-.46 ptp:.5-.85:.9 bush:.6:.4:1 bush:.75:.5:.8 con:.88-.98"],
+	"19574,-37334": ["d", 0, "0;0;7;7;0;0;0;0;", "", "con:.02-.28:5 ptp:.3-.42:1.1 irn:.44-.9:1 bush:.6:.8:.7 bush:.75:.8:.7 pth:.92-.97"],
+	"19879,-37505": ["d", 0, "2;2/13;4;4;0;0;0;0;", "", "blk:.02-.6 con:.63-.97 bush:.48:.88:1.3"],
+	"20038,-37700": ["d", 0, "2;2;4;4;0;0;0;0;", "", "tim:.16-.72:.7 bush:.3:.8:.7 bush:.4:.85:.6 con:.78-.97"],
+	"19552,-37686": ["d", 0, "0/1;0/1;1;1;0;0;0;0;", "", "blk:.02-.25 ptp:.3-.48:1 con:.52-.8 red:.82-.86:1 irn:.87-.97:1"],
+	"19553,-37783": ["d", 0, "0/1;0/1;1;1;1;7;0;0;", "", "con:.02-.13 tim:.16-.7:.6 sla!!:.3-.5 spik:.2:.4:.9 spik:.27:.7:1 spik:.37:.25:1 spik:.45:.6:.8 rl:.55:.7 con:.76-.97"],
+	"19745,-37803": ["d4", 0, "0;0;2;2;0;0;0;0;", "", "blk:.02-.2 /tim:.22:.7 pth:.25-.28 bush:.31:.4:1.6 bush:.37:.6:1.3 bush:.43:.4:1.5 blk:.47-.6 cbg:.64-.84:1 gat:.86-.93:1 pth:.87-.92"],
+	"20238,-37988": ["d", 0, "1;13;2;2;0;0;0;0;", "", "blk:.0-.1 red:.12-.14:.9 hed:.24-.88:1.5"],
+	"20085,-37641": ["d4", 0, "2/14;2/14;7;7;0;7;0;0;", "", "cbg:.04-.26:1.1 pbr:.27-.5:1 bush:.1:.4:1.9 bush:.2:.6:1.4 bush:.55:.25:1.7 tim:.57-.78:.7 bush:.66:.5:1.2 bush:.75:.4:1.4 gst:.8-.95:.9"],
+	"20548,-37878": ["b", 0, "2;2;0;0;0;0;0;0;gC ch=-4.2,2.9", "", "old:.02-.46:.7 bush:.1:.25:1 bush:.2:.2:.9 bush:.32:.25:1.1 gat:.48-.54:.9 pth:.48-.54 old:.56-.97:.7 tree:.93:.4:5.5"],
+	"20947,-37947": ["c", 0, "2;2;2;2;0;0;0;0;hC", "hip 3.6 8.4 -2.2 0.05 g2.4/0/2.5", "old:.02-.28:.7 bush:.12:.4:1 hed:.3-.52:1 pth:.53-.57 con:.62-.9"],
+	"20934,-38024": ["c", 1, "2;2;0;0;0;0;0;0;hC", "", "old:.05-.36:.6 bush:.15:.4:1.6 con:.4-.5 hed:.55-.97:1.5"],
+	"21399,-38030": ["a", 0, "2;2;2;2;0;0;0;0;hC", "", "hew:.12-.97:2 pgr:.0-.05:1.2"],
+	"21440,-37970": ["a", 0, "2;2;2;2;0;0;0;0;hC r=-4.6,-2.2,2.2,4.6", "", ""],
+	"21778,-38668": ["f", 0, "2;2;0;0;4;0;0;0;hC", "", "con:.03-.18 ptp:.24-.32:1 con:.34-.47 pth:.51-.53 con:.58-.7 gry:.78-.97 bush:.27:.6:1.2"],
+	"21687,-38411": ["a", 0, "2;2;0;0;0;0;0;0;gL gR sR", "", "con:.55-.97 red:.2-.5:.6:.55 bush:.3:.8:1.2"],
+	"21648,-38197": ["h", 0, "2;0;0;0;1;0;0;0;", "", "cbl:.05-.58:1.1:.5 cbl:.66-.97:1.1:.5 bush:.85:.75:1.8 tree:.9:.2:8"],
+	"21830,-38061": ["a", 0, "0;0;2;2;0;0;0;0;pC gL sR", "", "con:.02-.2 bush:.24:.7:1 red:.3-.72:.6 bush:.6:.4:.8 gry:.78-.97"],
+	"21848,-37834": ["a", 0, "0;0;2;2;0;0;0;0;gC", "", "con:.02-.12 red:.16-.4:.6 bush:.22:.3:1.5 bush:.34:.35:1.2 gat:.42-.47:1 pth:.42-.47 gry:.5-.97", -1.75],
+	"21316,-38549": ["a", 0, "0;0;8;8;0;0;2;2;hC", "", "con:.02-.3 hed:.4-.9:1.2"],
+	"21342,-38459": ["b", 0, "0;0;2;2;0;0;0;0;hC sL", "", "blk:.04-.2 irn:.34-.6:1:.4 palm:.45:.7:2.5"],
+	"21056,-38278": ["a", 0, "0;0;8;8;0;0;0;0;gL gR", "", "red:.05-.5:.8 bush:.15:.5:1.8 pth:.52-.57 con:.6-.78 whg:.6-.78:1 red:.8-.95:.9"],
+	"20867,-38203": ["a", 0, "0;0;8;8;0;0;0;0;hC", "", ""],
+	"20797,-38178": ["a", 0, "2;2;0;0;0;0;0;0;hC", "", "con:.03-.14:5 /red:.15:.6:0-.5 blk:.3-.58 red:.62-.95:.6 bush:.7:.5:1 bush:.8:.4:1.3"],
+	"20598,-38110": ["b", 1, "2;2;0;0;0;0;0;0;hC sR", "", "rhw:.1-.45:1.3 pth:.5-.55 red:.58-.84:.6 con:.87-.97"]}
 const ROOFS := preload("res://tools/hoo_roofs.gd").ROOFS
 
 var roads := []
@@ -452,6 +497,13 @@ func _init() -> void:
 				ty = "d"
 		if ty == "":
 			left_over[nr[0]] = left_over.get(nr[0], []) + ["%s %.1fx%.1f" % [key, ft[2] if not ft.is_empty() else 0.0, ft[3] if not ft.is_empty() else 0.0]]
+		var seen_there: Array = WYLIE.get(key, [])
+		if not seen_there.is_empty():
+			if ty == "" and seen_there[0] == "a":
+				ft = body(ring, dirs[0])
+			ty = seen_there[0]
+			if seen_there.size() > 5:
+				ft[0] += Vector2(ft[1].y, -ft[1].x) * seen_there[5]
 		if ty == "" or ft.is_empty():
 			continue
 		var s := hs(ctr.x * 0.173 + ctr.y * 0.311) * 100.0
@@ -459,7 +511,12 @@ func _init() -> void:
 		if ROOFS.has(key) and ty == "b":
 			mir = str(ROOFS[key][1])
 		var lk := look(ty, nr[0], s, ctr)
-		_row(rows, csv, b, key, ty, mir, ft, lk, annexes(ring, ft, [], hs(ctr.x)), nr[0], "rule", true)
+		var ax := annexes(ring, ft, [], hs(ctr.x))
+		if not seen_there.is_empty():
+			mir = str(seen_there[1])
+			lk = Array((seen_there[2] as String).split(";"))
+			ax.append_array(by_hand(seen_there[3]))
+		_row(rows, csv, b, key, ty, mir, ft, lk, ax, nr[0], "rule", true)
 		counts[ty] = counts.get(ty, 0) + 1
 		counts[nr[0]] = counts.get(nr[0], 0) + 1
 	print("rule: ", counts, " of ", seen)
@@ -645,19 +702,26 @@ func _streets() -> void:
 		var road := PackedStringArray()
 		for q in line:
 			road.append("%.1f, %.1f" % [q.x, q.y])
+		# side pieces behind it (the readers of ROAD skip steps of more than 30 m)
+		var pieces := [line]
+		for rd in roads:
+			if rd[0] == street and street in LmSvHooKnights.WIDE and _far(rd[1][rd[1].size() / 2], line) > 5.0:
+				pieces.append(rd[1])
+				for q: Vector2 in rd[1]:
+					road.append("%.1f, %.1f" % [q.x, q.y])
 		var mine := homes.filter(func(h): return h[1] not in ["out", "v", "p"] and near_road((h[2] as Vector2) + h[3] * 2.0)[0] == street and (h[7] == "rule" or _far(h[2] + h[3] * 6.0, _line("Knights Road")) > 14.0))
 		var plots := PackedStringArray()
 		var specs := PackedStringArray()
 		var gaps := []
 		for h: Array in mine:
-			var p := _frame(h, mine, line)
+			var p := _frame(h, mine, pieces)
 			if p.is_empty():
 				continue
 			var nums := PackedStringArray()
 			for v in p:
 				nums.append(str(snappedf(v, 0.001)))
 			plots.append("\t\t\"%s\": [%s]" % [h[0], ", ".join(nums)])
-			specs.append("\t\t\"%s\": \"%s\"" % [h[0], _garden(h, p)])
+			specs.append("\t\t\"%s\": \"%s\"" % [h[0], WYLIE[h[0]][4] if WYLIE.has(h[0]) and WYLIE[h[0]][4] != "" else _garden(h, p)])
 			for e in [0.0, 1.0]:
 				var c: Vector2 = Vector2(p[0], p[1]) + Vector2(p[2], p[3]) * p[4] * e + Vector2(p[5], p[6]) * (p[9] if e == 0.0 else p[13])
 				gaps.append(c)
@@ -710,13 +774,13 @@ static func _far(p: Vector2, line: PackedVector2Array) -> float:
 
 
 ## A plot: as far along the front as this house is the nearest, no more than 5 m past its walls.
-func _frame(h: Array, mine: Array, line: PackedVector2Array) -> Array:
+func _frame(h: Array, mine: Array, pieces: Array) -> Array:
 	var n: Vector2 = h[3]
 	var t := Vector2(n.y, -n.x)
 	var reach := func(p: Vector2) -> float:
 		var s := 0.0
 		while s < 45.0:
-			if _far(p + n * s, line) <= 5.5:
+			if pieces.any(func(l): return _far(p + n * s, l) <= 5.5):
 				return s
 			s += 0.1
 		return 99.0
@@ -749,6 +813,11 @@ func _frame(h: Array, mine: Array, line: PackedVector2Array) -> Array:
 	var out := [p0.x, p0.y, t.x, t.y, w, n.x, n.y, ends[0] / w, 1.0 - ends[1] / w]
 	for i in 5:
 		out.append(reach.call(p0 + t * w * i * 0.25))
+	if pieces.size() > 1:
+		# at the end of a side piece only the middle of the front meets the footway
+		for i in range(9, 14):
+			if out[i] > 40.0:
+				out[i] = out[11] + 3.0
 	return out if out[11] > 2.0 and out[11] < 22.0 else []
 
 
@@ -818,7 +887,8 @@ func _posts(line: PackedVector2Array, gaps: Array) -> Array:
 	for e in [[1.0, 34.0], [-1.0, 38.0]]:
 		var last := -INF
 		for r in run:
-			if r[1] == e[0] and r[0] - last > e[1]:
+			# (Wylie Road: the bend by Knights Road, where the inner footway is cut short by the walkers)
+			if r[1] == e[0] and r[0] - last > e[1] and (r[2] as Vector2).distance_to(Vector2(1805.7, -3661.4)) > 12.0:
 				last = r[0]
 				if e[0] > 0.0:
 					out[0].append("[\"%s\", %.1f, %.1f]" % ["plain" if hs(r[0]) < 0.6 else "swan", r[2].x, r[2].y])

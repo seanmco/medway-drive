@@ -65,6 +65,27 @@ const F_ROAD := 1      # crosses a car road: wait for a gap
 const F_MARKED := 2    # a mapped crossing (zebra, signals): traffic gives way
 const F_OFF_NEG := 4   # the surface steps up or down to the side: no sideways offset below 0 ...
 const F_OFF_POS := 8   # ... or none above 0 (offsets as pedestrians.gd counts them, along the link's direction)
+const F_MID := 16      # over a road away from junctions and crossings: hardly anybody does
+const F_NEARX := 32    # ... or where a real crossing of the same road is close by: nobody needs to
+const F_REAL := 64     # a real crossing (crossings, below): people prefer it
+
+## Real crossings (2.3.2). Their places come as data: a list of {"p": Vector2(x, z) or [x, z] in game metres, "kind":
+## "zebra", "signals", "island" or "plain"}, given to set_crossings() before any tile is built, or lying in CROSSINGS_FILE
+## as a JSON array. build() puts each on the nearest car road within XR of it: a node on either pavement (and one on
+## the refuge of an island), a link straight across, and an entry in `crossings` for the traffic, the crowd and whoever
+## draws them. Crossings that the map holds as a footway (footway=crossing) get an entry of their own the same way.
+const X_ZEBRA := 0     # traffic stops for people who wait or walk
+const X_SIGNALS := 1   # people push the button and wait for the green man
+const X_ISLAND := 2    # a refuge in the middle: over in two halves, each when there is a gap
+const X_PLAIN := 3     # dropped kerbs only: wait for a gap
+const X_MARKED := 4    # studs or lines, no lights and no beacons: nobody has to stop, so like X_PLAIN
+const X_KINDS := {"zebra": X_ZEBRA, "signals": X_SIGNALS, "island": X_ISLAND, "plain": X_PLAIN, "marked": X_MARKED}
+const Crossings = preload("res://scripts/crossings.gd")      # draws them
+const CROSSINGS_FILE := "res://data/crossings.json"
+const EDGE := 14.0
+const XR := 14.0       # m from a listed crossing to the middle line of its road, at most
+const XCELL := 40.0
+const NEARX_R := 70.0  # informal crossings of the same road this near a real one are left alone
 
 var key := ""
 var pos := PackedVector3Array()
@@ -79,11 +100,27 @@ var prof := PackedFloat32Array()
 var grid := {}                         # Vector2i(floor(x / CELL), floor(z / CELL)) -> PackedInt32Array
 var crossing_mid := PackedVector3Array()   # middle of each crossing link (once per link)
 var crossing_marked := PackedByteArray()
+var adj_k0 := PackedFloat32Array()     # per link over a road: how far along it (0..1) the kerb is ...
+var adj_k1 := PackedFloat32Array()     # ... and where the road is behind (2, 2: no road)
+## Real crossings: {"pos": middle, "kind": X_..., "a", "b": the ends on the pavements, "dir": Vector2 along the road,
+## "hw": half the road's width, "one": one-way along dir (1), against it (-1) or not (0), "dual": over two carriageways; from the list (tools/crossings_fit.gd):
+## "grp": signals that change together, or -1, "jn": Traffic.jkey() of the junction whose lights they go with, or null,
+## "tac": tactile paving, "isl": a refuge, "own": the tile builder draws it}
+var crossings: Array[Dictionary] = []
+var shapes := {}                       # what there is to draw of them (crossings.gd shapes())
+var xlink := {}                        # link key (lower node << 20 | higher node) -> index in crossings
+var xgrid := {}                        # Vector2i(floor(x / XCELL), floor(z / XCELL)) -> indices of crossings within 20 m of the cell
+var edge_nodes := PackedInt32Array()   # nodes within EDGE of the square's rim or past it: the next square's roads can reach them
+var crossings_lost := 0                # listed crossings with no road or no pavement to join
 var build_ms := 0.0
 var bare_skipped := 0                   # road stretches on bridges left without pavements (see _bare_bridges)
 
 var _rseg := PackedFloat32Array()      # car road segments: ax, az, bx, bz, half width
+var _rone := PackedInt32Array()        # ... one-way (1 from a to b, -1, 0)
 var _rgrid := {}
+static var _xlist = null               # Vector2i tile -> [[Vector2, kind], ...]; null: CROSSINGS_FILE not read yet
+static var _xmutex := Mutex.new()
+var _xk := {}                          # build-time: link key -> [kind, group]; both halves of an island are one group
 var _nb: Array = []                    # build-time neighbours: Array of Array[int]
 var _lf := {}                          # build-time link flags: (min << 20 | max) -> flag
 var _has_terrain := false
@@ -103,6 +140,49 @@ var _tj := 0
 var _open := false
 var no_floor := 0                      # nodes and links left out for want of a surface to walk on
 var floor_ms := 0.0
+
+
+## The list of real crossings (see F_REAL above) for every tile built from now on. Returns how many were understood.
+static func set_crossings(list: Array) -> int:
+	var by := {}
+	var n := 0
+	for c in list:
+		if not (c is Dictionary) or not X_KINDS.has(str(c.get("kind", ""))):
+			continue
+		var p = c.get("p")
+		var q := Vector2.INF
+		if p is Vector2:
+			q = p
+		elif p is Array and (p as Array).size() >= 2:
+			q = Vector2(float(p[0]), float(p[1]))
+		if not q.is_finite():
+			continue
+		var t := Vector2i(floori(q.x / 1000.0), floori(q.y / 1000.0))
+		if not by.has(t):
+			by[t] = []
+		by[t].append([q, int(X_KINDS[str(c["kind"])]), c])
+		n += 1
+	_xmutex.lock()
+	_xlist = by
+	_xmutex.unlock()
+	return n
+
+
+## This tile's listed crossings (called on worker threads; the file is read by the first).
+static func _listed(tile_key: String) -> Array:
+	_xmutex.lock()
+	var by = _xlist
+	_xmutex.unlock()
+	if by == null:
+		var j = JSON.parse_string(FileAccess.get_file_as_string(CROSSINGS_FILE)) if FileAccess.file_exists(CROSSINGS_FILE) else []
+		set_crossings(j if j is Array else [])
+		_xmutex.lock()
+		by = _xlist
+		_xmutex.unlock()
+	var k := tile_key.split("_")
+	if k.size() != 2 or not k[0].is_valid_int() or not k[1].is_valid_int():
+		return []
+	return (by as Dictionary).get(Vector2i(int(k[0]), int(k[1])), [])
 
 
 ## Build from a tile result (or anything with "segs" and "roads") and, optionally, the tile's raw features
@@ -191,14 +271,21 @@ func build(tile: Dictionary, feats: Array = [], tile_key := "") -> RefCounted:
 		else:
 			for q in fp:
 				fh.append(Terrain.height(q.x, q.y) if _has_terrain else 0.0)
-		var marked := str(tg.get("footway", "")) == "crossing" or tg.has("crossing")
+		var marked := -1
+		if str(tg.get("footway", "")) == "crossing" or tg.has("crossing"):
+			var how := str(tg.get("crossing", ""))
+			marked = X_SIGNALS if how == "traffic_signals" else (X_PLAIN if how in ["unmarked", "no", "informal"] else X_ZEBRA)
 		_foot_chain(fp, fh, float(FOOT[fhw]), marked)
+	for c in _listed(tile_key):
+		_real_crossing(c[0], c[1], c[2])
 	_open_floor(tile)
 	_floor_nodes()
 	_join_ends()
 	_crossings(sides)
 	_floor_links()
 	_finish()
+	if _open and not crossings.is_empty():
+		shapes = Crossings.shapes(self)
 	_sm = null
 	_mask = null
 	_mbytes = PackedByteArray()
@@ -282,6 +369,7 @@ func _index_roads(segs: PackedFloat32Array, roads: Array) -> void:
 		var bz := segs[o + 3]
 		var hw := float(road[3]) * 0.5
 		_rseg.append_array(PackedFloat32Array([ax, az, bx, bz, hw]))
+		_rone.append(int(road[4]) if road.size() > 4 else 0)
 		var m := hw + 1.0
 		for cx in range(floori((minf(ax, bx) - m) / RCELL), floori((maxf(ax, bx) + m) / RCELL) + 1):
 			for cz in range(floori((minf(az, bz) - m) / RCELL), floori((maxf(az, bz) + m) / RCELL) + 1):
@@ -381,6 +469,203 @@ func _crosses_road(a: Vector2, b: Vector2) -> bool:
 	return _road_hit((a + b) * 0.5, -0.3)
 
 
+## The part of the straight line a-b that lies on car roads, as fractions of its length from the first kerb to the last;
+## (2, 2) when it stays off them. A corner cut by less than 0.35 m does not count.
+func road_span(a: Vector2, b: Vector2) -> Vector2:
+	var out := Vector2(2.0, -1.0)
+	var deep := false
+	var l := maxf(a.distance_to(b), 0.05)
+	var seen := {}
+	var c0 := Vector2i(floori(minf(a.x, b.x) / RCELL), floori(minf(a.y, b.y) / RCELL))
+	var c1 := Vector2i(floori(maxf(a.x, b.x) / RCELL), floori(maxf(a.y, b.y) / RCELL))
+	for cx in range(c0.x, c1.x + 1):
+		for cz in range(c0.y, c1.y + 1):
+			var cell = _rgrid.get(Vector2i(cx, cz))
+			if cell == null:
+				continue
+			for k in cell:
+				var o: int = k * 5
+				var sa := Vector2(_rseg[o], _rseg[o + 1])
+				var sb := Vector2(_rseg[o + 2], _rseg[o + 3])
+				var r := _rseg[o + 4]
+				var near := Geometry2D.get_closest_points_between_segments(a, b, sa, sb)
+				var d2 := near[0].distance_squared_to(near[1])
+				if d2 >= r * r or seen.has(k):
+					continue
+				seen[k] = true
+				deep = deep or d2 < (r - 0.35) * (r - 0.35)
+				var n := ceili(l / 0.4)
+				for s in n + 1:
+					var p := a.lerp(b, float(s) / n)
+					if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p, sa, sb)) < r * r:
+						out.x = minf(out.x, float(s) / n)
+						out.y = maxf(out.y, float(s) / n)
+	return out if deep and out.y >= out.x else Vector2(2.0, 2.0)
+
+
+## The road segment (index in _rseg / 5) that runs nearest to q along d, or -1.
+func _along(q: Vector2, d: Vector2) -> int:
+	var best := 1.5
+	var out := -1
+	for k in _rgrid.get(Vector2i(floori(q.x / RCELL), floori(q.y / RCELL)), PackedInt32Array()):
+		var a := Vector2(_rseg[k * 5], _rseg[k * 5 + 1])
+		var b := Vector2(_rseg[k * 5 + 2], _rseg[k * 5 + 3])
+		var l := Geometry2D.get_closest_point_to_segment(q, a, b).distance_to(q)
+		if l < best and absf((b - a).normalized().dot(d)) > 0.9:
+			best = l
+			out = k
+	return out
+
+
+## How far the road runs on straight from m along d, with no side road at either kerb (at most 21 m).
+func free_ahead(m: Vector3, d: Vector2, hw: float) -> float:
+	var s := Vector2(-d.y, d.x)
+	for u in range(2, 22):
+		var q := Vector2(m.x, m.z) + d * u
+		var k := _along(q, d)
+		if k < 0 or absf(_rseg[k * 5 + 4] - hw) > 0.8 or Geometry2D.get_closest_point_to_segment(q, Vector2(_rseg[k * 5], _rseg[k * 5 + 1]), Vector2(_rseg[k * 5 + 2], _rseg[k * 5 + 3])).distance_to(q) > 0.45 \
+				or _road_hit(q + s * (hw + 0.7), 0.0) or _road_hit(q - s * (hw + 0.7), 0.0):
+			return u - 1.0
+	return 21.0
+
+
+## A listed crossing: a node on either pavement of the nearest car road, joined to the pavement both ways, and the link
+## (two for an island) between them.
+func _real_crossing(at: Vector2, k: int, src := {}) -> void:
+	var best := XR * XR
+	var o := -1
+	var q := at
+	for cx in range(floori((at.x - XR) / RCELL), floori((at.x + XR) / RCELL) + 1):
+		for cz in range(floori((at.y - XR) / RCELL), floori((at.y + XR) / RCELL) + 1):
+			for s in _rgrid.get(Vector2i(cx, cz), PackedInt32Array()):
+				var c := Geometry2D.get_closest_point_to_segment(at, Vector2(_rseg[s * 5], _rseg[s * 5 + 1]), Vector2(_rseg[s * 5 + 2], _rseg[s * 5 + 3]))
+				if c.distance_squared_to(at) < best:
+					best = c.distance_squared_to(at)
+					o = s * 5
+					q = c
+	if o < 0:
+		crossings_lost += 1
+		return
+	var d := (Vector2(_rseg[o + 2], _rseg[o + 3]) - Vector2(_rseg[o], _rseg[o + 1])).normalized()
+	var side := Vector2(-d.y, d.x)
+	var ends := PackedInt32Array()
+	var cuts: Array = []
+	for s: float in [1.0, -1.0]:
+		# straight across, past the last bit of carriageway (a side road's mouth may widen it)
+		var off := _rseg[o + 4] + PAVE_OFF
+		while off < _rseg[o + 4] + 6.0 and _road_hit(q + side * s * off, 0.45):
+			off += 0.5
+		var e := q + side * s * off
+		if _road_hit(e, 0.45):      # nowhere to stand: that end lies on another road
+			crossings_lost += 1
+			return
+		var near := [-1, -1]          # the nearest pavement or path node either way along the road
+		var nd := [18.0, 18.0]
+		for i in pos.size():
+			var r := Vector2(pos[i].x - e.x, pos[i].z - e.y)
+			var l := r.length()
+			var w := 0 if r.dot(d) >= 0.0 else 1
+			if l < nd[w] and not (_nb[i] as Array).is_empty() and not _road_hit(e + r, 0.0) and not _crosses_road(e, e + r):
+				nd[w] = l
+				near[w] = i
+		if near[0] < 0 and near[1] < 0:
+			crossings_lost += 1
+			return
+		cuts.append([e, near])
+	for c in cuts:
+		var e: Vector2 = c[0]
+		var near: Array = c[1]
+		var y: float = pos[near[0] if near[0] >= 0 else near[1]].y
+		if near[0] >= 0 and near[1] >= 0:
+			y = (y + pos[near[1]].y) * 0.5
+			_unlink(near[0], near[1])      # everybody passes the crossing
+		var id := _add(e, y, K_PAVE, 0.5)
+		ends.append(id)
+		_link(id, near[0])
+		_link(id, near[1])
+	var g := [k, _xk.size(), src]
+	var f := F_REAL | (F_MARKED if k == X_ZEBRA or k == X_SIGNALS else 0)
+	if k == X_ISLAND:
+		var mid := _add(q, (pos[ends[0]].y + pos[ends[1]].y) * 0.5 - KERB, K_FOOT, 0.0)
+		for e in ends:
+			_link(e, mid, f)
+			_xk[_lkey(e, mid)] = g
+	else:
+		_link(ends[0], ends[1], f)
+		_xk[_lkey(ends[0], ends[1])] = g
+
+
+static func _lkey(a: int, b: int) -> int:
+	return (mini(a, b) << 20) | maxi(a, b)
+
+
+func _unlink(a: int, b: int) -> void:
+	if a >= 0 and b >= 0 and _linked(a, b) and int(_lf[_lkey(a, b)]) == 0:
+		_lf.erase(_lkey(a, b))
+		(_nb[a] as Array).erase(b)
+		(_nb[b] as Array).erase(a)
+
+
+## The entries for the crowd and the traffic, once the links and heights are final.
+func _enter_crossings() -> void:
+	var by := {}
+	for lk: int in _xk:
+		if not _lf.has(lk) or not (int(_lf[lk]) & F_ROAD):
+			continue
+		var a := lk >> 20
+		var b := lk & 0xFFFFF
+		var g: Array = _xk[lk]
+		if by.has(g[1]):
+			# the other half of an island: its far end takes the place of the refuge
+			var c: Dictionary = crossings[by[g[1]]]
+			c["pos"] = c["b"]
+			c["b"] = pos[mini(a, b)]
+			xlink[lk] = by[g[1]]
+			continue
+		var pa := pos[a]
+		var pb := pos[b]
+		var side := Vector2(pb.x - pa.x, pb.z - pa.z).normalized()
+		var sp := road_span(Vector2(pa.x, pa.z), Vector2(pb.x, pb.z))
+		var l := Vector2(pb.x - pa.x, pb.z - pa.z).length()
+		var m := pa.lerp(pb, clampf((sp.x + sp.y) * 0.5, 0.0, 1.0))
+		var hw := clampf((sp.y - sp.x) * l * (1.0 if int(g[0]) == X_ISLAND else 0.5), 1.5, 15.0)
+		by[g[1]] = crossings.size()
+		xlink[lk] = crossings.size()
+		var dir := Vector2(-side.y, side.x)
+		var src: Dictionary = g[2] if g.size() > 2 else {}
+		var rs := _along(Vector2(m.x, m.z), dir)
+		var one := 0 if rs < 0 else _rone[rs]
+		if one != 0 and dir.dot(Vector2(_rseg[rs * 5 + 2] - _rseg[rs * 5], _rseg[rs * 5 + 3] - _rseg[rs * 5 + 1])) < 0.0:
+			one = -one
+		# wider than its road: the other half of a dual carriageway lies right beside it and is crossed in one go
+		var dual := (rs < 0 or hw > _rseg[rs * 5 + 4] + 1.6) and hw > 4.5
+		if dual:
+			one = 0
+		var jn = src.get("jn")
+		crossings.append({"pos": m, "kind": int(g[0]), "a": pa, "b": pb, "dir": dir, "hw": hw, "one": one, "dual": dual, "grp": int(src.get("g", -1)),
+			"jn": Vector2i(roundi(float(jn[0]) * 4.0), roundi(float(jn[1]) * 4.0)) if jn is Array else null,
+			"tac": int(src.get("tac", 0)) == 1, "isl": int(src.get("isl", 0)) == 1, "own": int(src.get("own", 0)) == 1})
+	for i in crossings.size():
+		var p: Vector3 = crossings[i]["pos"]
+		for cx in range(floori((p.x - 20.0) / XCELL), floori((p.x + 20.0) / XCELL) + 1):
+			for cz in range(floori((p.z - 20.0) / XCELL), floori((p.z + 20.0) / XCELL) + 1):
+				var c := Vector2i(cx, cz)
+				if not xgrid.has(c):
+					xgrid[c] = PackedInt32Array()
+				xgrid[c].append(i)
+
+
+## Is there a real crossing of the same road close to this informal one?
+func _near_real(a: Vector3, b: Vector3) -> bool:
+	var m := (a + b) * 0.5
+	var d := Vector2(b.x - a.x, b.z - a.z).normalized()
+	for c in crossings:
+		var r := Vector2(c["pos"].x - m.x, c["pos"].z - m.z)
+		if r.length_squared() < NEARX_R * NEARX_R and absf(d.dot(c["dir"])) < 0.5 and absf(r.dot(d)) < 12.0:
+			return true
+	return false
+
+
 func _add(q: Vector2, y: float, k: int, wt: float) -> int:
 	pos.append(Vector3(q.x, y, q.y))
 	kind.append(k)
@@ -446,7 +731,7 @@ func _chain(p: PackedVector2Array, h: PackedFloat32Array, off: float, step: floa
 
 ## A mapped footway: nodes every FSTEP, the ones on a carriageway dropped, the ones either side of a road
 ## linked straight across it (a crossing).
-func _foot_chain(p: PackedVector2Array, h: PackedFloat32Array, wt: float, marked: bool) -> void:
+func _foot_chain(p: PackedVector2Array, h: PackedFloat32Array, wt: float, marked: int) -> void:      # marked: X_..., -1 none
 	var total := 0.0
 	for i in p.size() - 1:
 		total += p[i].distance_to(p[i + 1])
@@ -471,7 +756,11 @@ func _foot_chain(p: PackedVector2Array, h: PackedFloat32Array, wt: float, marked
 			continue
 		var id := _add(q, lerpf(h[seg], h[seg + 1], u) + 0.05, K_FOOT, wt)
 		if prev >= 0 and d - prev_d < 45.0:
-			_link(prev, id, F_MARKED if marked and _crosses_road(Vector2(pos[prev].x, pos[prev].z), q) else 0)
+			var f := 0
+			if marked >= 0 and _crosses_road(Vector2(pos[prev].x, pos[prev].z), q):
+				f = F_REAL | (0 if marked == X_PLAIN else F_MARKED)
+				_xk[_lkey(prev, id)] = [marked, _xk.size()]
+			_link(prev, id, f)
 		prev = id
 		prev_d = d
 
@@ -565,7 +854,7 @@ func _crossings(sides: Array) -> void:
 			var k := every
 			while k < n - 3:
 				if left[k] >= 0 and right[k] >= 0:
-					_link(left[k], right[k])
+					_link(left[k], right[k], F_MID)
 				k += every
 
 
@@ -849,18 +1138,33 @@ func _finish() -> void:
 	adj_flag.resize(total)
 	adj_prof.resize(total)
 	adj_pn.resize(total)
-	# link flags: crossing a car road?
+	adj_k0.resize(total)
+	adj_k1.resize(total)
+	# link flags: crossing a car road? Between which kerbs?
+	var spans := {}
 	for lk in _lf:
 		var a: int = lk >> 20
 		var b: int = lk & 0xFFFFF
 		var f: int = _lf[lk]
-		if _crosses_road(Vector2(pos[a].x, pos[a].z), Vector2(pos[b].x, pos[b].z)):
+		var a2 := Vector2(pos[a].x, pos[a].z)
+		var b2 := Vector2(pos[b].x, pos[b].z)
+		var sp := road_span(a2, b2)
+		if sp.x > 1.0 and _crosses_road(a2, b2):
+			sp = Vector2(0.0, 1.0)         # along the edge of a road
+		if sp.x <= 1.0:
 			f |= F_ROAD
+			var m := 0.35 / maxf(a2.distance_to(b2), 0.5)      # wait a step back from the kerb
+			spans[lk] = Vector2(maxf(sp.x - m, 0.0), minf(sp.y + m, 1.0))
 			crossing_mid.append((pos[a] + pos[b]) * 0.5)
 			crossing_marked.append(1 if f & F_MARKED else 0)
 		else:
-			f &= ~F_MARKED
+			f &= ~(F_MARKED | F_MID | F_REAL)
 		_lf[lk] = f
+	_enter_crossings()
+	if not crossings.is_empty():
+		for lk in spans:
+			if not (int(_lf[lk]) & (F_REAL | F_MARKED)) and _near_real(pos[lk >> 20], pos[lk & 0xFFFFF]):
+				_lf[lk] = int(_lf[lk]) | F_NEARX
 	for i in n:
 		var nb: Array = _nb[i]
 		var o := adj_start[i]
@@ -872,6 +1176,11 @@ func _finish() -> void:
 			if i > j and (fl & 12) in [4, 8]:
 				fl ^= 12     # the other way along, the sides change places
 			adj_flag[o + k] = fl
+			var sp: Vector2 = spans.get(lk, Vector2(2.0, 2.0))
+			if i > j and sp.x <= 1.0:
+				sp = Vector2(1.0 - sp.y, 1.0 - sp.x)
+			adj_k0[o + k] = sp.x
+			adj_k1[o + k] = sp.y
 			var lp = _lp.get(lk)
 			adj_prof[o + k] = -1 if lp == null else int(lp[0])
 			adj_pn[o + k] = 0 if lp == null else (int(lp[1]) if i < j else -int(lp[1]))
@@ -891,7 +1200,14 @@ func _finish() -> void:
 	_nb = []
 	_lf = {}
 	_lp = {}
+	_xk = {}
 	_alt = {}
+	var kij := key.split("_")
+	if kij.size() == 2 and kij[0].is_valid_int() and kij[1].is_valid_int():
+		var inner := Rect2(int(kij[0]) * 1000.0, int(kij[1]) * 1000.0, 1000.0, 1000.0).grow(-EDGE)
+		for i in n:
+			if not inner.has_point(Vector2(pos[i].x, pos[i].z)):
+				edge_nodes.append(i)
 	_bad = PackedByteArray()
 
 

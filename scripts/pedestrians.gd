@@ -62,6 +62,13 @@ extends Node3D
 ##   walker_position(i), walker_look(i) -> Dictionary, take_walker(i) -> {"pos","yaw","look"} and frees the
 ##   slot (missions turn a passer-by into a character)
 ##   signal knocked(index, by_car, speed)
+##   Crossings (2.3.2; the list and its kinds: walk_graph.gd set_crossings()):
+##   must_give_way(p: Vector3, fwd: Vector2, look: float, speed: float) -> float   (for the traffic: metres along fwd from p
+##       to the line where a vehicle has to stand for the next real crossing within look, or INF when it may go on. Zebra:
+##       somebody waits or walks, the player on foot too; signals: amber (if it can still stop) and red; island and plain:
+##       only while somebody is on the road. Take off half the car's length and brake as for a red light.)
+##   crossing_lights(slot, idx) -> {"cars": L_GREEN / L_AMBER / L_RED, "people": bool green man}
+##   crossings_near(p: Vector3, r: float) -> Array of {"slot", "idx", "pos", "kind", "a", "b", "dir", "hw"}   (to draw them)
 ##   Fields: enabled, density, max_count, target_override (-1 auto), focus_override (Vector3.INF: auto),
 ##   cars_provider (Callable returning an Array of car Node3Ds; default player car + traffic cars),
 ##   include_player, last_us, worst_us, avg_us().
@@ -77,8 +84,13 @@ const Layers = preload("res://scripts/layers.gd")
 const MAX_WALKERS := 160
 const BASE_COUNT := 110.0
 const RADIUS := 150.0
-const DESPAWN := 175.0
 const DRAW_R := 165.0
+const FAR_R := 185.0             # new walkers also come in from DRAW_R to here, where nobody is drawn yet
+const DESPAWN := 200.0
+const CAR_R := 100.0             # walkers dodge the cars this near the player ...
+const CAR_LOOK := 190.0          # ... and look out for these before they step on to a road
+const NEAR_CARS := 64            # places for the near ones in the car arrays; the far ones come after them
+const MAX_CARS := 128
 const NEAR_FIGS := 24
 ## Figures made at set-up: two of every look, so a walker who comes near nearly always finds one already dressed
 ## (2.0.1; no more than NEAR_FIGS are out at once, the rest are hidden and switched off and cost nothing).
@@ -94,6 +106,18 @@ const SHOT_H := 1.75             # m: how tall a walker is to a bullet
 
 const RAY_STEP := 1.5            # m between the ground rays along a link that no graph holds
 const SIDE_EASE := 0.6           # m/s: how quickly walkers leave a side of the pavement they cannot use
+
+## Traffic lights of a signal crossing, and how long each part lasts (s).
+const L_GREEN := 0
+const L_AMBER := 1
+const L_RED := 2
+const T_REST := 18.0             # green for the cars at least, between two green men
+const T_PUSH := 2.5              # from the button to amber, at least
+const T_AMBER := 3.0
+const T_RED := 1.5               # red before the green man
+const T_CLEAR := 3.0             # ... at a junction, which has to empty first
+const T_REST_J := 50.0           # as T_REST, at a junction: more than a whole turn of its lights
+const T_MAN := 7.0
 
 const S_FREE := 0
 const S_WALK := 1
@@ -200,6 +224,10 @@ var _spd := PackedFloat32Array()     # personal walking speed
 var _cur := PackedFloat32Array()     # speed this frame (for the figure)
 var _lat := PackedFloat32Array()
 var _latc := PackedFloat32Array()    # _lat as used now: eased to nothing where the pavement is not level across
+var _lim := PackedFloat32Array()     # how far to the side the current link lets anybody walk
+var _k0 := PackedFloat32Array()      # where along the current link the road begins (walk_graph.gd adj_k0) ...
+var _k1 := PackedFloat32Array()      # ... and ends; 2, 2: no road
+var _xi := PackedInt32Array()        # the real crossing the link is (slot * 4096 + index), or -1
 var _ps := PackedInt32Array()        # heights along the current link: start in the graph's prof, or -1: _own
 var _pn := PackedInt32Array()        # ... steps (negative: read backwards), 0: a straight slope
 var _own: Array[PackedFloat32Array] = []
@@ -207,6 +235,9 @@ var _off := PackedVector2Array()
 var _offt := PackedVector2Array()
 var _dodge := PackedFloat32Array()
 var _flee := PackedFloat32Array()
+var _xclock := PackedFloat32Array()  # when they last came over a road (_clock), and which way: nobody turns round and
+var _xway := PackedVector2Array()     # crosses straight back
+var recrossed := 0                    # how often somebody did all the same within 30 s (tests)
 var _timer := PackedFloat32Array()
 var _minwait := PackedFloat32Array()
 var _last := PackedFloat32Array()
@@ -258,6 +289,25 @@ var _car_v := PackedVector3Array()
 var _car_hl := PackedFloat32Array()
 var _car_hw := PackedFloat32Array()
 var _ncar := 0
+var _nfar := 0                   # those out to CAR_LOOK, from place NEAR_CARS on; looked up every eighth frame
+
+var _shut := {}                  # slot << 20 | node: it lies on a road that only the next square knows of
+# real crossings in use: slot * 4096 + index -> ...
+var _xwait := {}                 # ... when somebody was last seen waiting there (_clock)
+var _xon := {}                   # ... when somebody was last seen on the road
+var _xsig := {}                  # signals, by _sig_of(): [phase 0 green, 1 amber, 2 red, 3 green man, 4 clearing; since; pushed at]
+var _xmem := {}                  # ... and the crossings (slot * 4096 + index) that change with it
+var _xz := {}                    # zebras in use: [since, last seen in use, cars go first until]
+## Junctions of the game's own lights where people have pushed the button: Traffic.jkey() -> phase as in _xsig. Traffic holds
+## every arm at red meanwhile (Traffic.ped_stage).
+var junction_stage := {}
+const Z_LONG := 16.0             # s: after so long a stream of people over a zebra ...
+const Z_CARS := 6.0              # ... those who come next let the cars go for this long
+
+var _filling := true             # after a start or a jump the streets fill at once, behind the loading screen
+var _fill_end := 0.0
+var _focus_was := Vector3.INF
+var _rays := 0
 
 
 func setup(g: Node) -> void:
@@ -360,6 +410,14 @@ func _attach(key: String, g: RefCounted) -> void:
 	else:
 		_graphs[slot] = g
 	_key_slot[k] = slot
+	_forget_crossings(slot)
+	for x in g.crossings.size():
+		if int(g.crossings[x]["kind"]) == WalkGraph.X_SIGNALS:
+			var sk := _sig_of(slot * 4096 + x)
+			if not _xmem.has(sk):
+				_xmem[sk] = PackedInt32Array()
+			_xmem[sk].append(slot * 4096 + x)
+	_shut_nodes(k, slot)
 
 
 func remove_tile(key: String) -> void:
@@ -375,6 +433,7 @@ func remove_tile(key: String) -> void:
 			_free(i)
 	_graphs[slot] = null
 	_key_slot.erase(k)
+	_forget_crossings(slot)
 
 
 func graph_at(x: float, z: float) -> RefCounted:
@@ -387,6 +446,8 @@ func clear() -> void:
 	for i in MAX_WALKERS:
 		if _state[i] != S_FREE:
 			_free(i)
+	_filling = true
+	_fill_end = _clock + 1.0
 
 
 func _exit_tree() -> void:
@@ -432,11 +493,20 @@ func _alloc() -> void:
 	_cur.resize(n)
 	_lat.resize(n)
 	_latc.resize(n)
+	_lim.resize(n)
+	_k0.resize(n)
+	_k0.fill(2.0)
+	_k1.resize(n)
+	_k1.fill(2.0)
+	_xi.resize(n)
+	_xi.fill(-1)
 	_ps.resize(n)
 	_pn.resize(n)
 	_own.resize(n)
 	_dodge.resize(n)
 	_flee.resize(n)
+	_xclock.resize(n)
+	_xway.resize(n)
 	_timer.resize(n)
 	_minwait.resize(n)
 	_last.resize(n)
@@ -737,6 +807,8 @@ func _process(dt: float) -> void:
 		_update_cars(focus)
 	if _frame % 30 == 1:
 		_update_target(focus)
+	if _frame % 6 == 2:
+		_run_crossings(focus)
 	_spawn(focus, cpos, cfwd)
 	var t1 := Time.get_ticks_usec()
 	var tick := _frame % TICK_DIV
@@ -794,17 +866,46 @@ func _update_target(focus: Vector3) -> void:
 	_target = clampi(int(BASE_COUNT * density * time_factor(hour) * _place_k), 0, mini(max_count, MAX_WALKERS))
 
 
+## Can the player see somebody at p? In the picture (or nearly), near enough to be drawn, and no wall between.
+func _seen(p: Vector3, cpos: Vector3, cfwd: Vector3) -> bool:
+	if cfwd == Vector3.ZERO:
+		return false
+	var to := p + Vector3.UP * 1.5 - cpos
+	var d := to.length()
+	if d > DRAW_R + 3.0 or (d > 4.0 and to.dot(cfwd) < 0.25 * d):
+		return false
+	var world := get_world_3d() if is_inside_tree() else null
+	if world == null or world.direct_space_state == null:
+		return true
+	_rays += 1
+	return world.direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(cpos, cpos + to, Layers.SIGHT_MASK)).is_empty()
+
+
 func _spawn(focus: Vector3, cpos: Vector3, cfwd: Vector3) -> void:
+	# the whole street at once only where nobody can see it happen: behind a loading screen, or as the player is moved
+	if _focus_was == Vector3.INF or focus.distance_squared_to(_focus_was) > 120.0 * 120.0:
+		_filling = true
+		_fill_end = _clock + 1.0
+	_focus_was = focus
+	var hidden: bool = game != null and (game.get("waiting_spawn") == true or game.get("playing") == false)
+	if hidden:
+		_filling = true
+		_fill_end = _clock + 0.3
+	elif _filling and _clock > _fill_end and (_count >= _target or (game != null and game.get("waiting_spawn") != null)):
+		_filling = false
 	if _count >= _target or _key_slot.is_empty():
 		return
-	var initial := _count < _target / 2
-	var rmin := 12.0 if initial else 55.0
+	var initial := _filling
+	var rmin := 12.0 if initial else 45.0
 	var made := 0
+	_rays = 0
 	for attempt in SPAWN_PER_FRAME * 3:
-		if made >= SPAWN_PER_FRAME or _count >= _target:
+		if made >= SPAWN_PER_FRAME or _count >= _target or _rays >= 3:
 			break
 		var ang := _rng.randf() * TAU
 		var r := sqrt(lerpf(rmin * rmin, RADIUS * RADIUS, _rng.randf()))
+		if not initial and _rng.randf() < 0.3:
+			r = _rng.randf_range(DRAW_R + 8.0, FAR_R)
 		var x := focus.x + cos(ang) * r
 		var z := focus.z + sin(ang) * r
 		var slot = _key_slot.get(Vector2i(floori(x / 1000.0), floori(z / 1000.0)))
@@ -816,19 +917,17 @@ func _spawn(focus: Vector3, cpos: Vector3, cfwd: Vector3) -> void:
 			continue
 		var n: int = cell[_rng.randi() % cell.size()]
 		var w: float = g.weight[n]
-		if w <= 0.0 or g.degree(n) == 0:
+		if w <= 0.0 or g.degree(n) == 0 or _shut.has(int(slot) << 20 | n):
 			continue
 		if _rng.randf() > clampf(w * place_factor(x, z) * 0.6, 0.08, 1.0):
 			continue
 		var p: Vector3 = g.pos[n]
 		if absf(p.y - focus.y) > 40.0:
 			continue
-		if not initial and cfwd != Vector3.ZERO:
-			var to := p - cpos
-			var d := to.length()
-			if d < 110.0 and to.dot(cfwd) > 0.3 * d:
-				continue   # do not pop up in view
-		_spawn_at(slot, n)
+		var i := _spawn_at(slot, n)
+		if i >= 0 and _state[i] != S_FREE and not initial and _seen(_pos[i], cpos, cfwd):
+			_free(i)       # nobody pops up in view (this one was never drawn)
+			continue
 		made += 1
 
 
@@ -848,6 +947,7 @@ func _spawn_at(slot: int, n: int) -> int:
 	_offt[i] = Vector2.ZERO
 	_dodge[i] = 0.0
 	_flee[i] = 0.0
+	_xclock[i] = -1000.0
 	_timer[i] = 0.0
 	_fig[i] = -1
 	_rd[i] = -1
@@ -863,8 +963,14 @@ func _spawn_at(slot: int, n: int) -> int:
 	_pos[i] = g.pos[n]
 	_pick_next(i, n, -1, false)
 	if _state[i] == S_WALK:
-		_t[i] = _rng.randf() * 0.9   # start part way along
-	_pos[i] = _pa[i].lerp(_pb[i], _t[i])
+		_t[i] = _rng.randf() * 0.9 * minf(_k0[i], 1.0)   # start part way along, on this side of any road
+	_off[i] = Vector2.ZERO
+	_lat[i] = clampf(_lat[i], -_lim[i], _lim[i])
+	if (_lat[i] < 0.0 and _flag[i] & WalkGraph.F_OFF_NEG) or (_lat[i] > 0.0 and _flag[i] & WalkGraph.F_OFF_POS):
+		_latc[i] = 0.0
+	else:
+		_latc[i] = _lat[i]
+	_pos[i] = _pa[i].lerp(_pb[i], _t[i]) + Vector3(-_dir[i].y, 0.0, _dir[i].x) * _latc[i]
 	if _pn[i] != 0:
 		_pos[i].y = _foot_y(i, _t[i])
 	_yaw[i] = atan2(-_dir[i].x, -_dir[i].y)
@@ -891,8 +997,10 @@ func _free(i: int) -> void:
 # ---------- walking ----------
 
 ## k: the link's index in slot_a's graph, for the heights along it; -1 when it is in no graph.
+## Nobody jumps: the walker stays where they are, and what that place differs from the new line is walked off (_keep_place).
 func _set_link(i: int, slot_a: int, a: int, slot_b: int, b: int, flag: int, k := -1) -> void:
 	var gb = _graphs[slot_b]
+	var was := _dir[i]
 	var pa: Vector3 = _pos[i] if a < 0 else (_graphs[slot_a].pos[a] as Vector3)
 	var pb: Vector3 = gb.pos[b]
 	_ga[i] = slot_a
@@ -908,13 +1016,83 @@ func _set_link(i: int, slot_a: int, a: int, slot_b: int, b: int, flag: int, k :=
 	if l > 0.01:
 		_dir[i] = d / l
 	_t[i] = 0.0
+	_k0[i] = 2.0
+	_k1[i] = 2.0
+	_xi[i] = -1
+	var kb: int = gb.kind[b]
+	_lim[i] = 0.55 if kb == WalkGraph.K_PAVE else 0.25
 	if k >= 0:
 		var ga = _graphs[slot_a]
 		_ps[i] = ga.adj_prof[k]
 		_pn[i] = ga.adj_pn[k]
+		if kb == WalkGraph.K_PED and ga.kind[a] == WalkGraph.K_PED:
+			_lim[i] = 1.8
+		if flag & WalkGraph.F_ROAD:
+			_k0[i] = ga.adj_k0[k]
+			_k1[i] = ga.adj_k1[k]
+			if flag & WalkGraph.F_REAL:
+				_xi[i] = slot_a * 4096 + int(ga.xlink.get((mini(a, b) << 20) | maxi(a, b), -1 - slot_a * 4096))
+		if absf(fposmod(pb.x + 500.0, 1000.0) - 500.0) < WalkGraph.EDGE or absf(fposmod(pb.z + 500.0, 1000.0) - 500.0) < WalkGraph.EDGE:
+			_span_over_edge(i, slot_a, Vector2(pa.x, pa.z), Vector2(pb.x, pb.z))
 	else:
 		_pn[i] = 0
 		_ray_link(i, l)
+		# a way that no graph holds can lead over a road too: then it is crossed like any other
+		var a2 := Vector2(pa.x, pa.z)
+		var b2 := Vector2(pb.x, pb.z)
+		var sp: Vector2 = gb.road_span(a2, b2)
+		if slot_a != slot_b and _graphs[slot_a] != null:
+			var s2: Vector2 = _graphs[slot_a].road_span(a2, b2)
+			if s2.x <= 1.0:
+				sp = Vector2(minf(sp.x, s2.x), s2.y if sp.x > 1.0 else maxf(sp.y, s2.y))
+		if sp.x <= 1.0:
+			_flag[i] = flag | WalkGraph.F_ROAD
+			_k0[i] = maxf(sp.x - 0.35 / _len[i], 0.0)
+			_k1[i] = minf(sp.y + 0.35 / _len[i], 1.0)
+	if was.dot(_dir[i]) < -0.5:
+		_lat[i] = -_lat[i]        # the other way along: the same side of the pavement has the other sign
+		_latc[i] = -_latc[i]
+	_keep_place(i)
+
+
+## A link at the rim of its square: the road over it may be one of the next square's.
+func _span_over_edge(i: int, slot: int, a: Vector2, b: Vector2) -> void:
+	for s in _graphs.size():
+		if s == slot or _graphs[s] == null:
+			continue
+		var sp: Vector2 = _graphs[s].road_span(a, b)
+		if sp.x > 1.0:
+			continue
+		var m := 0.35 / _len[i]
+		_k0[i] = minf(_k0[i], maxf(sp.x - m, 0.0))
+		_k1[i] = minf(sp.y + m, 1.0) if _k1[i] > 1.0 else maxf(_k1[i], minf(sp.y + m, 1.0))
+		_flag[i] |= WalkGraph.F_ROAD
+
+
+## Where two squares meet, a pavement of one can end on a road that only the other has: nobody goes to such a node.
+func _shut_nodes(k: Vector2i, slot: int) -> void:
+	for key: int in _shut.keys():
+		if key >> 20 == slot:
+			_shut.erase(key)
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			var other = _key_slot.get(k + Vector2i(dx, dz))
+			if other == null or other == slot:
+				continue
+			for two: Array in [[slot, other, k + Vector2i(dx, dz)], [other, slot, k]]:
+				var g = _graphs[two[0]]
+				var near := Rect2(Vector2(two[2]) * 1000.0, Vector2(1000.0, 1000.0)).grow(40.0)
+				for n: int in g.edge_nodes:
+					if near.has_point(Vector2(g.pos[n].x, g.pos[n].z)) and _graphs[two[1]].on_carriageway(Vector2(g.pos[n].x, g.pos[n].z), 0.2):
+						_shut[int(two[0]) << 20 | n] = true
+
+
+func _keep_place(i: int) -> void:
+	var p := _pa[i].lerp(_pb[i], clampf(_t[i], 0.0, 1.0))
+	var d := _dir[i]
+	var o := Vector2(_pos[i].x - p.x + d.y * _latc[i], _pos[i].z - p.z - d.x * _latc[i])
+	_offt[i] += o - _off[i]
+	_off[i] = o
 
 
 ## Height of the feet at t along walker i's link (only when _pn[i] is not 0).
@@ -973,30 +1151,38 @@ func _pick_next(i: int, cur: int, prev: int, avoid_cross: bool) -> void:
 	var total := 0.0
 	for k in range(lo, hi):
 		var j: int = g.adj[k]
-		if j == prev and hi - lo > 1:
+		if (j == prev and hi - lo > 1) or _shut.has(slot << 20 | j):
 			continue
-		total += _link_w(g, k, cp, j, din, avoid_cross)
+		total += _link_w(g, k, cp, j, din, avoid_cross) * _back_over(i, g, k, cp, j)
 	if total <= 0.0 or (hi - lo == 1 and g.adj[lo] == prev):
 		# dead end: step across to a neighbouring tile's graph if one is right here, else turn round
 		if _hop(i, slot, cur, cp):
 			return
 		if hi - lo >= 1:
-			var j0: int = g.adj[lo]
-			_set_link(i, slot, cur, slot, j0, g.adj_flag[lo], lo)
+			if _flee[i] <= 0.0 and _clock - _xclock[i] < 1.0:
+				_stand_at(i, slot, cur, _rng.randf_range(25.0, 60.0))   # just came over the road to a pavement that ends here
+				return
+			var k0 := lo
+			for k in range(lo, hi):
+				if g.adj[k] == prev:
+					k0 = k         # back the way they came
+			_set_link(i, slot, cur, slot, g.adj[k0], g.adj_flag[k0], k0)
 			_start_link(i)
 			return
 		_stand_at(i, slot, cur, 3.0)
 		return
 	var r := _rng.randf() * total
+	var take := lo
 	for k in range(lo, hi):
 		var j: int = g.adj[k]
-		if j == prev and hi - lo > 1:
+		if (j == prev and hi - lo > 1) or _shut.has(slot << 20 | j):
 			continue
-		r -= _link_w(g, k, cp, j, din, avoid_cross)
-		if r <= 0.0 or k == hi - 1:
-			_set_link(i, slot, cur, slot, j, g.adj_flag[k], k)
-			_start_link(i)
-			return
+		take = k
+		r -= _link_w(g, k, cp, j, din, avoid_cross) * _back_over(i, g, k, cp, j)
+		if r <= 0.0:
+			break
+	_set_link(i, slot, cur, slot, g.adj[take], g.adj_flag[take], take)
+	_start_link(i)
 
 
 func _link_w(g: RefCounted, k: int, cp: Vector3, j: int, din: Vector2, avoid_cross: bool) -> float:
@@ -1005,17 +1191,41 @@ func _link_w(g: RefCounted, k: int, cp: Vector3, j: int, din: Vector2, avoid_cro
 	var w := maxf(1.25 + din.dot(d), 0.08)
 	var f: int = g.adj_flag[k]
 	if f & WalkGraph.F_ROAD:
-		w *= 0.02 if avoid_cross else (0.9 if f & WalkGraph.F_MARKED else 0.45)
+		if avoid_cross:
+			w *= 0.02
+		elif f & (WalkGraph.F_REAL | WalkGraph.F_MARKED):
+			w *= 3.0
+		else:
+			w *= 0.02 if f & (WalkGraph.F_MID | WalkGraph.F_NEARX) else 0.22
+	return w
+
+
+## Hardly ever straight back over a road crossed less than two minutes ago, nor over one to a pavement that leads nowhere.
+func _back_over(i: int, g: RefCounted, k: int, cp: Vector3, j: int) -> float:
+	if not (g.adj_flag[k] & WalkGraph.F_ROAD):
+		return 1.0
+	var w := 0.02 if g.adj_start[j + 1] - g.adj_start[j] <= 1 else 1.0
+	if _clock - _xclock[i] < 120.0:
+		var q: Vector3 = g.pos[j]
+		if Vector2(q.x - cp.x, q.z - cp.z).normalized().dot(_xway[i]) < -0.5:
+			w *= 0.002
 	return w
 
 
 func _start_link(i: int) -> void:
-	if _flag[i] & WalkGraph.F_ROAD:
-		_state[i] = S_WAIT
-		_timer[i] = 0.0
-		_minwait[i] = _rng.randf_range(0.3, 2.2) if _flee[i] <= 0.0 else 0.0
+	if _flag[i] & WalkGraph.F_ROAD and _clock - _xclock[i] < 30.0 and _dir[i].dot(_xway[i]) < -0.5:
+		recrossed += 1
+	if _flag[i] & WalkGraph.F_ROAD and _k0[i] * _len[i] < 0.1:
+		_at_kerb(i)
 	else:
-		_state[i] = S_WALK
+		_state[i] = S_WALK         # (up to the kerb first, where there is a road to cross: _move)
+
+
+## Stop and look.
+func _at_kerb(i: int) -> void:
+	_state[i] = S_WAIT
+	_timer[i] = 0.0
+	_minwait[i] = _rng.randf_range(0.3, 2.2) if _flee[i] <= 0.0 else 0.0
 
 
 func _hop(i: int, slot: int, cur: int, cp: Vector3) -> bool:
@@ -1023,9 +1233,9 @@ func _hop(i: int, slot: int, cur: int, cp: Vector3) -> bool:
 		if s == slot or _graphs[s] == null:
 			continue
 		var n: int = _graphs[s].nearest(cp, 12.0)
-		if n >= 0 and _graphs[s].degree(n) > 0:
+		if n >= 0 and _graphs[s].degree(n) > 0 and not _shut.has(s << 20 | n):
 			_set_link(i, slot, cur, s, n, 0)
-			_state[i] = S_WALK
+			_start_link(i)
 			return true
 	return false
 
@@ -1038,6 +1248,9 @@ func _arrive(i: int) -> void:
 		return
 	var cur := _b[i]
 	var prev := _a[i] if _ga[i] == slot else -1
+	if _flag[i] & WalkGraph.F_ROAD:
+		_xclock[i] = _clock
+		_xway[i] = _dir[i]
 	if _state[i] == S_WALK and _flee[i] <= 0.0 and _rng.randf() < 0.025 and g.kind[cur] != WalkGraph.K_FOOT:
 		# stop for a while (a shop window, a phone call)
 		_stand_at(i, slot, cur, _rng.randf_range(2.0, 7.0))
@@ -1056,9 +1269,13 @@ func _stand_at(i: int, slot: int, n: int, secs: float) -> void:
 	_b[i] = n
 	_g[i] = slot
 	_flag[i] = 0
+	_k0[i] = 2.0
+	_k1[i] = 2.0
+	_xi[i] = -1
 	_pn[i] = 0
 	_state[i] = S_IDLE
 	_timer[i] = secs
+	_keep_place(i)
 
 
 func _resume(i: int) -> void:
@@ -1077,8 +1294,15 @@ func _move(i: int, dt: float) -> void:
 			spd = maxf(spd, 3.6)
 			_flee[i] -= dt
 		_cur[i] = spd
+		var t0 := _t[i]
 		_t[i] += spd * dt / _len[i]
-		if _t[i] >= 1.0:
+		if st == S_CROSS:
+			if _t[i] >= _k1[i]:
+				_state[i] = S_WALK       # over the road
+		elif t0 < _k0[i] and _t[i] >= _k0[i]:
+			_t[i] = _k0[i]
+			_at_kerb(i)
+		if _t[i] >= 1.0 and _state[i] != S_WAIT:
 			_arrive(i)
 			if _state[i] == S_FREE:
 				return
@@ -1095,14 +1319,19 @@ func _move(i: int, dt: float) -> void:
 	if _dodge[i] > 0.0:
 		_dodge[i] -= dt
 		o = o.move_toward(_offt[i], 3.8 * dt)
-	elif o != Vector2.ZERO:
+	elif o != Vector2.ZERO and (_cur[i] > 0.0 or o.length_squared() > 0.9):      # (standing still, nobody slides, but one who jumped aside steps back)
+		_cur[i] = maxf(_cur[i], 0.7)
 		o = o.move_toward(Vector2.ZERO, 0.7 * dt)
 	_off[i] = o
 	var d := _dir[i]
-	var l := _lat[i]
+	var l := clampf(_lat[i], -_lim[i], _lim[i])
 	if (l < 0.0 and _flag[i] & WalkGraph.F_OFF_NEG) or (l > 0.0 and _flag[i] & WalkGraph.F_OFF_POS):
 		l = 0.0
-	if l != _latc[i]:
+	if absf(p.y - _pos[i].y) > 6.0 * dt:
+		p.y = move_toward(_pos[i].y, p.y, 6.0 * dt)       # (up a step, not in one frame)
+	if _cur[i] <= 0.0:
+		l = _latc[i]
+	elif l != _latc[i]:
 		l = move_toward(_latc[i], l, SIDE_EASE * dt)
 		_latc[i] = l
 	p.x += -d.y * l + o.x
@@ -1142,15 +1371,22 @@ func _think(i: int, focus: Vector3, cpos: Vector3, cfwd: Vector3) -> void:
 		_timer[i] += dt
 		if _timer[i] >= _minwait[i] and _crossing_clear(i):
 			_state[i] = S_CROSS
-		elif _timer[i] > 20.0:
+		elif _off[i].length_squared() < 0.3 and _dodge[i] <= 0.0 and (_xi[i] < 0 or _timer[i] < 10.0) and _car_wants_room(i):
+			# a car going round the corner: a step back from the kerb, or each waits for the other
+			_offt[i] = -_dir[i] * 0.94
+			_dodge[i] = 0.4
+		elif _timer[i] > (20.0 if _xi[i] < 0 else (65.0 if _timer[i] < 10.0 or not _holds_up(i) else 0.0)):
 			# gave up waiting: go another way
-			var cur := _a[i]
-			if cur >= 0 and _ga[i] == _g[i]:
-				var back := _b[i]
-				_g[i] = _ga[i]
-				_pick_next(i, cur, back, true)
+			if _k0[i] <= 0.02 and _a[i] >= 0 and _a[i] != _b[i] and _ga[i] == _g[i]:
+				_pick_next(i, _a[i], _b[i], true)
 			else:
-				_state[i] = S_CROSS
+				_timer[i] = 0.0
+				if _graphs[_ga[i]] != null:
+					_turn_round(i)
+		if _xi[i] >= 0 and _state[i] == S_WAIT:
+			_xwait[_xi[i]] = _clock
+	if _xi[i] >= 0 and _state[i] == S_CROSS:
+		_xon[_xi[i]] = _clock
 	_danger(i)
 	# the on-foot player: make room
 	if include_player and game != null:
@@ -1171,6 +1407,7 @@ func _danger(i: int) -> void:
 	_hot[i] = 0
 	_hot_car[i] = null
 	var best_t := 99.0
+	var marked := st == S_CROSS and (_flag[i] & WalkGraph.F_MARKED) != 0
 	for c in _ncar:
 		var cp := _car_p[c]
 		if absf(cp.y - p.y) > 3.0:
@@ -1193,10 +1430,10 @@ func _danger(i: int) -> void:
 		if absf(side) > reach:
 			continue
 		var tt := maxf(along - _car_hl[c], 0.0) / sp
-		if tt > best_t:
-			continue
+		if tt > best_t or (marked and along - _car_hl[c] > sp * sp / 12.0 + 1.0):
+			continue       # (on a crossing: it can still stop, and will)
 		best_t = tt
-		if st == S_CROSS and _t[i] < 0.4 and tt > 0.35 and _a[i] >= 0:
+		if st == S_CROSS and _t[i] < lerpf(_k0[i], minf(_k1[i], 1.0), 0.4) and tt > 0.35 and _a[i] >= 0:
 			# back on to the kerb
 			_turn_round(i)
 			_flee[i] = 0.6
@@ -1204,51 +1441,325 @@ func _danger(i: int) -> void:
 			continue
 		if tt < 0.45:
 			continue   # too late to react: frozen to the spot
-		# jump aside, away from the car's line
+		# jump aside, away from the car's line; but nobody jumps off the pavement into the road (the car is only going round
+		# a bend)
 		var perp := Vector2(-vd.y, vd.x) * (1.0 if side >= 0.0 else -1.0)
 		var need := reach + 0.6 - absf(side)
+		if st != S_CROSS:
+			var p2 := Vector2(p.x, p.z)
+			var gr = graph_at(p.x, p.z)
+			# (nor from its very edge, where a pavement's line runs a little over the kerb)
+			if gr != null and not gr.on_carriageway(p2, -0.6) and gr.on_carriageway(p2 + perp * clampf(need, 0.6, 2.8), 0.0):
+				continue
 		_offt[i] = _off[i] + perp * clampf(need, 0.6, 2.8)
 		_dodge[i] = 0.9
 		if st == S_CROSS:
 			_flee[i] = 1.5   # hurry across
 
 
-func _crossing_clear(i: int) -> bool:
-	var a := _pa[i]
-	var b := _pb[i]
-	var m := (a + b) * 0.5
-	var cross_t := _len[i] / maxf(_spd[i] * 1.3, 0.5) + 1.5
-	var marked := (_flag[i] & WalkGraph.F_MARKED) != 0
+## Does somebody who waits at the kerb stand in the way of a car that has stopped for them? Then both would wait for ever.
+func _holds_up(i: int) -> bool:
 	for c in _ncar:
+		var car = _cars[c] if c < _cars.size() else null
+		if not is_instance_valid(car) or not (car.get("f2") is Vector2) or absf(_car_p[c].y - _pos[i].y) > 3.0 or _car_v[c].length_squared() > 0.3:
+			continue
+		var r := Vector2(_pos[i].x - _car_p[c].x, _pos[i].z - _car_p[c].z)
+		var a := r.dot(car.f2)
+		if a > 0.0 and a < _car_hl[c] + 4.5 and absf(r.cross(car.f2)) < _car_hw[c] + 1.0:
+			return true
+	return false
+
+
+## Does a slow car stand or creep right by somebody who waits at the kerb, with pavement behind them to step back on?
+func _car_wants_room(i: int) -> bool:
+	var p := Vector2(_pos[i].x, _pos[i].z)
+	for c in _ncar:
+		if absf(_car_p[c].y - _pos[i].y) > 3.0 or Vector2(_car_v[c].x, _car_v[c].z).length_squared() > 16.0:
+			continue
+		if Vector2(_car_p[c].x, _car_p[c].z).distance_to(p) < _car_hl[c] + 3.0:
+			var gr = graph_at(p.x, p.y)
+			return gr != null and not gr.on_carriageway(p - _dir[i] * 0.94, 0.0)
+	return false
+
+
+## Look both ways: is there time to get to the other kerb before any car could be there?
+func _crossing_clear(i: int) -> bool:
+	var a := _pa[i].lerp(_pb[i], minf(_k0[i], 1.0))
+	var b := _pa[i].lerp(_pb[i], minf(_k1[i], 1.0))
+	var m := (a + b) * 0.5
+	var a2 := Vector2(a.x, a.z)
+	var b2 := Vector2(b.x, b.z)
+	var half := a2.distance_to(b2) * 0.5
+	var need := half * 2.0 / maxf(_spd[i] * 1.3, 0.5) + 2.0
+	var marked := (_flag[i] & WalkGraph.F_MARKED) != 0
+	if _xi[i] >= 0 and int(_graphs[_ga[i]].crossings[_xi[i] & 4095]["kind"]) == WalkGraph.X_SIGNALS:
+		var s = _xsig.get(_sig_of(_xi[i]))
+		if s == null or int(s[0]) != 3 or _clock - float(s[1]) > T_MAN - 1.0:
+			return false       # no green man
+	if _xi[i] >= 0 and _xz.has(_xi[i]) and _clock < float(_xz[_xi[i]][2]):
+		return false           # the cars' turn
+	for c in NEAR_CARS + _nfar:
+		if c >= _ncar and c < NEAR_CARS:
+			continue
 		var cp := _car_p[c]
 		if absf(cp.y - m.y) > 3.0:
 			continue
-		var rel := Vector2(m.x - cp.x, m.z - cp.z)
+		var c2 := Vector2(cp.x, cp.z)
+		var rel := Vector2(m.x, m.z) - c2
 		var dist := rel.length()
-		if dist < 6.0 + _car_hl[c]:
-			return false
+		if dist > half + 160.0:
+			continue
 		var v := Vector2(_car_v[c].x, _car_v[c].z)
 		var sp := v.length()
+		if dist < 6.0 + _car_hl[c]:
+			# close by: only one that stands clear of a crossing lets people go
+			if not marked or sp > 0.8 or c2.distance_to(Geometry2D.get_closest_point_to_segment(c2, a2, b2)) < _car_hl[c] + 0.8:
+				return false
+			continue
 		if sp < 0.8:
 			continue
 		var along := rel.dot(v) / sp
 		if along <= 0.0:
 			continue
 		var lateral := absf(rel.x * -v.y + rel.y * v.x) / sp
-		if lateral > 8.0:
-			continue
-		if marked:
-			if along < sp * sp / 9.0 + 5.0:
+		var room := dist - half - _car_hl[c]
+		if lateral > half + 4.0:
+			# on another road, or round a bend: it may be turning this way
+			if room / maxf(sp, 5.0) < 2.5 and lateral < along * 2.0:
 				return false
-		elif along / sp < cross_t + 1.0:
+			continue
+		if marked and sp < 3.0 and along - _car_hl[c] > 2.5:
+			continue           # stopping for them
+		# a slow car may be pulling away
+		if maxf(along - _car_hl[c] - 1.0, 0.0) / maxf(sp, minf(sp + 3.0, 9.0)) < need:
 			return false
 	return true
+
+
+# ---------- real crossings ----------
+
+func _forget_crossings(slot: int) -> void:
+	for d: Dictionary in [_xwait, _xon, _xsig, _xz]:
+		for k: int in d.keys():
+			if k >= 0 and k >> 12 == slot:
+				d.erase(k)
+	for sk: int in _xmem.keys():
+		var left := PackedInt32Array()
+		for k in _xmem[sk]:
+			if k >> 12 != slot:
+				left.append(k)
+		if left.is_empty():
+			_xmem.erase(sk)
+			_xsig.erase(sk)
+		else:
+			_xmem[sk] = left
+
+
+## Signals that change together share one key, below 0; one on its own has the crossing's.
+func _sig_of(k: int) -> int:
+	var g = _graphs[k >> 12]
+	var n := -1 if g == null else int(g.crossings[k & 4095]["grp"])
+	return k if n < 0 else -1 - n
+
+
+## Is a car in traffic standing or driving on a crossing of this group, or just coming off it? No green man until it has gone.
+func _strip_busy(sk: int) -> bool:
+	var tr = game.get("traffic") if game != null else null
+	if tr == null:
+		return false
+	for k: int in _xmem.get(sk, PackedInt32Array()):
+		var x: Dictionary = _graphs[k >> 12].crossings[k & 4095]
+		var m: Vector3 = x["pos"]
+		for c in tr.cars:
+			var p: Vector3 = c.position
+			if absf(p.x - m.x) > 45.0 or absf(p.z - m.z) > 45.0 or absf(p.y - m.y) > 4.0:
+				continue
+			var f: Vector2 = c.f2
+			var r := Vector2(m.x - p.x, m.z - p.z)
+			var ahead := r.dot(f)          # how far in front of the car's middle the crossing lies
+			var turned := absf(f.cross(x["dir"]))
+			var still: float = c.speed * c.speed / 9.0 if turned < 0.7 else 0.0      # one that could not stop any more comes first
+			if absf(r.cross(x["dir"])) > float(x["hw"]) + 1.5 + turned * c.half_len or ahead > c.half_len + 2.7 + still or ahead < -c.half_len - 1.7 - turned * 2.0:
+				continue
+			return true
+	return false
+
+
+## Ten times a second: the player on foot at a crossing, and the lights of the signal crossings in use.
+func _run_crossings(focus: Vector3) -> void:
+	if include_player and game != null:
+		var pl = game.get("player")
+		if pl is Node3D and (pl as Node3D).visible and pl.get("active") == true:
+			var p: Vector3 = (pl as Node3D).global_position
+			for x in crossings_near(p, 20.0):
+				if absf(p.y - x["pos"].y) > 3.0:
+					continue
+				var r := Vector2(p.x - x["pos"].x, p.z - x["pos"].z)
+				var across := absf(r.cross(x["dir"]))
+				if absf(r.dot(x["dir"])) > 1.8 or across > x["hw"] + 1.4:
+					continue
+				(_xon if across < x["hw"] else _xwait)[int(x["slot"]) * 4096 + int(x["idx"])] = _clock
+	var want := {}
+	var walk := {}
+	for k: int in _xwait:
+		if _clock - float(_xwait[k]) < 0.5 and _graphs[k >> 12] != null \
+				and int(_graphs[k >> 12].crossings[k & 4095]["kind"]) == WalkGraph.X_SIGNALS:
+			var sk := _sig_of(k)
+			want[sk] = true
+			if not _xsig.has(sk):
+				_xsig[sk] = [0, _clock - T_REST_J, _clock]
+	for k: int in _xon:
+		if _clock - float(_xon[k]) >= 0.5 or _graphs[k >> 12] == null:
+			continue
+		var kind := int(_graphs[k >> 12].crossings[k & 4095]["kind"])
+		if kind == WalkGraph.X_SIGNALS:
+			walk[_sig_of(k)] = true
+		elif kind == WalkGraph.X_ZEBRA:
+			var z = _xz.get(k)
+			if z == null or _clock - float(z[1]) > 4.0:
+				z = [_clock, _clock, 0.0]
+				_xz[k] = z
+			z[1] = _clock
+			if _clock - float(z[0]) > Z_LONG and _clock > float(z[2]) + Z_LONG:
+				z[2] = _clock + Z_CARS
+	for k: int in _xsig.keys():
+		var s: Array = _xsig[k]
+		var t: float = _clock - float(s[1])
+		var phase: int = s[0]
+		var waits: bool = want.has(k)
+		var on: bool = walk.has(k)
+		var jn = null
+		if _xmem.has(k):
+			jn = _graphs[_xmem[k][0] >> 12].crossings[_xmem[k][0] & 4095]["jn"]
+		match phase:
+			0:
+				if waits and s[2] < 0.0:
+					s[2] = _clock
+				if s[2] >= 0.0 and t >= (T_REST if jn == null else T_REST_J) and _clock - float(s[2]) >= T_PUSH:
+					phase = 1
+				elif not waits and t > T_REST_J:
+					_xsig.erase(k)       # nobody there any more
+					continue
+			1:
+				if t >= T_AMBER: phase = 2
+			2:
+				if t >= (T_RED if jn == null else T_CLEAR):
+					if not _strip_busy(k): phase = 3
+					elif t > 14.0: phase = 4      # a queue stands on it: no green man this time
+			3:
+				if t >= T_MAN: phase = 4
+			4:
+				if t >= 1.5 and (not on or t > 15.0):
+					phase = 0
+					s[2] = -1.0
+		if phase != int(s[0]):
+			s[0] = phase
+			s[1] = _clock
+			if jn != null:
+				if phase == 0: junction_stage.erase(jn)
+				else: junction_stage[jn] = phase
+	for jk in junction_stage.keys():       # its square has gone
+		var lives := false
+		for k: int in _xsig:
+			lives = lives or (_xmem.has(k) and _graphs[_xmem[k][0] >> 12].crossings[_xmem[k][0] & 4095]["jn"] == jk)
+		if not lives:
+			junction_stage.erase(jk)
+
+
+## The lights of a signal crossing now (see the API at the top).
+func crossing_lights(slot: int, idx: int) -> Dictionary:
+	var s = _xsig.get(_sig_of(slot * 4096 + idx))
+	var p := 0 if s == null else int(s[0])
+	return {"cars": L_GREEN if p == 0 else (L_AMBER if p == 1 else L_RED), "people": p == 3}
+
+
+## The real crossings within r of p (at most 100 m), to draw them or to look for one.
+func crossings_near(p: Vector3, r: float) -> Array:
+	var out := []
+	r = minf(r, 100.0)
+	for k in _key_slot:
+		if p.x < k.x * 1000.0 - r or p.x > k.x * 1000.0 + 1000.0 + r or p.z < k.y * 1000.0 - r or p.z > k.y * 1000.0 + 1000.0 + r:
+			continue
+		var slot: int = _key_slot[k]
+		var g = _graphs[slot]
+		if g.crossings.is_empty():
+			continue
+		var got := {}
+		for cx in range(floori((p.x - r) / WalkGraph.XCELL), floori((p.x + r) / WalkGraph.XCELL) + 1):
+			for cz in range(floori((p.z - r) / WalkGraph.XCELL), floori((p.z + r) / WalkGraph.XCELL) + 1):
+				for i: int in g.xgrid.get(Vector2i(cx, cz), PackedInt32Array()):
+					var x: Dictionary = g.crossings[i]
+					if got.has(i) or Vector2(x["pos"].x - p.x, x["pos"].z - p.z).length_squared() > r * r:
+						continue
+					got[i] = true
+					out.append({"slot": slot, "idx": i, "pos": x["pos"], "kind": x["kind"], "a": x["a"], "b": x["b"], "dir": x["dir"], "hw": x["hw"]})
+	return out
+
+
+## For the traffic (see the API at the top). No allocation but the look-ups; one or two grid cells a call.
+func must_give_way(p: Vector3, fwd: Vector2, look: float, speed: float) -> float:
+	var best := INF
+	var s := 0.0
+	var last := Vector2i(-99999, 0)
+	while true:
+		var q := Vector2(p.x + fwd.x * s, p.z + fwd.y * s)
+		var cell := Vector2i(floori(q.x / WalkGraph.XCELL), floori(q.y / WalkGraph.XCELL))
+		if cell != last:
+			last = cell
+			var slot = _key_slot.get(Vector2i(floori(q.x / 1000.0), floori(q.y / 1000.0)))
+			var ids = null if slot == null else _graphs[slot].xgrid.get(cell)
+			if ids != null:
+				for i: int in ids:
+					var x: Dictionary = _graphs[slot].crossings[i]
+					var c: Vector3 = x["pos"]
+					var r := Vector2(c.x - p.x, c.z - p.z)
+					var along := r.dot(fwd)
+					if along <= 1.5 or along > look + 3.5 or along >= best + 3.5 or absf(r.cross(fwd)) > float(x["hw"]) + 2.0 \
+							or absf(c.y - p.y) > 4.0 or absf(fwd.dot(x["dir"])) < 0.7:
+						continue
+					var line := maxf(along - 3.5, 0.0)       # the give-way line, 3.5 m before the middle of the crossing
+					if _held(int(slot) * 4096 + i, x, line, speed, fwd):
+						best = minf(best, line)
+		if s >= look:
+			break
+		s = minf(s + 20.0, look)
+	return best
+
+
+func _held(key: int, x: Dictionary, line: float, speed: float, fwd: Vector2) -> bool:
+	if _clock - float(_xon.get(key, -99.0)) < 0.4:
+		return true
+	var kind: int = x["kind"]
+	if kind == WalkGraph.X_SIGNALS:
+		var s = _xsig.get(_sig_of(key))
+		var phase := 0 if s == null else int(s[0])
+		if x["jn"] != null:
+			var j := Vector2(x["jn"]) * 0.25
+			if (j.x - x["pos"].x) * fwd.x + (j.y - x["pos"].z) * fwd.y < 0.0:
+				return phase == 3        # those leaving the junction clear it first
+			var tr = game.get("traffic") if game != null else null
+			if tr != null and tr.has_method("signal_for"):
+				# the junction's own red holds them here too, not on the crossing
+				var st: int = tr.signal_for(x["jn"], fwd)
+				return st == 2 or (st == 1 and line > speed * speed / 7.0)
+		return phase > 1 or (phase == 1 and line > speed * speed / 7.0)
+	if kind != WalkGraph.X_ZEBRA or (_xz.has(key) and _clock < float(_xz[key][2])):
+		return false
+	return _clock - float(_xwait.get(key, -99.0)) < 0.4 and line + 1.0 > speed * speed / 12.0
 
 
 # ---------- cars ----------
 
 func _update_cars(focus: Vector3) -> void:
 	_cars.clear()
+	var look := _frame % 8 == 0
+	if _car_p.size() < MAX_CARS:
+		_car_p.resize(MAX_CARS)
+		_car_v.resize(MAX_CARS)
+		_car_hl.resize(MAX_CARS)
+		_car_hw.resize(MAX_CARS)
+	if look:
+		_nfar = 0
 	if cars_provider.is_valid():
 		var got = cars_provider.call()
 		if got is Array:
@@ -1264,22 +1775,26 @@ func _update_cars(focus: Vector3) -> void:
 			var list = tr.get("cars")
 			if list is Array:
 				for c in list:
-					if is_instance_valid(c) and (c as Node3D).global_position.distance_squared_to(focus) < 100.0 * 100.0:
+					if not is_instance_valid(c):
+						continue
+					var d2 := (c as Node3D).global_position.distance_squared_to(focus)
+					if d2 < CAR_R * CAR_R:
 						_cars.append(c)
-	_ncar = mini(_cars.size(), 64)
-	if _car_p.size() < 64:
-		_car_p.resize(64)
-		_car_v.resize(64)
-		_car_hl.resize(64)
-		_car_hw.resize(64)
+					if look and d2 >= (CAR_R - 5.0) * (CAR_R - 5.0) and d2 < CAR_LOOK * CAR_LOOK and _nfar < MAX_CARS - NEAR_CARS:
+						_note_car(NEAR_CARS + _nfar, c)
+						_nfar += 1
+	_ncar = mini(_cars.size(), NEAR_CARS)
 	for c in _ncar:
-		var n: Node3D = _cars[c]
-		_car_p[c] = n.global_position
-		_car_v[c] = _vel_of(n)
-		var hl = n.get("half_len")
-		var hw = n.get("half_w")
-		_car_hl[c] = float(hl) if hl != null else 2.2
-		_car_hw[c] = float(hw) if hw != null else 0.9
+		_note_car(c, _cars[c])
+
+
+func _note_car(c: int, n: Node3D) -> void:
+	_car_p[c] = n.global_position
+	_car_v[c] = _vel_of(n)
+	var hl = n.get("half_len")
+	var hw = n.get("half_w")
+	_car_hl[c] = float(hl) if hl != null else 2.2
+	_car_hw[c] = float(hw) if hw != null else 0.9
 
 
 static func _vel_of(n: Node3D) -> Vector3:
@@ -1425,29 +1940,22 @@ func scare(at: Vector3, radius: float) -> void:
 
 ## Walk back the way they came along the current link, from where they are now.
 func _turn_round(i: int) -> void:
-	var here := _pa[i].lerp(_pb[i], clampf(_t[i], 0.0, 1.0))
 	var a := _a[i]
-	var sa := _ga[i]
-	if a < 0 or (a == _b[i] and sa == _g[i]):
+	if a < 0 or (a == _b[i] and _ga[i] == _g[i]):
 		return      # (getting up: on the way to the nearest node, not along a link)
-	var n := _pn[i]
-	if n != 0:
-		# the same link the other way, with the same heights read backwards
-		var fl := _flag[i]
-		if (fl & (WalkGraph.F_OFF_NEG | WalkGraph.F_OFF_POS)) in [WalkGraph.F_OFF_NEG, WalkGraph.F_OFF_POS]:
-			fl ^= WalkGraph.F_OFF_NEG | WalkGraph.F_OFF_POS
-		var t := clampf(_t[i], 0.0, 1.0)
-		var ps := _ps[i]
-		_reverse_link(i, fl)
-		_t[i] = 1.0 - t
-		_ps[i] = ps
-		_pn[i] = -n
-		_state[i] = S_WALK
-		return
-	_set_link(i, _g[i], _b[i], sa, a, _flag[i])
-	_pa[i] = here
-	_len[i] = maxf(Vector2(here.x - _pb[i].x, here.z - _pb[i].z).length(), 0.05)
-	_t[i] = 0.0
+	# the same link the other way, with the same heights read backwards and the same side of the pavement
+	var fl := _flag[i]
+	if (fl & (WalkGraph.F_OFF_NEG | WalkGraph.F_OFF_POS)) in [WalkGraph.F_OFF_NEG, WalkGraph.F_OFF_POS]:
+		fl ^= WalkGraph.F_OFF_NEG | WalkGraph.F_OFF_POS
+	_reverse_link(i, fl)
+	_t[i] = 1.0 - clampf(_t[i], 0.0, 1.0)
+	_pn[i] = -_pn[i]
+	_lat[i] = -_lat[i]
+	_latc[i] = -_latc[i]
+	if _k0[i] <= 1.0:
+		var k := _k0[i]
+		_k0[i] = 1.0 - _k1[i]
+		_k1[i] = 1.0 - k
 	_state[i] = S_WALK
 
 
@@ -1490,14 +1998,17 @@ func _on_ragdoll_finished(id: int, xf: Transform3D, got_up: bool) -> void:
 	_rd[i] = -1
 	if _state[i] != S_DOWN:
 		return
-	if not got_up:
-		_free(i)
-		return
 	var at := xf.origin
+	var cam := _camera()
+	if not got_up and (cam == null or not _seen(at, cam.global_position, -cam.global_transform.basis.z)):
+		_free(i)       # (nobody vanishes while the player looks: then they get up after all)
+		return
 	var slot = _key_slot.get(Vector2i(floori(at.x / 1000.0), floori(at.z / 1000.0)))
 	var n := -1
 	if slot != null:
 		n = _graphs[slot].nearest(at, 18.0)
+		if n < 0:
+			n = _graphs[slot].nearest(at, 80.0)
 	if n < 0:
 		_free(i)
 		return
@@ -1505,7 +2016,6 @@ func _on_ragdoll_finished(id: int, xf: Transform3D, got_up: bool) -> void:
 	_off[i] = Vector2.ZERO
 	_set_link(i, slot, -1, slot, n, 0)
 	_a[i] = n
-	_ga[i] = slot
 	_yaw[i] = xf.basis.get_euler().y
 	_state[i] = S_GETUP
 	_timer[i] = 1.3

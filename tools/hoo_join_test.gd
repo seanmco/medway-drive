@@ -466,7 +466,7 @@ func _ways() -> void:
 		if s[4] == "garage" or (s[5] is Array and s[5][2] == "out"):
 			continue
 		var r: Array = s[5]
-		var type := (r[2] as String).trim_suffix("_m")
+		var type: String = K.SPECIAL.get(Vector2i(r[0], r[1]), (r[2] as String).trim_suffix("_m"))
 		var mir := -1.0 if (r[2] as String).ends_with("_m") else 1.0
 		var f := Vector2(r[5], r[6])
 		var u := Vector2(f.y, -f.x)
@@ -485,10 +485,14 @@ func _ways() -> void:
 			if covered:
 				continue
 			doors += 1
+			var sill := m + u * x + f * 0.25
 			var q := m + u * x + f * 1.0
+			if d.size() > 2:                 # a door in an end wall
+				sill = m + u * float(d[2]) * (float(r[7]) * 0.5 + 0.25) - f * float(d[0])
+				q = sill + u * float(d[2]) * 0.75
 			for k in kits:
 				if absf(k.o.x - q.x) < H.CELL and absf(k.o.z - q.y) < H.CELL:
-					var over: float = stands_on(k, m + u * x + f * 0.25) - K.floor_y(r)
+					var over: float = stands_on(k, sill) - K.floor_y(r)
 					if over > 0.25:
 						buried["%s door at %.1f,%.1f: %.2f m under the garden" % [s[4], q.x, q.y, over]] = 1
 			if not reaches(q, 0.27):

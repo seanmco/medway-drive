@@ -223,7 +223,18 @@ void fragment() {
 	SPECULAR = 0.3;
 	if (kind == 0) {
 		int b = idx(cust.b, right);
-		vec3 t = lin(BRICKS[b]);
+		vec3 t = lin(BRICKS[part == 1 ? 7 : b]);       // part 1: a brown, weathered chimney
+		if (part == 1) b = 7;
+		if (part == 2 || part == 3) {
+			// buff, pink and brown bricks mixed, brick by brick near the eye
+			vec2 q = vec2(dot(w_pos.xz, normalize(vec2(-n.z, n.x) + vec2(1e-5))) / 0.225, w_pos.y / 0.075);
+			q.x += 0.5 * mod(floor(q.y), 2.0);
+			float r = hash12(floor(q) + 11.0);
+			vec3 one = r < 0.45 ? vec3(0.69, 0.54, 0.41) : (r < 0.72 ? vec3(0.66, 0.475, 0.375) : (r < 0.91 ? vec3(0.58, 0.45, 0.36) : vec3(0.47, 0.375, 0.32)));
+			t = mix(lin(vec3(0.645, 0.49, 0.38)), lin(one), 1.0 - smoothstep(0.3, 0.9, max(fwidth(q.x), fwidth(q.y))));
+			t *= part == 3 ? 0.22 : 1.0;       // the sides of the passage lie in shade
+			b = 3;
+		}
 		bool render = b == 5 || b == 6 || b == 9 || b == 11;
 		if (render && (l_pos.y > 0.35)) {
 			col = t * (0.86 + 0.2 * fbm(w_pos.xz + w_pos.y));     // rendered
@@ -240,7 +251,11 @@ void fragment() {
 		int t = idx(right ? cust.g : cust.r, false);
 		vec3 tint = lin(TILES[t]);
 		if (t == 1 || t == 0 || t == 8 || t == 14) tint = mix(tint, lin(vec3(0.375, 0.32, 0.25)), 0.5);      // roofs weather browner than the same tiles hung on a wall
-		col = tilework(tint, n, 0.3, 0.32, t == 6 || t == 7 || t == 11 || t == 12 ? 0.1 : 0.75, nw);
+		// parts 3 and 4: the pair behind the green (left half old and mossy, right half redder) and the row in Wylie Road
+		if (part == 3) tint = lin(right ? vec3(0.43, 0.31, 0.255) : vec3(0.3, 0.255, 0.205));
+		else if (part == 4) tint = lin(vec3(0.33, 0.275, 0.225));
+		if (part >= 3) col = tilework(tint, n, 0.3, 0.32, part == 3 && !right ? 1.1 : 0.3, nw);
+		else col = tilework(tint, n, 0.3, 0.32, t == 6 || t == 7 || t == 11 || t == 12 ? 0.1 : 0.75, nw);
 		ROUGHNESS = 0.86;
 	} else if (kind == 2) {
 		int t = idx(right ? cust.g : cust.r, true);
@@ -251,7 +266,12 @@ void fragment() {
 			ROUGHNESS = 0.6;
 		} else {
 			// smooth cladding (6) shows its joints less
-			col = tilework(lin(TILES[t]), n, t == 6 || t == 12 ? 0.6 : 0.3, t == 7 ? 0.11 : 0.34, 0.0, nw);
+			vec3 tint = lin(TILES[t]);
+			// parts 3 and 5: the pair behind the green and the row in Wylie Road; 4 and 6: small tiles between their upper windows
+			if (part >= 5) tint = lin(part == 6 ? vec3(0.47, 0.315, 0.265) : vec3(0.425, 0.3, 0.26));
+			else if (part >= 3) tint = lin(right ? vec3(0.54, 0.36, 0.31) : vec3(0.425, 0.295, 0.255));
+			bool small = part == 4 || part == 6;
+			col = tilework(tint, n, small ? 0.17 : (t == 6 || t == 12 ? 0.6 : 0.3), t == 7 || small ? 0.11 : 0.34, 0.0, nw);
 			ROUGHNESS = 0.8;
 		}
 	} else if (kind == 3) {

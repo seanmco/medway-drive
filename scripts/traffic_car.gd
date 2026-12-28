@@ -1,8 +1,9 @@
 class_name TrafficCar
 extends AnimatableBody3D
 ## One traffic vehicle, moved along a short route of road segments (centrelines).
-## The car's position is the centreline point plus a lane offset to the left, measured
-## across a smoothed direction so it rounds corners instead of jumping.
+## Its rear axle rolls along a path laid ahead of it (_grow): the lane line, followed as a driver
+## steers, never tighter than the car's own lock. So a car turns only while it rolls, slows down for
+## a corner before it comes to it, and turns round at a dead end by shunting to and fro.
 ##
 ## Vehicles are pooled by Traffic (see traffic.gd): a car leaving the area is hidden and reused
 ## (reuse()) instead of being freed and built again.
@@ -74,6 +75,7 @@ const M_HELD := 7
 const M_STUCK := 8
 ## Seconds it has stood for something that is not a merge (someone in the road, the player's car, a road block).
 var stuck_t := 0.0
+var squeeze := 0.0      # until then it edges past people (Traffic._clock)
 ## The traffic car it stands for (instance id, 0 when it moves or stands for something else), the room to it and for how
 ## long; and the one it may leave out of account until then (Traffic._open_ring).
 var waits_for := 0
@@ -88,6 +90,40 @@ var on_seg := NO_SEG          # the piece the car is on now, how far along it an
 var on_d := 0.0
 var on_off := 0.0
 
+# the path its rear axle rolls along, laid ahead by _grow(). S = metres along the route since start(): _s0 + s.
+const LAT := 2.8              # m/s2 sideways it takes a bend with
+const EASE := 2.8             # m/s2 it slows down with for one
+var axle := 1.3               # the rear axle's distance behind the middle
+var wb := 2.6                 # wheelbase
+var rmin := 4.0               # radius of the rear axle's middle on full lock
+var r_out := 5.4              # ... and of the outer front wheel
+var gear := 1                 # -1 while it backs
+var turning := false          # it is turning round in the road
+var _s0 := 0.0
+var _off := 0.0               # lane offset at the end of what is laid
+var _laid := 0                # pieces of the route whose lane line is laid
+var _ln := PackedVector2Array()       # the lane line, and S at each of its points
+var _ln_s := PackedFloat32Array()
+var _ln_i := 0
+var _sharp := PackedFloat32Array()    # S of the corners ahead that need a tight turn
+var _sharp_t := PackedFloat32Array()  # ... and how much more than a right angle's worth of room each needs
+var _ends := []                       # where the route doubles back: [S, point, direction in, road width]
+var _pt := PackedVector2Array()       # the path: rear axle, heading, S, metres driven, curvature, top speed, kind
+var _pyaw := PackedFloat32Array()
+var _ps := PackedFloat32Array()
+var _pd := PackedFloat32Array()
+var _pk := PackedFloat32Array()
+var _pv := PackedFloat32Array()
+var _pg := PackedInt32Array()         # 1 along the lane, 2 forward and -1 back while turning round
+var _look := 4.0
+var _k := 0
+var _d := 0.0
+var _pause := 0.0
+var _steer := 0.0
+var _hill := 0.0
+var cross_t := 0.0             # seconds it has waited to turn across the others' way (Traffic._crossing)
+var cross_free := 0.0          # until then it does not wait for them
+
 # special vehicles and the chase mode
 var special := false
 var mode := "road"
@@ -97,6 +133,7 @@ var _path := PackedVector2Array()
 var _pi := 0
 var _repath := 0.0
 var _yaw := 0.0
+var _bent := 0.0             # radians turned this tick
 var _gy := 0.0
 var _gy_goal := 0.0
 var _gy_t := 0
@@ -169,6 +206,10 @@ func _init(owner_sys: Traffic, col: Color, lane: int, st_name := "") -> void:
 	var wx: float = st.hw - 0.14
 	var wz: float = st.wz
 	var wzr := CarModel.rear_axle(st)
+	axle = wzr
+	wb = wz + wzr
+	r_out = 1.2 + 1.65 * wb       # 11 m from kerb to kerb for a hatchback, 13 for a van, 22 for a bus
+	rmin = sqrt(r_out * r_out - wb * wb) - half_w
 	for w_spec in [[-wx, wz], [wx, wz], [-wx, -wzr], [wx, -wzr]]:
 		var w := CarModel.wheel(style, w_spec[0])
 		w.scale = Vector3.ONE * ((st.wr as float) / 0.34)
@@ -204,6 +245,9 @@ func reuse(col: Color, lane: int) -> void:
 	waits_for = 0
 	waits_t = 0.0
 	pass_id = 0
+	cross_t = 0.0
+	cross_free = 0.0
+	squeeze = 0.0
 	way = {}
 	on_seg = NO_SEG
 	special = false
@@ -240,14 +284,17 @@ static func _len(seg: Dictionary) -> float:
 	return (seg.a as Vector2).distance_to(seg.b)
 
 
-func start(seg: Dictionary, frac: float) -> bool:
+## (from_here: it drives to its lane from where it stands, else it is put there.)
+func start(seg: Dictionary, frac: float, from_here := false) -> bool:
 	route = [seg]
 	_rlen = _len(seg)
 	s = _rlen * frac
-	if not _extend():
+	var on := _extend()
+	_new_path(from_here)
+	if not on:
 		return false
 	limit = minf(sys.SPEED.get(seg.road[2], 11.0), vmax)
-	speed = limit * 0.7
+	speed = minf(limit * 0.7, bend_speed())
 	_place(0.0)
 	return true
 
@@ -388,6 +435,11 @@ func fwd2() -> Vector2:
 
 
 func bend_speed() -> float:
+	var v := _pv[mini(_k + 1, _pv.size() - 1)] if not _pv.is_empty() else 99.0
+	return v if speed < 13.0 else minf(v, _bend_far())      # faster than that it must look beyond the path laid
+
+
+func _bend_far() -> float:
 	var d := 12.0 + speed * 1.6
 	var here: Array = _at(s)
 	var there: Array = _at(s + d)
@@ -407,15 +459,24 @@ func drive(dt: float) -> void:
 	var acc := acc_up if target_speed > speed else (9.0 if urgent else acc_dn)
 	var was := speed
 	speed = move_toward(speed, target_speed, acc * dt)
-	s += speed * dt
+	if _pause > 0.0:
+		_pause -= dt
+		speed = 0.0
+	_d += speed * dt
+	_grow(8)
+	var on := _along() - _s0
+	var gone := on - s
+	s = on
 	for m: Array in merges:
-		m[M_DIST] -= speed * dt      # both cars of a pair must see the same order, whichever looked last
+		m[M_DIST] -= gone      # both cars of a pair must see the same order, whichever looked last
 	_brake(speed < was - 0.01 or speed < 0.3)
 	# drop segments well behind, add more ahead
 	while route.size() > 2 and s > _len(route[0]) + 12.0:
 		var L0 := _len(route[0])
 		s -= L0
 		_rlen -= L0
+		_s0 += L0
+		_laid -= 1
 		var was_rb := Traffic.is_rb(route[0].road)
 		route.pop_front()
 		if was_rb and not Traffic.is_rb(route[0].road):
@@ -434,41 +495,379 @@ func drive(dt: float) -> void:
 
 
 func _place(dt: float) -> void:
-	var p0: Array = _at(maxf(s - 4.0, 0.0))
-	var p1: Array = _at(s + 4.0)
 	var here: Array = _at(s)
-	var dir: Vector2 = ((p1[0] as Vector2) - (p0[0] as Vector2))
-	if dir.length() < 0.01:
-		dir = here[2]
-	dir = dir.normalized()
 	var road: Array = here[3].road
 	limit = minf(sys.SPEED.get(road[2], 11.0), vmax)
 	cur_rb = Traffic.is_rb(road)
-	f2 = dir
-	var off := _lane_offset(road)
 	on_seg = seg_key(here[3])
 	on_d = (here[0] as Vector2).distance_to(here[3].a)
-	on_off = off
-	var c: Vector2 = here[0] + Vector2(dir.y, -dir.x) * off
+	on_off = _lane_offset(road)
+	# where the path has it: the rear axle on it, the body along its heading
+	var k := mini(_k, _pt.size() - 2)
+	var t := clampf((_d - _pd[k]) / maxf(_pd[k + 1] - _pd[k], 0.001), 0.0, 1.0)
+	var yaw := lerp_angle(_pyaw[k], _pyaw[k + 1], t)
+	var dir := Vector2(sin(yaw), cos(yaw))
+	f2 = dir
+	var c: Vector2 = _pt[k].lerp(_pt[k + 1], t) + dir * axle
 	# speed humps: slow down for one and ride over it
 	limit = minf(limit, SpeedHumps.limit(road, c, dir))
 	var up_f := SpeedHumps.lift(road, c + dir * 1.3)
 	var up_r := SpeedHumps.lift(road, c - dir * 1.3)
 	var pos := Vector3(c.x, (here[1] as float) + ROAD_LIFT + (up_f + up_r) * 0.5, c.y)
-	var f3 := Vector3(dir.x, ((p1[1] as float) - (p0[1] as float)) / 8.0 + (up_f - up_r) / 2.6, dir.y).normalized()
+	var hill := ((here[3].hb as float) - (here[3].ha as float)) / maxf(_len(here[3]), 1.0) * dir.dot(here[2])
+	_hill = hill if dt == 0.0 else lerpf(_hill, hill, minf(1.0, speed * dt / 3.0))
+	var f3 := Vector3(dir.x, _hill + (up_f - up_r) / 2.6, dir.y).normalized()
 	var to := Transform3D(Basis.looking_at(-f3, Vector3.UP), pos)
-	# Turning round at a dead end, or a lane that lies elsewhere on the next piece of road, moves the car metres in one
-	# tick. The physics engine reads that as speed (over 1000 m/s) and flung a car it touched off the map. A body set to
-	# kinematic anew takes its next place without a speed.
+	# Being put on a road from elsewhere moves the car metres in one tick. The physics engine reads that as speed
+	# (over 1000 m/s) and flung a car it touched off the map. A body set to kinematic anew takes its next place
+	# without a speed.
 	var turned := (to.basis.z - global_transform.basis.z).length() * half_len
-	if pos.distance_to(global_position) + turned > speed * dt + JUMP:
+	if pos.distance_to(global_position) > speed * dt * 1.5 + JUMP or turned > speed * dt + JUMP:
 		PhysicsServer3D.body_set_mode(get_rid(), PhysicsServer3D.BODY_MODE_STATIC)
 		PhysicsServer3D.body_set_mode(get_rid(), PhysicsServer3D.BODY_MODE_KINEMATIC)
 	global_transform = to
-	if not _far:
-		for w in wheels:
-			w.rotation.x += speed * dt / wheel_r
+	_roll(dt, _pk[k + 1])
 
+
+## The wheels turn with the speed and the front ones point where it goes (curve: 1/m, + to the left).
+func _roll(dt: float, curve: float) -> void:
+	if _far:
+		return
+	_steer = move_toward(_steer, atan(wb * curve), 1.6 * dt)
+	for i in wheels.size():
+		wheels[i].rotation.x += speed * gear * dt / wheel_r
+		if i < 2:
+			wheels[i].rotation.y = _steer
+
+
+# ---------- the path ahead ----------
+
+## Begin a path: on the lane at s, or from where the car stands.
+func _new_path(from_here := false) -> void:
+	_s0 = 0.0
+	_laid = 0
+	_ln.clear()
+	_ln_s.clear()
+	_ln_i = 0
+	_sharp.clear()
+	_sharp_t.clear()
+	_ends.clear()
+	for arr in [_pyaw, _ps, _pd, _pk, _pv]:
+		arr.clear()
+	_pt.clear()
+	_pg.clear()
+	_k = 0
+	_d = 0.0
+	_pause = 0.0
+	_steer = 0.0
+	gear = 1
+	turning = false
+	_look = rmin
+	_lay()
+	var c := _lane_at(s)
+	var f := (_lane_at(s + 1.0) - _lane_at(s - 1.0)).normalized()
+	if from_here:
+		c = Vector2(global_position.x, global_position.z)
+		f = f2
+	elif f == Vector2.ZERO:
+		f = _at(s)[2]
+	_point(c - f * axle, atan2(f.x, f.y), s, 0.0, 0.0, 1)
+	_grow(30)
+
+
+func _point(p: Vector2, yaw: float, at_s: float, ds: float, curve: float, kind: int) -> void:
+	var v := minf(99.0, sqrt(LAT / maxf(absf(curve), 0.0001)))
+	if kind != 1:
+		v = minf(v, 2.2)
+	var n := _pt.size()
+	if n > 0 and signi(_pg[n - 1]) != signi(kind):
+		_pv[n - 1] = 0.35      # it stops there to change gear
+	_pt.append(p)
+	_pyaw.append(yaw)
+	_ps.append(at_s)
+	_pd.append((_pd[n - 1] if n > 0 else 0.0) + ds)
+	_pk.append(curve)
+	_pv.append(v)
+	_pg.append(kind)
+	# slow down in time for it
+	var i := n - 1
+	while i >= _k:
+		var w := sqrt(_pv[i + 1] * _pv[i + 1] + 2.0 * EASE * (_pd[i + 1] - _pd[i]))
+		if _pv[i] <= w:
+			break
+		_pv[i] = w
+		i -= 1
+
+
+## Move on along the path to _d; returns S there.
+func _along() -> float:
+	var last := _pt.size() - 1
+	while _k < last - 1 and _d >= _pd[_k + 1]:
+		_k += 1
+		if signi(_pg[_k + 1]) != signi(_pg[_k]):
+			_d = _pd[_k]
+			speed = 0.0
+			_pause = 0.5
+			break
+	_d = minf(_d, _pd[last])
+	var kind := _pg[_k + 1]
+	gear = signi(kind)
+	turning = kind != 1
+	var at_s := lerpf(_ps[_k], _ps[_k + 1], clampf((_d - _pd[_k]) / maxf(_pd[_k + 1] - _pd[_k], 0.001), 0.0, 1.0))
+	if _k > 60:
+		_pt = _pt.slice(_k)
+		_pyaw = _pyaw.slice(_k)
+		_ps = _ps.slice(_k)
+		_pd = _pd.slice(_k)
+		_pk = _pk.slice(_k)
+		_pv = _pv.slice(_k)
+		_pg = _pg.slice(_k)
+		_k = 0
+		var cut := maxi(0, _ln_i - 3)
+		if cut > 20:
+			_ln = _ln.slice(cut)
+			_ln_s = _ln_s.slice(cut)
+			_ln_i -= cut
+	return at_s
+
+
+## The first point of the path within `within` metres where it turns sharply, counted from where it is, or -1.
+func next_bend(within: float) -> int:
+	var far := _d + within
+	for i in range(_k + 1, _pt.size()):
+		if _pd[i] > far:
+			break
+		if absf(_pk[i]) > 0.07:
+			return i - _k
+	return -1
+
+
+## The next `n` points of the path, about a metre apart (`way`), and how far on each is (`at`).
+func path_ahead(n: int, way: PackedVector2Array, at: PackedFloat32Array) -> void:
+	var last := -9.0
+	for i in range(_k + 1, mini(_k + n, _pt.size())):
+		if _pd[i] - last >= 0.9:
+			last = _pd[i]
+			way.append(_pt[i])
+			at.append(last - _d)
+
+
+## The first point of `way` that this car's body, or its path for the next `secs` seconds, comes within `gap` metres of, or -1.
+func path_meets(way: PackedVector2Array, gap: float, secs: float) -> int:
+	var far := _d + speed * secs
+	var a := Vector2(global_position.x, global_position.z) - f2 * half_len
+	var b := a + f2 * half_len * 2.0
+	var best := -1
+	var i := _k + 1
+	while true:
+		var u := b - a
+		var len2 := maxf(u.length_squared(), 0.0001)
+		for w in (way.size() if best < 0 else best):
+			var q := way[w] - a
+			if (q - u * clampf(q.dot(u) / len2, 0.0, 1.0)).length_squared() < gap * gap:
+				best = w
+				break
+		while i < _pt.size() and _pd[i] < _d + axle + half_len:
+			i += 1
+		if i >= _pt.size() or _pd[i] > far + axle + half_len:
+			return best
+		a = b
+		b = _pt[i]
+		i += 1 if _pd[mini(i + 1, _pt.size() - 1)] - _pd[i] > 1.0 else 3
+	return best
+
+## The lane line of the pieces of the route not laid yet: where the lane's middle turns at each joint, going over to
+## another offset (a road of another width, a lane less) little by little.
+func _lay() -> void:
+	if _laid >= route.size() - 1 and not _ln.is_empty():
+		return
+	var at := _s0
+	for i in _laid:
+		at += _len(route[i])
+	while _laid < route.size():
+		var seg: Dictionary = route[_laid]
+		var L := _len(seg)
+		var a: Vector2 = seg.a
+		var d := ((seg.b as Vector2) - a) / maxf(L, 0.001)
+		var n := Vector2(d.y, -d.x)
+		var want := _lane_offset(seg.road)
+		if _ln.is_empty():
+			_off = want
+			_ln.append(a + n * _off)
+			_ln_s.append(at)
+		if _laid == route.size() - 1:
+			break      # its end depends on what comes next
+		var slope: float = 1.0 / (6.0 + float(sys.SPEED.get(seg.road[2], 11.0)))
+		if absf(want - _off) > 0.05:
+			var need := absf(want - _off) / slope
+			if need < L - 1.0:
+				_ln.append(a + d * need + n * want)
+				_ln_s.append(at + need)
+		_off = move_toward(_off, want, L * slope)
+		var nx: Dictionary = route[_laid + 1]
+		var Ln := _len(nx)
+		var dn := ((nx.b as Vector2) - (nx.a as Vector2)) / maxf(Ln, 0.001)
+		var nn := Vector2(dn.y, -dn.x)
+		var j: Vector2 = seg.b
+		at += L
+		_laid += 1
+		var c := d.dot(dn)
+		if c < -0.94:
+			_ln.append(j + n * _off)
+			_ln_s.append(at)
+			_off = _lane_offset(nx.road)
+			_ln.append(j + nn * _off)
+			_ln_s.append(at + 0.01)
+			_ends.append([at, j, d, float(seg.road[3])])
+			continue
+		var x := d.cross(dn)
+		var p := j + (n + nn).normalized() * _off
+		if c < 0.94:      # over 20 degrees: the two lanes' lines meet there
+			_sharp.append(at)
+			_sharp_t.append(clampf(sqrt((1.0 - c) / (1.0 + c)), 1.0, 2.0))
+			var o2 := _lane_offset(nx.road)
+			if absf(x) > 0.1:
+				var u := (nn * o2 - n * _off).cross(dn) / x
+				var w := (nn * o2 - n * _off).cross(d) / x
+				if u > -0.8 * L and w < 0.8 * Ln and absf(u) < 9.0:
+					p = j + n * _off + d * u
+			if x < -0.7:
+				p += (d - dn).normalized() * 0.5      # a tight left: swing out a little, clear of the kerb
+			_off = o2
+		_ln.append(p)
+		_ln_s.append(at)
+
+
+## The lane line at S, going on straight beyond its ends.
+func _lane_at(at_s: float) -> Vector2:
+	var n := _ln.size()
+	if n < 2:
+		var h: Array = _at(at_s - _s0)
+		var d: Vector2 = h[2]
+		return (h[0] as Vector2) + Vector2(d.y, -d.x) * _off + d * maxf(0.0, at_s - _s0 - _rlen)
+	_ln_i = clampi(_ln_i, 0, n - 2)
+	while _ln_i < n - 2 and _ln_s[_ln_i + 1] < at_s:
+		_ln_i += 1
+	while _ln_i > 0 and _ln_s[_ln_i] > at_s:
+		_ln_i -= 1
+	var a := _ln_s[_ln_i]
+	var b := _ln_s[_ln_i + 1]
+	var t := (at_s - a) / maxf(b - a, 0.001)
+	if at_s > b:
+		# past the last joint laid: along the piece of route after it
+		var h: Array = _at(at_s - _s0)
+		var d: Vector2 = h[2]
+		return (h[0] as Vector2) + Vector2(d.y, -d.x) * _off + d * maxf(0.0, at_s - _s0 - _rlen)
+	return _ln[_ln_i].lerp(_ln[_ln_i + 1], t)
+
+
+## Lay the path on, at most `most` points, as far as the car may need to brake. It steers at a point of the lane a little
+## ahead of the rear axle, as a driver does, with no more lock than it has.
+func _grow(most: int) -> void:
+	var far := _d + clampf(speed * speed / (2.0 * EASE) + 10.0, 14.0, 60.0)
+	var n := _pt.size() - 1
+	if _pd[n] >= far and n > _k + 1:
+		return
+	_lay()
+	for turn in most:
+		if _pd[n] >= far and n > _k + 1:
+			return
+		var at_s := _ps[n]
+		var p := _pt[n]
+		var yaw := _pyaw[n]
+		if not _ends.is_empty() and at_s >= float(_ends[0][0]) - maxf(r_out - axle, half_len + 0.5):
+			_turn_round(_ends.pop_front())
+			n = _pt.size() - 1
+			continue
+		while not _sharp.is_empty() and _sharp[0] < at_s + 0.5:
+			_sharp.remove_at(0)
+			_sharp_t.remove_at(0)
+		var road_v: float = sys.SPEED.get(_at(at_s - _s0)[3].road[2], 11.0)
+		var want := rmin * LOOK + maxf(0.0, road_v - 9.0) * 0.9
+		var corner := 99.0
+		if not _sharp.is_empty():
+			corner = _sharp[0] - at_s + axle
+			var least := rmin * LOOK * _sharp_t[0]
+			want = clampf(corner, least, maxf(want, least))
+		_look = minf(want, _look + 0.5)
+		var to_s := at_s - axle + _look
+		var aim := Vector2.ZERO
+		if not _ends.is_empty() and to_s > float(_ends[0][0]):
+			var e: Array = _ends[0]
+			aim = _lane_at(float(e[0])) + (e[2] as Vector2) * (to_s - float(e[0]))
+		else:
+			aim = _lane_at(to_s)
+		var f := Vector2(sin(yaw), cos(yaw))
+		var r := aim - p
+		var left := r.dot(Vector2(f.y, -f.x))
+		var kmax := 1.0 / rmin
+		var curve := 2.0 * left / maxf(r.length_squared(), 1.0)
+		if r.dot(f) < 0.0:
+			curve = kmax * (1.0 if left >= 0.0 else -1.0)
+		var ds := 0.5 if _look < 8.0 or corner < 14.0 or absf(curve) > 0.03 else (1.5 if _look < 16.0 else 3.0)
+		curve = clampf(curve, -kmax, kmax)
+		curve = move_toward(_pk[n], curve, kmax * ds / 1.5)      # the time it takes to turn the wheel
+		yaw += curve * ds * 0.5
+		f = Vector2(sin(yaw), cos(yaw))
+		p += f * ds
+		yaw += curve * ds * 0.5
+		# how far along the route its middle has got
+		var mid := p + Vector2(sin(yaw), cos(yaw)) * axle
+		var lane := _lane_at(at_s)
+		var way := (_lane_at(at_s + 1.5) - _lane_at(at_s - 1.5)).normalized()
+		_point(p, wrapf(yaw, -PI, PI), at_s + clampf((mid - lane).dot(way), 0.25 * ds, 2.0 * ds), ds, curve, 1)
+		n += 1
+
+
+const LOOK := 1.15            # how far ahead of the rear axle it steers at the least, in turning radii
+
+
+## Turn round where the road ends, e: [S, end of the road, direction in, road width]. Full lock to the right until the
+## front is at the far kerb, back on the other lock until the tail is at the near one, and so on, the way a driver does.
+func _turn_round(e: Array) -> void:
+	var j: Vector2 = e[1]
+	var d: Vector2 = e[2]
+	var left := Vector2(d.y, -d.x)
+	var yaw0 := atan2(d.x, d.y)
+	var side := maxf(float(e[3]) * 0.5 + 0.2, half_len + 0.4)      # room to each side of the road's middle
+	var n := _pt.size() - 1
+	var p := _pt[n]
+	var yaw := _pyaw[n]
+	var s_in := _ps[n]
+	var first := n + 1
+	var fwd := true
+	var len_leg := 0.0
+	var ds := 0.25
+	for i in 260:
+		var ny := yaw - ds / rmin
+		var m := Vector2(sin((yaw + ny) * 0.5), cos((yaw + ny) * 0.5))
+		var np := p + m * (ds if fwd else -ds)
+		var f := Vector2(sin(ny), cos(ny))
+		var mid := np + f * axle
+		var tip := mid + f * (half_len if fwd else -half_len)
+		var out := false
+		for w: float in [half_w, -half_w]:
+			var q := tip + Vector2(f.y, -f.x) * w - j
+			var l := q.dot(left)
+			out = out or absf(l) > side and signf(l) == signf((f if fwd else -f).dot(left)) or q.dot(d) > 0.8 and (f if fwd else -f).dot(d) > 0.0
+		if out:
+			if len_leg < 0.4:
+				side += 0.2      # no room at all: over the kerb a little
+			fwd = not fwd
+			len_leg = 0.0
+			continue
+		p = np
+		yaw = ny
+		len_leg += ds
+		_point(p, wrapf(yaw, -PI, PI), s_in, ds, (-1.0 if fwd else 1.0) / rmin, 2 if fwd else -1)
+		if yaw0 - yaw > (2.5 if fwd else PI - 0.2):
+			break
+	var back := (j - (p + Vector2(sin(yaw), cos(yaw)) * axle)).dot(d)
+	var s_out: float = float(e[0]) + maxf(back, 0.5)
+	n = _pt.size()
+	for i in range(first, n):
+		_ps[i] = lerpf(s_in, s_out, float(i - first + 1) / (n - first))
+	_look = rmin * LOOK
 
 ## Brake lights, touching the lamp material only when something changed: setting it for every car on every
 ## step was 60 needless calls into the renderer.
@@ -520,7 +919,7 @@ func set_road() -> bool:
 	mode = "road"
 	chase_target = null
 	var keep := speed
-	if not start(seg, float(seg.get("frac", 0.5))):
+	if not start(seg, float(seg.get("frac", 0.5)), true):
 		mode = "stop"
 		return false
 	speed = keep
@@ -586,10 +985,12 @@ func _drive_chase(dt: float) -> void:
 		_avoid_slow = 99.0
 	if want.length() > 0.5:
 		var ang := wrapf(atan2(want.x, want.y) - _yaw, -PI, PI)
-		var rate := 0.25 + clampf(speed / 6.0, 0.0, 1.6)   # rad/s
+		# rad/s; never more than its lock gives at that speed: it cannot turn at a stand
+		var rate := minf(0.25 + clampf(speed / 6.0, 0.0, 1.6), speed / rmin)
 		# obstacle ahead: bend the wanted heading away from it (fades out close to the target)
 		var steer := ang + _avoid * AVOID_TURN * clampf((dist - 8.0) / 10.0, 0.0, 1.0)
-		_yaw += clampf(steer, -rate * dt, rate * dt)
+		_bent = clampf(steer, -rate * dt, rate * dt)
+		_yaw += _bent
 		v = maxf(5.0, chase_top * (1.0 - absf(ang) / 1.4))
 	# close in without overshooting: brake in time to sit about 7 m off the target at its speed
 	v = minf(v, _tvel + sqrt(2.0 * 6.0 * maxf(dist - 7.0, 0.0)))
@@ -684,9 +1085,10 @@ func _free_move(dt: float) -> void:
 	f2 = f
 	cur_rb = false
 	global_transform = Transform3D(Basis(Vector3.UP, _yaw), Vector3(p.x, _gy, p.y))
-	if not _far:
-		for w in wheels:
-			w.rotation.x += speed * dt / wheel_r
+	gear = 1
+	turning = false
+	_roll(dt, clampf(_bent / maxf(speed * dt, 0.001), -1.0 / rmin, 1.0 / rmin))
+	_bent = 0.0
 
 
 # ---------- level of detail ----------

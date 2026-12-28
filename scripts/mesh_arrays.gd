@@ -4,7 +4,7 @@ extends RefCounted
 ## to 50 ms a time while tiles are being made. tools/ld_bake.gd makes the files with the ground bake and checks them.
 ## Where a file is missing or does not fit the mesh, the mesh is asked as before.
 
-const FILES := ["semi_pair", "terrace_pair", "victorian_house", "sv_hoo_houses", "hoo_fronts", "fort_amherst_bastion"]
+const FILES := ["semi_pair", "terrace_pair", "victorian_house", "sv_hoo_houses", "sv_hoo_special", "hoo_fronts", "fort_amherst_bastion"]
 const PATH := "res://assets/models/%s_arrays.res"
 const GLB := "res://assets/models/%s.glb"
 
