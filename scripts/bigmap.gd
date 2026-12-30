@@ -42,7 +42,7 @@ func _ready() -> void:
 	vb.add_theme_constant_override("separation",8)
 	vb.add_child(title)
 	search = LineEdit.new()
-	search.placeholder_text = "Search streets, shops and landmarks"
+	search.placeholder_text = "Search streets and places, e.g. GFC"
 	search.text_changed.connect(_on_search)
 	search.text_submitted.connect(func(_t): if results.item_count > 0: _pick(0))
 	vb.add_child(search)
@@ -97,8 +97,8 @@ const NOTES := {
 	"The Victorian Ropery":"Historic Dockyard, Chatham",
 	"Upnor Castle":"Riverside artillery fort",
 	"Guildhall Museum":"High Street, Rochester",
-	"KFC Gillingham":"Robson waits outside the entrance",
-	"Robson":"Outside KFC in Gillingham",
+	"GFC, Gillingham Fried Chicken":"Canterbury Street. Robson waits outside",
+	"Robson":"Outside GFC, the chicken shop in Canterbury Street",
 	"Dockside Outlet Centre":"Shopping at Chatham Maritime"
 }
 

@@ -47,25 +47,14 @@ func _run() -> void:
 	var marsh := _beds(MARSH)
 	var park := _beds(PARK)
 	var m2 := _beds(M2)
-	check("gulls_by_the_river", river[2] > 0.4 and park[2] == 0.0 and m2[2] == 0.0, "river %.2f park %.2f" % [river[2], park[2]])
-	check("wind_on_the_marsh", marsh[3] > 0.6 and town[3] < 0.05 and park[3] < 0.05, "marsh %.2f town %.2f" % [marsh[3], town[3]])
+	var water: Callable = am.water_probe
+	check("water_by_the_river", water.call(ESPLANADE) < 90.0 and water.call(PARK) > 400.0 and river[1] < 0.3, "river %.0f m park %.0f m" % [water.call(ESPLANADE), water.call(PARK)])
+	check("wind_on_the_marsh", marsh[1] > 0.6 and town[1] < 0.05 and park[1] < 0.05, "marsh %.2f town %.2f" % [marsh[1], town[1]])
 	check("m2_louder_than_park", m2[0] > 0.5 and park[0] < 0.1 and town[0] > 0.2 and town[0] < m2[0], "m2 %.2f town %.2f park %.2f" % [m2[0], town[0], park[0]])
-	check("birds_in_the_park", park[1] > m2[1] + 0.15, "park %.2f m2 %.2f" % [park[1], m2[1]])
-	check("quiet_in_rooms", _beds(Vector3(-827, 1500, -650))[2] == 0.0)
-	am.night_override = 1.0
-	check("pub_at_night", _beds(PUB)[4] > 0.9 and _beds(PARK)[4] == 0.0)
-	# the way from one pub to the next: the chatter may not jump across while it can be heard
-	am.level[4] = 1.0
-	_beds(PUB)
-	var was: Vector3 = am.pub.global_position
-	am.pubs.append(PUB + Vector3(60, 0, 0))
-	if am.has_method("_pub_near"):
-		am.pubs.remove_at(am.pubs.size() - 1)
-		am.add_pub(PUB + Vector3(60, 0, 0))
-	am.level[4] = 1.0
-	_beds(PUB + Vector3(58, 0, 0))
-	check("pub_does_not_jump", am.pub.global_position == was and was.distance_to(PUB) < 30.0, str(am.pub.global_position))
-	am.night_override = 0.0
+	check("quiet_in_rooms", _beds(Vector3(-827, 1500, -650))[1] == 0.0 and water.call(Vector3(-827, 1500, -650)) > 500.0)
+	# birds, gulls, pubs and trains are places.gd's now: tools/ambience_places_test.gd
+	var map: Resource = g.audio.place_sounds.map
+	check("pub_on_the_map", map.nearest("bar", PUB.x, PUB.z, 30.0) >= 0 and map.nearest("bar", PARK.x, PARK.z, 45.0) < 0)
 	_ground()
 	_trains()
 	_steady()
@@ -122,33 +111,23 @@ func _ground() -> void:
 
 
 func _trains() -> void:
-	var a: Node = g.audio.ambience
-	a._probe_t = 0.0
-	a.trains = 0
-	a._train_t = 40.0
-	a._train_left = 0.0
-	var heard := 0
-	var quiet := true
-	var speed := 0.0
-	var last := Vector3.INF
-	for i in 6000:           # ten minutes by the river bridge
-		a.update(0.1, RAIL)
-		if a._train_left > 0.0:
-			heard += 1
-			if last == Vector3.INF:
-				quiet = quiet and db_to_linear(a.train.volume_db) < 0.12
-			elif a.train.global_position != last:
-				speed = maxf(speed, a.train.global_position.distance_to(last) / 0.1)
-			last = a.train.global_position
-		else:
-			last = Vector3.INF
-	check("trains_on_the_bridge", a.trains >= 3 and a.trains <= 9, "%d in 10 min, %d s of them" % [a.trains, heard / 10])
-	check("train_speed", speed > 15.0 and speed < 35.0, "%.0f m/s" % speed)
-	check("train_comes_from_afar", quiet)
-	a.trains = 0
-	for i in 3000:
-		a.update(0.1, PARK)
-	check("no_train_in_the_park", a.trains == 0)
+	var p: Node = g.audio.place_sounds
+	p.reset()
+	p.dry = true
+	p.hour_override = 14.0
+	g.audio.listener_v = Vector3.ZERO
+	p.trains = 0
+	for i in 18000:          # ten minutes by the river bridge
+		p.update(1.0 / 30.0, RAIL)
+	check("trains_on_the_bridge", p.trains >= 3 and p.trains <= 9, "%d in 10 min" % p.trains)
+	p.reset()
+	p.trains = 0
+	for i in 9000:
+		p.update(1.0 / 30.0, PARK)
+	check("no_train_in_the_park", p.trains == 0)
+	p.reset()
+	p.dry = false
+	p.hour_override = -1.0
 
 
 ## A drive from the M2 to the river at 25 m/s: no bed moves more than a little in a tenth of a second.
@@ -158,12 +137,12 @@ func _steady() -> void:
 	var worst := 0.0
 	var gone := 0.0
 	var prev: PackedFloat32Array = a.level.duplicate()
-	var top := PackedFloat32Array([0, 0, 0, 0, 0])
+	var top := PackedFloat32Array([0, 0])
 	while gone < 1.0:
 		gone += 0.1 * 25.0 / M2.distance_to(ESPLANADE)
 		a.update(0.1, M2.lerp(ESPLANADE, minf(gone, 1.0)))
-		for i in 5:
+		for i in 2:
 			worst = maxf(worst, absf(a.level[i] - prev[i]))
 			top[i] = maxf(top[i], a.level[i])
 		prev = a.level.duplicate()
-	check("nothing_jumps_in", worst < 0.08 and top[2] > 0.3, "largest step in 0.1 s: %.3f; highest %s" % [worst, top])
+	check("nothing_jumps_in", worst < 0.08 and top[0] > 0.3, "largest step in 0.1 s: %.3f; highest %s" % [worst, top])

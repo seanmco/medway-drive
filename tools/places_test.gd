@@ -261,7 +261,7 @@ func _tour(m: Node, pl: Node) -> void:
 	check("tour_places", kinds.size() >= 12, "%d kinds" % kinds.size())
 	check("tour_four_by_day", few.is_empty(), "too few: %s" % str(few))
 	check("tour_night_not_silent", small.is_empty(), str(small))
-	check("twelve_voices", most <= 12, "most at once %d" % most)
+	check("eight_voices", most <= 8, "most at once %d" % most)
 	check("never_twice_running", clash == 0, "%d" % clash)
 	if _opt("tour") != "":
 		var f := FileAccess.open(_opt("tour"), FileAccess.WRITE)
@@ -451,7 +451,7 @@ func _cost(m: Node, pl: Node) -> void:
 func _write_list(path: String) -> void:
 	var o := "# The sounds of places\n\nWritten by tools/places_test.gd from scripts/audio/place_table.gd: change the table, not this file.\n\n"
 	o += "Loudness is what the table adds to files levelled to -24 LUFS (loops) or -17 to -27 LUFS (single sounds); the mixer adds 9 dB to all. "
-	o += "\"Made\": S = synthesis, K = layered and altered Kenney CC0 recordings, SK = both. \"Listen first\" marks the doubtful ones.\n"
+	o += "\"Made\": S = synthesis, K = layered and altered Kenney CC0 recordings, SK = both, R = a real recording (CC0). \"Listen first\" marks the doubtful ones.\n"
 	var total := 0
 	var files := 0
 	for t in [["Loops all round", Table.BEDS], ["Loops that stand somewhere", Table.SPOTS], ["Single sounds", Table.SHOTS]]:
@@ -476,7 +476,7 @@ func _write_list(path: String) -> void:
 			if str(e.get("if", "")) == "event":
 				often = "when it happens"
 			o += "| %s | pl_%s%s | %s | %s | %+.0f dB | %s | %s | %s%s |\n" % [e.what, n, " (%d)" % e.n if e.has("n") else "", where,
-				"%s to %s" % [_clock(e.h[0]), _clock(e.h[1])] if e.has("h") else "always", e.db, often,
+				_hours(e), e.db, often,
 				"all round" if not e.has("d") else "%d to %d m" % [int(e.d[0]), int(e.d[1])], e.how, ", **listen first**" if e.get("doubt", false) else ""]
 	o += "\n## The car and steps\n\n| Sound | File | When | Loudness | Made |\n|---|---|---|---|---|\n"
 	for n in Table.DETAILS:
@@ -488,6 +488,15 @@ func _write_list(path: String) -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	f.store_string(o)
 	print("LIST %d sounds in %d files -> %s" % [total, files, path])
+
+
+func _hours(e: Dictionary) -> String:
+	if not e.has("h"):
+		return "always"
+	var o := PackedStringArray()
+	for h in (e.h if e.h[0] is Array else [e.h]):
+		o.append("%s to %s" % [_clock(h[0]), _clock(h[1])])
+	return ", ".join(o)
 
 
 func _clock(h: float) -> String:

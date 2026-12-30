@@ -224,6 +224,8 @@ var _spd := PackedFloat32Array()     # personal walking speed
 var _cur := PackedFloat32Array()     # speed this frame (for the figure)
 var _lat := PackedFloat32Array()
 var _latc := PackedFloat32Array()    # _lat as used now: eased to nothing where the pavement is not level across
+var _so := PackedVector2Array()      # where the walker was when the link began, off its line: gone by its end (a pavement only)
+var _hd := PackedVector2Array()      # the way really walked along the link
 var _lim := PackedFloat32Array()     # how far to the side the current link lets anybody walk
 var _k0 := PackedFloat32Array()      # where along the current link the road begins (walk_graph.gd adj_k0) ...
 var _k1 := PackedFloat32Array()      # ... and ends; 2, 2: no road
@@ -493,6 +495,8 @@ func _alloc() -> void:
 	_cur.resize(n)
 	_lat.resize(n)
 	_latc.resize(n)
+	_so.resize(n)
+	_hd.resize(n)
 	_lim.resize(n)
 	_k0.resize(n)
 	_k0.fill(2.0)
@@ -962,6 +966,9 @@ func _spawn_at(slot: int, n: int) -> int:
 	_dir[i] = Vector2.from_angle(_rng.randf() * TAU)
 	_pos[i] = g.pos[n]
 	_pick_next(i, n, -1, false)
+	_so[i] = Vector2.ZERO            # (placed, not walked here)
+	_hd[i] = _dir[i]
+	_len[i] = maxf(Vector2(_pb[i].x - _pa[i].x, _pb[i].z - _pa[i].z).length(), 0.05)
 	if _state[i] == S_WALK:
 		_t[i] = _rng.randf() * 0.9 * minf(_k0[i], 1.0)   # start part way along, on this side of any road
 	_off[i] = Vector2.ZERO
@@ -1052,7 +1059,7 @@ func _set_link(i: int, slot_a: int, a: int, slot_b: int, b: int, flag: int, k :=
 	if was.dot(_dir[i]) < -0.5:
 		_lat[i] = -_lat[i]        # the other way along: the same side of the pavement has the other sign
 		_latc[i] = -_latc[i]
-	_keep_place(i)
+	_from_here(i)
 
 
 ## A link at the rim of its square: the road over it may be one of the next square's.
@@ -1087,7 +1094,32 @@ func _shut_nodes(k: Vector2i, slot: int) -> void:
 						_shut[int(two[0]) << 20 | n] = true
 
 
+## On a pavement a walker goes from where they stand straight to the end of the link, on their own side: the length and the
+## way they face are those of that line, so no foot slides at a corner. Over a road they keep to the link's own line
+## (_keep_place), because the kerbs are measured along that.
+func _from_here(i: int) -> void:
+	var t := maxf(_t[i], 0.0)
+	if _flag[i] & WalkGraph.F_ROAD or t > 0.85:
+		_keep_place(i)
+		return
+	var side := Vector2(-_dir[i].y, _dir[i].x) * _latc[i]
+	var q := Vector2(_pos[i].x, _pos[i].z) - _off[i]
+	var at := _pa[i].lerp(_pb[i], t)
+	var so := (q - Vector2(at.x, at.z) - side) / (1.0 - t)
+	if so.length() > 6.0:
+		_keep_place(i)
+		return
+	_so[i] = so
+	var way := Vector2(_pb[i].x - _pa[i].x, _pb[i].z - _pa[i].z) - so
+	var l := way.length()
+	_len[i] = maxf(l, 0.05)
+	_hd[i] = way / l if l > 0.2 else _dir[i]
+
+
 func _keep_place(i: int) -> void:
+	_so[i] = Vector2.ZERO
+	_hd[i] = _dir[i]
+	_len[i] = maxf(Vector2(_pb[i].x - _pa[i].x, _pb[i].z - _pa[i].z).length(), 0.05)
 	var p := _pa[i].lerp(_pb[i], clampf(_t[i], 0.0, 1.0))
 	var d := _dir[i]
 	var o := Vector2(_pos[i].x - p.x + d.y * _latc[i], _pos[i].z - p.z - d.x * _latc[i])
@@ -1306,6 +1338,8 @@ func _move(i: int, dt: float) -> void:
 			_arrive(i)
 			if _state[i] == S_FREE:
 				return
+			if _state[i] == S_WALK and not _flag[i] & WalkGraph.F_ROAD:
+				_t[i] = minf(spd * dt / _len[i], 0.9)    # no standstill at the corner
 		p = _pa[i].lerp(_pb[i], minf(_t[i], 1.0))
 	else:
 		_cur[i] = 0.0
@@ -1334,11 +1368,13 @@ func _move(i: int, dt: float) -> void:
 	elif l != _latc[i]:
 		l = move_toward(_latc[i], l, SIDE_EASE * dt)
 		_latc[i] = l
-	p.x += -d.y * l + o.x
-	p.z += d.x * l + o.y
+	var so := _so[i] * (1.0 - clampf(_t[i], 0.0, 1.0))
+	p.x += -d.y * l + o.x + so.x
+	p.z += d.x * l + o.y + so.y
 	_pos[i] = p
 	if st == S_WALK or st == S_CROSS or st == S_WAIT:
-		_yaw[i] = lerp_angle(_yaw[i], atan2(-d.x, -d.y), minf(1.0, dt * 7.0))
+		var hd := _hd[i] if st != S_WAIT else d
+		_yaw[i] = lerp_angle(_yaw[i], atan2(-hd.x, -hd.y), minf(1.0, dt * 7.0))
 
 
 # ---------- thinking (5 times a second each) ----------
@@ -1956,6 +1992,7 @@ func _turn_round(i: int) -> void:
 		var k := _k0[i]
 		_k0[i] = 1.0 - _k1[i]
 		_k1[i] = 1.0 - k
+	_from_here(i)
 	_state[i] = S_WALK
 
 

@@ -6,7 +6,7 @@ Version 2.2.0 rebuilds Rochester High Street from the bridge to College Yard and
 
 [Download Medway Drive for Windows](https://github.com/seanmco/medway-drive/releases/latest/download/MedwayDrive.exe) or [browse releases](https://github.com/seanmco/medway-drive/releases).
 
-Explore Rochester, Strood, Chatham, Gillingham, Rainham, Walderslade, Hoo and Grain. Choose a car and starting town, then open the map and search for a street, shop or landmark. Try searching for Robson.
+Explore Rochester, Strood, Chatham, Gillingham, Rainham, Walderslade, Hoo and Grain. Choose a car and starting town, then open the map and search for a street, shop or landmark. Try searching for Robson, or for GFC (Gillingham Fried Chicken), the chicken shop he waits outside.
 
 ## Controls
 

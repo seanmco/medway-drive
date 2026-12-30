@@ -8,9 +8,15 @@ const WALKS := [
 	["Victoria Bridge", [[1340.0, 37.4, 376.0], [1344.1, 37.3, 377.2], [1345.6, 37.7, 379.3], [1346.7, 37.8, 381.4], [1350.0, 38.0, 387.2], [1354.1, 38.4, 394.2]]],
 	["Miller Way", [[-1546.5, 22.4, -2068.6], [-1547.9, 22.6, -2070.2], [-1550.0, 23.0, -2070.6], [-1553.7, 23.0, -2067.1]]],      # (a car stands parked east of here)
 	["lawn by Maidstone Road", [[-1927.0, 32.0, 1088.0], [-1930.0, 32.3, 1094.0], [-1931.2, 32.7, 1100.0], [-1930.9, 33.0, 1108.0]]],
+	# the three ways through under the fronts of Rochester High Street (blind recesses until 2.5.0)
+	["Eastgate Court", [[-1628.0, 5.6, 358.5], [-1631.3, 5.3, 359.4], [-1634.3, 5.3, 361.2], [-1638.5, 5.4, 364.0], [-1642.7, 5.4, 366.7], [-1649.4, 5.8, 370.5]]],
+	["Bourne Court", [[-1351.0, 5.3, 599.5], [-1349.6, 5.3, 597.3], [-1348.3, 5.3, 595.6], [-1345.6, 5.3, 592.1], [-1343.0, 5.2, 588.6], [-1339.0, 5.1, 583.2], [-1335.0, 4.9, 577.8]]],
+	["Lyon Court", [[-1399.3, 5.1, 564.3], [-1398.0, 5.1, 562.3], [-1395.3, 5.1, 558.1], [-1394.0, 5.1, 556.0], [-1391.6, 5.1, 552.6], [-1389.2, 5.2, 549.3], [-1388.2, 5.2, 547.9], [-1384.2, 5.2, 542.8]]],
 ]
 const DRIVES := [
-	["verge at The Brook", [[-97.0, 4.8, 845.0], [-104.0, 4.6, 843.0], [-112.0, 4.4, 848.0], [-119.0, 4.4, 852.0]]],
+	# (over the path beside the road, once 0.6 to 0.9 m too high: it ran further south until the blue yard wall came to stand there. This is the
+	# open end of that wall, and the way out for a car behind it. With the old heights of the path the car stops at (-121.9, 823.1).)
+	["verge at The Brook", [[-109.5, 4.9, 829.0], [-115.0, 4.8, 826.6], [-120.2, 4.8, 824.0], [-125.0, 4.7, 821.4], [-132.5, 4.4, 818.0]]],
 	["lane by Maidstone Road", [[-1927.0, 32.0, 1088.0], [-1930.0, 32.3, 1094.0], [-1931.2, 32.7, 1100.0], [-1930.9, 33.0, 1108.0]]],
 	["beside the footbridge", [[13526.0, 12.5, 4300.0], [13526.0, 12.5, 4328.0]]],
 ]
@@ -42,6 +48,7 @@ func _go(p: Vector3) -> void:
 		var t0 := Time.get_ticks_msec()
 		while g.waiting_spawn and Time.get_ticks_msec() - t0 < 200000: await process_frame
 		for i in 40: await process_frame
+	await g._await_models()      # (they are solid too: without them every way through a building is open)
 	g.traffic.max_cars = 0
 	g.traffic.clear()
 

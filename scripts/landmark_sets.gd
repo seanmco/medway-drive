@@ -11,7 +11,8 @@ static func skipped(p0: Vector2) -> bool:
 	_lock.lock()
 	if _near.is_empty():
 		var near := {}
-		for list in [LmRochester.SKIP, LmRochA.SKIP, LmRochB.SKIP, LmRochC.SKIP, LmChatham.SKIP, LmMaritime.SKIP, LmGillingham.SKIP, LmStrood.SKIP, LmRainham.SKIP, LmBridges.SKIP, LmSvHooFronts.SKIP, LmSvBlueBoar.SKIP]:
+		for list in [LmSvCanterburyStreet.SKIP, LmSvCanterburyMid.SKIP, LmSvCanterburyTop.SKIP, LmRochester.SKIP, LmRochA.SKIP, LmRochB.SKIP, LmRochC.SKIP, LmSvRochWest.SKIP, LmSvRochWest2.SKIP, LmSvRochEast.SKIP, LmSvRochEast2.SKIP, LmSvBanks.SKIP, LmSvBanks2.SKIP,
+			LmChatham.SKIP, LmSvChathamFront.SKIP, LmSvChathamBrook.SKIP, LmMaritime.SKIP, LmGillingham.SKIP, LmStrood.SKIP, LmSvTunnelWest.SKIP, LmRainham.SKIP, LmBridges.SKIP, LmSvHooFronts.SKIP, LmSvBlueBoar.SKIP, LmSvGrainVillage.SKIP, LmSvGrainHomes.SKIP, LmSvGrainCoast.SKIP, LmSvGrainWorks.SKIP]:
 			for q: Vector2 in list:
 				for x in range(floori((q.x - 1.6) / 4.0), floori((q.x + 1.6) / 4.0) + 1):
 					for z in range(floori((q.y - 1.6) / 4.0), floori((q.y + 1.6) / 4.0) + 1):
@@ -30,15 +31,39 @@ static func factories(key: String) -> Array:
 	var out: Array = []
 	out.append_array(LmRochester.factories(key))
 	out.append_array(LmRochA.factories(key))
-	out.append_array(LmRochB.factories(key))
-	out.append_array(LmRochC.factories(key))
 	out.append_array(LmRochD.factories(key))
+	out.append_array(LmSvRochWest.factories(key))
+	out.append_array(LmSvRochWest2.factories(key))
+	out.append_array(LmSvRochEast.factories(key))
+	out.append_array(LmSvRochEast2.factories(key))
+	out.append_array(LmSvBanks.factories(key))
+	out.append_array(LmSvBanks2.factories(key))
 	out.append_array(LmChatham.factories(key))
+	out.append_array(LmSvChathamFront.factories(key))
+	out.append_array(LmSvChathamBrook.factories(key))
 	out.append_array(LmMaritime.factories(key))
 	out.append_array(LmGillingham.factories(key))
 	out.append_array(LmStrood.factories(key))
+	out.append_array(LmSvTunnelWest.factories(key))
 	out.append_array(LmRainham.factories(key))
+	out.append_array(LmSvCanterburyStreet.factories(key))
+	out.append_array(LmSvCanterburyMid.factories(key))
+	out.append_array(LmSvCanterburyTop.factories(key))
 	out.append_array(LmSvHooKnights.factories(key))
 	out.append_array(LmSvHooFronts.factories(key))
 	out.append_array(LmSvBlueBoar.factories(key))
+	out.append_array(LmSvGrainVillage.factories(key))
+	out.append_array(LmSvGrainHomes.factories(key))
+	out.append_array(LmSvGrainCoast.factories(key))
+	out.append_array(LmSvGrainWorks.factories(key))
 	return out
+
+
+## Lanterns on the fronts and in the yards of the High Street, Rochester Bridge to Chatham, in the shape of tile_builder's heads.
+static func lamp_heads(key: String) -> Array:
+	return LmRochC.lamp_heads(key) \
+		+ LmSvRochWest2.lamp_heads(key) \
+		+ LmSvRochEast.lamp_heads(key) \
+		+ LmSvRochEast2.lamp_heads(key) \
+		+ LmSvBanks.lamp_heads(key) \
+		+ LmSvBanks2.lamp_heads(key)

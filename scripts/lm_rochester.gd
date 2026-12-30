@@ -7,25 +7,25 @@ class_name LmRochester
 ## First point of each mapped building footprint that a model here replaces (the generic building is left out).
 const SKIP: Array[Vector2] = [
 	Vector2(-1617.7, 54.7),     # Rochester station
-	Vector2(-1833.0, 41.6),     # College Gate (Chertsey's Gate): drawn by lm_roch_c.gd
+	Vector2(-1833.0, 41.6),     # College Gate (Chertsey's Gate): drawn by lm_sv_roch_west2.gd
 	Vector2(-1861.8, 61.4),     # St Nicholas
 	Vector2(-2103.6, 554.5),    # St Margaret's
 	Vector2(-2258.5, 933.4),    # Fort Clarence
 	Vector2(-2988.3, 1797.9),   # St Matthew's, Borstal
 	Vector2(-1656.8, 302.7),    # Eastgate House
-	Vector2(-1659.5, 295.5),    # Charles Dickens' Chalet
+	Vector2(-1659.5, 295.5),    # Charles Dickens' Chalet: drawn by lm_sv_roch_east2.gd
 	Vector2(-1778.9, 398.0),    # Restoration House
-	Vector2(-1870.1, -92.5),    # Rochester Guildhall (Guildhall Museum): drawn by lm_roch_a.gd
+	Vector2(-1870.1, -92.5),    # Rochester Guildhall (Guildhall Museum): drawn by lm_sv_roch_west.gd
 	Vector2(-1832.8, -4.4),     # Corn Exchange (Ole Rochester outline)
 	Vector2(-1817.4, -20.6),    # Corn Exchange (narrow neighbour outline)
-	Vector2(-1744.5, 134.7),    # Six Poor Travellers' House
+	Vector2(-1744.5, 134.7),    # Six Poor Travellers' House: drawn by lm_sv_roch_east.gd
 	# village churches drawn with the Blender parish_church model (docs/ASSETS_ROCHESTER.md)
 	Vector2(-235.6, -7225.1),   # St James's, Cooling
 	Vector2(-5733.9, 4590.3),   # St John the Baptist, Halling
 	Vector2(-6987.4, -2552.9),  # Shorne parish church
 	Vector2(-7640.4, -4045.3),  # St Mary the Virgin
 	Vector2(7602.8, 4658.0),    # St Michael and All Angels
-	# Old High Street dip, Star Hill to Chatham: Blender models hs_*.glb (tools/blender/hs_models.py)
+	# St Margaret's Banks: drawn by lm_sv_banks.gd
 	Vector2(-1307.5, 671.6),    # The Nags Head, 292 High Street (scenery only)
 	Vector2(-1338.6, 636.2),    # warehouse range above the retaining wall: five mapped outlines
 	Vector2(-1333.3, 629.7),
@@ -34,32 +34,6 @@ const SKIP: Array[Vector2] = [
 	Vector2(-1316.6, 643.0),    # painted-sign corner building opposite the pub
 	Vector2(-1282.7, 646.6),    # Leech Court flats
 ]
-
-## Old High Street dip models: game origin of each glb (built in absolute heights, placed at y 0, no rotation),
-## the mapped outline its wall collision follows, and the collision's bottom and top.
-const HS_MODELS := [
-	["hs_retaining_wall.glb", "High Street retaining wall", -1330.0, 620.0, 0.2, 7.8,
-		[-1353.66, 602.87, -1350.56, 605.11, -1347.76, 607.97, -1344.90, 610.86, -1342.04, 613.66, -1338.34, 616.74,
-		 -1334.61, 619.41, -1330.87, 622.07, -1327.05, 624.75, -1323.31, 627.31, -1319.57, 629.97, -1316.37, 632.44,
-		 -1315.59, 633.09, -1316.01, 633.59, -1319.02, 631.17, -1322.75, 628.50, -1326.47, 625.93, -1330.32, 623.27,
-		 -1334.05, 620.60, -1337.78, 617.94, -1341.78, 614.83, -1344.64, 612.03, -1347.53, 609.14, -1350.33, 606.28,
-		 -1353.17, 604.04, -1354.04, 603.39]],
-	["hs_warehouse.glb", "High Street warehouse range", -1329.0, 637.0, 4.6, 16.9,
-		[-1337.3, 626.4, -1316.6, 643.0, -1321.4, 649.6, -1342.8, 632.8]],
-	["hs_instruments.glb", "Instruments sign building", -1316.8, 647.8, 3.1, 15.0,
-		[-1316.6, 643.0, -1316.4, 642.5, -1311.9, 646.3, -1312.9, 647.6, -1317.2, 653.1, -1321.7, 650.0, -1321.4, 649.6]],
-	["hs_nags_head.glb", "The Nags Head", -1299.5, 665.0, 3.3, 13.5,
-		[-1307.5, 671.6, -1302.2, 663.3, -1300.4, 660.6, -1296.9, 655.2, -1291.1, 659.0, -1294.3, 664.6, -1295.4, 666.5,
-		 -1295.7, 667.2, -1298.5, 677.6, -1302.1, 675.0, -1300.5, 671.0, -1302.4, 670.0, -1304.8, 673.6]],
-	["hs_flats.glb", "Leech Court flats", -1290.0, 630.0, 2.0, 15.25,
-		[-1282.7, 646.6, -1284.3, 645.4, -1288.2, 642.5, -1299.8, 633.6, -1307.9, 627.8, -1305.8, 624.9, -1304.9, 623.9,
-		 -1303.4, 621.6, -1295.3, 627.4, -1289.3, 631.6, -1283.2, 623.0, -1293.1, 608.4, -1288.3, 607.1, -1279.4, 618.2,
-		 -1270.1, 629.9, -1272.0, 632.4, -1280.4, 643.7]],
-]
-
-## These five were built for a street 2 to 4 m too low; each stands this much higher than its glb was made.
-## (scripts/lm_sv_banks.gd replaces all five: with it HS_MODELS is empty and this is unused.)
-const HS_LIFT := {"hs_retaining_wall.glb": 0.0, "hs_warehouse.glb": 1.9, "hs_instruments.glb": 3.0, "hs_nags_head.glb": 2.5, "hs_flats.glb": 3.6}
 
 ## The railway bridge over the High Street at St Margaret's Banks: glb origin, and its six riveted columns at the
 ## kerb edges (x, z, ground), 3.6 m either side of the road's centre line, so both lanes stay clear.
@@ -97,22 +71,15 @@ static func factories(key: String) -> Array:
 				15.85))
 		"-2_0":
 			out.append(func(): return _station())
-			out.append(func(): return LmChatham._blender("six_poor_travellers.glb", "Six Poor Travellers House", -1754.8, 6.2, 146.8,
-				[-1744.5, 134.7, -1742.2, 139.0, -1743.0, 139.9, -1740.8, 142.6, -1744.3, 145.0,
-				 -1752.3, 150.6, -1757.3, 143.0, -1756.8, 142.7], 15.3))
 			out.append(func(): return _st_nicholas())
 			out.append(func(): return LmChatham._blender("restoration_house.glb", "Restoration House", -1777.11, 10.7, 414.44,
 				[-1778.9, 398.0, -1762.4, 406.7, -1775.3, 430.9, -1790.1, 423.1, -1787.4, 418.0, -1784.7, 419.4,
 				 -1783.2, 416.6, -1780.5, 418.0, -1779.8, 416.7, -1777.5, 417.9, -1776.3, 415.8, -1778.4, 414.7,
 				 -1776.4, 410.9, -1774.0, 412.2, -1773.1, 410.5, -1775.4, 409.3, -1774.4, 407.3, -1781.8, 403.4],
 				24.7))
-			out.append(func(): return _golden_lion())
 			out.append(func(): return _baptist_church())
 			out.append(func(): return _ye_arrow())
 			out.append(func(): return _travelodge())
-			out.append(func(): return _dickens_chalet())
-			for hm: Array in HS_MODELS:
-				out.append(func(): return LmChatham._blender(hm[0], hm[1], hm[2], HS_LIFT[hm[0]], hm[3], hm[6], hm[5] + HS_LIFT[hm[0]], hm[4]))
 			out.append(func(): return _hs_bridge())
 			out.append(func(): return _castle_curtain())
 		"-3_0":
@@ -459,34 +426,6 @@ static func _register_office() -> Node3D:
 ## St Nicholas, the parish church beside the cathedral: the Blender model (docs/gemini/landmarks/st_nicholas_rochester.md).
 static func _st_nicholas() -> Node3D:
 	return LmChatham._blender("st_nicholas_rochester.glb", "St Nicholas Church", -1844.37, 7.2, 65.92, [-1861.8, 61.4, -1845.9, 47.9, -1838.9, 56.3, -1831.4, 65.5, -1834.1, 67.7, -1831.2, 70.8, -1829.7, 72.6, -1840.3, 81.8, -1844.7, 76.9, -1847.0, 79.0], 19.0)
-
-
-## The Golden Lion: cream ground floor under a black fascia with gilt lettering, red brick above,
-## and a hanging sign.
-static func _golden_lion() -> Node3D:
-	var k := _front(Vector2(-1607.1, 387.1), Vector2(-1611.8, 379.8), Vector2(-1613.9, 385.1), 4.7)
-	var L := 8.7
-	var top := 9.0
-	k.box(0, -0.4, 0.05, L, 3.9, 0.5, "rx_cream", false)
-	k.box(0, 3.5, 0.05, L, top - 3.5, 0.5, "rx_rbrick", false)
-	k.box(0, 2.75, 0.12, L + 0.1, 0.75, 0.6, "rx_black", false)
-	k.box(0, top - 0.15, 0.15, L + 0.2, 0.3, 0.7, "portland", false)
-	for j in 13:
-		if j != 3 and j != 10:
-			k.box((j - 6.0) * 0.5, 2.95, 0.44, 0.34, 0.36, 0.04, "rx_gold", false)
-	for u: float in [-2.9, 0.0, 2.9]:
-		k.box(u, 0.3, 0.32, 2.3, 2.3, 0.08, "rx_black", false)
-		k.box(u, 0.5, 0.36, 2.0, 1.9, 0.06, "glass", false)
-	for s: float in [-1.0, 1.0]:
-		k.box(s * (L * 0.5 - 0.2), -0.4, 0.34, 0.4, 3.2, 0.12, "rx_black", false)
-	for i in 4:
-		var u := (i - 1.5) * 2.05
-		_win(k, u, 4.2, 0.3, 1.1, 1.8, "rx_paint")
-		_win(k, u, 6.8, 0.3, 1.1, 1.6, "rx_paint")
-	k.box(-3.7, 5.95, 0.95, 0.08, 0.08, 1.3, "rx_black", false)           # hanging sign
-	k.box(-3.7, 4.8, 1.1, 0.1, 1.1, 0.85, "rx_black", false)
-	k.box(-3.7, 5.05, 1.1, 0.14, 0.6, 0.5, "rx_gold", false)
-	return Landmarks._batch(k, "The Golden Lion")
 
 
 ## Rochester Baptist Church, Crow Lane: red-brick gabled front banded in stone, a large traceried
@@ -1234,39 +1173,12 @@ static func _bar_v(k: Landmarks.Kit, u: float, v0: float, h0: float, v1: float, 
 ## Eastgate House (1590-91), High Street: the Blender model on its mapped outline (docs/gemini/landmarks/eastgate_house.md),
 ## including the garden railings and gate. Called from Landmarks.eastgate().
 static func eastgate_house() -> Node3D:
-	return LmChatham._blender("eastgate_house.glb", "Eastgate House", -1656.83, 5.35, 310.94,
+	return LmRochA.blender("se2_eastgate_house.glb", "Eastgate House", -1656.83, 5.35, 310.94,
 		[-1656.8, 302.7, -1658.8, 303.9, -1660.2, 304.7, -1653.5, 317.1, -1653.2, 317.0, -1652.2, 316.5,
 		 -1650.8, 316.7, -1649.4, 315.9, -1649.1, 314.9, -1648.2, 314.5, -1647.4, 314.8, -1645.8, 314.0,
 		 -1645.8, 313.3, -1644.9, 312.8, -1644.3, 314.1, -1641.7, 312.9, -1642.4, 311.6, -1640.7, 310.7,
 		 -1639.6, 311.2, -1638.1, 310.5, -1637.9, 309.2, -1636.0, 308.4, -1640.3, 299.3, -1645.0, 301.5,
 		 -1647.0, 297.7], 16.85)
-
-
-## Charles Dickens' Swiss chalet in the garden behind Eastgate House: two storeys of ochre boards,
-## pale blue shutters, a white fretted balcony round the upper floor and deep white bargeboards under
-## a shallow roof. +u is the gable front.
-static func _dickens_chalet() -> Node3D:
-	var k := _kit(Vector2(-1654.5, 296.25), Vector2(0.892, -0.452), 5.9)
-	var L := 8.1
-	var W := 5.7
-	var H := 5.3
-	k.box(0, -0.4, 0, L, H + 0.4, W, "rx_chalet")
-	k.roof(0, H, 0, L + 2.0, 1.5, W + 2.2, "slate")
-	k.roof(L * 0.5 - 0.05, H, 0, 0.12, 1.3, W - 0.2, "rx_chalet")
-	k.box(L * 0.5 + 0.5, 2.6, 0, 1.0, 0.12, W + 1.6, "rx_paint", false)          # balcony
-	k.box(0, 2.6, W * 0.5 + 0.4, L, 0.12, 0.8, "rx_paint", false)
-	k.box(L * 0.5 + 0.97, 2.72, 0, 0.06, 0.85, W + 1.6, "rx_paint", false)
-	k.box(0.5, 2.72, W * 0.5 + 0.77, L + 1.0, 0.85, 0.06, "rx_paint", false)
-	for e: float in [-1.0, 1.0]:
-		_bar_v(k, L * 0.5 + 1.0, e * (W * 0.5 + 1.1), H - 0.05, 0.0, H + 1.5, 0.3, 0.08, "rx_paint")
-		k.box(L * 0.5 + 0.03, 0.2, e * 1.5, 0.08, 2.0, 0.9, "rx_shutter", false)
-		k.box(L * 0.5 + 0.03, 3.0, e * 1.9, 0.08, 1.7, 0.8, "rx_shutter", false)
-		k.box(L * 0.5 + 0.9, -0.4, e * (W * 0.5 + 0.7), 0.14, 3.0, 0.14, "rx_chalet", false)
-	k.box(L * 0.5 + 0.03, 3.0, 0, 0.08, 1.9, 1.3, "rx_shutter", false)
-	k.box(L * 0.5 + 0.03, 0.2, 0, 0.08, 2.1, 1.1, "rx_shutter", false)
-	for i in 3:
-		k.box((i - 1) * 2.4, 3.1, W * 0.5 + 0.03, 0.8, 1.5, 0.08, "rx_shutter", false)
-	return Landmarks._batch(k, "Charles Dickens Chalet")
 
 
 ## Village churches with no hand-made landmark, drawn with the Blender parish_church model (34.84 m long, west
@@ -1306,6 +1218,7 @@ static func _parish_church(ch: Array) -> Node3D:
 ## generated decks of the two tracks): collision only round its six kerb-edge columns.
 static func _hs_bridge() -> Node3D:
 	var root: Node3D = LmChatham._blender("hs_rail_bridge.glb", "High Street railway bridge", HS_BRIDGE.x, 0.0, HS_BRIDGE.y, [], 0.0)
+	LmSvBanks.weather_bridge(root)
 	var body := StaticBody3D.new()
 	for c: Vector3 in HS_BRIDGE_COLS:
 		var cs := CollisionShape3D.new()

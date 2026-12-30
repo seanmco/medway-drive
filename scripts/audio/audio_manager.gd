@@ -5,7 +5,7 @@ extends Node
 ##                                     skids, wind, collisions, horn, indicators, outboard and water slap
 ##   TrafficAudio  (traffic_audio.gd)  traffic engines (MAX_VOICES 8, CULL_DIST 70 m), sirens with doppler,
 ##                                     police radio chatter while wanted
-##   Ambience      (ambience.gd)       traffic hum, birds, gulls, pub chatter, trains on bridges, marsh wind
+##   Ambience      (ambience.gd)       traffic hum, marsh wind (birds, gulls, pubs, trains: places.gd)
 ##   Radio         (radio.gd)          three invented stations of original procedural music, in vehicles only
 ## plus on-foot sound (footsteps by surface, breathing when sprinting, punches, falls, gunshots) and the interface
 ## (menu clicks, phone ring and text ping, mission passed / failed and busted stings).
@@ -697,7 +697,7 @@ func tick(dt: float, lis: Vector3) -> void:
 	vehicle_audio.update(dt)
 	traffic_audio.update(dt, lis, listener_v)
 	ambience.update(dt, lis)
-	place_sounds.update(dt, lis)      # after ambience: it sets the old beds back to fit
+	place_sounds.update(dt, lis)      # after ambience: it sets its loops back to fit
 	details.update(dt)
 	radio.update(dt)
 	# breathing fades in and out

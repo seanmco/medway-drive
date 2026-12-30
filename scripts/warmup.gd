@@ -43,11 +43,11 @@ const MODEL_DIR := "res://assets/models"
 const MAT_SCRIPTS := ["res://scripts/landmarks.gd", "res://scripts/lm_bridges.gd", "res://scripts/lm_chatham.gd",
 	"res://scripts/lm_gillingham.gd", "res://scripts/lm_maritime.gd", "res://scripts/lm_rainham.gd",
 	"res://scripts/lm_rochester.gd", "res://scripts/lm_strood.gd", "res://scripts/house_kit.gd",
-	"res://scripts/missions.gd", "res://scripts/ragdoll.gd", "res://scripts/figure.gd", "res://scripts/car_model.gd"]
+	"res://scripts/missions.gd", "res://scripts/ragdoll.gd", "res://scripts/figure.gd", "res://scripts/car_model.gd", "res://scripts/lm_sv_grain_coast.gd"]
 const MAT_TABLES := ["_mats", "_tex_mats", "_surf_mats", "_patrol_mats", "_tints"]
 ## Functions that fill those tables (no arguments; each guards itself against running twice).
 const MAT_FILLERS := {"res://scripts/lm_bridges.gd": "_materials", "res://scripts/lm_rochester.gd": "_materials",
-	"res://scripts/lm_maritime.gd": "_materials", "res://scripts/lm_rainham.gd": "_mats"}
+	"res://scripts/lm_maritime.gd": "_materials", "res://scripts/lm_rainham.gd": "_mats", "res://scripts/lm_sv_grain_coast.gd": "_materials"}
 
 ## The StandardMaterial3D settings (besides its feature and flag switches) that change the generated shader.
 const BASE_PROPS := ["shading_mode", "diffuse_mode", "specular_mode", "transparency", "blend_mode", "cull_mode",

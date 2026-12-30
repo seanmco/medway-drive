@@ -1,12 +1,8 @@
 class_name LmRochA
-## Rochester, west end of the High Street and Corporation Street (part A): the Royal Crown and the buff block behind
-## it on the Esplanade, the orange brick corner pub at the mouth of the High Street, the Guildhall with its mansard
-## wing and clock tower, and the railway's cream and green girders and brown brick wall beside Corporation Street.
-## Models: tools/blender/lm_roch_a.py and tools/blender/lm_rochester_guildhall.py. One entry per map tile: factories().
-##
-## Replaces: LmRochester._royal_crown() and LmRochester's "rochester_guildhall.glb" entry (this one adds the tower's
-## collision and the materials), and the dressing LmBridges draws on the two viaduct records of tile "-2_-1" that
-## start at (-1678.2, -34.9) and (-1939.1, -209.6): their leading style 3 becomes 11, which draws nothing.
+## What all the scripts of the High Street from Rochester Bridge to Chatham share: the one material of their models
+## (scripts/roch_look.gd), near and far versions, collision helpers. And, on the ground at the bridge end, the railway's cream
+## and green girders over Corporation Street (tools/blender/lm_roch_a.py). The dressing LmBridges drew on the two viaduct
+## records of tile "-2_-1" that start at (-1678.2, -34.9) and (-1939.1, -209.6) is replaced by that: their style is 11.
 
 ## First point of each mapped footprint that a model here replaces (add this list to LandmarkSets.skipped).
 const SKIP: Array[Vector2] = [
@@ -27,22 +23,9 @@ const COLUMNS: Array[Vector2] = [Vector2(-1941.16, -202.25), Vector2(-1935.81, -
 const Look = preload("res://scripts/roch_look.gd")
 
 
-## Brick photos with their pale mortar toned down (tools/make-soft-brick.ps1): the same average colour and the same relief
-## map, about half the contrast. Used by all the Rochester High Street scripts.
-const SOFT := ["Bricks097", "brick_bridge_gemini", "stock_brick_gemini"]
 
 
-## `m`, a brick material of its own (not one of Landmarks' shared ones), with the softer photo and a gentler relief.
-static func soft_brick(m: StandardMaterial3D, id: String) -> StandardMaterial3D:
-	if id in SOFT:
-		m.albedo_texture = Landmarks._tex("res://assets/tex/%s_soft/col.jpg" % id)
-		m.normal_scale = 0.3
-	else:
-		m.normal_scale = 0.4
-	return m
-
-
-static var _plain: ShaderMaterial      # Look's "roch": everything without a photo
+static var _plain: ShaderMaterial      # Look's "roch": every surface of a model but its see-through glass
 
 
 ## The surfaces of scripts/roch_look.gd, under Landmarks' names, for LmChatham._blender().
@@ -51,20 +34,23 @@ static func _materials() -> void:
 		return
 	var sh := Shader.new()
 	sh.code = Look.SHADER
-	_plain = ShaderMaterial.new()
-	_plain.shader = sh
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("photos", load(Look.ARRAY + "col.jpg"))
+	m.set_shader_parameter("reliefs", load(Look.ARRAY + "nrm.jpg"))
+	var st: Array[Vector4] = []
+	for row: Array in Look.STYLES:
+		st.append(Vector4(row[0], row[1], row[2], row[3]))
+	m.set_shader_parameter("styles", st)
+	var cl := StandardMaterial3D.new()                # shop window glass
+	cl.albedo_color = Color(0.5, 0.58, 0.62, 0.16)
+	cl.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cl.roughness = 0.08
+	cl.metallic_specular = 0.7
+	Landmarks._mats["rc_clear"] = cl
 	Landmarks._mats["roch"] = StandardMaterial3D.new()             # stands in for _plain, which is no StandardMaterial3D: see dress()
 	Landmarks._mats["roch_shadow"] = StandardMaterial3D.new()
-	for key: String in Look.PHOTOS:
-		var p: Array = Look.PHOTOS[key]
-		# the colour goes in afterwards: Landmarks.pbr() keeps its materials by a colour that stops at 1
-		var m := Landmarks.pbr(p[0], p[1], Color.WHITE).duplicate() as StandardMaterial3D
-		if p[3] == "mean" or p[0] in SOFT:
-			soft_brick(m, p[0])
-		m.albedo_color = Look.base(key).linear_to_srgb()
-		m.vertex_color_use_as_albedo = true
-		m.vertex_color_is_srgb = true
-		Landmarks._mats[key] = m
+	_plain = m
 
 
 ## LmChatham._blender() for a model imported with tools/roch_slim_import.gd.
@@ -125,42 +111,50 @@ static func _far(n: Node3D, file: String, at: Vector3) -> void:
 	inst.free()
 
 
-## Models to add for one map tile ("i_j"); empty for every tile but "-2_-1".
+## Models to add for one map tile ("i_j"). The buildings of this part are drawn by lm_sv_roch_west.gd now.
 static func factories(key: String) -> Array:
-	if key != "-2_-1":
-		return []
-	_materials()
-	return [
-		func(): return _model("ra_royal_crown.glb", "The Royal Crown", -1948.0, 7.6, -143.0,
-			[-1937.3, -141.6, -1945.6, -152.0, -1946.9, -152.9, -1948.4, -153.2, -1950.5, -152.5, -1958.6, -145.7,
-			 -1952.9, -138.8, -1946.8, -132.7], 16.0, 6.0),
-		func(): return _model("ra_crown_rear.glb", "Esplanade block", -1955.0, 7.2, -136.0,
-			[-1958.6, -145.7, -1965.4, -138.9, -1954.15, -126.35, -1948.3, -134.2, -1952.9, -138.8], 18.0, 5.5),
-		func(): return _model("ra_corner_pub.glb", "Corner pub", -1898.0, 7.1, -126.0,
-			[-1890.1, -128.5, -1904.6, -134.6, -1908.2, -130.4, -1900.9, -117.8, -1888.5, -125.4], 14.0, 5.5),
-		func(): return _guildhall(),
-		func(): return _rail_girder(),
-		func(): return _rail_wall(),
-	]
+	return [_rail_girder] if key == "-2_-1" else []
 
 
-static func _guildhall() -> Node3D:
-	var n := _model("rochester_guildhall.glb", "Rochester Guildhall", -1880.0, 6.8, -100.0,
-		[-1870.1, -92.5, -1868.0, -88.8, -1882.1, -81.9, -1884.0, -85.2, -1879.6, -87.8, -1874.84, -90.56, -1882.34, -103.46, -1887.1, -100.7,
-		 -1890.5, -99.1, -1893.7, -104.6, -1871.9, -117.8, -1868.3, -112.6, -1871.7, -110.4, -1870.0, -108.2,
-		 -1868.1, -109.4, -1859.3, -95.1, -1860.5, -94.4, -1862.2, -97.2], 19.6)
-	# the arcade behind the white columns is open: its floor, and the columns
-	var mid := Vector2(-1883.35, -94.25)
-	var ax := Vector2(0.50262, 0.86451)               # along the front, towards the house on the right
-	var ay := Vector2(0.86451, -0.50262)              # into the building
-	var c := mid + ay * 2.75
-	_solid(n, Vector3(c.x, 8.17, c.y), Vector3(14.9, 0.3, 5.5), atan2(-ax.y, ax.x))
-	for row: Array in [[0.45, [-6.95, -4.0, -1.05, 1.05, 4.0, 6.95], [0.56, 1.16, 1.16, 1.16, 1.16, 0.56]], [3.1, [-4.0, -1.05, 1.05, 4.0], [0.5, 0.5, 0.5, 0.5]]]:
-		for i in (row[1] as Array).size():
-			var p := mid + ax * float(row[1][i]) + ay * float(row[0])
-			_solid(n, Vector3(p.x, 10.2, p.y), Vector3(row[2][i], 4.0, 0.56), atan2(-ax.y, ax.x))
-	_solid(n, Vector3(TOWER.x, 14.6, TOWER.y), Vector3(3.9, 18.0, 3.9), TOWER_YAW)      # the clock tower, at the wing's yard wall
-	return n
+## A group of buildings, <file>.glb near and the one surface of <file>_far.glb beyond `near_m`, both made round (at.x, at.y).
+static func pair(file: String, nm: String, at: Vector2, near_m: float, far_m: float) -> Node3D:
+	var root := Node3D.new()
+	root.name = nm
+	_near_far(root, [blender(file + ".glb", "near", at.x, 0.0, at.y, [], 0.0), blender(file + "_far.glb", "far", at.x, 0.0, at.y, [], 0.0)], near_m, far_m)
+	return root
+
+
+## A model whose far version is a part, named after it, of a file shared with its neighbours. Both are made round `at`.
+## `kept` holds that file until the last of the neighbours has been made, so that it is read once.
+static func pair_in(file: String, far_file: String, at: Vector3, near_m: float, far_m: float, kept := {}) -> Node3D:
+	if not kept.has(far_file):
+		kept[far_file] = load("res://assets/models/%s.glb" % far_file)
+	var root := Node3D.new()
+	root.name = file
+	var far := blender(far_file + ".glb", "far", at.x, at.y, at.z, [], 0.0)
+	for mi: MeshInstance3D in far.find_children("*", "MeshInstance3D", true, false):
+		if not String(mi.name).begins_with(file):
+			mi.free()
+	_near_far(root, [blender(file + ".glb", "near", at.x, at.y, at.z, [], 0.0), far], near_m, far_m)
+	return root
+
+
+## Near and far are switched by the distance to the middle of the same box, else neither is drawn for a few centimetres.
+static func _near_far(root: Node3D, two: Array, near_m: float, far_m: float) -> void:
+	var box := AABB()
+	var first := true
+	for n: Node3D in two:
+		root.add_child(n)
+		for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+			box = mi.mesh.get_aabb() if first else box.merge(mi.mesh.get_aabb())
+			first = false
+	for k in 2:
+		for mi: MeshInstance3D in (two[k] as Node3D).find_children("*", "MeshInstance3D", true, false):
+			mi.custom_aabb = box.grow(0.5)
+			mi.visibility_range_begin = near_m if k == 1 else 0.0
+			mi.visibility_range_end = far_m if k == 1 else near_m
+			mi.visibility_range_begin_margin = 0.0
+			mi.visibility_range_end_margin = 0.0
 
 
 ## The map's features as the walkers' lines should see them on this tile: the
@@ -173,9 +167,17 @@ static func walk_feats(feats: Array, key: String) -> Array:
 	for i in out.size():
 		var f: Dictionary = out[i]
 		var nm := str((f["t"] as Dictionary).get("name", ""))
-		if not (f["t"] as Dictionary).has("highway") or nm != "Eventide Park":
+		if not (f["t"] as Dictionary).has("highway") or nm not in ["Eventide Park", "Bull Lane"]:
 			continue
 		var p: Array = (f["p"] as Array).duplicate()
+		if nm == "Bull Lane":              # through the middle of the museum gate, not its pillar
+			for k in range(0, p.size() - 3, 2):
+				if Vector2(p[k], p[k + 1]).distance_to(Vector2(-18946, -1054)) < 2.0 and Vector2(p[k + 2], p[k + 3]).distance_to(Vector2(-18877, -1094)) < 2.0:
+					var h := f.duplicate()
+					h["p"] = p.slice(0, k + 2) + [-18949, -1069, -18925, -1081] + p.slice(k + 2)
+					out[i] = h
+					break
+			continue
 		if Vector2(p[0], p[1]).distance_to(Vector2(-17727, -1052)) < 3.0 and p.size() > 24:
 			p = p.slice(14)
 		else:
@@ -195,23 +197,7 @@ const TOWER_YAW := 0.527
 static func _rail_girder() -> Node3D:
 	var n := _model("ra_rail_girder.glb", "Rail girders", -1920.0, 0.0, -188.0, [], 0.0)
 	for c in COLUMNS:
-		_solid(n, Vector3(c.x, 6.2, c.y), Vector3(0.9, 6.0, 0.9))
-	return n
-
-
-static func _rail_wall() -> Node3D:
-	var n := _model("ra_rail_wall.glb", "Rail wall", -1840.0, 0.0, -135.0, [], 0.0)
-	var faces := PackedVector3Array()
-	for run: Array in WALL:
-		for i in range(0, run.size() - 3, 2):
-			var a := Vector3(run[i], 3.2, run[i + 1])
-			var b := Vector3(run[i + 2], 3.2, run[i + 3])
-			var up := Vector3(0, 9.0, 0)
-			faces.append_array([a, b, b + up, a, b + up, a + up])
-	var sh := ConcavePolygonShape3D.new()
-	sh.backface_collision = true
-	sh.set_faces(faces)
-	_body(n, sh, Transform3D.IDENTITY)
+		_solid(n, Vector3(c.x, 5.9, c.y), Vector3(0.9, 6.0, 0.9))
 	return n
 
 

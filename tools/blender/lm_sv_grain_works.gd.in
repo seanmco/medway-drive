@@ -1,0 +1,644 @@
+class_name LmSvGrainWorks
+## Isle of Grain outside the village: the gated crossing on the A228 / B2001, the port junction and the crossing on
+## the port road, the gas terminal gate, Power Station Road's fence, the quay cranes, and every works
+## building between them and the sea (gas terminal, port, Medway Power Station with its three stacks, Grain CHP, the
+## converter halls) on the mapped outlines and measured heights.
+## Written by tools/blender/lm_sv_grain_works.py from lm_sv_grain_works.gd.in: change those, not this file.
+##
+## Joining: SKIP into LandmarkSets.skipped, factories(key) into LandmarkSets.factories. lamp_heads(key) is optional
+## (tile_builder's `heads`, for the pooled night lights). The gas tanks stay with LmRainham; two round outlines that
+## had no model (a fifth big tank and a small one) are drawn here with LmRainham._tank so all of them match.
+
+## First point of each mapped footprint that a model here replaces.
+const SKIP: Array[Vector2] = [
+@SKIP@
+]
+
+## Tile -> [model, origin x, origin z, drawn out to (m)]. Each has a _far version.
+const MODELS := {
+@MODELS@
+}
+
+## Walls for collision: tile -> [bottom, top, x, z, x, z ...], open runs, with gaps where a road goes through.
+const RINGS := {
+@RINGS@
+}
+
+## Hedges and trees beside the road: tile -> bush (0), poplar (1) or thorn tree (2), x, y, z, height, random; six numbers a plant.
+const BELTS := {
+@BELTS@
+}
+
+## Lamp heads: tile, place, direction of the arm.
+const LAMPS := [
+@LAMPS@
+]
+
+## Lettering: tile, text, x, y, z, facing x, facing z, letter height, colour, widest (m).
+const SIGNS := [
+@SIGNS@
+]
+
+const PRE := "lm_sv_grain_works"
+const NEAR := 450.0
+const NEAR_PROPS := 260.0
+const FAR_PROPS := 700.0
+
+## All opaque surfaces of a model are one surface (tools/blender/lm_sv_grain_works_merge.gd joins them at import), so that it costs
+## one draw call, not one per material. The kind of surface is in the alpha of the vertex colour, in the order of KINDS in the
+## merge script; each branch does what the separate material of that kind did.
+const ALL := """global uniform float night;
+uniform sampler2D tex_clad : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D tex_conc : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D tex_brick : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec3 mean[3];
+uniform float per_m[3];
+uniform float rough[3];
+uniform vec3 glass;
+varying flat int kind;
+varying vec3 wp;
+varying vec3 wn;
+void vertex() {
+	kind = int(COLOR.a * 12.75 + 0.5);
+	NORMAL = CUSTOM0.xyz;            // the exact one (the merge script says why)
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wn = MODEL_NORMAL_MATRIX * NORMAL;
+}
+void fragment() {
+	vec3 c = mix(pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), COLOR.rgb / 12.92, lessThan(COLOR.rgb, vec3(0.04045)));
+	if (kind < 3) {                  // photo surfaces, see _photo
+		vec2 h = length(wn.xz) > 0.02 ? normalize(wn.xz) : vec2(0.0, 1.0);
+		vec2 along = vec2(-h.y, h.x);
+		vec2 uv = vec2(dot(wp.xz, along), abs(wn.y) > 0.6 ? dot(wp.xz, h) : -wp.y) * per_m[kind];
+		vec3 t = kind == 0 ? texture(tex_clad, uv).rgb : (kind == 1 ? texture(tex_conc, uv).rgb : texture(tex_brick, uv).rgb);
+		ALBEDO = c * mix(vec3(1.0), t / mean[kind], 0.85);
+		ROUGHNESS = rough[kind];
+		SPECULAR = 0.3;
+	} else if (kind == 3) {          // paint
+		ALBEDO = c;
+		ROUGHNESS = 0.7;
+	} else if (kind == 4) {          // dark panes
+		ALBEDO = glass;
+		METALLIC = 0.3;
+		ROUGHNESS = 0.38;
+	} else if (kind == 5) {          // panes lit after dark
+		ALBEDO = vec3(0.011, 0.016, 0.021);
+		ROUGHNESS = 0.14;
+		EMISSION = vec3(1.0, 0.78, 0.5) * 0.5 * night;
+	} else {                         // lamps
+		ALBEDO = vec3(0.8, 0.76, 0.64);
+		ROUGHNESS = 0.2;
+		EMISSION = vec3(1.0, 0.86, 0.62) * 3.0 * night;
+	}
+}
+void light() {
+	// Paint and dark panes were standard materials, which scatter light by Burley's rule; the photo surfaces were shaders, which
+	// scatter it evenly. A shader has one rule for all, so the engine's own sum is written out here with the choice in it.
+	vec3 h = normalize(VIEW + LIGHT);
+	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	float nv = max(dot(NORMAL, VIEW), 0.0001);
+	float nh = clamp(dot(NORMAL, h), 0.0, 1.0);
+	float lh = clamp(dot(LIGHT, h), 0.0, 1.0);
+	float even = nl / PI;
+	if (kind == 3 || kind == 4) {
+		float f = 2.0 * lh * lh * ROUGHNESS - 0.5;
+		even *= (1.0 + f * pow(1.0 - min(nv, 1.0), 5.0)) * (1.0 + f * pow(1.0 - nl, 5.0));
+	}
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * even;
+	float a = ROUGHNESS * ROUGHNESS;
+	float k = a / (1.0 - nh * nh + nh * nh * a * a);
+	float shine = nl * k * k / PI * 0.5 / mix(2.0 * nl * nv, nl + nv, a);
+	vec3 f0 = mix(vec3(kind < 3 ? 0.0144 : 0.04), ALBEDO, METALLIC);
+	float f90 = clamp(dot(f0, vec3(16.5)), METALLIC, 1.0);
+	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * SPECULAR_AMOUNT * shine * (f0 + (f90 - f0) * pow(1.0 - lh, 5.0));
+}
+"""
+
+## Trunk (paint) and leaves (shaders/foliage.gdshader) of the tree belts in one surface.
+const TREE := """render_mode cull_disabled;
+#include "res://shaders/noise.gdshaderinc"
+varying flat int kind;
+varying vec3 world;
+varying float top;
+void vertex() {
+	kind = int(COLOR.a * 12.75 + 0.5);
+	NORMAL = CUSTOM0.xyz;            // the exact one (the merge script says why)
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	top = clamp(VERTEX.y * 0.18 - 0.37, 0.0, 1.0);
+}
+void fragment() {
+	if (kind == 7) {
+		vec2 uv = world.xz + vec2(0.49, 0.85) * world.y;
+		float patch = vnoise(uv * 1.2);
+		float leaves = vnoise(uv * 6.1);
+		float fade = 1.0 - smoothstep(20.0, 155.0, length(VERTEX));
+		float detail = mix(0.5, leaves, fade);
+		vec3 leaf = mix(vec3(0.016, 0.040, 0.009), vec3(0.14, 0.206, 0.048), top * 0.58 + patch * 0.42);
+		leaf *= mix(0.72, 1.28, detail) * COLOR.rgb;
+		ALBEDO = leaf;
+		BACKLIGHT = leaf * 0.33;
+		ROUGHNESS = 0.89;
+		SPECULAR = 0.17;
+	} else {
+		ALBEDO = mix(pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), COLOR.rgb / 12.92, lessThan(COLOR.rgb, vec3(0.04045)));
+		BACKLIGHT = vec3(0.0);
+		ROUGHNESS = 0.7;
+	}
+}
+"""
+
+## A round tank in one surface: each corner names its kind in UV.x, each kind has the settings of the material it came from.
+const TANK := """render_mode diffuse_burley;
+uniform sampler2D pic : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D nrm : hint_roughness_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D rgh : hint_roughness_r, filter_linear_mipmap, repeat_enable;
+uniform vec3 tint[8];
+uniform vec3 how[8];                 // photo repeats per metre (0: plain colour), roughness, metallic
+varying flat int kind;
+varying vec3 weight;
+varying vec3 at;
+void vertex() {
+	kind = int(UV.x + 0.5);
+	vec3 n = MODEL_NORMAL_MATRIX * NORMAL;
+	TANGENT = vec3(0.0, 0.0, -1.0) * abs(n.x) + vec3(1.0, 0.0, 0.0) * abs(n.y) + vec3(1.0, 0.0, 0.0) * abs(n.z);
+	TANGENT = inverse(MODEL_NORMAL_MATRIX) * normalize(TANGENT);
+	BINORMAL = vec3(0.0, 1.0, 0.0) * abs(n.x) + vec3(0.0, 0.0, -1.0) * abs(n.y) + vec3(0.0, 1.0, 0.0) * abs(n.z);
+	BINORMAL = inverse(MODEL_NORMAL_MATRIX) * normalize(BINORMAL);
+	weight = pow(abs(n), vec3(14.0));
+	weight /= dot(weight, vec3(1.0));
+	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz * how[kind].x * vec3(1.0, -1.0, 1.0);
+}
+void fragment() {
+	NORMAL_MAP_DEPTH = 0.0;
+	ALBEDO = tint[kind];
+	ROUGHNESS = how[kind].y;
+	METALLIC = how[kind].z;
+	if (how[kind].x > 0.0) {         // the photo laid on from three sides, as Landmarks.pbr does
+		vec2 side = at.zy * vec2(-1.0, 1.0);
+		ALBEDO *= texture(pic, at.xy).rgb * weight.z + texture(pic, at.xz).rgb * weight.y + texture(pic, side).rgb * weight.x;
+		NORMAL_MAP = texture(nrm, at.xy).rgb * weight.z + texture(nrm, at.xz).rgb * weight.y + texture(nrm, side).rgb * weight.x;
+		NORMAL_MAP_DEPTH = 0.6;
+		ROUGHNESS *= texture(rgh, at.xy).r * weight.z + texture(rgh, at.xz).r * weight.y + texture(rgh, side).r * weight.x;
+	}
+}
+"""
+
+## The corners of the plants' plain version (the engine's own second level of detail): bush, poplar, thorn tree.
+const PLAIN := [
+	[0, 8, 2, 4, 8, 0, 4, 5, 8, 1, 8, 5, 1, 7, 8, 8, 9, 2, 2, 9, 3, 7, 10, 8, 10, 9, 8, 3, 9, 10, 6, 10, 7, 6, 3, 10, 11, 12, 13, 13, 12, 14, 14, 12, 15, 16, 12, 11, 15, 12, 16, 17, 16, 11, 15, 16, 18, 19, 16, 17, 19, 18, 16],
+	[0, 1, 2, 0, 3, 1, 4, 5, 6, 4, 7, 5, 8, 9, 10, 8, 11, 9, 12, 13, 14, 12, 15, 13, 16, 17, 18, 16, 19, 17, 20, 35, 22, 24, 35, 20, 24, 26, 35, 22, 35, 36, 22, 36, 23, 26, 21, 35, 23, 36, 37, 25, 23, 37, 25, 37, 27, 27, 37, 26, 26, 38, 21, 37, 38, 26, 35, 21, 39, 35, 39, 36, 21, 38, 39, 36, 39, 37, 39, 38, 37, 28, 40, 30, 28, 32, 40, 40, 29, 30, 32, 41, 40, 40, 41, 29, 34, 41, 32, 30, 29, 42, 42, 29, 41, 42, 41, 34, 31, 30, 42, 33, 42, 34, 31, 42, 33],
+	[0, 1, 2, 0, 3, 1, 4, 5, 6, 4, 7, 5, 8, 9, 10, 8, 11, 9, 12, 13, 14, 12, 15, 13, 16, 17, 18, 16, 19, 17, 20, 21, 22, 22, 21, 23, 23, 21, 24, 20, 38, 21, 25, 38, 20, 38, 39, 21, 25, 27, 38, 27, 39, 38, 28, 27, 25, 29, 27, 28, 21, 39, 40, 27, 40, 39, 21, 40, 24, 29, 41, 27, 41, 40, 27, 24, 40, 41, 26, 41, 29, 24, 41, 26, 30, 42, 32, 34, 42, 30, 34, 36, 42, 37, 42, 36, 42, 31, 32, 37, 31, 42, 32, 31, 33, 35, 31, 37, 33, 31, 35, 43, 44, 45, 45, 44, 46, 45, 46, 47, 47, 46, 48, 49, 46, 44, 43, 49, 44, 48, 46, 49, 50, 49, 43, 48, 49, 51, 50, 51, 49],
+]
+const BUSH := [0, 1, 2, 3, 2, 1, 4, 1, 0, 4, 5, 1, 6, 3, 1, 6, 1, 7]      # a bush far off
+const BELT_FAR := 230.0      # from the middle of a 200 m square: beyond it all its plants are one plain mesh
+const SHADE := 125.0         # the large blocks throw their shadows in pieces of this size: only those near by are drawn
+
+static var _own := {}      # model material name -> Material
+static var _plain: StandardMaterial3D
+static var _ready := false
+
+
+static func factories(key: String) -> Array:
+	var out: Array = []
+	if MODELS.has(key):
+		for m: Array in MODELS[key]:
+			out.append(func(): return _model(m[0], Vector2(m[1], m[2]), NEAR if m[3] > 1000 else NEAR_PROPS, m[3]))
+	if RINGS.has(key):
+		out.append(func(): return _walls(key))
+	if SIGNS.any(func(s: Array): return s[0] == key):
+		out.append(func(): return _signs(key))
+	if BELTS.has(key):
+		out.append(func(): return _belts(key))
+	match key:
+		"10_-7":
+			out.append(func(): return _props("crossing", Vector2(10396, -6190)))
+			out.append(func(): return _tank("Round tank", Vector2(10849.97, -6710.87), 13.7, 3.4, 16.3, 20.3, false))
+		"10_-6":
+			out.append(func(): return _props("junction", Vector2(10965, -5850)))
+		"11_-7":
+			out.append(func(): return _tank("LNG fifth tank", Vector2(11175.2, -6851.6), 45.3, 3.2, 43.1, 49.6, true))
+	return out
+
+
+## Lantern heads for the pooled night lights, in the form of tile_builder's `heads`.
+static func lamp_heads(key: String) -> Array:
+	var out: Array = []
+	for l: Array in LAMPS:
+		if l[0] == key:
+			out.append([l[1], l[2], 0.62, 0.24])
+	return out
+
+
+static func _tank(nm: String, c: Vector2, r: float, g: float, hw: float, hr: float, big: bool) -> Node3D:
+	LmRainham._mats()
+	return _joined(LmRainham._tank(nm, c, r, g, hw, hr, big))
+
+
+## The tank's meshes, one per material, as one mesh with one material (see TANK). Left as it is if a material is of another sort.
+static func _joined(tank: Node3D) -> Node3D:
+	var parts: Array = tank.get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D)
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var tint := PackedVector3Array()
+	var how := PackedVector3Array()
+	var photo: StandardMaterial3D = null
+	for mi: MeshInstance3D in parts:
+		var m := mi.material_override as StandardMaterial3D
+		if m == null or parts.size() > 8 or mi.transform != Transform3D.IDENTITY or (photo != null and m.albedo_texture != null and m.albedo_texture != photo.albedo_texture):
+			return tank
+		if m.albedo_texture != null:
+			if not m.uv1_world_triplanar or m.roughness_texture == null or not m.normal_enabled:
+				return tank
+			photo = m
+		var a := mi.mesh.surface_get_arrays(0)
+		if a[Mesh.ARRAY_INDEX] != null:
+			return tank
+		v.append_array(a[Mesh.ARRAY_VERTEX])
+		n.append_array(a[Mesh.ARRAY_NORMAL])
+		var k := PackedVector2Array()
+		k.resize((a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+		k.fill(Vector2(tint.size(), 0.0))
+		uv.append_array(k)
+		var lin := m.albedo_color.srgb_to_linear()
+		tint.append(Vector3(lin.r, lin.g, lin.b))
+		how.append(Vector3(m.uv1_scale.x if m.albedo_texture != null else 0.0, m.roughness, m.metallic))
+	if photo == null or parts.size() < 2:
+		return tank
+	if not _own.has(PRE + "_tank"):
+		_shader("_tank", TANK)
+	var mat := ShaderMaterial.new()
+	mat.shader = (_own[PRE + "_tank"] as ShaderMaterial).shader
+	mat.set_shader_parameter("pic", photo.albedo_texture)
+	mat.set_shader_parameter("nrm", photo.normal_texture)
+	mat.set_shader_parameter("rgh", photo.roughness_texture)
+	mat.set_shader_parameter("tint", tint)
+	mat.set_shader_parameter("how", how)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_NORMAL] = n
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var one := parts[0] as MeshInstance3D
+	one.mesh = am
+	one.material_override = mat
+	for i in range(1, parts.size()):
+		(parts[i] as Node).free()
+	return tank
+
+
+# ---------------------------------------------------------------- materials
+
+## Photo surface divided by its own average (taken in linear light), so that the colour in the mesh is the colour seen.
+## One sample, laid along each wall or down each roof slope, so ribs always run straight up a wall.
+static func _photo(key: String, id: String, per_m: float, mean: Color, rough: float) -> void:
+	var l := mean.srgb_to_linear()
+	_shader(key, "uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;\nuniform vec3 mean;\nuniform float per_m;\nuniform float rough;\nvarying vec3 wp;\nvarying vec3 wn;\nvoid vertex() {\n\twp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;\n\twn = MODEL_NORMAL_MATRIX * NORMAL;\n}\nvoid fragment() {\n\tvec2 h = length(wn.xz) > 0.02 ? normalize(wn.xz) : vec2(0.0, 1.0);\n\tvec2 along = vec2(-h.y, h.x);\n\tvec2 uv = vec2(dot(wp.xz, along), abs(wn.y) > 0.6 ? dot(wp.xz, h) : -wp.y) * per_m;\n\tvec3 c = mix(COLOR.rgb / 12.92, pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, COLOR.rgb));\n\tALBEDO = c * mix(vec3(1.0), texture(tex, uv).rgb / mean, 0.85);\n\tROUGHNESS = rough;\n\tSPECULAR = 0.3;\n}\n")
+	var m := _own[PRE + key] as ShaderMaterial
+	m.set_shader_parameter("tex", Landmarks._tex("res://assets/tex/%s/col.jpg" % id))
+	m.set_shader_parameter("mean", Vector3(l.r, l.g, l.b))
+	m.set_shader_parameter("per_m", per_m)
+	m.set_shader_parameter("rough", rough)
+
+
+static func _shader(key: String, code: String) -> void:
+	var sh := Shader.new()
+	sh.code = "shader_type spatial;\n" + code
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	_own[PRE + key] = m
+
+
+static func _materials() -> void:
+	if _ready:
+		return
+	_ready = true
+	_photo("_clad", "cladding_gemini", 0.35, Color("#b6b9be"), 0.6)
+	_photo("_conc", "Concrete048", 0.3, Color("#a29887"), 0.95)
+	_photo("_brick", "Bricks097", 0.6, Color("#8a725b"), 0.95)
+	_plain = StandardMaterial3D.new()
+	_plain.vertex_color_use_as_albedo = true
+	_plain.vertex_color_is_srgb = true
+	_plain.roughness = 0.7
+	_own[PRE + "_paint"] = _plain
+	_own[PRE + "_glass"] = Landmarks.mat("glass")
+	var f := StandardMaterial3D.new()      # chain link and mesh: a grey veil
+	f.albedo_color = Color(0.55, 0.58, 0.58, 0.3)
+	f.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	f.cull_mode = BaseMaterial3D.CULL_DISABLED
+	f.roughness = 0.8
+	_own[PRE + "_fence"] = f
+	_own[PRE + "_shade"] = StandardMaterial3D.new()
+	var both := StandardMaterial3D.new()
+	both.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_own[PRE + "_shade2"] = both
+	var leaf := ShaderMaterial.new()
+	leaf.shader = load("res://shaders/foliage.gdshader")
+	_own[PRE + "_leaf"] = leaf
+	# The quay cranes: the survey saw them dark blue on the skyline from the port road, 850 m off, where the game's haze
+	# (it hides the edge of the loaded land) is already full on low graphics. So they carry a thinner haze of their own,
+	# which still closes before the edge; from the air it stays thin.
+	_shader("_crane", "global uniform float night;\nvoid fragment() {\n\tvec3 c = mix(COLOR.rgb / 12.92, pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, COLOR.rgb));\n\tALBEDO = c;\n\tROUGHNESS = 0.75;\n\tSPECULAR = 0.2;\n\tfloat d = length(VERTEX);\n\tfloat a = 0.2 * smoothstep(150.0, 800.0, d) + 0.8 * smoothstep(900.0, 1080.0, d);\n\tif (CAMERA_POSITION_WORLD.y > 150.0) a = 0.3;\n\tFOG = vec4(mix(vec3(0.393, 0.491, 0.604), vec3(0.006, 0.007, 0.011), night), a);\n}\n")
+	_shader("_lit", "global uniform float night;\nvoid fragment() {\n\tALBEDO = vec3(0.011, 0.016, 0.021);\n\tROUGHNESS = 0.14;\n\tEMISSION = vec3(1.0, 0.78, 0.5) * 0.5 * night;\n}\n")
+	_shader("_lamp", "global uniform float night;\nvoid fragment() {\n\tALBEDO = vec3(0.8, 0.76, 0.64);\n\tROUGHNESS = 0.2;\n\tEMISSION = vec3(1.0, 0.86, 0.62) * 3.0 * night;\n}\n")
+	# the one material that stands for all the opaque ones, and the one for the trees
+	_shader("_all", ALL)
+	_shader("_tree", TREE)
+	_shader("_tree_far", TREE.replace("	NORMAL = CUSTOM0.xyz;            // the exact one (the merge script says why)\n", "").replace("VERTEX.y * 0.18", "UV.x * 0.18"))
+	var all: ShaderMaterial = _own[PRE + "_all"]
+	var mean_of := PackedVector3Array()
+	var per := PackedFloat32Array()
+	var rough := PackedFloat32Array()
+	for k: String in ["clad", "conc", "brick"]:
+		var one: ShaderMaterial = _own[PRE + "_" + k]
+		all.set_shader_parameter("tex_" + k, one.get_shader_parameter("tex"))
+		mean_of.append(one.get_shader_parameter("mean"))
+		per.append(one.get_shader_parameter("per_m"))
+		rough.append(one.get_shader_parameter("rough"))
+	all.set_shader_parameter("mean", mean_of)
+	all.set_shader_parameter("per_m", per)
+	all.set_shader_parameter("rough", rough)
+	var g := Landmarks.mat("glass").albedo_color.srgb_to_linear()
+	all.set_shader_parameter("glass", Vector3(g.r, g.g, g.b))
+
+
+# ---------------------------------------------------------------- models
+
+static func _part(file: String, at: Vector3, begin: float, end: float, box: AABB) -> MeshInstance3D:
+	var path := "res://assets/models/%s.glb" % file
+	var known := ResourceLoader.has_cached(path)
+	var ps: PackedScene = load(path)
+	if ps == null:
+		return null
+	var inst := ps.instantiate()
+	var src := inst.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	var mi := MeshInstance3D.new()
+	mi.name = file.trim_prefix(PRE + "_")
+	mi.mesh = src.mesh
+	mi.position = at
+	mi.visibility_range_begin = begin
+	mi.visibility_range_end = end
+	if box.size != Vector3.ZERO:
+		mi.custom_aabb = box                # near and far switch at the same place
+	if begin > 0.0:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var cost := 0.0
+	for s in mi.mesh.get_surface_count():
+		var m := mi.mesh.surface_get_material(s)
+		mi.set_surface_override_material(s, _own.get(m.resource_name if m != null else "", _plain))
+		if not known:
+			cost += Landmarks.PACE_SURFACE_US + Landmarks.PACE_VERTEX_US * (mi.mesh as ArrayMesh).surface_get_array_len(s)
+	inst.free()
+	Landmarks.pace(cost)
+	return mi
+
+
+static func _model(file: String, o: Vector2, near: float, far: float) -> Node3D:
+	_materials()
+	var root := Node3D.new()
+	root.name = file
+	var at := Vector3(o.x, 0.0, o.y)
+	var a := _part(file, at, 0.0, near, AABB())
+	if a == null:
+		return root
+	var box := a.mesh.get_aabb().grow(0.5)
+	a.custom_aabb = box
+	root.add_child(a)
+	if maxf(box.size.x, box.size.z) > SHADE:
+		_shades(root, a)
+	var b := _part(file + "_far", at, near, far, box)
+	if b != null:
+		if file.contains("_side_") and b.mesh.get_surface_count() > 1:      # the thin veil of the wire is not seen so far off, its posts are
+			b.mesh = _posts(b.mesh)
+		root.add_child(b)
+	return root
+
+
+## The first surface alone.
+static func _posts(m: Mesh) -> ArrayMesh:
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, m.surface_get_arrays(0), [], {}, m.surface_get_format(0))
+	am.surface_set_material(0, m.surface_get_material(0))
+	Landmarks.pace(Landmarks.PACE_SURFACE_US + Landmarks.PACE_VERTEX_US * (m as ArrayMesh).surface_get_array_len(0))
+	return am
+
+
+## The same shadows as before, thrown by pieces of the block: those out of the shadows' reach are not drawn.
+static func _shades(root: Node3D, a: MeshInstance3D) -> void:
+	var arr := a.mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var parts := {}
+	for i in range(0, idx.size(), 3):
+		var p := v[idx[i]]
+		var k := Vector2i(floori(p.x / SHADE), floori(p.z / SHADE))
+		if not parts.has(k):
+			parts[k] = PackedVector3Array()
+		var f: PackedVector3Array = parts[k]
+		f.append(p)
+		f.append(v[idx[i + 1]])
+		f.append(v[idx[i + 2]])
+		parts[k] = f
+	a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for k: Vector2i in parts:
+		var n := _shade(parts[k], PackedInt32Array(), false)
+		n.position = a.position
+		root.add_child(n)
+
+
+static func _shade(v: PackedVector3Array, idx: PackedInt32Array, both: bool) -> MeshInstance3D:
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	if not idx.is_empty():
+		arr[Mesh.ARRAY_INDEX] = idx
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	Landmarks.pace(Landmarks.PACE_SURFACE_US + Landmarks.PACE_VERTEX_US * v.size())
+	var n := MeshInstance3D.new()
+	n.name = "Shade"
+	n.mesh = am
+	n.set_surface_override_material(0, _own[PRE + ("_shade2" if both else "_shade")])
+	n.visibility_range_end = 1000.0
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	return n
+
+
+static func _props(id: String, o: Vector2) -> Node3D:
+	return _model(PRE + "_" + id, o, NEAR_PROPS, FAR_PROPS)
+
+
+static func _signs(key: String) -> Node3D:
+	var root := Node3D.new()
+	root.name = "GrainWorksSigns"
+	for s: Array in SIGNS:
+		if s[0] == key:
+			root.add_child(_lettering(s))
+	return root
+
+
+static func _lettering(s: Array) -> Label3D:
+	var l := Label3D.new()
+	l.text = s[1]
+	l.font_size = 48
+	l.outline_size = 0
+	l.pixel_size = float(s[7]) / 34.5       # capitals are about 34 px high at this size
+	l.pixel_size = minf(l.pixel_size, float(s[9]) / (float(String(s[1]).length()) * 27.0))
+	l.modulate = Color(s[8])
+	l.shaded = true
+	l.double_sided = false
+	l.visibility_range_end = 120.0
+	l.transform = Transform3D(Basis.looking_at(-Vector3(s[5], 0.0, s[6]), Vector3.UP), Vector3(s[2], s[3], s[4]))
+	return l
+
+
+static func _walls(key: String) -> Node3D:
+	var faces := PackedVector3Array()
+	for r: Array in RINGS[key]:
+		for i in range(2, r.size() - 3, 2):
+			var a := Vector3(r[i], r[0], r[i + 1])
+			var b := Vector3(r[i + 2], r[0], r[i + 3])
+			var up := Vector3(0, r[1] - r[0], 0)
+			faces.append_array([a, b, b + up, a, b + up, a + up])
+	var sh := ConcavePolygonShape3D.new()
+	sh.backface_collision = true
+	sh.set_faces(faces)
+	var cs := CollisionShape3D.new()
+	cs.shape = sh
+	var body := StaticBody3D.new()
+	body.name = "GrainWorksWalls"
+	body.add_child(cs)
+	return body
+
+
+static func _belts(key: String) -> Node3D:
+	_materials()
+	var root := Node3D.new()
+	root.name = "GrainWorksBelts"
+	var d: Array = BELTS[key]
+	var cells := {}
+	for i in range(0, d.size(), 6):
+		var k := Vector3i(d[i], floori(d[i + 1] / 200.0), floori(d[i + 3] / 200.0))
+		if not cells.has(k):
+			cells[k] = []
+		(cells[k] as Array).append(i)
+	var dark := {}
+	var plains := {}                     # square -> [corners, normals, colours, heights on the plant, triangles] of all its plants
+	for k: Vector3i in cells:
+		var one := _part(PRE + ["_bush", "_poplar", "_thorn"][k.x], Vector3.ZERO, 0.0, 0.0, AABB())
+		if one == null:
+			continue
+		var mesh := one.mesh.duplicate() as ArrayMesh
+		for s in mesh.get_surface_count():
+			mesh.surface_set_material(s, one.get_surface_override_material(s))
+		one.free()
+		var src := mesh.surface_get_arrays(0)
+		var pick := PackedInt32Array()       # the corners the plain version uses, and its triangles among them
+		var tri := PackedInt32Array()
+		var pv := PackedVector3Array()
+		var pn := PackedVector3Array()
+		var pc := PackedColorArray()
+		var ph := PackedVector2Array()
+		for i: int in PLAIN[k.x]:
+			var j := pick.find(i)
+			if j < 0:
+				j = pick.size()
+				pick.append(i)
+				var p: Vector3 = src[Mesh.ARRAY_VERTEX][i]
+				pv.append(p)
+				pn.append(src[Mesh.ARRAY_NORMAL][i])
+				pc.append(src[Mesh.ARRAY_COLOR][i])
+				ph.append(Vector2(p.y, 0.0))
+			tri.append(j)
+		var low := PackedInt32Array()
+		for i: int in (BUSH if k.x == 0 else []):
+			var j := pick.find(i)
+			if j < 0:
+				j = pick.size()
+				pick.append(i)
+				var p: Vector3 = src[Mesh.ARRAY_VERTEX][i]
+				pv.append(p)
+				pn.append(src[Mesh.ARRAY_NORMAL][i])
+				pc.append(src[Mesh.ARRAY_COLOR][i])
+				ph.append(Vector2(p.y, 0.0))
+			low.append(j)
+		var mid := Vector3((k.y + 0.5) * 200.0, 0.0, (k.z + 0.5) * 200.0)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = mesh
+		var ids: Array = cells[k]
+		mm.instance_count = ids.size()
+		for n in ids.size():
+			var i: int = ids[n]
+			var rnd: float = d[i + 5]
+			var sy: float = float(d[i + 4]) / [2.0, 8.0, 7.0][k.x]
+			var sx := sy * (0.85 + rnd * 0.5) if k.x > 0 else 0.55 + rnd * 0.45
+			var b := Basis(Vector3.UP, rnd * 40.0).scaled(Vector3(sx, sy, sx))
+			var at := Transform3D(b, Vector3(d[i + 1], d[i + 2], d[i + 3]) - mid)
+			var tone := Color(0.72 + rnd * 0.35, 0.78 + fmod(rnd * 7.0, 1.0) * 0.3, 0.66 + rnd * 0.25)
+			mm.set_instance_transform(n, at)
+			mm.set_instance_color(n, tone)
+			if not plains.has(mid):
+				plains[mid] = [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array(), PackedInt32Array()]
+			var pl: Array = plains[mid]
+			var from: int = pl[0].size()
+			pl[0].append_array(at * pv)
+			pl[1].append_array(Transform3D(b.inverse().transposed(), Vector3.ZERO) * pn)
+			for c in pc:
+				pl[2].append(c * tone)
+			pl[3].append_array(ph)
+			for t in (tri if k.x > 0 else low):
+				pl[4].append(from + t)
+			var q := Vector3((floorf(float(d[i + 1]) / 100.0) + 0.5) * 100.0, 0.0, (floorf(float(d[i + 3]) / 100.0) + 0.5) * 100.0)
+			if not dark.has(q):              # what throws the shadows, in squares of 100 m
+				dark[q] = [PackedVector3Array(), PackedInt32Array()]
+			var dk: Array = dark[q]
+			from = dk[0].size()
+			dk[0].append_array(at.translated(mid - q) * pv)
+			for t in tri:
+				dk[1].append(from + t)
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.position = mid
+		mi.name = "Near %d" % k.x
+		mi.set_meta("mid", mid)
+		mi.visibility_range_end = BELT_FAR
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+	for mid: Vector3 in plains:
+		var pl: Array = plains[mid]
+		var norm: PackedVector3Array = pl[1]
+		for i in norm.size():
+			norm[i] = norm[i].normalized()
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = pl[0]
+		arr[Mesh.ARRAY_NORMAL] = norm
+		arr[Mesh.ARRAY_COLOR] = pl[2]
+		arr[Mesh.ARRAY_TEX_UV] = pl[3]
+		arr[Mesh.ARRAY_INDEX] = pl[4]
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		Landmarks.pace(Landmarks.PACE_SURFACE_US + Landmarks.PACE_VERTEX_US * norm.size())
+		var far := MeshInstance3D.new()
+		far.name = "Far"
+		far.mesh = am
+		far.set_surface_override_material(0, _own[PRE + "_tree_far"])
+		far.position = mid
+		var box := am.get_aabb().grow(1.0)
+		far.custom_aabb = box
+		far.visibility_range_begin = BELT_FAR
+		far.visibility_range_end = 1000.0
+		far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(far)
+		for n in root.get_children():
+			if n is MultiMeshInstance3D and n.get_meta("mid") == mid:
+				n.custom_aabb = box          # near and far change at the same place
+	for q: Vector3 in dark:
+		var shade := _shade(dark[q][0], dark[q][1], true)
+		shade.position = q
+		root.add_child(shade)
+	return root

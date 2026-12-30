@@ -44,7 +44,7 @@ LF = [loc(p) for p in FOOT]
 
 BRICK, BACK = "rc_corn", "rc_corn_dk"
 QUOIN = "rc_corn_dk"                    # rusticated corners are dark red brick, not stone (street picture 10)
-STONE, WHITE, SLATE = "ch_ashlar_lt", "#ecebe4", "ch_slate"
+STONE, WHITE, SLATE = "#e9e1cc", "#ecebe4", "ch_slate"      # painted dressings: clean cream-white, no stone pattern
 LEAD, GOLD, IRON, DARK, GLASS = "#4a4f55", "#c9a227", "#1b1b1d", "#2b2622", "glass"
 DOORC, DIAL = "#e4e0d4", "#f4f1e6"
 
@@ -158,11 +158,17 @@ def build():
         wbox(STONE, e * 1.55, 0.22, 0.0, 0.62, 0.44, 0.3)         # bases
     wbox(STONE, 0, 0.22, 3.63, 3.75, 0.44, 0.5)                   # entablature
     wbox(WHITE, 0, 0.3, 4.13, 3.95, 0.6, 0.12)
-    for e in (-1, 1):                                            # the two halves of the swan neck
-        beam(STONE, (e * 1.85, -0.3, 4.3), (e * 0.5, -0.3, 5.05), 0.4, 0.28)
-        beam(STONE, (e * 0.5, -0.1, 4.92), (e * 0.5, -0.5, 4.92), 0.17, verts=10)
-        beam(STONE, (e * 1.85, -0.1, 4.33), (e * 1.85, -0.5, 4.33), 0.14, verts=10)
-    wbox(STONE, 0, 0.2, 4.25, 0.35, 0.3, 0.9)                     # central console
+    # a round-headed hood, open in the middle, each half ending in a scroll
+    slab(STONE, -0.16, 0.0, [(-1.8, 4.25), (1.8, 4.25)] + [(1.8 * math.cos(math.pi * i / 14), 4.25 + 0.95 * math.sin(math.pi * i / 14)) for i in range(1, 14)])
+    for e in (-1, 1):
+        q = [(e * 1.9 * math.cos(math.pi / 2 * i / 7 * 0.86), 4.25 + 1.02 * math.sin(math.pi / 2 * i / 7 * 0.86)) for i in range(8)]
+        for (xa, za), (xb, zb_) in zip(q, q[1:]):
+            beam(STONE, (xa, -0.3, za), (xb, -0.3, zb_), 0.62, 0.17)
+            beam(WHITE, (xa, -0.33, za + 0.1), (xb, -0.33, zb_ + 0.1), 0.72, 0.07)
+        beam(STONE, (e * 0.46, 0.0, 5.12), (e * 0.46, -0.66, 5.12), 0.25, verts=12)
+        beam(WHITE, (e * 0.46, -0.66, 5.12), (e * 0.46, -0.7, 5.12), 0.12, verts=10)
+        beam(STONE, (e * 1.86, 0.0, 4.36), (e * 1.86, -0.6, 4.36), 0.16, verts=10)
+    wbox(STONE, 0, 0.2, 4.25, 0.35, 0.3, 1.2)                     # central console
     beam(WHITE, (0, 0.0, 5.75), (0, -0.2, 5.75), 0.48, verts=16)  # oval medallion / tablet
     beam(STONE, (0, -0.2, 5.75), (0, -0.25, 5.75), 0.36, verts=16)
     wbox(STONE, 0, 0.12, 6.25, 0.5, 0.18, 0.35)                   # leaf over it

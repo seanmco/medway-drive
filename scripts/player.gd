@@ -138,9 +138,12 @@ const RUN := 4.2
 const SPRINT := 6.6
 const ACCEL := 26.0
 const DECEL := 30.0
+const TURN := 50.0           # m/s2: how quickly the old direction is lost when turning (2.2; it was DECEL, 30: a 90 degree
+                             # turn at a sprint carried on 1 m)
+const TURN_ACCEL := 40.0     # ... and the new one gained meanwhile, so a turn never takes longer than before
 const AIR := 4.0
 const GRAVITY := 17.0
-const JUMP_V := 4.8
+const JUMP_V := 4.87         # (4.8 until 2.2: the same height, 0.70 m, now that it does not depend on the step rate)
 const RISE_V := 5.0          # fastest the body climbs onto a step (m/s), so steps do not pop
 const EYE_H := 1.6
 const ARM_LEN := 3.4
@@ -177,6 +180,9 @@ var _jump_lock := 0.0
 var _cos_slope := cos(deg_to_rad(MAX_SLOPE))
 var _cam_follow := false
 var _cam_excl := RID()
+var _tick_to := Vector3.INF     # where the last physics tick left the body ...
+var _tick_by := Vector3.ZERO    # ... and how far it moved it (drawn on from there between ticks, _drawn_at())
+var _foot_q := PhysicsRayQueryParameters3D.new()
 # wedged between two solids he is put back to where he last stood (_watch_wedge)
 const WEDGE_T := 0.8           # s without moving more than WEDGE_R
 const WEDGE_R := 0.06
@@ -259,13 +265,16 @@ func _build() -> void:
 	ray.name = "Ground"
 	ray.position = Vector3(0, HIP, 0)
 	ray.target_position = Vector3(0, -(HIP + SNAP), 0)
-	ray.collision_mask = Layers.SOLID | Layers.CARS
+	ray.collision_mask = Layers.SOLID | Layers.CARS | Layers.PAVING
 	ray.exclude_parent = true
 	ray.hit_back_faces = true
 	add_child(ray)
 	figure = Figure.new()
 	figure.name = "Figure"
+	figure.foot_lock = true
+	figure.ground_probe = _foot_ground
 	add_child(figure)
+	process_priority = -1        # before main.gd puts the camera on camera_transform(): no frame behind
 	pivot = Node3D.new()
 	pivot.name = "CamPivot"
 	pivot.top_level = true
@@ -305,6 +314,7 @@ func place(pos: Vector3, heading: float) -> void:
 	yaw = heading
 	figure.rotation.y = heading
 	figure.position = Vector3.ZERO
+	_tick_to = Vector3.INF
 	_pivot_y = pos.y + EYE_H
 	grounded = false
 	if pivot:
@@ -324,10 +334,11 @@ func set_active(on: bool) -> void:
 	pivot.process_mode = Node.PROCESS_MODE_INHERIT if (on or _cam_follow) else Node.PROCESS_MODE_DISABLED
 	velocity = Vector3.ZERO
 	auto_move = Vector3.ZERO
+	figure.position = Vector3.ZERO
+	_tick_to = Vector3.INF
 	_forget_safe()
 	if on:
 		global_basis = Basis()
-		figure.position = Vector3.ZERO
 		grounded = false
 		_pivot_y = global_position.y + EYE_H
 
@@ -353,7 +364,7 @@ func set_below(b: bool) -> void:
 	var m := Layers.PERSON_MASK & ~(Layers.TERRAIN if b else 0)
 	if active:
 		collision_mask = m
-	ray.collision_mask = (Layers.SOLID | Layers.CARS) & ~(Layers.TERRAIN if b else 0)
+	ray.collision_mask = (Layers.SOLID | Layers.CARS | Layers.PAVING) & ~(Layers.TERRAIN if b else 0)
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -410,11 +421,26 @@ func _physics_process(delta: float) -> void:
 	spd *= speed_scale
 	# horizontal: quick to start and stop on the ground, little control in the air
 	var hv := Vector3(velocity.x, 0.0, velocity.z)
-	var goal := dir * spd
-	var acc := (ACCEL if goal.length() > hv.length() else DECEL) if grounded else AIR
-	hv = hv.move_toward(goal, acc * delta)
-	velocity.x = hv.x
-	velocity.z = hv.z
+	var goal := dir * spd             # (_watch_wedge() wants it too)
+	var v0 := velocity
+	if not grounded:
+		hv = hv.move_toward(goal, AIR * delta)
+	elif dir == Vector3.ZERO:
+		hv = hv.move_toward(Vector3.ZERO, DECEL * delta)
+	else:
+		# speed along the new direction and speed left over from the old one, each at its own rate
+		var along := hv.dot(dir)
+		var side := hv - dir * along
+		var gain := ACCEL
+		if side.length() > 0.5:
+			gain = TURN_ACCEL
+		elif along < 0.0:
+			gain = DECEL                 # turning right back: stop as quickly as when letting go
+		along = move_toward(along, spd, (gain if along < spd else DECEL) * delta)
+		hv = dir * along + side.move_toward(Vector3.ZERO, TURN * delta)
+	# the step is made at the mean of the old and new speed, so that distances are the same at any step rate
+	velocity.x = (v0.x + hv.x) * 0.5
+	velocity.z = (v0.z + hv.z) * 0.5
 	# vertical: follow the ground under the hips, or fall
 	_jump_lock = maxf(_jump_lock - delta, 0.0)
 	var was := grounded
@@ -422,7 +448,8 @@ func _physics_process(delta: float) -> void:
 	if not is_nan(gy) and _jump_lock <= 0.0 and velocity.y <= 0.5:
 		grounded = true
 		if jump and can_jump:
-			velocity.y = JUMP_V
+			v0.y = JUMP_V
+			velocity.y = JUMP_V - GRAVITY * delta
 			grounded = false
 			_jump_lock = 0.2
 			jumped.emit()
@@ -432,9 +459,17 @@ func _physics_process(delta: float) -> void:
 	else:
 		grounded = false
 		velocity.y = maxf(velocity.y - GRAVITY * delta, -55.0)
+	var v1y := velocity.y
 	if not grounded:
 		_fall = maxf(_fall, -velocity.y)
+		velocity.y = (v0.y + v1y) * 0.5
+	var asked := velocity
+	var p0 := global_position
 	move_and_slide()
+	if velocity.is_equal_approx(asked):    # nothing in the way: on with the speed the step ended at
+		velocity = Vector3(hv.x, v1y, hv.z)
+	_tick_to = global_position
+	_tick_by = _tick_to - p0
 	if grounded:
 		if not was:
 			landed.emit(_fall)
@@ -446,6 +481,7 @@ func _physics_process(delta: float) -> void:
 		face_yaw = lerp_angle(face_yaw, atan2(-dir.x, -dir.z), 1.0 - exp(-12.0 * delta))
 	figure.rotation.y = face_yaw
 	figure.crouch = crouching
+	figure.want_speed = spd if dir != Vector3.ZERO else 0.0
 	figure.set_motion(hs, grounded, velocity.y)
 	_watch_wedge(delta, goal)
 
@@ -571,7 +607,7 @@ func _busy_here() -> bool:
 func _remember(p: Vector3) -> void:
 	_safe_at = p
 	var c := ray.get_collider() as StaticBody3D
-	if c == null or c is AnimatableBody3D or not c.collision_layer & Layers.SOLID or c.name.begins_with("ParkedCars"):
+	if c == null or c is AnimatableBody3D or not c.collision_layer & (Layers.SOLID | Layers.PAVING) or c.name.begins_with("ParkedCars"):
 		return
 	var ce = game.get("car_entry") if game != null else null
 	if (ce != null and ce.shells.has(c)) or absf(ray.get_collision_point().y - p.y) > 0.1 or not _room(p):
@@ -645,7 +681,7 @@ func _step_back(from: Vector3) -> void:
 func _put_at(s: Array) -> bool:
 	var at: Vector3 = s[0]
 	set_below(s[1])
-	var q := PhysicsRayQueryParameters3D.create(at + Vector3(0, HIP, 0), at - Vector3(0, SNAP, 0), ray.collision_mask & Layers.SOLID)
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3(0, HIP, 0), at - Vector3(0, SNAP, 0), ray.collision_mask & (Layers.SOLID | Layers.PAVING))
 	q.hit_back_faces = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if hit.is_empty() or hit.normal.y < _cos_slope or absf(hit.position.y - at.y) > 0.1 or not _room(at) or not _way_out(at):
@@ -656,6 +692,32 @@ func _put_at(s: Array) -> bool:
 	_safe = earlier
 	_fall = 0.0                         # he did not fall while he hung there
 	return true
+
+## The ground under one foot, for figure.gd: its normal and, in w, its height (NAN: none within reach).
+func _foot_ground(at: Vector3) -> Vector4:
+	if not active or not is_inside_tree():
+		return Vector4(0.0, 1.0, 0.0, NAN)
+	_foot_q.from = Vector3(at.x, at.y + 0.5, at.z)
+	_foot_q.to = Vector3(at.x, at.y - SNAP, at.z)
+	_foot_q.collision_mask = ray.collision_mask
+	_foot_q.hit_back_faces = true
+	var hit := get_world_3d().direct_space_state.intersect_ray(_foot_q)
+	if hit.is_empty() or (hit.normal as Vector3).y < _cos_slope:
+		return Vector4(0.0, 1.0, 0.0, NAN)
+	var n: Vector3 = hit.normal
+	return Vector4(n.x, n.y, n.z, (hit.position as Vector3).y)
+
+
+## Where the body is drawn: between physics ticks it goes on at the speed of the last one, so that it moves evenly at any
+## frame rate. Right on a tick it is where the body is (no delay).
+func _drawn_at() -> Vector3:
+	if not active or _tick_to != global_position:
+		return global_position
+	var by := _tick_by * Engine.get_physics_interpolation_fraction()
+	if grounded and absf(_tick_by.y) > 0.5 * Vector2(_tick_by.x, _tick_by.z).length():
+		by.y = 0.0                     # stepping up or down: not a slope that goes on
+	return global_position + by
+
 
 ## The hand the torch is held in (scripts/inventory.gd puts scripts/torch.gd on this attach point).
 func torch_hand() -> Node3D:
@@ -692,8 +754,11 @@ func _process(delta: float) -> void:
 	if not active and not _cam_follow:
 		return
 	# the camera follows smoothly in height, so steps and kerbs do not jolt the view
-	_pivot_y = lerpf(_pivot_y, global_position.y + EYE_H, 1.0 - exp(-14.0 * delta))
-	if absf(_pivot_y - global_position.y - EYE_H) > 2.0:
-		_pivot_y = global_position.y + EYE_H
-	pivot.global_position = Vector3(global_position.x, _pivot_y, global_position.z)
+	var at := _drawn_at()
+	if active:
+		figure.position = at - global_position
+	_pivot_y = lerpf(_pivot_y, at.y + EYE_H, 1.0 - exp(-14.0 * delta))
+	if absf(_pivot_y - at.y - EYE_H) > 2.0:
+		_pivot_y = at.y + EYE_H
+	pivot.global_position = Vector3(at.x, _pivot_y, at.z)
 	pivot.rotation = Vector3(pitch, yaw, 0.0)

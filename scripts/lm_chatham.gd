@@ -188,18 +188,14 @@ static func factories(key: String) -> Array:
 			out.append(func(): return _blender("st_john_divine.glb", "St Johns Church Chatham", -520.8, 9.6, 856.3,
 					[-521.6, 878.3, -511.1, 861.2, -509.6, 862.1, -507.2, 858.2, -508.7, 857.2, -502.9, 847.8, -504.7, 846.7, -503.1, 844.0, -518.4, 834.7, -520.0, 837.3, -521.8, 836.2, -540.5, 866.8],
 					24.9))
-			out.append(func(): return _bus_station())
 			out.append(func(): return _blender("command_house.glb", "The Command House", -434.9, 4.0, 308.4,
 					[-440.8, 293.7, -430.9, 313.7, -428.0, 311.9, -420.6, 315.9, -419.5, 317.6, -436.4, 326.9, -450.6, 298.5],
 					15.7))
-			out.append(func(): return _anchorage())
-			out.append(func(): return _mountbatten())
 			out.append(func(): return _blender("theatre_royal_chatham.glb", "Theatre Royal", -564.0, 7.4, 714.3,
 					[-572.5, 724.9, -566.1, 701.1, -557.1, 703.5, -559.3, 714.0, -561.2, 720.1, -560.0, 720.4, -561.9, 727.7],
 					22.0))
 			out.append(func(): return _sun_pier())
 			out.append(func(): return _central_theatre())
-			out.append(func(): return _reclad("Pentagon Centre brickwork", [-396.7, 696.9, -381.3, 672.0, -376.2, 663.7, -375.2, 656.2, -360.4, 636.8, -338.4, 636.0, -319.8, 626.6, -281.3, 613.6, -257.9, 654.1, -237.8, 689.0, -232.8, 697.8, -226.0, 708.8, -210.5, 740.2, -216.0, 742.6, -209.8, 752.9, -193.7, 779.1, -178.4, 796.6, -147.9, 831.4, -158.7, 841.2, -171.6, 852.9, -190.7, 831.7, -205.9, 814.9, -215.9, 804.2, -233.8, 819.4, -239.8, 813.3, -263.7, 823.3, -257.7, 829.1, -277.2, 848.2, -295.5, 829.6, -296.4, 822.8, -293.1, 805.3, -303.9, 799.0, -313.2, 793.4, -320.0, 790.8, -325.4, 787.6, -322.2, 781.4, -328.8, 777.2, -323.2, 767.2, -320.6, 761.6, -322.2, 755.2, -335.0, 751.1, -347.6, 743.7, -366.9, 726.4, -378.9, 714.1, -384.7, 708.2, -395.3, 698.3], 7.9, 17.2, "ch_brick_red", [[7.4, 0.6, "ch_conc"], [12.3, 0.4, "ch_conc"], [16.9, 0.55, "ch_conc"]], []))
 			out.append(func(): return _reclad("Gun Wharf brickwork", [-407.5, 46.7, -392.3, 51.0, -394.3, 58.1, -359.0, 68.1, -373.2, 117.8, -386.5, 114.1, -388.8, 122.4, -374.0, 126.6, -375.8, 132.7, -390.6, 128.5, -396.3, 148.5, -389.6, 150.4, -391.7, 158.0, -398.1, 156.2, -400.4, 164.5, -431.4, 155.7, -434.9, 154.7, -436.7, 161.1, -458.2, 155.0, -446.1, 112.9, -439.9, 114.6, -435.0, 97.5, -427.9, 72.6, -422.0, 74.3, -418.0, 60.4, -411.9, 62.1], 8.9, 14.0, "ch_brick_brown", [[13.9, 2.8, "lead"], [10.6, 1.2, "glass"]], []))
 			out.append(func(): return _reclad("Chatham Library render", [-420.5, 394.2, -433.6, 398.5, -419.7, 439.7, -406.6, 435.3, -412.7, 417.2], 4.0, 12.3, "ch_render", [[4.0, 0.7, "ch_conc_dk"]], [[5.5, 1.7, 3.2, 1.2], [8.9, 1.6, 3.2, 1.2]]))
 			# The Thomas Waghorn (the former post office, Railway Street): pale stone ground storey, red brick above
@@ -211,9 +207,6 @@ static func factories(key: String) -> Array:
 			out.append(func(): return _wickes())
 			out.append(func(): return _old_fire_station())
 			# Old Brook Pumping Station (museum): pale yellow brick with stone plinth, band and cornice
-			out.append(func(): return _reclad("Old Brook Pumping Station brickwork", [-178.3, 868.8, -173.6, 865.2, -174.9, 863.5, -171.7, 861.1, -173.3, 859.1, -165.9, 853.4, -164.5, 855.3, -162.0, 853.3, -153.7, 864.1, -158.0, 867.3, -159.2, 865.7, -162.1, 868.0, -160.9, 869.6, -165.0, 872.7, -166.6, 870.7, -167.8, 871.6, -169.2, 869.8, -172.2, 872.1, -173.5, 870.4, -175.7, 872.1], 3.2, 9.1, "ch_stock_lt", [[3.2, 0.9, "ch_greystone"], [6.4, 0.35, "ch_cream"], [8.7, 0.45, "ch_cream"]], []))
-			out.append(func(): return _fascia("B&M Bargains Chatham", [-575.0, 592.5, -559.9, 635.7, -595.1, 647.9, -610.3, 604.7], 4.5 + 7.7, 1.5, "#f47b20", "#1f4fa3"))
-			out.append(func(): return _fascia("Halfords Chatham", [-128.4, 854.7, -148.2, 868.1, -123.5, 904.0, -115.5, 898.6, -103.7, 890.6], 4.1 + 7.85, 1.3, "#ee7d11", "#1c1c1c"))
 			out.append(func(): return _fascia("Iceland Chatham", [-97.0, 1000.5, -84.8, 979.6, -74.7, 962.3, -91.3, 952.7, -97.7, 956.2, -116.9, 989.0], 4.0 + 8.5, 1.2, "#d6202a", "#f2f2f2"))
 			out.append(func(): return _fascia("McDonalds Chatham", [-207.9, 864.8, -220.7, 877.2, -234.1, 890.2, -229.3, 895.0, -217.8, 883.9, -203.2, 869.7], 4.0 + 7.4, 0.9, "#2f4f3a", "#f4c21f"))
 			out.append(func(): return _fascia("TK Maxx Chatham", [-406.8, 767.6, -416.4, 780.3, -426.0, 793.0, -421.7, 796.3, -431.8, 809.7, -421.2, 817.6, -424.6, 822.0, -415.4, 828.8, -408.4, 819.6, -394.7, 801.5, -381.4, 784.0], 4.6 + 8.5, 1.1, "#c8102e", ""))
@@ -296,37 +289,6 @@ static func _bus_station() -> Node3D:
 			var q: Vector2 = a.lerp(b, t)
 			_cyl(k, q.x - k.c.x, 0, q.y - k.c.y, 0.14, 0.14, 3.2, "#c4c8cb", 8)
 	return Landmarks._batch(k, "Chatham Waterfront Bus Station")
-
-
-## Anchorage House: an eleven-storey 1970s slab by Sun Pier, alternating bands of red-brown brick and
-## white-framed ribbon windows between pale concrete piers. (The LIDAR height for it is wrong, 8 m.)
-static func _anchorage() -> Node3D:
-	var k := _kit(-723.7, 659.0, 0.962, -0.271, 4.8 - 0.3)
-	var FL := 3.05
-	var H := 11 * FL + 0.6
-	# collision kept 1.2 m inside the east face: a service road ends right against the mapped outline
-	_box(k, -2.25, 0, 0, 11.3, H - 0.2, 24.1, "ch_brick_anch", true)
-	_box(k, -1.65, 0, 0, 12.5, H, 24.3, "ch_brick_anch")
-	_box(k, 0, 0, 1.2, 19.2, H + 1.2, 7.6, "ch_brick_anch", true)
-	_box(k, 0, H + 1.2, 1.2, 19.5, 0.4, 7.9, "ch_conc")
-	for s in [-1.0, 1.0]:
-		for v in [-2.6, 5.0]:
-			_box(k, s * 9.6, 0, v, 0.4, H + 1.2, 0.4, "ch_conc")
-	_box(k, -1.4, H, -6.5, 6.0, 2.4, 5.0, "ch_conc_dk")
-	for i in 11:
-		var hh := 0.3 + i * FL + 1.0
-		for s in [-1.0, 1.0]:
-			var fu: float = -1.65 + s * 6.31
-			_pan(k, fu, -7.55, false, 8.5, hh, 1.55, "#c9d3d8", 0.12)
-			_pan(k, fu, 8.7, false, 6.6, hh, 1.55, "#c9d3d8", 0.12)
-			_pan(k, -1.65, s * 12.2, true, 11.2, hh, 1.55, "#c9d3d8", 0.12)
-			_pan(k, s * 9.62, 1.2, false, 6.6, hh, 1.55, "#c9d3d8", 0.12)
-	# concrete piers on the long faces
-	for s in [-1.0, 1.0]:
-		for v in [-12.0, -7.6, 5.2, 9.0, 12.0]:
-			_box(k, -1.65 + s * 6.35, 0, v, 0.3, H, 0.35, "ch_conc")
-	_box(k, -1.65, H, 0, 12.8, 0.5, 24.6, "ch_conc")
-	return Landmarks._batch(k, "Anchorage House")
 
 
 ## Mountbatten House: adds the red-brown brick lift-and-stair tower at the north-east end of the slab and

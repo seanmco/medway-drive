@@ -9,6 +9,7 @@ const Missions = preload("res://scripts/missions.gd")
 const Director = preload("res://scripts/director.gd")
 const Phone = preload("res://scripts/phone.gd")
 const Player = preload("res://scripts/player.gd")
+const Paving = preload("res://scripts/paving.gd")
 const CarEntry = preload("res://scripts/car_entry.gd")
 const Interact = preload("res://scripts/interact.gd")
 const Ragdoll = preload("res://scripts/ragdoll.gd")
@@ -982,12 +983,21 @@ func _job(key: String) -> void:
 		return
 	SpeedHumps.apply(res, data if data is Array else [], key)      # before _prebuild() makes meshes and bodies of it
 	LmSvHooFronts.tidy(key, res)
+	if res.has("heads"):
+		res["heads"].append_array(LmSvTunnelWest.lamp_heads(key))
 	if _closing: return
 	# pavements, footways and crossings for the pedestrians (1.7.0)
 	if key != "global":
+		LmSvBanks.walk_feats(key, data)
 		res["walk"] = WalkGraph.new().build(res, LmRochA.walk_feats(data, key) if data is Array else [], key)
+		LmSvBanks.unlink(res["walk"], key)
+		GfcShop.walkers(key, res["walk"])      # Canterbury Street: off the shop fronts, on to the narrow pavement
+		CanterburyWalkers.apply(key, res["walk"])      # ... and clear of the garden walls
 	LmRochD.apply(res, data if data is Array else [], key)      # Rochester High Street's shared pieces: needs the walk graph, and comes before _prebuild()
+	LmSvRochWest.apply(res, data if data is Array else [], key)
+	LmSvRochWest2.apply(res, data if data is Array else [], key)
 	LmSvBlueBoar.apply(res, key)      # Blue Boar Lane car park: after it, for it lies on the finished ground
+	LmSvChathamBrook.walkers(key, res)      # The Brook: walkers go round the feet under the Pentagon's front
 	if _closing: return
 	var t2 := Time.get_ticks_msec()
 	res["pre"] = _prebuild(key, res)
@@ -1334,7 +1344,7 @@ func _prebuild(key: String, res: Dictionary) -> Dictionary:
 	park_lock.lock()
 	_add_parked(node, res.get("parked", PackedFloat32Array()), PackedVector3Array())
 	park_lock.unlock()
-	return {"node": node, "mats": tmats, "cols": cols}
+	return {"node": node, "mats": tmats, "cols": cols, "paving": Paving.squares(res.layers)}
 
 
 ## Landmark models and bridge dressing for a tile, made after the tile itself so that driving can start
@@ -1528,8 +1538,6 @@ func _job_done(key: String, res: Dictionary) -> void:
 		if Vector2(sp.x, sp.z).distance_to(Shop.FACE_MID) < 30.0:
 			continue
 		attach_queue.append([key, node, node, _shop_sign.bind(s)])      # made a few a frame (_pump_attach)
-		if s[2] == "KFC" and (s[0] as Vector3).distance_to(Vector3(1014, 4.6, 583)) < 80.0:
-			_place_robson(node, s)
 	_lap("lights and signs")
 	var t: Dictionary = tiles[key]
 	t.node = node
@@ -1678,6 +1686,7 @@ func _tile_ready(key: String) -> void:
 	t.erase("res")
 	t.cuts = res.cuts
 	t.mats = res.pre.mats
+	t.paving = res.pre.get("paving", {})      # pavement tops, solid for feet only (paving.gd)
 	for m in t.mats:
 		_apply_cuts(m)
 	t.below = res.below + PackedFloat32Array(LOW_LANES.get(key, []))
@@ -1685,7 +1694,7 @@ func _tile_ready(key: String) -> void:
 	t.segs = res.segs
 	t.roads = res.roads
 	t.grid = res.grid
-	t.heads = res.get("heads", []) + LmRochC.lamp_heads(key)
+	t.heads = res.get("heads", []) + LandmarkSets.lamp_heads(key)
 	t.state = "ready"
 	_lap("tile ready cuts")
 	if key != "global":
@@ -2098,29 +2107,16 @@ func _step_behind(p: Vector2) -> bool:
 	return true
 
 
-## Robson stands on the pavement in front of KFC in Gillingham, facing the street, and waves at passing drivers.
+## Robson stands on the pavement in front of GFC in Canterbury Street and waves at passing drivers. LmSvCanterburyStreet puts him
+## there and sets this.
 var robson: Node3D = null
 
 
-func _place_robson(node: Node3D, s: Array) -> void:
-	var pos: Vector3 = s[0]
-	var nrm: Vector3 = s[1]
-	var at := pos + nrm * 1.5 + (nrm.cross(Vector3.UP)).normalized() * 1.5
-	at.y = Terrain.ground(at.x, at.z) if Terrain.available() else pos.y - 3.4
-	robson = Landmarks.robson()
-	robson.transform = Transform3D(Basis.looking_at(-nrm, Vector3.UP), at)
-	node.add_child(robson)
-
-
-func _animate_robson() -> void:
+func _animate_robson(dt: float) -> void:
 	# its tile may be retiring: off the tree but not yet freed
 	if robson == null or not is_instance_valid(robson) or not robson.is_inside_tree():
 		return
-	var t := Time.get_ticks_msec() * 0.001
-	var near := robson.global_position.distance_to(car.global_position) < 40.0
-	var arm: Node3D = robson.get_node("ArmR")
-	arm.rotation.z = lerpf(arm.rotation.z, (2.6 + sin(t * 8.0) * 0.35) if near else 0.05, 0.15)
-	robson.get_node("ArmL").rotation.x = sin(t * 1.3) * 0.05
+	robson.tick(dt, car_entry.focus_position(), car_entry.driving(), car, traffic.cars, daynight.hour)      # scripts/robson.gd
 
 
 var _points_done := false
@@ -2581,7 +2577,7 @@ func _process(dt: float) -> void:
 		_lap("f: trouble")
 		_update_route(dt)
 		_lap("f: route")
-		_animate_robson()
+		_animate_robson(dt)
 		_point_landmarks()
 		_lap("f: landmarks")
 	_lap_t = Time.get_ticks_usec()
@@ -3746,10 +3742,10 @@ func _sat_nav_test() -> void:
 	var t0 := Time.get_ticks_usec()
 	var target: Vector2
 	for p in nav.places:
-		if p[0] == "KFC" and (p[2] as Vector2).distance_to(Vector2(1014, 583)) < 100.0:
+		if (p[0] as String).begins_with("GFC"):
 			target = p[2]
-	set_destination(target, "KFC Gillingham")
-	print("TEST sat nav: route Rochester -> KFC Gillingham %.1f miles, %d instructions, planned in %d ms; first: %s" % [route_left / 1609.0, route_steps.size(), (Time.get_ticks_usec() - t0) / 1000, route_steps[0][1] if not route_steps.is_empty() else "-"])
+	set_destination(target, "GFC, Gillingham Fried Chicken")
+	print("TEST sat nav: route Rochester -> GFC Gillingham %.1f miles, %d instructions, planned in %d ms; first: %s" % [route_left / 1609.0, route_steps.size(), (Time.get_ticks_usec() - t0) / 1000, route_steps[0][1] if not route_steps.is_empty() else "-"])
 	await get_tree().create_timer(0.5).timeout
 	toggle_big_map()
 	big_map.zoom = 0.09
@@ -3973,7 +3969,7 @@ func _shot_list(path: String) -> void:
 
 func _landmark_shots() -> void:
 	for s in [["12_castle", Vector2(-1986, 70), Vector3(-60, 25, 55)], ["13_cathedral", Vector2(-1834.7, 121.0), Vector3(-90, 30, -20)],
-			["14_kfc_robson", Vector2(1014.3, 583.3), Vector3(-14, 5, 10)], ["15_naval_memorial", Vector2(165.5, 696.5), Vector3(-45, 12, 35)],
+			["14_gfc_robson", Vector2(1009.3, 576.0), Vector3(-14, 5, 10)], ["15_naval_memorial", Vector2(165.5, 696.5), Vector3(-45, 12, 35)],
 			["16_pavs_phones", Vector2(-1752.4, 197.5), Vector3(-18, 6, 14)],
 			["17_dockyard",Vector2(-160,-775),Vector3(-175,110,100)],
 			["18_luton",Vector2(1148,2100.2),Vector3(0,12,42)],
@@ -3985,8 +3981,8 @@ func _landmark_shots() -> void:
 		await get_tree().create_timer(1.0).timeout
 		var q: Vector2 = s[1]
 		var target := Vector3(q.x, Terrain.height(q.x, q.y) + 3.0, q.y)
-		if s[0] == "14_kfc_robson": print("TEST Robson outside KFC ",is_instance_valid(robson))
-		if s[0] == "14_kfc_robson" and robson != null and is_instance_valid(robson):
+		if s[0] == "14_gfc_robson": print("TEST Robson outside GFC ",is_instance_valid(robson))
+		if s[0] == "14_gfc_robson" and robson != null and is_instance_valid(robson):
 			target = robson.global_position + Vector3(0, 1.5, 0)
 			s[2] = robson.global_basis.z*4.3 + Vector3.UP*1.1
 		set_process(false)
@@ -4186,6 +4182,7 @@ func _physics_process(_dt: float) -> void:
 		pass                              # a boat has its own mask (water, quays, piers)
 	elif not car_entry.driving():
 		player.set_below(inside)          # on foot: the car keeps the mask it had when left
+		Paving.follow(tiles, player.global_position)
 	elif inside != car_below:
 		car_below = inside
 		car.collision_mask = Layers.CAR_MASK_BELOW if inside else Layers.CAR_MASK

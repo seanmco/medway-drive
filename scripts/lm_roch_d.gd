@@ -32,6 +32,7 @@ const KEYS := ["-2_-1", "-2_0"]
 const A := Vector2(-1908, -148)          # the street's line, as TileBuilder._roch_hs
 const B := Vector2(-1570, 448)
 const REACH := 66.0
+const EAST_END := Rect2(-1560, 440, 270, 220)      # Star Hill and St Margaret's Banks, whose kerbs are in SLABS
 const PAVE_TOP := 0.11                   # pavement surface over the road's own height (TileBuilder.verge)
 const PAVE_W := 2.08
 const CALM := Rect2(-1935, -160, 135, 222)   # the stretch in the owner's pictures: no benches on the pavement there
@@ -121,6 +122,23 @@ const PLACES := {
 		["rs_lowwall", "at", -1850.8, 3.55, 0.555, 0.832, 1.34],
 		["rs_pier", "at", -1852.3, 4.55, 0.55, 0.83, 1.0],
 		["rs_board_menu", "kerb", -1825.6, 38.6, 0.42, 90],
+		# street lighting: the Star Hill junction, and the river side of the street under St Margaret's Banks
+		["rs_column1", "kerb", -1549.5, 462.5, 0.5, 0],
+		["rs_column1", "kerb", -1553.5, 480, 0.5, 0],
+		["rs_column1", "kerb", -1515, 470, 0.5, 0],
+		["rs_column1", "kerb", -1536.5, 477.5, 0.5, 0],
+		["rs_column1", "kerb", -1503, 485, 0.5, 0],
+		["rs_column1", "kerb", -1476, 498, 0.5, 0],
+		["rs_column1", "kerb", -1452, 515.5, 0.5, 0],
+		["rs_column1", "kerb", -1427, 533.5, 0.5, 0],
+		["rs_column1", "kerb", -1402, 552.5, 0.5, 0],
+		["rs_column1", "kerb", -1377, 572.5, 0.5, 0],
+		["rs_column1", "kerb", -1328, 612.5, 0.5, 0],
+		["rs_column1", "kerb", -1300, 634.5, 0.5, 0],
+		["rs_column1", "kerb", -1272, 653, 0.5, 0],
+		["rs_column1", "kerb", -1222, 679, 0.5, 0],
+		["rs_column1", "kerb", -1190, 690, 0.5, 0],
+		["rs_lantern_post", "kerb", -1695, 262, 0.5, 0],
 	]}
 
 ## Wall lanterns asked for by the pictures: x, z on the wall face, the way it faces, height over the pavement. They hang on
@@ -162,7 +180,9 @@ const SLABS := {"-2_-1": [
 	[-1934.0, -141.0, -1921.0, -141.0, -1911.0, -121.0, -1914.0, -116.0, -1922.7, -122.4, -1932.0, -133.0],
 	[-1862.0, -50.0, -1857.0, -43.0, -1849.0, -47.0, -1853.0, -53.0]],
 	"-2_0": [
-	[-1846.5, -12.5, -1839.0, 0.4, -1841.3, 1.5, -1851.4, 7.2, -1856.5, 9.0, -1862.0, 6.5, -1865.0, 1.0, -1860.3, -3.4]]}        # the open space again: each tile lays its own part
+	[-1846.5, -12.5, -1839.0, 0.4, -1841.3, 1.5, -1851.4, 7.2, -1856.5, 9.0, -1862.0, 6.5, -1865.0, 1.0, -1860.3, -3.4],        # the open space again: each tile lays its own part
+	# Star Hill: the traffic island at the foot of Star Hill
+	[-1541.0, 466.0, -1521.0, 476.0, -1521.0, 465.0, -1527.0, 452.0, -1535.0, 457.0]]}
 
 ## Fronts of parts A and B (x, z, x, z) paved from the wall to the kerb, with LmRochC.APRONS (see _strips()).
 const FRONTS := {"-2_-1": [
@@ -173,6 +193,7 @@ const FRONTS := {"-2_-1": [
 	[-1908.2, -130.4, -1900.9, -117.8], [-1900.9, -117.8, -1896.3, -110.1], [-1893.7, -104.6, -1890.5, -99.1],
 	[-1884.0, -85.2, -1882.1, -81.9], [-1882.1, -81.9, -1879.1, -76.8], [-1879.1, -76.8, -1874.2, -69.4], [-1872.3, -70.3, -1863.3, -55.7], [-1863.3, -55.7, -1859.6, -49.6]]}
 const STRIP_W := 3.2
+const STRIP_IN := 0.16                  # ... and ends so far from the road, under the kerbstones (TileBuilder._kerbstones)
 
 ## Pieces with collision: boxes [centre along, up, out; size]. None stands on a kerb line; the clipped bushes by the stone front
 ## and the sign on Corporation Street's island reach into a footway, so they are as the lamp posts are, without.
@@ -199,6 +220,8 @@ const LAMP_AT := {"rs_lantern_post": Vector3(0, 3.95, 0), "rs_column1": Vector3(
 const THROW := {"rs_column1": [Vector3(-7, 5.4, 3.0), Vector3(7, 5.4, 3.0)],
 	"rs_column2": [Vector3(-5, 5.4, 4.5), Vector3(5, 5.4, 4.5), Vector3(-5, 5.4, -4.5), Vector3(5, 5.4, -4.5)],
 	"rs_lamp_cream": [Vector3(0, 4.4, 1.5)]}
+const JUNCTIONS := {"-2_-1": [Vector2(-1953, -188), Vector2(-1939, -174), Vector2(-1927, -160), Vector2(-1916, -146), Vector2(-1940, -152)],
+	"-2_0": [Vector2(-1534, 474), Vector2(-1522, 463), Vector2(-1549, 482), Vector2(-1593, 412), Vector2(-1352, 596)]}
 const ROAD_TOP := 0.036                  # a road's surface over its own height (TileBuilder.LAYER_Y)
 const SLAB_LIFT := 0.11                  # the open spaces' slabs over the ground
 
@@ -223,6 +246,12 @@ static func apply(res: Dictionary, feats: Array, key: String) -> void:
 	var t0 := Time.get_ticks_usec()
 	var st := {"flags": 0, "lanterns": 0, "bollards": 0, "bins": 0, "benches": 0, "left_out": []}
 	var found := _take(res, st)
+	if key == "-2_0":
+		_grey_kerbs(res, key)
+	st["bricked"] = _one_brick(res)
+	if key == "-2_0":
+		_grey_disc(res)
+		st["scraps"] = _no_scraps(res)
 	var rings := _rings(feats)
 	var tile_res := res
 	st["cars_out"] = _park(res, rings)
@@ -233,7 +262,7 @@ static func apply(res: Dictionary, feats: Array, key: String) -> void:
 	var lights := []                     # as `res.heads`, but light only: see lights()
 	var out := {}                        # model -> Array[Transform3D]
 	var spots := PackedVector2Array()    # kerb pieces, so that no bollard stands in one
-	for row: Array in PLACES.get(key, []):
+	for row: Array in PLACES.get(key, []) + LmSvRochEast2.PLACES.get(key, []):
 		var xf = _place(row, res, rings)
 		if xf == null:
 			(st.left_out as Array).append("%s %.1f %.1f" % [row[0], row[2], row[3]])
@@ -248,6 +277,9 @@ static func apply(res: Dictionary, feats: Array, key: String) -> void:
 				_head(res, xf * Vector3(0, 8.9, s), xf.basis.x)
 		for at: Vector3 in THROW.get(nm, []):
 			lights.append([xf * at, Vector2(xf.basis.x.x, xf.basis.x.z), 0.0, 0.0])
+	# the wide middle of the junctions, out of the columns' reach: the light of the traffic on the tarmac
+	for q: Vector2 in JUNCTIONS.get(key, []):
+		lights.append([Vector3(q.x, _top(res, q) + 5.4, q.y), Vector2(1, 0), 0.0, 0.0])
 	# wall lanterns: the pictures' own, then tile_builder's places not already taken
 	var walls: Array = []
 	for w: Array in WALL_LANTERNS.get(key, []):
@@ -339,6 +371,95 @@ static func apply(res: Dictionary, feats: Array, key: String) -> void:
 	stats[key] = st
 	_lock.unlock()
 
+
+## Side roads are drawn at the same height as the brick street and lie over it in grey patches, their white lines too: what
+## lies inside the street's own width gets the street's brick, and the lines go, but for those at its two ends.
+## Returns how many triangles were painted.
+static func _one_brick(res: Dictionary) -> int:
+	var S := TileBuilder.SEG
+	var ways := {}                       # road -> its points
+	for o in range(0, res.segs.size(), S):
+		var r: Array = res.roads[int(res.segs[o + 4])]
+		var a := Vector2(res.segs[o], res.segs[o + 1])
+		if r[0] != "High Street" or r[2] == "primary" or a.x > -1540.0 or a.x < -1950.0:
+			continue
+		var ri := int(res.segs[o + 4])
+		if not ways.has(ri):
+			ways[ri] = PackedVector2Array([a])
+		ways[ri].append(Vector2(res.segs[o + 2], res.segs[o + 3]))
+	var rings := []
+	for ri: int in ways:
+		for ring in Geometry2D.offset_polyline(ways[ri], float(res.roads[ri][3]) * 0.5, Geometry2D.JOIN_MITER, Geometry2D.END_BUTT):
+			var box := Rect2(ring[0], Vector2.ZERO)
+			for q in ring:
+				box = box.expand(q)
+			rings.append([box, ring])
+	var brick := TileBuilder.lin("#7b5b4f")              # as TileBuilder paints the street
+	brick.a = 0.6
+	var layer: Array = res.layers[TileBuilder.L_MINOR]
+	var v: PackedVector3Array = layer[0]
+	var c: PackedColorArray = layer[1]
+	var nv := PackedVector3Array()
+	var nc := PackedColorArray()
+	var done := 0
+	for i in range(0, v.size() - 2, 3):
+		var tri := PackedVector2Array([Vector2(v[i].x, v[i].z), Vector2(v[i + 1].x, v[i + 1].z), Vector2(v[i + 2].x, v[i + 2].z)])
+		var tb := Rect2(tri[0], Vector2.ZERO).expand(tri[1]).expand(tri[2])
+		var out: Array[PackedVector2Array] = [tri]
+		var ins: Array[PackedVector2Array] = []
+		if not c[i].is_equal_approx(brick):
+			for h: Array in rings:
+				if not (h[0] as Rect2).intersects(tb):
+					continue
+				var next: Array[PackedVector2Array] = []
+				for p in out:
+					var part := Geometry2D.intersect_polygons(p, h[1])
+					if part.is_empty():
+						next.append(p)
+						continue
+					ins.append_array(part)
+					next.append_array(Geometry2D.clip_polygons(p, h[1]))
+				out = next
+		var n := (v[i + 1] - v[i]).cross(v[i + 2] - v[i])
+		if ins.is_empty() or absf(n.y) < 0.0001:
+			for k in 3:
+				nv.append(v[i + k])
+				nc.append(c[i + k])
+			continue
+		done += 1
+		for part in [[out, c[i]], [ins, brick]]:
+			for p: PackedVector2Array in part[0]:
+				var idx := Geometry2D.triangulate_polygon(p)
+				for t in range(0, idx.size(), 3):
+					var w := []
+					for k in 3:
+						var q := p[idx[t + k]]
+						w.append(Vector3(q.x, v[i].y - (n.x * (q.x - v[i].x) + n.z * (q.y - v[i].z)) / n.y, q.y))
+						nc.append(part[1])
+					_face_up(nv, w[0], w[1], w[2])
+	if done > 0:
+		layer[0] = nv
+		layer[1] = nc
+	layer = res.layers[TileBuilder.L_MARK]
+	v = layer[0]
+	c = layer[1]
+	nv = PackedVector3Array()
+	nc = PackedColorArray()
+	for i in range(0, v.size() - 2, 3):
+		var m := (v[i] + v[i + 1] + v[i + 2]) / 3.0
+		var q := Vector2(m.x, m.z)
+		var on := false
+		if q.distance_to(Vector2(-1544.7, 465.8)) > 16.0 and q.distance_to(Vector2(-1910.0, -118.0)) > 26.0:
+			for h: Array in rings:
+				on = on or ((h[0] as Rect2).has_point(q) and Geometry2D.is_point_in_polygon(q, h[1]))
+		if not on:
+			for k in 3:
+				nv.append(v[i + k])
+				nc.append(c[i + k])
+	if nv.size() < v.size():
+		layer[0] = nv
+		layer[1] = nc
+	return done
 
 ## Lights for DayNight's pool that have no glowing plate of their own (LmRochC.lamp_heads() hands them on with its own).
 static func lights(key: String) -> Array:
@@ -549,7 +670,7 @@ static func _park(res: Dictionary, rings: Array) -> int:
 	var pk: PackedFloat32Array = res.get("parked", PackedFloat32Array())
 	var left := PackedFloat32Array()
 	for o in range(0, pk.size() - 5, 6):
-		if not _car_in(rings, Vector2(pk[o], pk[o + 2]), pk[o + 3]):
+		if not _car_in(rings, Vector2(pk[o], pk[o + 2]), pk[o + 3]) and not LmSvBanks.in_way(Vector2(pk[o], pk[o + 2])):
 			left.append_array(pk.slice(o, o + 6))
 	res.parked = left
 	return (pk.size() - left.size()) / 6
@@ -645,6 +766,7 @@ static func _strips(key: String, res: Dictionary, rings: Array, laid: TriangleMe
 	var fronts: Array = (FRONTS.get(key, []) as Array).duplicate()
 	for id: String in {"-2_-1": ["george", "castle", "boards", "bistro"], "-2_0": ["pubs", "row", "gate", "bank"]}[key]:
 		fronts.append_array(LmRochC.APRONS[id])
+	fronts.append_array(LmSvRochEast2.APRONS.get(key, []))
 	var last := []
 	var end := Vector2.INF
 	for f: Array in fronts:
@@ -666,7 +788,13 @@ static func _strips(key: String, res: Dictionary, rings: Array, laid: TriangleMe
 				var w := 0.1
 				while w < STRIP_W:
 					var q := p + n * (w + 0.1)
-					if _road(res, q)[0] < 0.2 or w > 0.3 and _in(res, rings, q):
+					if _road(res, q)[0] < STRIP_IN:
+						var far := 0.1       # just there, not to the nearest 0.1 m: the edge waved
+						for k in 6:
+							far -= 0.1 / (2 << k) * (1.0 if _road(res, p + n * (w + far))[0] < STRIP_IN else -1.0)
+						w += clampf(far, 0.0, 0.1)
+						break
+					if w > 0.3 and _in(res, rings, q):
 						break
 					w += 0.1
 				for o: float in [-1.0, 0.0, w * 0.5, w]:
@@ -785,7 +913,7 @@ static func _drawn_ground(res: Dictionary) -> TriangleMesh:
 	var f := PackedVector3Array()
 	for i in range(0, ix.size() - 2, 3):
 		var p := v[ix[i]]
-		if p.x > -1979.0 and p.x < -1499.0 and p.z > -219.0 and p.z < 519.0 and _near(p):
+		if (p.x > -1979.0 and p.x < -1499.0 and p.z > -219.0 and p.z < 519.0 and _near(p)) or EAST_END.has_point(Vector2(p.x, p.z)):
 			f.append(p)
 			f.append(v[ix[i + 1]])
 			f.append(v[ix[i + 2]])
@@ -1000,7 +1128,7 @@ static func _slabs(key: String, res: Dictionary, rings: Array) -> Array:
 			var b := Vector2(segs[o + 2], segs[o + 3])
 			if a.distance_to(b) > 0.01 and Geometry2D.get_closest_point_to_segment(mid, a, b).distance_to(mid) < 45.0:
 				var u := (b - a).normalized()
-				var n := Vector2(-u.y, u.x) * (float(res.roads[int(segs[o + 4])][3]) * 0.5 + 0.12)
+				var n := Vector2(-u.y, u.x) * (float(res.roads[int(segs[o + 4])][3]) * 0.5 + (-0.02 if EAST_END.has_point(mid) else 0.12))
 				u *= 0.3
 				cuts.append(PackedVector2Array([a - u + n, b + u + n, b + u - n, a - u - n]))
 		var left := Geometry2D.intersect_polygons(whole, _tile_ring(key))
@@ -1505,3 +1633,86 @@ static func _string(a: Vector3, b: Vector3, seed_i: int, v: PackedVector3Array, 
 		for k in 3:
 			n.append(nn)
 			c.append(col)
+
+
+## Along Star Hill and St Margaret's Banks the map has no land use, so the hand's breadth of ground that shows between the
+## carriageway and the paving was drawn as grass: the land map is given the paving's grey there.
+const KERB_LINE := [Vector2(-1552, 474), Vector2(-1530, 476), Vector2(-1520.2, 478.7), Vector2(-1501.2, 489.6), Vector2(-1484.7, 498.8),
+	Vector2(-1471.7, 507.0), Vector2(-1457.7, 517.8), Vector2(-1441.6, 529.1), Vector2(-1419.8, 545.2), Vector2(-1377, 578),
+	Vector2(-1328, 618), Vector2(-1300, 640)]
+const KERB_M := 7.5
+## The same at corners whose paving is not mapped [middle, radius]: Nags Head Lane, the foot of the Banks' wall by it, the open
+## corner by the arcade near the Eagle Tavern.
+const GREY_SPOTS := [[Vector2(-1307, 649), 9.0], [Vector2(-1317, 636), 6.0], [Vector2(-1736, 206), 11.0]]
+## Bank faces (TileBuilder's verges) that lie on the tarmac of the Star Hill junction in green scraps: [centre, radius].
+const SCRAPS := [[Vector2(-1552.5, 503.0), 22.0]]
+const DISC := Vector2(-1543.1, 487.3)            # where a round end of brick paving lies on that tarmac, on its own
+
+static func _grey_kerbs(res: Dictionary, key: String) -> void:
+	var img: Image = (res.get("ground", {}) as Dictionary).get("land")
+	if img == null:
+		return
+	var ij := key.split("_")
+	var o := Vector2(int(ij[0]), int(ij[1])) * Terrain.TILE
+	var cell := Terrain.TILE / img.get_width()
+	for i in KERB_LINE.size() - 1:
+		var a: Vector2 = KERB_LINE[i]
+		var b: Vector2 = KERB_LINE[i + 1]
+		var lo := (a.min(b) - Vector2(KERB_M, KERB_M) - o) / cell
+		var hi := (a.max(b) + Vector2(KERB_M, KERB_M) - o) / cell
+		for y in range(maxi(int(lo.y), 0), mini(int(hi.y) + 1, img.get_height())):
+			for x in range(maxi(int(lo.x), 0), mini(int(hi.x) + 1, img.get_width())):
+				var q := o + Vector2(x + 0.5, y + 0.5) * cell
+				if Geometry2D.get_closest_point_to_segment(q, a, b).distance_to(q) < KERB_M:
+					img.set_pixel(x, y, Color("#97938a"))
+	for s: Array in GREY_SPOTS:
+		var at: Vector2 = s[0]
+		var c0 := Vector2i((at - o) / cell)
+		var rc := int(s[1] / cell) + 1
+		for y in range(c0.y - rc, c0.y + rc + 1):
+			for x in range(c0.x - rc, c0.x + rc + 1):
+				if Rect2i(Vector2i.ZERO, img.get_size()).has_point(Vector2i(x, y)) and (o + Vector2(x + 0.5, y + 0.5) * cell).distance_to(at) < s[1]:
+					img.set_pixel(x, y, Color("#97938a"))
+	img.generate_mipmaps()
+
+
+static func _no_scraps(res: Dictionary) -> int:
+	var gone := 0
+	for name: String in ["earth", "conc", "back"]:
+		if not res.get(name) is Array or (res[name] as Array).is_empty() or not res[name][0] is PackedVector3Array:
+			continue
+		var set: Array = res[name]
+		var v: PackedVector3Array = set[0]
+		var keep := PackedInt32Array()
+		for i in range(0, v.size() - 2, 3):
+			var mid := (v[i] + v[i + 1] + v[i + 2]) / 3.0
+			var q := Vector2(mid.x, mid.z)
+			var out := false
+			for s: Array in SCRAPS:
+				if q.distance_to(s[0]) < s[1]:
+					var r := _road(res, q)
+					out = out or r[0] < 0.3 and absf(mid.y - r[1]) < 1.0
+			if out:
+				gone += 1
+			else:
+				keep.append_array([i, i + 1, i + 2])
+		if keep.size() == v.size() - v.size() % 3:
+			continue
+		for a in set.size():
+			if typeof(set[a]) < TYPE_PACKED_BYTE_ARRAY or set[a].size() != v.size():
+				continue
+			var n = set[a].duplicate()
+			n.resize(keep.size())
+			for i in keep.size():
+				n[i] = set[a][keep[i]]
+			set[a] = n
+	return gone
+
+
+static func _grey_disc(res: Dictionary) -> void:
+	var v: PackedVector3Array = res.layers[TileBuilder.L_MINOR][0]
+	var c: PackedColorArray = res.layers[TileBuilder.L_MINOR][1]
+	for i in c.size():
+		if c[i].a < 0.9 and Vector2(v[i].x, v[i].z).distance_to(DISC) < 6.0:
+			c[i] = Color(0.0395, 0.0437, 0.0482, 1.0)
+	res.layers[TileBuilder.L_MINOR][1] = c

@@ -125,8 +125,8 @@ class Flat:
 
 	# Miter both sides at the same centreline vertex. A full-width
 	# pavement under the asphalt can break through on a changing grade.
-	# The pavement stands `rise` above the road, with a sloping kerbstone face.
-	func verge(p:PackedVector2Array,width:float,ht:PackedFloat32Array,col:Color,kerb:=Color(-1,0,0),rise:=0.0,outer_only:=false) -> void:
+	# The pavement stands `rise` above the road, with a sloping kerbstone face that starts `inset` inside the road's edge.
+	func verge(p:PackedVector2Array,width:float,ht:PackedFloat32Array,col:Color,kerb:=Color(-1,0,0),rise:=0.0,outer_only:=false,inset:=0.08) -> void:
 		var last:=Vector2.ZERO
 		for j in p.size():
 			var d:=(p[mini(j+1,p.size()-1)]-p[maxi(j-1,0)]).normalized()
@@ -136,13 +136,14 @@ class Flat:
 					if outer_only and side>0: continue
 					var x:Vector2=last*side
 					var y1:Vector2=nrm*side
-					var h:=width*0.5-0.08
+					var h:=width*0.5-inset
+					var back:=width*0.5-0.08+2.08
 					if rise<=0.0:
-						quad(p[j-1]+x*h,p[j-1]+x*(h+2.08),p[j]+y1*(h+2.08),p[j]+y1*h,col,ht[j-1],ht[j-1],ht[j],ht[j])
+						quad(p[j-1]+x*h,p[j-1]+x*back,p[j]+y1*back,p[j]+y1*h,col,ht[j-1],ht[j-1],ht[j],ht[j])
 						continue
 					var k:=h+0.14
 					quad(p[j-1]+x*h,p[j-1]+x*k,p[j]+y1*k,p[j]+y1*h,kerb,ht[j-1],ht[j-1]+rise,ht[j]+rise,ht[j])
-					quad(p[j-1]+x*k,p[j-1]+x*(h+2.08),p[j]+y1*(h+2.08),p[j]+y1*k,col,ht[j-1]+rise,ht[j-1]+rise,ht[j]+rise,ht[j]+rise)
+					quad(p[j-1]+x*k,p[j-1]+x*back,p[j]+y1*back,p[j]+y1*k,col,ht[j-1]+rise,ht[j-1]+rise,ht[j]+rise,ht[j]+rise)
 			last=nrm
 
 	## hts: optional height of each point (bridges, ramps, tunnels)
@@ -2591,7 +2592,9 @@ class Works:
 				var t0 := _eased(q0 + e0, y0 + 0.04, 0.05)      # (as the tarmac is drawn)
 				var t1 := _eased(q1 + e1, y1 + 0.04, 0.05)
 				var y := (t0 + t1) * 0.5
-				if tile.has_point(at) and (at_end or dg.edge_height(at) < y - 0.02) and maxf(t0 - minf(g0, y0), t1 - minf(g1, y1)) > 0.0:
+				# (none where another road's tarmac goes on, with the ground close under it: it stood up through that as a thin curved line of grass)
+				if tile.has_point(at) and (at_end or dg.edge_height(at) < y - 0.02) and maxf(t0 - minf(g0, y0), t1 - minf(g1, y1)) > 0.0 \
+						and not (minf(g0 - y0, g1 - y1) > -0.35 and in_lane(q0 + e0 + out * 0.1, y0, 0.3, 0.35, 0.0) and in_lane(q1 + e1 + out * 0.1, y1, 0.3, 0.35, 0.0)):
 					var o3 := Vector3(out.x, 0.0, out.y)
 					back.tri(V(q0 + e0, minf(g0, y0) - 0.1), V(q1 + e1, minf(g1, y1) - 0.1), V(q1 + e1, t1), o3, grass)
 					back.tri(V(q0 + e0, minf(g0, y0) - 0.1), V(q1 + e1, t1), V(q0 + e0, t0), o3, grass)
@@ -3809,13 +3812,14 @@ static func build(feats: Array, key := "") -> Dictionary:
 			edge.owner = works.owner_id
 			if hw in ["residential", "living_street", "tertiary", "secondary", "primary", "unclassified"] and sw != "no" and sw != "none" \
 					and (hw == "residential" or hw == "living_street" or sw != "" or (a2 and not is_bridge)):
-				flats[L_PAVE].verge(p,w,hts,pave,kerb,0.1,a2 and oneway)
+				# (in the old high streets under _kerbstones(), not in front of them)
+				flats[L_PAVE].verge(p,w,hts,pave,kerb,0.1,a2 and oneway,0.0 if _has_kerbstones(t,p) else 0.08)
 				deck_w = w + 4.0
 				has_pave = true
 			var old_town:bool=t.get("name","")=="High Street" and p[0].x < -1540 and p[0].x > -1950 and t.get("surface","")=="paving_stones"
 			var luton:bool=t.get("name","")=="Luton High Street"
-			if old_town or luton:
-				walks.append([p,hts,w,luton])
+			if _has_kerbstones(t,p):
+				walks.append([p,hts,w,luton,roads.size()])
 			var rc := lin(st[1])
 			var surf: String = t.get("surface", "")
 			if SURFACE.has(surf):
@@ -4176,6 +4180,7 @@ static func build(feats: Array, key := "") -> Dictionary:
 	works.finish()
 	tm["finish"] = Time.get_ticks_msec() - tl
 	tl = Time.get_ticks_msec()
+	for k in walks.size(): _kerbstones(detail,walks,k,grid,segs,roads)
 	for walk in walks: _street(detail,walk,grid,segs,roads,bgrid,dg)
 	var signs := _signs(named_shops, grid, segs, dg)
 	flats[L_MINOR].v.append_array(works.tar.v)
@@ -4905,6 +4910,96 @@ static func _garden_fronts(mesh: Solid, p: PackedVector2Array, w: float, grid: D
 			dist += length
 
 
+static func _has_kerbstones(t: Dictionary, p: PackedVector2Array) -> bool:
+	return t.get("name","")=="Luton High Street" or (t.get("name","")=="High Street" and p[0].x < -1540 and p[0].x > -1950 and t.get("surface","")=="paving_stones")
+
+
+## The kerbstones of an old high street, both sides of walks[wi]: they follow the road's slope and turn with it, and leave the
+## mouths of other roads open. (Until 2.5.0 a level box for every stretch: a step at every joint on a slope, and open ends in a bend.)
+## Their top lies just over the pavement and the paving behind, whose edges end under it (LmRochD.STRIP_IN).
+static func _kerbstones(mesh: Solid, walks: Array, wi: int, grid: Dictionary, segs: PackedFloat32Array, roads: Array) -> void:
+	const FACE := 0.005     # from the road's edge
+	const BACK := 0.22
+	const UP := 0.15        # over the road's own height
+	const DOWN := 0.07
+	const BIT := 0.25
+	var p: PackedVector2Array = walks[wi][0]
+	var hts: PackedFloat32Array = walks[wi][1]
+	var half: float = walks[wi][2] * 0.5
+	var own: String = roads[walks[wi][4]][0]
+	var col := lin("#999489")
+	var last := p.size() - 1
+	var turns := PackedVector2Array()       # at each point the way out to the +1 side, longer in a bend
+	for j in last + 1:
+		var d0 := (p[j] - p[j - 1]).normalized() if j > 0 else -_walk_on(walks, wi, p[0])
+		var d1 := (p[j + 1] - p[j]).normalized() if j < last else _walk_on(walks, wi, p[last])
+		if d0 == Vector2.ZERO or d0.dot(d1) < 0.3: d0 = d1 if j < last else d0
+		if d1 == Vector2.ZERO or d0.dot(d1) < 0.3: d1 = d0
+		var d := (d0 + d1).normalized()
+		turns.append(Vector2(-d.y, d.x) / maxf(d.dot(d1), 0.8))
+	for j in range(1, last + 1):
+		var a := p[j - 1]
+		var b := p[j]
+		var length := a.distance_to(b)
+		if length < 0.01:
+			continue
+		var others := PackedInt32Array()    # the other roads' stretches near by
+		var c0 := Vector2i(((a.min(b) - Vector2(16, 16)) / 40.0).floor())
+		var c1 := Vector2i(((a.max(b) + Vector2(16, 16)) / 40.0).floor())
+		for cx in range(c0.x, c1.x + 1):
+			for cz in range(c0.y, c1.y + 1):
+				for si in grid.get(Vector2i(cx, cz), []):
+					var o := int(si) * SEG
+					if not others.has(o) and roads[int(segs[o + 4])][0] != own:
+						others.append(o)
+		var n := ceili(length / BIT)
+		for side: float in [-1.0, 1.0]:
+			var ea := turns[j - 1] * side
+			var eb := turns[j] * side
+			var from := -1
+			for k in n + 1:
+				var free := k < n
+				if free:
+					var t := (k + 0.5) / n
+					var q := (a + ea * (half + 0.1)).lerp(b + eb * (half + 0.1), t)
+					var y := lerpf(hts[j - 1], hts[j], t)
+					for o in others:
+						var oa := Vector2(segs[o], segs[o + 1])
+						var ob := Vector2(segs[o + 2], segs[o + 3])
+						var near := Geometry2D.get_closest_point_to_segment(q, oa, ob)
+						if near.distance_to(q) < float(roads[int(segs[o + 4])][3]) * 0.5 and absf(lerpf(segs[o + 5], segs[o + 6], oa.distance_to(near) / maxf(oa.distance_to(ob), 0.01)) - y) < 1.5:
+							free = false
+							break
+				if free and from < 0:
+					from = k
+				elif not free and from >= 0:
+					var ends := []
+					for t: float in [float(from) / n, float(k) / n]:
+						var y := lerpf(hts[j - 1], hts[j], t)
+						var f := (a + ea * (half + FACE)).lerp(b + eb * (half + FACE), t)
+						var g := (a + ea * (half + BACK)).lerp(b + eb * (half + BACK), t)
+						ends.append([Vector3(f.x, y - DOWN, f.y), Vector3(f.x, y + UP, f.y), Vector3(g.x, y + UP, g.y), Vector3(g.x, y - DOWN, g.y)])
+					var u := Vector3(b.x - a.x, 0.0, b.y - a.y) / length
+					var out := Vector3(-u.z, 0.0, u.x) * side
+					for face: Array in [[0, 1, -out], [1, 2, Vector3.UP], [2, 3, out]]:
+						mesh.tri(ends[0][face[0]], ends[1][face[0]], ends[1][face[1]], face[2], col)
+						mesh.tri(ends[0][face[0]], ends[1][face[1]], ends[0][face[1]], face[2], col)
+					for e in 2:
+						mesh.tri(ends[e][0], ends[e][1], ends[e][2], u * (e * 2 - 1), col)
+						mesh.tri(ends[e][0], ends[e][2], ends[e][3], u * (e * 2 - 1), col)
+					from = -1
+
+
+## The direction in which another of the walks goes on from the point at, or none.
+static func _walk_on(walks: Array, wi: int, at: Vector2) -> Vector2:
+	for k in walks.size():
+		var p: PackedVector2Array = walks[k][0]
+		if k == wi or p.size() < 2: continue
+		if p[0].distance_to(at) < 0.05: return (p[1] - p[0]).normalized()
+		if p[-1].distance_to(at) < 0.05: return (p[-2] - p[-1]).normalized()
+	return Vector2.ZERO
+
+
 static func _street(mesh:Solid,walk:Array,grid:Dictionary,segs:PackedFloat32Array,roads:Array,bgrid:Dictionary,dg:Drawn=null) -> void:
 	var pts:PackedVector2Array=walk[0]
 	var heights:PackedFloat32Array=walk[1]
@@ -4922,11 +5017,6 @@ static func _street(mesh:Solid,walk:Array,grid:Dictionary,segs:PackedFloat32Arra
 		var axis:=(b-a).normalized()
 		var normal:=Vector2(-axis.y,axis.x)
 		if length<0.01: continue
-		for side in [-1,1]:
-			var mid:Vector2=(a+b)*0.5+normal*side*(half+0.08)
-			var height:float=(heights[j-1]+heights[j])*0.5
-			if absf(heights[j-1]-heights[j])<0.22:
-				mesh.block(mid,axis,height-0.07,length,0.18,0.15,lin("#999489"))
 		while next<dist+length:
 			var fraction:float=(next-dist)/length
 			var centre:=a.lerp(b,fraction)

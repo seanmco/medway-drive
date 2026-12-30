@@ -1,56 +1,59 @@
 @tool
 extends EditorScenePostImport
-## Import script of the Rochester High Street models (named in their .glb.import files): brings the many small surfaces the
-## Blender scripts write together into the few of scripts/roch_look.gd, and gives each building one plain mesh that
-## throws its shadow, instead of one shadow per surface. What is seen is the same: every triangle is kept, and every level of
-## detail the importer made. The .glb files stay as Blender wrote them.
-## Street pieces (rs_*) get no shadow mesh: LmRochD draws them as MultiMesh.
+## Import script of the models along the High Street from Rochester Bridge to Chatham (named in their .glb.import files): draws all the
+## surfaces the Blender scripts write as the one of scripts/roch_look.gd, and gives each building one plain mesh that throws
+## its shadow. Every triangle is kept, and every level of detail the importer made. The .glb files stay as Blender wrote them.
+## Street pieces (rs_*, sw_ and sx_ props) and the plain distant models (*far*) get no shadow mesh: LmRochD draws the first as MultiMesh,
+## and nothing that is 150 m off throws a shadow you can see.
 
 const Look = preload("res://scripts/roch_look.gd")
 const LEVELS := 7                        # levels of detail kept in a joined surface
+const PROPS := ["rs_", "sw_gate", "sw_yard_g", "sw_yard_rail", "sw_yard_wall", "sw_bins", "sw_board", "sw_cycle", "sw_ever", "sw_tree", "sw_tub", "sw_handrail", "sw_palisade",
+	"sx_pier", "sx_finger"]
+const STAY := ["glass", "tint_chair", "glow_advert"]      # of the street pieces: LmRochD has its own materials for these
 
 
 func _post_import(scene: Node) -> Object:
-	var street := get_source_file().get_file().begins_with("rs_")
+	var file := get_source_file().get_file()
+	var street := false
+	for p: String in PROPS:
+		street = street or file.begins_with(p)
+	street = street and file.get_basename() not in ["sw_yard_gable", "sw_yard_gable_far"]
+	var plain := street or file.get_basename().ends_with("far") or file.get_basename() in ["sb_walk", "s2_solid"]
 	for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		var src := mi.mesh as ArrayMesh
-		var out := {}                    # name -> [arrays of each part]
+		var out := {}                    # name -> [material, the parts]
 		var dark := []                   # what throws the shadow
 		for s in src.get_surface_count():
 			var mat := src.surface_get_material(s)
 			var key: String = mat.resource_name if mat else ""
 			var part := _part(src, s)
-			if key not in Look.CLEAR and not (street and key == "glass"):
-				dark.append(part)
-			var to: Array = [] if street and key == "glass" else Look.place(key)
-			if to.is_empty():
-				if not String(mi.name).begins_with("rb_"):
-					part.c = null
-				out[key] = [part, mat]   # stays one surface of its own
-				continue
-			var c: PackedColorArray
-			c.resize((part.v as PackedVector3Array).size())
-			c.fill(to[1])
-			if to[2] and part.c != null:
-				for i in c.size():
-					var own: Color = part.c[i]
-					c[i] = Color(own.linear_to_srgb() if to[3] else own, to[1].a)
-			part.c = c
-			part.uv = null
-			if not out.has(to[0]):
+			if key in Look.CLEAR:
 				var m := StandardMaterial3D.new()
-				m.resource_name = to[0]
-				m.vertex_color_use_as_albedo = true
-				m.vertex_color_is_srgb = true
-				out[to[0]] = [null, m]
-			(out[to[0]] as Array).append(part)
-		if not String(mi.name).begins_with("rb_"):       # those are few already
-			var mesh := ArrayMesh.new()
-			for key: String in out:
-				_add(mesh, (out[key] as Array).slice(2) if out[key][0] == null else [out[key][0]], out[key][1])
-			mesh.resource_name = src.resource_name
-			mi.mesh = mesh
-		if street:
+				m.resource_name = "rc_clear"
+				part.c = null
+				part.uv = null
+				_put(out, "rc_clear", m, part)
+				continue
+			if key not in Look.INSIDE:
+				dark.append(part)
+			var to: Dictionary = {} if street and key in STAY else Look.surface(key)
+			if to.is_empty():
+				part.c = null
+				if key not in STAY and key not in ["sb_walk", "s2_solid"]:
+					push_warning("%s: no surface for %s in roch_look.gd" % [file, key])
+				_put(out, key, mat, part)
+				continue
+			var m2 := StandardMaterial3D.new()
+			m2.resource_name = "roch"
+			_put(out, "roch", m2, _dress(part, to))
+		var mesh := ArrayMesh.new()
+		for key: String in out:
+			_add(mesh, out[key][1], out[key][0], key == "roch")
+		mesh.resource_name = src.resource_name
+		mi.mesh = mesh
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if street else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if plain:
 			continue
 		var flat := []
 		for part: Dictionary in dark:
@@ -58,16 +61,21 @@ func _post_import(scene: Node) -> Object:
 		var one := ArrayMesh.new()
 		var none := StandardMaterial3D.new()
 		none.resource_name = "roch_shadow"
-		_add(one, flat, none)
+		_add(one, flat, none, false)
 		var sh := MeshInstance3D.new()
 		sh.name = String(mi.name) + "_shadow"
 		sh.mesh = one
 		sh.transform = mi.transform
 		sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.add_sibling(sh)
 		sh.owner = scene
 	return scene
+
+
+func _put(out: Dictionary, key: String, mat: Material, part: Dictionary) -> void:
+	if not out.has(key):
+		out[key] = [mat, []]
+	(out[key][1] as Array).append(part)
 
 
 ## One surface: its points, normals, colours, UVs and triangles, and its levels of detail {edge length: triangles}.
@@ -92,6 +100,81 @@ func _part(mesh: ArrayMesh, s: int) -> Dictionary:
 		lods[float(l.edge_length)] = li
 	return {"v": v, "n": a[Mesh.ARRAY_NORMAL], "c": a[Mesh.ARRAY_COLOR], "uv": a[Mesh.ARRAY_TEX_UV], "i": idx, "lods": lods}
 
+
+## The part with the mesh colours and UVs of Look.surface(). A point used by walls that face different ways is there once for each.
+func _dress(part: Dictionary, to: Dictionary) -> Dictionary:
+	var v0: PackedVector3Array = part.v
+	var n0: PackedVector3Array = part.n
+	var has_c: bool = part.c != null and (part.c as PackedColorArray).size() == v0.size()
+	var keep: bool = to.uv == "keep" and part.uv != null
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var uv := PackedVector2Array()
+	var frames := []                     # [normal, along, up]
+	var known := {}                      # rounded normal -> its frame
+	var at := {}                         # point and frame -> new point
+	var lists := [part.i]
+	for e: float in part.lods:
+		lists.append(part.lods[e])
+	var done := []
+	for list: PackedInt32Array in lists:
+		var out := PackedInt32Array()
+		out.resize(list.size())
+		for i in range(0, list.size(), 3):
+			var f := 0
+			if to.uv == "wall":
+				var m := (n0[list[i]] + n0[list[i + 1]] + n0[list[i + 2]]).normalized()
+				var r := Vector3i((m * 200.0).round())
+				f = known.get(r, -1)
+				if f < 0:
+					for k in frames.size():
+						if (frames[k][0] as Vector3).dot(m) > 0.9999:
+							f = k
+							break
+					if f < 0:
+						var along := Vector3.RIGHT if absf(m.y) > 0.95 else Vector3(m.z, 0.0, -m.x).normalized()
+						f = frames.size()
+						frames.append([m, along, m.cross(along)])
+					known[r] = f
+			for j in 3:
+				var p: int = list[i + j]
+				var id := p * 65536 + f
+				var q: int = at.get(id, -1)
+				if q < 0:
+					q = v.size()
+					at[id] = q
+					v.append(v0[p])
+					n.append(n0[p])
+					var own: Color = part.c[p] if has_c else Color.WHITE
+					var row: Dictionary = to.blue if to.has("blue") and own.b > 0.7 else to
+					if row.own:
+						var l := own if row.lin else own.srgb_to_linear()
+						l = Color(clampf(l.r * row.gain.r, 0.0, 1.0), clampf(l.g * row.gain.g, 0.0, 1.0), clampf(l.b * row.gain.b, 0.0, 1.0))
+						c.append(Color(l.linear_to_srgb(), row.col.a))
+					else:
+						c.append(row.col)
+					var t := Vector2.ZERO
+					match row.uv:
+						"keep":
+							if keep: t = part.uv[p]
+						"wall":
+							t = Vector2(v0[p].dot(frames[f][1]), -v0[p].dot(frames[f][2])) * row.per
+						"street":
+							var d := (Vector2(own.r, own.g) * 2.0 - Vector2.ONE).normalized()
+							var g := Vector2(v0[p].x, v0[p].z)
+							t = Vector2(g.dot(d), g.dot(Vector2(-d.y, d.x)))
+							if row.turn: t = Vector2(t.x + t.y, t.y - t.x) * 0.7071
+							t *= row.per
+					uv.append(t)
+				out[i + j] = q
+		done.append(out)
+	var lods := {}
+	var k := 1
+	for e: float in part.lods:
+		lods[e] = done[k]
+		k += 1
+	return {"v": v, "n": n, "c": c, "uv": uv, "i": done[0], "lods": lods}
 
 ## The part with nothing but its points, each once.
 func _bare(part: Dictionary) -> Dictionary:
@@ -121,7 +204,7 @@ func _again(idx: PackedInt32Array, to: PackedInt32Array) -> PackedInt32Array:
 
 
 ## The parts as one surface. A joined level of detail takes from each part the coarsest of its own that is no coarser.
-func _add(mesh: ArrayMesh, parts: Array, mat: Material) -> void:
+func _add(mesh: ArrayMesh, parts: Array, mat: Material, tight: bool) -> void:
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
 	var c := PackedColorArray()

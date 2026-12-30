@@ -1,0 +1,172 @@
+class_name LmSvRochEast2
+## Rochester High Street from the Eagle Tavern to Star Hill, both sides, with the block of shops facing it across the
+## junction, built by tools/blender/sv_east2.py on the mapped outlines in 18 groups, and the Swiss chalet behind
+## Eastgate House (which keeps its own model); each has a plain far version. Lettering is real text here, so the models carry no
+## pictures. The Golden Lion, The Queen Charlotte, Eastgate Court and the words on the old post office are
+## long-standing names; every other name is invented or a plain trade word.
+##
+## Needs parts A, C and D of the Rochester work (lm_roch_a.gd, lm_roch_c.gd, lm_roch_d.gd): their brick, glass and paint
+## materials and the shared street pieces.
+##
+## HOW IT JOINS
+##   landmark_sets.gd  skipped():   LmSvRochEast2.SKIP in the list
+##                     factories(): out.append_array(LmSvRochEast2.factories(key))
+##   main.gd           t.heads = res.get("heads", []) + LmRochC.lamp_heads(key) + LmSvRochEast2.lamp_heads(key)
+##   lm_roch_d.gd      apply():   for row: Array in PLACES.get(key, []) + LmSvRochEast2.PLACES.get(key, []):
+##                     _strips(): fronts.append_array(LmSvRochEast2.APRONS.get(key, []))
+##   lm_rochester.gd   factories(): without _golden_lion() and _dickens_chalet() (the hotel and the chalet are here)
+##                     eastgate_house(): first line LmSvRochEast2._materials(), model se2_eastgate_house.glb, inside LmSvRochEast2.lit()
+##   and `--import` for the se2_*.glb files.
+
+## First points of the mapped outlines these models replace. Four of them are shared by two buildings, both here.
+const SKIP: Array[Vector2] = [
+#SKIP
+]
+
+const TILE := "-2_0"
+const NEAR_M := 170.0      # beyond this the far version stands in
+const FAR_M := 1400.0
+
+## Wall collision: [number in the tile, bottom, top, x, z, x, z, ...], the outlines the generic buildings had.
+const RINGS := {
+#RINGS
+}
+
+## Photo-textured surfaces: key -> [texture, repeats per metre, colour], as LmChatham.TEX; "raw" colours multiply the photo.
+const TEX := {
+	"se2_stock": ["stock_brick_gemini", 0.7, "#98866c"], "se2_stock_dk": ["stock_brick_gemini", 0.7, "#6f604d"],
+	"se2_stock_gold": ["stock_brick_gemini", 0.7, "#a08a63"],
+	"se2_red": ["Bricks097", 0.7, "#985b45"], "se2_redbrown": ["Bricks097", 0.7, "#7a4a3a"], "se2_red_worn": ["Bricks097", 0.6, "#9c6350"],
+	"se2_orange": ["Bricks097", 0.7, "#b8562f"], "se2_po": ["Bricks097", 0.7, "#6b5241"], "se2_dark": ["Bricks097", 0.7, "#6a3c32"],
+	"se2_office": ["Bricks097", 0.7, "#b39f7a"], "se2_green": ["stock_brick_gemini", 0.9, "#98a53a"],
+	"se2_cream": ["Plaster001", 0.5, "#e6dcc2"], "se2_villa": ["Plaster001", 0.4, "#b9b0a2"], "se2_buff": ["Plaster001", 0.6, "#c4aa7c"],
+	"se2_plaster": ["Plaster001", 0.5, "#efece4"],
+	"se2_moss": ["clay_roof_tiles_02", 0.5, "#5f5647"], "se2_hung": ["roof_slates_02", 0.8, "#b5573a"], "se2_eg_brick": ["Bricks097", 0.7, "#985840"],
+	"se2_eg_wash": ["Bricks097", 0.7, "#c9ae9a"], "se2_eg_tower": ["Bricks097", 0.7, "#ad6243"],
+	"se2_board_brown": ["weatherboard_gemini", 0.6, "#66564a", "raw"], "se2_ochre": ["weatherboard_gemini", 0.6, "#b98a45"], "se2_board_black": ["weatherboard_gemini", 0.6, "#33363c", "raw"],
+}
+
+## Street fronts (x, z, x, z) to be paved from the wall to the kerb, laid by lm_roch_d.gd _strips().
+const APRONS := {"-2_0": [
+	[-1702.9, 248.2, -1715.4, 232.9], [-1695.5, 258.7, -1691.3, 265.2], [-1691.3, 265.2, -1689.4, 268.2], [-1689.4, 268.2, -1686.6, 273.8],
+	[-1686.6, 273.8, -1682.3, 282.0], [-1682.3, 282.0, -1694.3, 295.2], [-1673.9, 298.1, -1671.0, 302.5], [-1671.0, 302.5, -1665.4, 311.4],
+	[-1665.4, 311.4, -1661.8, 317.1], [-1661.5, 317.6, -1658.3, 322.5], [-1658.3, 322.5, -1655.4, 327.1], [-1654.0, 329.8, -1644.2, 346.7],
+	[-1644.2, 346.7, -1639.7, 354.1], [-1639.7, 354.1, -1635.1, 360.0], [-1635.1, 360.0, -1627.9, 371.0], [-1627.9, 371.0, -1624.1, 376.8],
+	[-1624.1, 376.8, -1619.5, 383.7], [-1619.5, 383.7, -1614.8, 390.9], [-1611.5, 397.4, -1607.9, 405.2], [-1607.9, 405.2, -1604.0, 413.0],
+	[-1604.3, 413.2, -1589.8, 435.9], [-1589.5, 435.6, -1586.8, 438.6], [-1586.8, 438.6, -1579.1, 447.2], [-1579.1, 447.2, -1573.8, 453.1],
+	[-1573.1, 453.8, -1569.8, 458.7], [-1569.8, 458.7, -1567.8, 464.9], [-1567.2, 467.0, -1564.7, 475.0], [-1564.7, 475.0, -1563.2, 482.4],
+	[-1678.0, 268.7, -1675.4, 274.3], [-1675.4, 274.3, -1672.8, 279.3], [-1672.8, 279.3, -1670.2, 284.7], [-1669.1, 284.2, -1663.0, 295.7],
+	[-1663.0, 295.7, -1658.8, 303.9], [-1645.1, 328.0, -1640.1, 335.6], [-1640.1, 335.6, -1636.3, 341.3], [-1636.3, 341.3, -1631.9, 348.0],
+	[-1631.9, 348.0, -1628.9, 352.7], [-1628.9, 352.7, -1623.8, 360.5], [-1624.2, 360.7, -1615.6, 373.8], [-1615.6, 373.8, -1611.8, 379.8],
+	[-1611.8, 379.8, -1607.1, 387.1], [-1607.1, 387.1, -1604.1, 391.6], [-1604.1, 391.6, -1595.6, 404.7], [-1595.6, 404.7, -1577.4, 392.6],
+	[-1592.2, 410.3, -1588.1, 416.5], [-1592.2, 410.3, -1568.1, 393.5], [-1588.1, 416.5, -1584.3, 422.4], [-1584.3, 422.4, -1579.7, 429.5],
+	[-1579.4, 429.3, -1569.7, 443.6], [-1570.1, 443.9, -1567.2, 447.4], [-1567.2, 447.4, -1563.5, 451.9], [-1563.5, 451.9, -1560.3, 455.8],
+	[-1560.3, 455.8, -1557.3, 459.0],
+]}
+
+## Street pieces for lm_roch_d.gd, in the row form of its own PLACES.
+const PLACES := {"-2_0": [
+	["rs_phone_box", "at", -1579.0, 431.6, -0.83, 0.56, 1.0],
+	["pillar_box", "at", -1578.2, 433.0, -0.83, 0.56, 1.0],
+	["bench", "at", -1576.4, 434.9, -0.83, 0.56, 1.0],
+	["pillar_box", "kerb", -1654.4, 318.4, 0.45, 0],
+	["bench", "at", -1667.0, 289.9, -0.88, 0.47, 1.0], ["bench", "at", -1664.7, 294.2, -0.88, 0.47, 1.0],
+	["rs_lantern_post", "kerb", -1626.6, 357.4, 0.42, 0], ["rs_flower_bowl", "kerb", -1626.6, 357.4, 0.42, 0],
+	["rs_lantern_post", "kerb", -1606.4, 401.6, 0.42, 0], ["rs_flower_bowl", "kerb", -1606.4, 401.6, 0.42, 0],
+	["rs_lantern_post", "kerb", -1584.4, 438.6, 0.42, 0], ["rs_flower_bowl", "kerb", -1584.4, 438.6, 0.42, 0],
+	["rs_board_menu", "kerb", -1636.6, 339.2, 0.42, 90], ["rs_board_pale", "kerb", -1611.6, 377.4, 0.42, 90],
+	["rs_board_tea", "kerb", -1609.6, 401.0, 0.42, 90], ["rs_board_menu", "kerb", -1588.9, 412.9, 0.42, 90],
+]}
+
+static var _ready := false
+
+
+## Nodes to add for one map tile ("i_j"); empty for tiles with nothing here.
+static func factories(key: String) -> Array:
+	if key != TILE:
+		return []
+	_materials()
+	return DATA.keys().map(func(id): return _group.bind(id))
+
+
+## Lantern heads for DayNight's pooled night lights (the shape of tile_builder's `heads`): add them to the tile's own list.
+static func lamp_heads(key: String) -> Array:
+	var out: Array = []
+	if key == TILE:
+		for id: String in DATA:
+			for l: Array in DATA[id].lamps:
+				out.append([Vector3(l[0], l[1], l[2]), Vector2(-l[4], l[3]), 0.2, 0.2])
+	return out
+
+
+static func _materials() -> void:
+	if _ready:
+		return
+	_ready = true
+	LmRochC._materials()
+	for k: String in TEX:
+		var t: Array = TEX[k]
+		var m := Landmarks.pbr(t[0], t[1], Color(t[2])) if t.size() > 3 else Landmarks.pbr_like(t[0], t[1], Color(t[2]))
+		Landmarks._mats[k] = LmRochA.soft_brick(m.duplicate(), t[0]) if t[0] in LmRochA.SOFT else m
+	(Landmarks._mats["se2_green"] as StandardMaterial3D).roughness = 0.3      # glazed
+	var lead := StandardMaterial3D.new()               # Eastgate House: old leaded lights with a room lit behind them
+	lead.albedo_color = Color("#3b444b")
+	lead.roughness = 0.35
+	Landmarks._mats["se2_lead_lit"] = lead
+	LmRochC._shader("se2_lead_lit", "global uniform float night;\nvoid fragment() {\n\tALBEDO = vec3(0.044, 0.058, 0.07);\n\tROUGHNESS = 0.35;\n\tEMISSION = vec3(1.0, 0.62, 0.3) * night * 0.55;\n}\n")
+
+
+## Gives the lit panes and the gate lantern of a model their night light. Used for Eastgate House by lm_rochester.gd.
+static func lit(n: Node3D) -> Node3D:
+	_materials()
+	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		for s in mi.mesh.get_surface_count():
+			var src := mi.mesh.surface_get_material(s)
+			if src != null and LmRochC._own.has(src.resource_name):
+				mi.set_surface_override_material(s, LmRochC._own[src.resource_name])
+	return n
+
+
+static func _group(id: String) -> Node3D:
+	_materials()
+	var d: Dictionary = DATA[id]
+	var root := Node3D.new()
+	root.name = "SvEast2_" + id
+	var o: Vector2 = d.origin
+	for far in [false, true]:
+		var n := LmChatham._blender("se2_%s%s.glb" % [id, "_far" if far else ""], "far" if far else "near", o.x, 0.0, o.y, [], 0.0)
+		root.add_child(n)
+		for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+			for s in mi.mesh.get_surface_count():
+				var src := mi.mesh.surface_get_material(s)
+				if src != null and LmRochC._own.has(src.resource_name):
+					mi.set_surface_override_material(s, LmRochC._own[src.resource_name])
+			mi.visibility_range_begin = NEAR_M if far else 0.0
+			mi.visibility_range_end = FAR_M if far else NEAR_M
+			mi.visibility_range_begin_margin = 0.0
+			mi.visibility_range_end_margin = 0.0
+	for s: Array in d.signs:
+		root.add_child(LmRochC._lettering(s))
+	var faces := PackedVector3Array()
+	for r: Array in RINGS[id]:
+		var n := (r.size() - 3) / 2
+		for i in n:
+			var j := (i + 1) % n
+			var a0 := Vector3(r[3 + i * 2], r[1], r[4 + i * 2])
+			var b0 := Vector3(r[3 + j * 2], r[1], r[4 + j * 2])
+			var a1 := Vector3(a0.x, r[2], a0.z)
+			var b1 := Vector3(b0.x, r[2], b0.z)
+			faces.append_array([a0, b0, b1, a0, b1, a1])
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var sh := ConcavePolygonShape3D.new()
+	sh.backface_collision = true
+	sh.set_faces(faces)
+	cs.shape = sh
+	body.add_child(cs)
+	root.add_child(body)
+	return root
+
+
+# Written by tools/blender/sv_east2.py (sv_east2.json): group origins, lettering and lanterns ([x, y, z, facing x, facing z]).
+#DATA

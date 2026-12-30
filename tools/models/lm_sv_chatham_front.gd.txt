@@ -1,0 +1,359 @@
+class_name LmSvChathamFront
+## Chatham waterfront and centre: the bus station's canopies and long shelter, the riverside flats, the Medway Street
+## sheds and corner buildings, Military Road, and Mountbatten House over the west side of the Pentagon.
+## Models: tools/models/lm_sv_chatham_front.py (pure Python, writes the .glb files and the tables below).
+## Shapes and colours follow the written Street View survey (dates in the survey); unseen fronts are kept plain.
+##
+## Replaces LmChatham._bus_station(), LmChatham._mountbatten() and the orange "B&M Bargains Chatham" fascia.
+
+## First point of each mapped footprint that a model here replaces. The two oval canopies, the small round shelter and
+## the long shelter are already in LmChatham.SKIP.
+const SKIP: Array[Vector2] = [
+	Vector2(-479.6, 610.2),    # Pioneer Wharf
+	Vector2(-526.5, 623.6),    # Sterlet Wharf
+	Vector2(-498.1, 592.6),    # Ardent Wharf
+	Vector2(-536.1, 595.7),    # Orion Wharf
+	Vector2(-569.6, 596.0),    # Conway Wharf
+	Vector2(-575.0, 592.5),    # variety store shed
+	Vector2(-505.9, 695.1),    # furniture warehouse
+	Vector2(-384.7, 708.2),    # Mountbatten House
+	Vector2(-417.2, 668.3),    # pink corner, Military Road / Globe Lane
+	Vector2(-408.9, 672.5),    # Military Road, west parade: eight houses
+	Vector2(-411.6, 677.8),
+	Vector2(-414.5, 683.7),
+	Vector2(-419.2, 693.1),
+	Vector2(-421.5, 697.9),
+	Vector2(-424.2, 703.3),
+	Vector2(-426.3, 707.3),
+	Vector2(-428.2, 710.5),
+	Vector2(-449.0, 730.4),    # stone corner, Military Road / High Street
+	Vector2(-395.3, 698.3),    # Military Road, east side: cream shop
+	Vector2(-401.3, 710.3),    # ... brown brick shop
+	Vector2(-405.2, 717.6),    # ... post-war parade: three plots
+	Vector2(-416.9, 751.3),
+	Vector2(-407.3, 756.0),
+	Vector2(-622.8, 676.9),    # corner Medway Street / High Street
+	Vector2(-661.3, 701.4),    # arched building by the Sun Pier lane
+	Vector2(-403.6, 505.3),    # The White House
+	Vector2(-503.2, 527.9),    # Rats Bay Pumping Station
+]
+
+const K := "lm_sv_chatham_front_"
+## Half-size copies of the game's own photos, imported with mipmaps: the originals have none, so brick courses broke up
+## into wavy bands a street's width away.
+const TEX := "res://assets/tex/lm_sv_chatham_front/%s_%s.jpg"
+
+## Walls and roofs: key -> [photo texture, repeats per metre, average colour wanted].
+const MATS := {
+#MATS#
+}
+
+## Average colour of each photo, taken in linear light.
+const MEAN := {
+	"stock_brick_gemini": "#af9b75",
+	"Bricks097": "#89715b",
+	"brick_bridge_gemini": "#5f463b",
+	"Bricks051": "#a87263",
+	"Concrete048": "#a29887",
+	"Plaster001": "#d7d3d0",
+	"large_sandstone_blocks_01": "#94876b",
+	"clay_roof_tiles_02": "#97532d",
+	"roof_slates_02": "#928878",
+	"weatherboard_gemini": "#dcdcd8",
+}
+
+## Lettering: model -> [text, x, y, z, facing x, facing z, letter height, colour, widest]. Trade words, invented names,
+## street and public building names only.
+const SIGNS := {
+#SIGNS#
+}
+
+## Collision outlines of the low things beside the road: [ground, top, outline ...]
+const SOLID := [
+#SOLID#
+]
+
+const NEAR := 170.0          # past this (plus half the model's length) the plain far version is drawn
+const FAR := 1800.0
+## Models that keep the detailed version for longer (one draw call as well now): in their far versions other windows are lit after dark, and
+## the far Mountbatten House has other coloured panels and plain window bands, which showed as a jump from Medway Street.
+const NEAR_OF := {"mountbatten": 900.0, "pioneer": 900.0, "sterlet": 900.0, "ardent": 900.0, "orion": 900.0, "warehouse": 900.0, "podium": 900.0,
+	"corner": 900.0, "parade_e": 900.0, "mansard": 900.0, "low_arched": 900.0, "white_house": 900.0}
+
+## All opaque surfaces of a model are one surface (tools/models/lm_sv_chatham_front_merge.gd joins them at import), so that a model
+## costs one draw call, not one per material. The kind of surface is in the alpha of the vertex colour: first the keys of MATS in their
+## order, then paint and the lit ones; each branch does what the separate material of that kind does.
+const PHOTOS := ["stock_brick_gemini", "Bricks051", "Bricks097", "Concrete048", "Plaster001", "clay_roof_tiles_02", "roof_slates_02", "weatherboard_gemini"]
+const ALL := """shader_type spatial;
+render_mode diffuse_burley;       // as StandardMaterial3D, which the walls and the paint were
+global uniform float night;
+uniform sampler2D pic0 : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D pic1 : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D pic2 : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D pic3 : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D pic4 : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D pic5 : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D pic6 : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D pic7 : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D nrm0 : hint_roughness_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D nrm1 : hint_roughness_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D nrm2 : hint_roughness_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D nrm3 : hint_roughness_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D nrm4 : hint_roughness_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D nrm5 : hint_roughness_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D nrm6 : hint_roughness_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D nrm7 : hint_roughness_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec3 tint[31];
+uniform float per_m[31];
+uniform int photo_of[31];
+varying flat int kind;
+varying vec3 wp;
+varying vec3 wn;
+varying vec3 weight;
+varying vec3 at;
+vec3 photo(int k, vec2 uv) {
+	if (k == 0) return texture(pic0, uv).rgb;
+	if (k == 1) return texture(pic1, uv).rgb;
+	if (k == 2) return texture(pic2, uv).rgb;
+	if (k == 3) return texture(pic3, uv).rgb;
+	if (k == 4) return texture(pic4, uv).rgb;
+	if (k == 5) return texture(pic5, uv).rgb;
+	if (k == 6) return texture(pic6, uv).rgb;
+	return texture(pic7, uv).rgb;
+}
+vec3 bump(int k, vec2 uv) {
+	if (k == 0) return texture(nrm0, uv).rgb;
+	if (k == 1) return texture(nrm1, uv).rgb;
+	if (k == 2) return texture(nrm2, uv).rgb;
+	if (k == 3) return texture(nrm3, uv).rgb;
+	if (k == 4) return texture(nrm4, uv).rgb;
+	if (k == 5) return texture(nrm5, uv).rgb;
+	if (k == 6) return texture(nrm6, uv).rgb;
+	return texture(nrm7, uv).rgb;
+}
+void vertex() {
+	kind = int(COLOR.a * 42.5 + 0.5);
+	if (kind == 31) {
+		COLOR.rgb = mix(pow((COLOR.rgb + vec3(0.055)) * (1.0 / (1.0 + 0.055)), vec3(2.4)), COLOR.rgb * (1.0 / 12.92), lessThan(COLOR.rgb, vec3(0.04045)));
+	}
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wn = MODEL_NORMAL_MATRIX * NORMAL;
+	TANGENT = vec3(0.0, 0.0, -1.0) * abs(wn.x) + vec3(1.0, 0.0, 0.0) * abs(wn.y) + vec3(1.0, 0.0, 0.0) * abs(wn.z);
+	TANGENT = inverse(MODEL_NORMAL_MATRIX) * normalize(TANGENT);
+	BINORMAL = vec3(0.0, 1.0, 0.0) * abs(wn.x) + vec3(0.0, 0.0, -1.0) * abs(wn.y) + vec3(0.0, 1.0, 0.0) * abs(wn.z);
+	BINORMAL = inverse(MODEL_NORMAL_MATRIX) * normalize(BINORMAL);
+	weight = pow(abs(wn), vec3(14.0));
+	weight /= dot(weight, vec3(1.0));
+	at = wp * (kind < 31 ? per_m[kind] : 1.0) * vec3(1.0, -1.0, 1.0);
+}
+vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
+// position along the wall, for upright slats and ribs
+float along() { vec2 n = normalize(wn.xz + vec2(1e-5)); return dot(wp.xz, vec2(-n.y, n.x)); }
+void fragment() {
+	NORMAL_MAP_DEPTH = 0.0;
+	if (kind < 31) {                 // walls and roofs: the photo laid on from three sides
+		int k = photo_of[kind];
+		vec2 side = at.zy * vec2(-1.0, 1.0);
+		ALBEDO = tint[kind] * (photo(k, at.xy) * weight.z + photo(k, at.xz) * weight.y + photo(k, side) * weight.x);
+		NORMAL_MAP = bump(k, at.xy) * weight.z + bump(k, at.xz) * weight.y + bump(k, side) * weight.x;
+		NORMAL_MAP_DEPTH = 0.4;
+		ROUGHNESS = 0.95;
+	} else if (kind == 31) {
+		ALBEDO = COLOR.rgb;
+		ROUGHNESS = 0.8;
+	} else if (kind == 32) {         // shop
+		ALBEDO = vec3(0.05, 0.058, 0.062) + lin(COLOR.rgb) * 0.12;
+		ROUGHNESS = 0.12;
+		EMISSION = lin(COLOR.rgb) * (0.03 + night * (0.2 + 0.3 * fract(sin(floor(along() / 1.4) * 91.7) * 437.5)));
+	} else if (kind == 33) {         // gold
+		float s = abs(fract(along() * 9.0) - 0.5) * 2.0;
+		float w = clamp(fwidth(along()) * 9.0, 0.0, 1.0);
+		float gap = mix(smoothstep(0.62, 0.72, s), 0.33, w);
+		ALBEDO = mix(vec3(0.45, 0.32, 0.045), vec3(0.045, 0.034, 0.018), gap);
+		METALLIC = 0.15;
+		ROUGHNESS = 0.5;
+	} else if (kind == 34) {         // rib
+		float s = abs(fract(along() * 3.0) - 0.5) * 2.0;
+		float w = clamp(fwidth(along()) * 3.0, 0.0, 1.0);
+		ALBEDO = lin(COLOR.rgb) * mix(mix(1.0, 0.72, smoothstep(0.7, 0.9, s)), 0.94, w);
+		ROUGHNESS = 0.55;
+	} else if (kind == 35) {         // lamp
+		ALBEDO = vec3(0.75);
+		EMISSION = lin(COLOR.rgb) * 2.4 * night;
+	} else if (kind == 36) {         // beacon
+		ALBEDO = vec3(0.85, 0.36, 0.02);
+		EMISSION = vec3(1.0, 0.42, 0.03) * (0.15 + 1.6 * night) * step(0.5, fract(TIME * 0.75));
+	} else if (kind == 37) {         // glassblue
+		ALBEDO = vec3(0.13, 0.175, 0.235);
+		ROUGHNESS = 0.18;
+		EMISSION = lin(COLOR.rgb) * 0.55 * night;
+	} else if (kind == 38) {         // glass
+		ALBEDO = vec3(0.055, 0.07, 0.088);
+		ROUGHNESS = 0.1;
+		EMISSION = lin(COLOR.rgb) * 0.55 * night;
+	}
+}
+"""
+
+static var _shaders := {}
+
+
+static func _shader(key: String, code: String) -> void:
+	var sh := Shader.new()
+	sh.code = "shader_type spatial;\nglobal uniform float night;\nvarying vec3 wp;\nvarying vec3 wn;\nvoid vertex() {\n\twp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;\n\twn = MODEL_NORMAL_MATRIX * NORMAL;\n}\nvec3 lin(vec3 c) { return pow(c, vec3(2.2)); }\n// position along the wall, for upright slats and ribs\nfloat along() { vec2 n = normalize(wn.xz + vec2(1e-5)); return dot(wp.xz, vec2(-n.y, n.x)); }\nvoid fragment() {\n" + code + "}\n"
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	_shaders[key] = m
+
+
+static func _materials() -> void:
+	if _shaders.has("glass"):
+		return
+	for key: String in MATS:
+		var want := Color(MATS[key][2]).srgb_to_linear()
+		var mean := Color(MEAN[MATS[key][0]]).srgb_to_linear()
+		var m := StandardMaterial3D.new()       # as Landmarks.pbr(), with photos that carry mipmaps
+		m.albedo_color = Color(want.r / mean.r, want.g / mean.g, want.b / mean.b).linear_to_srgb()
+		m.albedo_texture = Landmarks._tex(TEX % [MATS[key][0], "col"])
+		m.normal_enabled = true
+		m.normal_texture = Landmarks._tex(TEX % [MATS[key][0], "nrm"])
+		m.normal_scale = 0.4
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		m.uv1_triplanar_sharpness = 14.0
+		m.uv1_scale = Vector3.ONE * float(MATS[key][1])
+		m.roughness = 0.95
+		Landmarks._mats[K + key] = m
+	var paint := StandardMaterial3D.new()
+	paint.vertex_color_use_as_albedo = true
+	paint.vertex_color_is_srgb = true
+	paint.roughness = 0.8
+	Landmarks._mats[K + "paint"] = paint
+	var clear := StandardMaterial3D.new()
+	clear.albedo_color = Color(0.75, 0.85, 0.88, 0.22)
+	clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	clear.cull_mode = BaseMaterial3D.CULL_DISABLED
+	clear.roughness = 0.1
+	Landmarks._mats[K + "clear"] = clear
+	# the one material that stands for all the opaque ones
+	var sh := Shader.new()
+	sh.code = ALL
+	var all := ShaderMaterial.new()
+	all.shader = sh
+	for i in PHOTOS.size():
+		all.set_shader_parameter("pic%d" % i, Landmarks._tex(TEX % [PHOTOS[i], "col"]))
+		all.set_shader_parameter("nrm%d" % i, Landmarks._tex(TEX % [PHOTOS[i], "nrm"]))
+	var tint := PackedVector3Array()
+	var per := PackedFloat32Array()
+	var photo := PackedInt32Array()
+	for key: String in MATS:
+		var c := (Landmarks._mats[K + key] as StandardMaterial3D).albedo_color.srgb_to_linear()
+		tint.append(Vector3(c.r, c.g, c.b))
+		per.append(MATS[key][1])
+		photo.append(PHOTOS.find(MATS[key][0]))
+	all.set_shader_parameter("tint", tint)
+	all.set_shader_parameter("per_m", per)
+	all.set_shader_parameter("photo_of", photo)
+	Landmarks._mats[K + "all"] = all
+	# window glass: dark by day; the vertex colour is the light behind it after dark (black = nobody in)
+	_shader("shop", "\tALBEDO = vec3(0.05, 0.058, 0.062) + lin(COLOR.rgb) * 0.12;\n\tROUGHNESS = 0.12;\n\tEMISSION = lin(COLOR.rgb) * (0.03 + night * (0.2 + 0.3 * fract(sin(floor(along() / 1.4) * 91.7) * 437.5)));\n")
+	_shader("gold", "\tfloat s = abs(fract(along() * 9.0) - 0.5) * 2.0;\n\tfloat w = clamp(fwidth(along()) * 9.0, 0.0, 1.0);\n\tfloat gap = mix(smoothstep(0.62, 0.72, s), 0.33, w);\n\tALBEDO = mix(vec3(0.45, 0.32, 0.045), vec3(0.045, 0.034, 0.018), gap);\n\tMETALLIC = 0.15;\n\tROUGHNESS = 0.5;\n")
+	_shader("rib", "\tfloat s = abs(fract(along() * 3.0) - 0.5) * 2.0;\n\tfloat w = clamp(fwidth(along()) * 3.0, 0.0, 1.0);\n\tALBEDO = lin(COLOR.rgb) * mix(mix(1.0, 0.72, smoothstep(0.7, 0.9, s)), 0.94, w);\n\tROUGHNESS = 0.55;\n")
+	_shader("lamp", "\tALBEDO = vec3(0.75);\n\tEMISSION = lin(COLOR.rgb) * 2.4 * night;\n")
+	_shader("beacon", "\tALBEDO = vec3(0.85, 0.36, 0.02);\n\tEMISSION = vec3(1.0, 0.42, 0.03) * (0.15 + 1.6 * night) * step(0.5, fract(TIME * 0.75));\n")
+	_shader("glassblue", "\tALBEDO = vec3(0.13, 0.175, 0.235);\n\tROUGHNESS = 0.18;\n\tEMISSION = lin(COLOR.rgb) * 0.55 * night;\n")
+	_shader("glass", "\tALBEDO = vec3(0.055, 0.07, 0.088);\n\tROUGHNESS = 0.1;\n\tEMISSION = lin(COLOR.rgb) * 0.55 * night;\n")
+
+
+static func _mat(nm: String) -> Material:
+	var short := nm.trim_prefix(K)
+	return _shaders[short] if _shaders.has(short) else Landmarks._mats.get(nm, Landmarks._mats[K + "paint"])
+
+
+## One model with its far version, its lettering and a collision wall round each outline in `solid` ([low, high, x, z ...]).
+static func _model(nm: String, solid: Array) -> Node3D:
+	var root := Node3D.new()
+	root.name = K + nm
+	var box := AABB()
+	var swap := NEAR
+	for far: bool in [false, true]:
+		var path := "res://assets/models/%s%s%s.glb" % [K, nm, "_far" if far else ""]
+		var known := ResourceLoader.has_cached(path)
+		var ps: PackedScene = load(path)
+		if ps == null:
+			continue
+		var cost := 0.0
+		var inst := ps.instantiate()
+		for src: MeshInstance3D in inst.find_children("*", "MeshInstance3D", true, false):
+			var mi := MeshInstance3D.new()
+			mi.name = "Far" if far else "Near"
+			mi.mesh = src.mesh
+			for s in mi.mesh.get_surface_count():
+				mi.set_surface_override_material(s, _mat(mi.mesh.surface_get_material(s).resource_name))
+				if not known:
+					cost += Landmarks.PACE_SURFACE_US + Landmarks.PACE_VERTEX_US * (mi.mesh as ArrayMesh).surface_get_array_len(s)
+			if not far:                          # both are switched by the distance to the middle of the same box
+				box = mi.mesh.get_aabb().grow(0.5)
+				swap = NEAR_OF.get(nm, NEAR) + maxf(box.size.x, box.size.z) * 0.5
+			mi.custom_aabb = box
+			mi.visibility_range_begin = swap if far else 0.0
+			mi.visibility_range_end = FAR if far else swap
+			root.add_child(mi)
+		inst.free()
+		Landmarks.pace(cost)
+	for t: Array in SIGNS.get(nm, []):
+		root.add_child(_label(t))
+	_solid(root, solid)
+	return root
+
+
+static func _label(t: Array) -> Label3D:
+	var l := Label3D.new()
+	l.text = t[0]
+	l.font_size = 64
+	l.outline_size = 0
+	l.modulate = Color(t[7])
+	l.shaded = false        # as the shop signs next door, readable after dark
+	l.double_sided = false
+	l.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+	l.pixel_size = minf(float(t[6]) / 46.0, (float(t[8]) / (t[0].length() * 41.0)) if float(t[8]) > 0.0 else 1.0)
+	l.position = Vector3(t[1], t[2], t[3])
+	l.rotation.y = atan2(t[4], t[5])
+	l.visibility_range_end = 120.0
+	return l
+
+
+static func _solid(root: Node3D, rings: Array) -> void:
+	var faces := PackedVector3Array()
+	for r: Array in rings:
+		var n := (r.size() - 2) / 2
+		for i in n:
+			var a := Vector2(r[2 + i * 2], r[3 + i * 2])
+			var b := Vector2(r[2 + (i + 1) % n * 2], r[3 + (i + 1) % n * 2])
+			var a0 := Vector3(a.x, r[0], a.y)
+			var b0 := Vector3(b.x, r[0], b.y)
+			var a1 := Vector3(a.x, r[1], a.y)
+			var b1 := Vector3(b.x, r[1], b.y)
+			faces.append_array([a0, b0, b1, a0, b1, a1])
+	if faces.is_empty():
+		return
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var sh := ConcavePolygonShape3D.new()
+	sh.backface_collision = true
+	sh.set_faces(faces)
+	cs.shape = sh
+	body.add_child(cs)
+	root.add_child(body)
+
+
+## Models to add for one map tile ("i_j"); empty for every tile but "-1_0". The bus station is not solid: buses, cars and
+## people pass under and between its roofs, as before.
+static func factories(key: String) -> Array:
+	if key != "-1_0":
+		return []
+	_materials()
+	return [
+#FACT#
+	]

@@ -7,9 +7,9 @@ extends SceneTree
 ## This test used to hold the street to a low point of 1.6 to 1.8 m. That "dip" was a fault in the height data: the
 ## Leech Court car park ramp, mapped as a tunnel, pulled the street down by up to 5.5 m. The LIDAR survey reads 5.3 to
 ## 6.0 m along it and Street View (Oct 2026) shows a level street, so the profile checks now hold it to that.
-const MODELS := ["hs_rail_bridge", "hs_retaining_wall", "hs_warehouse", "hs_instruments", "hs_nags_head", "hs_flats"]
-const NAMES := ["High Street railway bridge", "High Street retaining wall", "High Street warehouse range",
-	"Instruments sign building", "The Nags Head", "Leech Court flats"]
+## Since St Margaret's Banks was drawn anew the wall, warehouse, works, inn and flats are groups of lm_sv_banks.gd.
+const MODELS := ["hs_rail_bridge", "sb_deck3", "sb_lintels", "sb_optical", "sb_newflats", "sb_banks_e"]
+const NAMES := ["High Street railway bridge", "SvBanks_deck3", "SvBanks_lintels", "SvBanks_optical", "SvBanks_newflats", "SvBanks_banks_e"]
 const HS_HALF := 3.25
 const LEECH := Vector2(-1309.5, 633.7)      # High Street node shared with the Leech Court ramp
 const NAGS := Vector2(-1297.5, 643.2)       # High Street node where Nags Head Lane starts
@@ -156,7 +156,7 @@ func _models() -> Array:
 			inst.free()
 		check(ps != null and tris > 500 and tris < 8000, "%s.glb loads, %d triangles (under 8000)" % [m, tris])
 	var nodes: Array = []
-	for maker in LmRochester.factories("-2_0"):
+	for maker in LmRochester.factories("-2_0") + LmSvBanks.factories("-2_0"):
 		var built = (maker as Callable).call()
 		if built is Node and String(built.name) in NAMES:
 			nodes.append(built)
@@ -165,7 +165,7 @@ func _models() -> Array:
 	var names: Array = []
 	for n in nodes:
 		names.append(String(n.name))
-	check(nodes.size() == NAMES.size(), "LmRochester.factories(\"-2_0\") places all six: %s" % ", ".join(names))
+	check(nodes.size() == NAMES.size(), "the factories of \"-2_0\" place all six: %s" % ", ".join(names))
 	var unmatched := 0
 	for n in nodes:
 		for mi in (n as Node).find_children("*", "MeshInstance3D", true, false):

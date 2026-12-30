@@ -686,67 +686,6 @@ static func _details(k:Kit,nm:String,l:float,w:float,h:float,rise:float) -> void
 					panel.basis=k.basis()*Basis(Vector3.RIGHT,-(end-start).angle())
 
 
-# Rochester facades. Local x follows the shopfront, z faces the street.
-static func historic_fronts() -> Node3D:
-	var k:=Kit.new()
-	k.c=Vector2(-1844.15,-22.85)
-	k.ax=Vector2(0.522,0.853).normalized()
-	k.ay=Vector2(-k.ax.y,k.ax.x)
-	k.y0=Terrain.ground(k.c.x,k.c.y)-0.28
-	k.box(0,0,-6.1,9.35,11.75,12.2,"brick",false)
-	k.roof(0,11.73,-6.1,9.55,2.3,12.4,"slate")
-	for x in [-4.45,-2.05,2.05,4.45]:
-		k.box(x,0,0.12,0.38,11.7,0.38,"brick",false)
-		for i in 18: k.box(x,0.55+i*0.6,0.28,0.49,0.17,0.16,"brick",false)
-	for x in [-3.26,-1.19,1.19,3.26]:
-		k.box(x,6,0.12,1.26,4.35,0.28,"portland",false)
-		k.box(x,6.14,0.27,1.03,4.05,0.06,"glass",false)
-		k.box(x,8.17,0.32,1.03,0.08,0.07,"portland",false)
-		k.box(x,6.14,0.32,0.06,4.05,0.06,"portland",false)
-	for x in [-3.25,3.25]:
-		k.box(x,0.72,0.1,1.2,3.9,0.19,"portland",false)
-		k.box(x,0.85,0.2,0.96,3.6,0.12,"glass",false)
-		k.box(x,2.6,0.28,1,0.06,0.04,"portland",false)
-	k.box(0,0,0.16,4.0,4.7,0.56,"caen",false)
-	k.box(0,0,0.49,3.12,4.15,0.14,"dark",false)
-	for x in [-1.86,1.86]:
-		k.cyl(x,0,0.62,0.18,0.24,4.64,"portland")
-	for j in 19:
-		var a:=PI*j/18.0
-		k.box(cos(a)*1.58,3.04+sin(a)*1.55,0.57,0.36,0.38,0.19,"portland",false)
-	for i in range(-4,5): k.box(i*0.34,0,0.58,0.3,3.0,0.14,"portland",false)
-	k.box(0,4.87,0.36,4.63,0.32,0.85,"portland",false)
-	k.box(0,11.38,0.16,9.95,0.4,0.76,"portland",false)
-	for j in range(-12,13): k.box(j*0.38,11.12,0.27,0.16,0.29,0.32,"caen",false)
-	for j in 20:
-		k.box(0,11.75+j*0.11,0.04,9.52-j*0.46,0.12,0.22,"brick",false)
-	for side in [-1,1]:
-		k.box(side*2.4,12.85,0.1,5.56,0.28,0.64,"portland",false)
-		k.root.get_child(-1).basis=k.basis()*Basis(Vector3.BACK,-side*0.45)
-	k.cyl(0,13.3,-1.9,1.15,1.25,2.86,"dark",8)
-	for j in 8:
-		var a:=TAU*j/8
-		k.cyl(cos(a)*1.16,13.5,-1.9+sin(a)*1.16,0.105,0.105,2.8,"portland")
-	k.cyl(0,16.22,-1.9,0.06,1.55,1.47,"slate",8)
-	k.cyl(0,17.65,-1.9,0.025,0.065,1.19,"lead")
-	# Double-sided projecting clock, hour markers and hands.
-	k.box(0,10.26,1.75,0.46,0.54,3.6,"portland",false)
-	k.cyl(0,10.23,3.64,1.48,1.48,0.60,"dark",48)
-	k.root.get_child(-1).basis=k.basis()*Basis(Vector3.BACK,PI/2)
-	for side in [-1,1]:
-		k.cyl(side*0.32,10.51,3.64,1.31,1.31,0.04,"portland",48)
-		k.root.get_child(-1).basis=k.basis()*Basis(Vector3.BACK,PI/2)
-		for j in 12:
-			var a:=TAU*j/12
-			k.box(side*0.36,10.41+cos(a)*1.09,3.64+sin(a)*1.09,0.045,0.22,0.076,"dark",false)
-			k.root.get_child(-1).basis=k.basis()*Basis(Vector3.RIGHT,a)
-		for a in [-1.05,0.98]:
-			var l:=0.94 if a>0 else 0.64
-			k.box(side*0.39,10.53+(cos(a)-1)*l/2,3.64+side*sin(a)*l/2,0.04,l,0.085,"dark",false)
-			k.root.get_child(-1).basis=k.basis()*Basis(Vector3.RIGHT,side*a)
-	return _batch(k,"Corn Exchange")
-
-
 static func eastgate() -> Node3D:
 	# the whole house is modelled on its mapped outline in lm_rochester.gd
 	return LmRochester.eastgate_house()
@@ -1131,66 +1070,17 @@ static func naval_memorial(pos: Vector2, ground: float) -> Node3D:
 	return k.finish()
 
 
-## Robson, who is always outside KFC in Gillingham.
+## Robson, who is always outside GFC (Gillingham Fried Chicken) in Canterbury Street.
 static func robson() -> Node3D:
-	var root := Node3D.new()
+	var root: Node3D = preload("res://scripts/robson.gd").new()      # his figure, clothes, poses and habits
 	root.name = "Robson"
-	var skin := StandardMaterial3D.new()
-	skin.albedo_color = Color("#8d5b3e")
-	skin.roughness = 0.8
-	var hoodie := StandardMaterial3D.new()
-	hoodie.albedo_color = Color("#2b2f38")
-	hoodie.roughness = 0.9
-	var jeans := StandardMaterial3D.new()
-	jeans.albedo_color = Color("#2f4a6e")
-	jeans.roughness = 0.9
-	var shoe := StandardMaterial3D.new()
-	shoe.albedo_color = Color("#f2f2f2")
-	var hair := StandardMaterial3D.new()
-	hair.albedo_color = Color("#16110d")
-	hair.roughness = 1.0
-	var parts := [
-		[Vector3(-0.11, 0.42, 0), Vector3(0.15, 0.84, 0.17), jeans], [Vector3(0.11, 0.42, 0), Vector3(0.15, 0.84, 0.17), jeans],
-		[Vector3(-0.11, 0.05, 0.04), Vector3(0.16, 0.1, 0.28), shoe], [Vector3(0.11, 0.05, 0.04), Vector3(0.16, 0.1, 0.28), shoe],
-		[Vector3(0, 1.18, 0), Vector3(0.46, 0.66, 0.26), hoodie],
-		[Vector3(0, 1.58, 0), Vector3(0.12, 0.12, 0.12), skin],
-		[Vector3(0, 1.75, 0), Vector3(0.23, 0.26, 0.24), skin],
-		[Vector3(0, 1.9, -0.01), Vector3(0.25, 0.07, 0.26), hair],
-	]
-	for p in parts:
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = p[1]
-		mi.mesh = bm
-		mi.material_override = p[2]
-		mi.position = p[0]
-		root.add_child(mi)
-	for side in [-1.0, 1.0]:
-		var arm := Node3D.new()
-		arm.name = "ArmL" if side < 0 else "ArmR"
-		arm.position = Vector3(side * 0.3, 1.47, 0)
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.13, 0.62, 0.15)
-		mi.mesh = bm
-		mi.material_override = hoodie
-		mi.position = Vector3(0, -0.3, 0)
-		arm.add_child(mi)
-		var hand := MeshInstance3D.new()
-		var hm := BoxMesh.new()
-		hm.size = Vector3(0.1, 0.12, 0.1)
-		hand.mesh = hm
-		hand.material_override = skin
-		hand.position = Vector3(0, -0.66, 0)
-		arm.add_child(hand)
-		root.add_child(arm)
 	var lb := Label3D.new()
 	lb.text = "Robson"
 	lb.font_size = 48
-	lb.pixel_size = 0.006
+	lb.pixel_size = 0.0045
 	lb.outline_size = 10
 	lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lb.position = Vector3(0, 2.3, 0)
+	lb.position = Vector3(0, 2.0, 0)      # just over his head: under the shop's sign, not before it
 	lb.no_depth_test = false
 	lb.visibility_range_end = 120.0
 	root.add_child(lb)

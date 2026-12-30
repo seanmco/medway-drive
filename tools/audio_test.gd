@@ -263,19 +263,23 @@ func _test_traffic(mgr: Node) -> void:
 
 func _test_ambience(mgr: Node) -> void:
 	var am: Node = mgr.ambience
-	am.add_pub(Vector3(10, 0, 0))
-	am.add_rail_bridge(Vector3(-100, 10, 200), Vector3(100, 10, 200))
-	am.water_probe = func(_p: Vector3) -> float: return 50.0
+	am.road_probe = func(_p: Vector3) -> float: return 0.8
+	am.marsh_probe = func(_p: Vector3) -> float: return 0.6
 	am.night_override = 1.0
 	am.update(0.6, Vector3.ZERO)
-	var night_pub: float = am.target[4]
-	var night_birds: float = am.target[1]
+	var night_hum: float = am.target[0]
 	am.night_override = 0.0
 	am.update(0.6, Vector3.ZERO)
-	check("ambience_rules", night_pub > 0.5 and am.target[4] == 0.0 and am.target[1] > night_birds and am.target[2] > 0.3,
-			"pub night %.2f day %.2f, birds night %.2f day %.2f, gulls %.2f" % [night_pub, am.target[4], night_birds, am.target[1], am.target[2]])
-	am.send_train(Vector3.ZERO)
-	check("ambience_train", am.trains == 1 and am.train.playing)
+	check("ambience_rules", am.target[0] > night_hum and night_hum > 0.1 and am.target[1] > 0.3,
+			"hum night %.2f day %.2f, marsh %.2f" % [night_hum, am.target[0], am.target[1]])
+	var pl: Node = mgr.place_sounds          # birds, gulls, pubs and trains: tools/ambience_places_test.gd
+	var rail: Vector2 = pl.map.points.rail[0]
+	pl._lis = Vector3(rail.x, 5.0, rail.y)
+	am.send_train(pl._lis)
+	check("ambience_train", pl.trains == 1 and str(pl._queue).contains("train_pass"))
+	pl.reset()
+	am.road_probe = Callable()
+	am.marsh_probe = Callable()
 
 
 func _test_radio(mgr: Node) -> void:

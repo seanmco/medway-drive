@@ -21,6 +21,7 @@ Layer numbers are 1-based, as the Godot inspector shows them; the value is the b
 | 8 | `SIGHTLINES` | 128 | Sight-only blockers: hedges, fences, fog banks | Sight-cone rays only |
 | 9 | `SHOTS` | 256 | Hit boxes for shots and melee hits | Shot and melee rays only |
 | 10 | `TRIGGERS` | 512 | `Area3D` mission triggers, checkpoints, prompts | Nothing; triggers monitor people and cars |
+| 11 | `PAVING` | 1024 | The drawn tops of pavements and footways near the on-foot player (`scripts/paving.gd`) | The on-foot player's ground rays only |
 
 ## Masks
 

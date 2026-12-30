@@ -1,0 +1,7904 @@
+{
+"groups": {
+"e1": {
+"origin": [
+1095,
+875
+],
+"signs": [
+[
+"HARDWARE",
+1100.029,
+58.74,
+898.27,
+-0.8331,
+0.5531,
+0.27,
+"#f2f2ee",
+4.91
+]
+],
+"walls": [],
+"near": 1902,
+"far": 292,
+"props": 0,
+"surf": 7
+},
+"e2": {
+"origin": [
+1140,
+945
+],
+"signs": [],
+"walls": [
+[
+1115.88,
+919.69,
+1119.23,
+924.25,
+55.99,
+58.66
+],
+[
+1119.43,
+924.36,
+1122.41,
+928.73,
+56.05,
+58.52
+],
+[
+1127.47,
+935.36,
+1130.16,
+940.85,
+56.17,
+58.62
+],
+[
+1130.18,
+941.07,
+1132.81,
+945.57,
+56.33,
+58.83
+],
+[
+1132.83,
+945.79,
+1135.69,
+951.05,
+56.44,
+60.45
+],
+[
+1135.69,
+951.05,
+1137.71,
+954.39,
+56.55,
+60.49
+],
+[
+1137.71,
+954.39,
+1139.83,
+956.2,
+56.58,
+60.49
+],
+[
+1139.83,
+956.2,
+1143.9,
+955.4,
+56.52,
+60.48
+]
+],
+"near": 1780,
+"far": 502,
+"props": 532,
+"surf": 9
+},
+"e3": {
+"origin": [
+1183,
+1028
+],
+"signs": [
+[
+"BARBER",
+1162.043,
+60.946,
+1004.41,
+-0.9115,
+0.4113,
+0.27,
+"#efece2",
+3.87
+],
+[
+"KEYS CUT",
+1163.819,
+61.017,
+1008.262,
+-0.9042,
+0.427,
+0.27,
+"#efece2",
+3.42
+],
+[
+"SECOND HAND",
+1166.543,
+61.305,
+1014.26,
+-0.9106,
+0.4134,
+0.27,
+"#efece2",
+7.18
+],
+[
+"CHEMIST",
+1171.118,
+61.662,
+1024.285,
+-0.9102,
+0.4142,
+0.27,
+"#1f5fb8",
+8.93
+],
+[
+"CLUB ROOMS",
+1184.201,
+62.376,
+1050.505,
+-0.6854,
+0.7282,
+0.27,
+"#3b4148",
+4.02
+]
+],
+"walls": [
+[
+1171.3,
+967.4,
+1163.6,
+975.9,
+55.87,
+57.82
+],
+[
+1163.6,
+975.9,
+1156.6,
+984.2,
+56.12,
+58.18
+],
+[
+1156.6,
+984.2,
+1155.0,
+987.6,
+56.48,
+58.55
+],
+[
+1155.0,
+987.6,
+1156.0,
+992.5,
+56.77,
+58.55
+],
+[
+1156.0,
+992.5,
+1159.7,
+1001.0,
+56.77,
+59.23
+]
+],
+"near": 6733,
+"far": 987,
+"props": 1220,
+"surf": 9
+},
+"e4": {
+"origin": [
+1213,
+1074
+],
+"signs": [
+[
+"CHEMIST",
+1205.799,
+63.493,
+1076.814,
+-0.683,
+0.7304,
+0.27,
+"#1f5fb8",
+6.55
+],
+[
+"CHEMIST",
+1205.113,
+63.493,
+1069.377,
+-0.7367,
+-0.6762,
+0.27,
+"#1f5fb8",
+5.54
+],
+[
+"FOOD & NEWS",
+1225.844,
+64.479,
+1096.399,
+-0.7253,
+0.6884,
+0.36,
+"#f4e9b0",
+7.0
+]
+],
+"walls": [
+[
+1194.89,
+1063.84,
+1196.64,
+1065.52,
+59.43,
+61.74
+]
+],
+"near": 3227,
+"far": 639,
+"props": 156,
+"surf": 10
+},
+"e5": {
+"origin": [
+1249,
+1108
+],
+"signs": [],
+"walls": [],
+"near": 3604,
+"far": 686,
+"props": 0,
+"surf": 7
+},
+"e6": {
+"origin": [
+1268,
+1164
+],
+"signs": [],
+"walls": [],
+"near": 7413,
+"far": 881,
+"props": 306,
+"surf": 8
+},
+"e7": {
+"origin": [
+1285,
+1219
+],
+"signs": [
+[
+"TILES & FLOORS",
+1285.862,
+69.014,
+1236.936,
+-0.6936,
+0.7203,
+0.27,
+"#6d2a2e",
+5.8
+],
+[
+"FLOORS",
+1290.709,
+69.014,
+1238.741,
+0.2371,
+0.9715,
+0.27,
+"#6d2a2e",
+4.06
+],
+[
+"TILES",
+1294.95,
+69.014,
+1235.351,
+0.8306,
+0.5568,
+0.27,
+"#6d2a2e",
+5.65
+]
+],
+"walls": [],
+"near": 5754,
+"far": 846,
+"props": 0,
+"surf": 10
+},
+"e8": {
+"origin": [
+1317,
+1281
+],
+"signs": [],
+"walls": [],
+"near": 7433,
+"far": 1237,
+"props": 0,
+"surf": 9
+},
+"w1": {
+"origin": [
+1080,
+908
+],
+"signs": [
+[
+"ALTERATIONS",
+1092.419,
+59.114,
+914.212,
+0.8264,
+-0.563,
+0.27,
+"#1f5fb8",
+4.28
+]
+],
+"walls": [],
+"near": 9228,
+"far": 1015,
+"props": 0,
+"surf": 9
+},
+"w2": {
+"origin": [
+1121,
+969
+],
+"signs": [
+[
+"FRUIT & VEG",
+1115.921,
+59.818,
+949.074,
+0.8702,
+-0.4927,
+0.27,
+"#efece2",
+4.1
+],
+[
+"BUTCHER",
+1118.26,
+59.761,
+953.101,
+0.859,
+-0.5119,
+0.27,
+"#efece2",
+3.91
+],
+[
+"CURTAINS",
+1120.378,
+59.825,
+956.862,
+0.8844,
+-0.4668,
+0.27,
+"#efece2",
+3.5
+],
+[
+"ELECTRICAL",
+1122.433,
+59.922,
+960.721,
+0.8812,
+-0.4727,
+0.27,
+"#a92f2c",
+4.02
+],
+[
+"TAKEAWAY",
+1124.622,
+59.971,
+964.781,
+0.879,
+-0.4768,
+0.27,
+"#1b1c1e",
+3.91
+],
+[
+"PHONE REPAIRS",
+1126.797,
+60.002,
+968.781,
+0.8781,
+-0.4785,
+0.27,
+"#3b4148",
+3.92
+],
+[
+"POST & PARCELS",
+1128.928,
+60.055,
+972.732,
+0.8824,
+-0.4706,
+0.27,
+"#efece2",
+3.8
+],
+[
+"BAKER",
+1130.934,
+60.22,
+976.559,
+0.8891,
+-0.4576,
+0.252,
+"#efece2",
+3.63
+],
+[
+"TV & AUDIO REPAIRS",
+1133.262,
+60.527,
+981.958,
+0.7696,
+-0.6386,
+0.27,
+"#f2f0ea",
+5.25
+],
+[
+"REPAIRS",
+1128.972,
+59.652,
+990.82,
+0.7155,
+0.6986,
+0.45,
+"#a92f2c",
+2.5
+]
+],
+"walls": [],
+"near": 3975,
+"far": 457,
+"props": 400,
+"surf": 9
+},
+"w3": {
+"origin": [
+1148,
+1043
+],
+"signs": [
+[
+"WORKING MEN'S CLUB",
+1162.831,
+63.119,
+1040.291,
+0.8448,
+-0.5351,
+0.36,
+"#e6e2d6",
+6.2
+]
+],
+"walls": [
+[
+1169.2,
+1052.2,
+1170.2,
+1062.6,
+58.67,
+61.96
+]
+],
+"near": 3146,
+"far": 876,
+"props": 456,
+"surf": 9
+},
+"w4": {
+"origin": [
+1199,
+1097
+],
+"signs": [],
+"walls": [],
+"near": 4446,
+"far": 492,
+"props": 0,
+"surf": 7
+},
+"w5": {
+"origin": [
+1226,
+1131
+],
+"signs": [],
+"walls": [],
+"near": 3773,
+"far": 539,
+"props": 64,
+"surf": 9
+},
+"w6": {
+"origin": [
+1243,
+1176
+],
+"signs": [],
+"walls": [],
+"near": 4606,
+"far": 550,
+"props": 0,
+"surf": 10
+},
+"w7": {
+"origin": [
+1265,
+1251
+],
+"signs": [],
+"walls": [],
+"near": 9563,
+"far": 1094,
+"props": 0,
+"surf": 9
+},
+"w8": {
+"origin": [
+1297,
+1316
+],
+"signs": [],
+"walls": [],
+"near": 8026,
+"far": 999,
+"props": 0,
+"surf": 10
+},
+"w9": {
+"origin": [
+1308,
+1385
+],
+"signs": [],
+"walls": [
+[
+1328.32,
+1351.1,
+1329.79,
+1352.38,
+69.26,
+72.15
+],
+[
+1329.79,
+1352.38,
+1337.91,
+1361.01,
+69.3,
+72.23
+],
+[
+1337.91,
+1361.01,
+1345.39,
+1367.98,
+69.38,
+72.3
+],
+[
+1345.39,
+1367.98,
+1351.28,
+1373.38,
+69.45,
+72.38
+]
+],
+"near": 2423,
+"far": 1057,
+"props": 1296,
+"surf": 7
+},
+"foot": {
+"origin": [
+1230,
+1140
+],
+"near": 9768
+}
+},
+"houses": [
+{
+"p0": [
+1073.96,
+846.53
+],
+"s": 594.0,
+"side": "E",
+"look": "cream render, 2 storeys, shallow eaves, two white doors on the pavement. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1073.96,
+846.53
+],
+[
+1077.35,
+853.42
+],
+[
+1083.99,
+850.15
+],
+[
+1080.6,
+843.26
+]
+],
+"y": 55.07,
+"base": 54.17,
+"lift": 0.0,
+"top": 62.17,
+"tris": 460,
+"group": "e1",
+"mid": [
+1075.7,
+850.0
+],
+"w": 7.7,
+"mapped": false,
+"far": 56
+},
+{
+"p0": [
+1077.61,
+853.96
+],
+"s": 602.0,
+"side": "E",
+"look": "tall white rendered 3-storey front, small white windows. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1077.61,
+853.96
+],
+[
+1080.71,
+860.46
+],
+[
+1088.83,
+856.59
+],
+[
+1085.73,
+850.09
+]
+],
+"y": 55.28,
+"base": 54.34,
+"lift": 0.0,
+"top": 65.18,
+"tris": 402,
+"group": "e1",
+"mid": [
+1079.2,
+857.2
+],
+"w": 7.2,
+"mapped": false,
+"far": 46
+},
+{
+"p0": [
+1087.13,
+873.35
+],
+"s": 623.3,
+"side": "E",
+"look": "house that stood under scaffold: plain rendered 2-storey guess. OUTLINE ASSUMED: not in the map",
+"seen": "unseen",
+"ring": [
+[
+1087.13,
+873.35
+],
+[
+1089.97,
+879.31
+],
+[
+1097.19,
+875.87
+],
+[
+1094.35,
+869.91
+]
+],
+"y": 55.68,
+"base": 54.78,
+"lift": 0.0,
+"top": 63.38,
+"tris": 330,
+"group": "e1",
+"mid": [
+1088.6,
+876.3
+],
+"w": 6.6,
+"mapped": false,
+"far": 42
+},
+{
+"p0": [
+1101.1,
+875.9
+],
+"s": 641.8,
+"side": "E",
+"look": "one of two brown brick houses end-on behind the corner shop, brick gable with white windows",
+"seen": "seen",
+"ring": [
+[
+1101.1,
+875.9
+],
+[
+1099.2,
+882.6
+],
+[
+1097.7,
+882.2
+],
+[
+1095.3,
+890.5
+],
+[
+1099.8,
+891.8
+],
+[
+1104.1,
+876.8
+]
+],
+"y": 56.01,
+"base": 55.11,
+"lift": 0.0,
+"top": 63.21,
+"tris": 284,
+"group": "e1",
+"mid": [
+1097.5,
+891.1
+],
+"w": 4.7,
+"mapped": true,
+"far": 54
+},
+{
+"p0": [
+1104.1,
+876.8
+],
+"s": 645.2,
+"side": "E",
+"look": "the second brown brick house",
+"seen": "part",
+"ring": [
+[
+1104.1,
+876.8
+],
+[
+1106.8,
+877.6
+],
+[
+1104.9,
+884.0
+],
+[
+1106.4,
+884.4
+],
+[
+1103.9,
+892.9
+],
+[
+1099.8,
+891.8
+]
+],
+"y": 56.1,
+"base": 55.2,
+"lift": 0.0,
+"top": 63.6,
+"tris": 280,
+"group": "e1",
+"mid": [
+1101.8,
+892.3
+],
+"w": 4.2,
+"mapped": true,
+"far": 54
+},
+{
+"p0": [
+1098.57,
+895.81
+],
+"s": 648.9,
+"side": "E",
+"look": "one-storey double shop on the corner of Nile Road: bright blue shutters and fascia, low flat roof. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1098.57,
+895.81
+],
+[
+1101.73,
+900.57
+],
+[
+1106.06,
+897.69
+],
+[
+1102.9,
+892.93
+]
+],
+"y": 56.04,
+"base": 55.14,
+"lift": 0.0,
+"top": 59.39,
+"tris": 146,
+"group": "e1",
+"mid": [
+1100.2,
+898.2
+],
+"w": 5.7,
+"mapped": false,
+"far": 40
+},
+{
+"p0": [
+1111.69,
+913.42
+],
+"s": 671.7,
+"side": "E",
+"look": "cream rendered 2-storey side wall with one window. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1111.69,
+913.42
+],
+[
+1115.77,
+919.52
+],
+[
+1122.42,
+915.07
+],
+[
+1118.34,
+908.97
+]
+],
+"y": 56.65,
+"base": 55.65,
+"lift": 0.0,
+"top": 64.45,
+"tris": 156,
+"group": "e2",
+"mid": [
+1113.7,
+916.5
+],
+"w": 7.3,
+"mapped": false,
+"far": 28
+},
+{
+"p0": [
+1123.6,
+928.17
+],
+"s": 691.0,
+"side": "E",
+"look": "big grey rendered blank gable. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1123.6,
+928.17
+],
+[
+1127.89,
+934.88
+],
+[
+1135.47,
+930.03
+],
+[
+1131.18,
+923.32
+]
+],
+"y": 56.79,
+"base": 55.74,
+"lift": 0.0,
+"top": 65.69,
+"tris": 36,
+"group": "e2",
+"mid": [
+1125.7,
+931.5
+],
+"w": 8.0,
+"mapped": false,
+"far": 20
+},
+{
+"p0": [
+1143.9,
+955.4
+],
+"s": 734.8,
+"side": "E",
+"look": "corner of Gillingham Road: 2 storeys, white upper floor over a dark blue-grey ground floor",
+"seen": "seen",
+"ring": [
+[
+1144.8,
+969.7
+],
+[
+1152.5,
+971.1
+],
+[
+1164.3,
+957.3
+],
+[
+1161.7,
+955.4
+],
+[
+1159.9,
+954.2
+],
+[
+1158.1,
+959.1
+]
+],
+"y": 57.42,
+"base": 55.84,
+"lift": 0.0,
+"top": 66.42,
+"tris": 992,
+"group": "e2",
+"mid": [
+1148.7,
+970.4
+],
+"w": 7.8,
+"mapped": true,
+"far": 186
+},
+{
+"p0": [
+1143.9,
+955.4
+],
+"s": 725.0,
+"side": "E",
+"look": "one-storey dark slate-blue front with moulded cornice, stone ball finials and a tall blank white panel",
+"seen": "seen",
+"ring": [
+[
+1143.9,
+955.4
+],
+[
+1142.9,
+959.5
+],
+[
+1141.5,
+965.0
+],
+[
+1144.8,
+969.7
+],
+[
+1158.1,
+959.1
+]
+],
+"y": 57.34,
+"base": 56.11,
+"lift": 0.0,
+"top": 60.84,
+"tris": 64,
+"group": "e2",
+"mid": [
+1142.2,
+962.2
+],
+"w": 5.7,
+"mapped": true,
+"far": 32
+},
+{
+"p0": [
+1174.9,
+974.6
+],
+"s": 755.0,
+"side": "E",
+"look": "3-storey modern flats: buff-yellow brick, dark hipped slate roof, small white windows, cream panel with paired French windows, splayed corner, black railings at the pavement",
+"seen": "seen",
+"ring": [
+[
+1174.9,
+974.6
+],
+[
+1200.0,
+991.9
+],
+[
+1195.3,
+998.7
+],
+[
+1172.27,
+982.67
+],
+[
+1171.66,
+979.32
+]
+],
+"y": 58.11,
+"base": 56.5,
+"lift": 0.0,
+"top": 68.91,
+"tris": 1091,
+"group": "e3",
+"mid": [
+1182.8,
+990.0
+],
+"w": 28.1,
+"mapped": true,
+"far": 157
+},
+{
+"p0": [
+1161.25,
+1002.3
+],
+"s": 767.7,
+"side": "E",
+"look": "small white 2-storey shop, black fascia, red trim. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1161.25,
+1002.3
+],
+[
+1163.1,
+1006.4
+],
+[
+1170.85,
+1002.9
+],
+[
+1169.0,
+998.8
+]
+],
+"y": 58.22,
+"base": 57.32,
+"lift": 0.0,
+"top": 66.02,
+"tris": 336,
+"group": "e3",
+"mid": [
+1162.2,
+1004.3
+],
+"w": 4.5,
+"mapped": false,
+"far": 42
+},
+{
+"p0": [
+1163.1,
+1006.4
+],
+"s": 782.2,
+"side": "E",
+"look": "narrow cream one. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1163.1,
+1006.4
+],
+[
+1164.8,
+1010.0
+],
+[
+1172.49,
+1006.37
+],
+[
+1170.79,
+1002.77
+]
+],
+"y": 58.29,
+"base": 57.39,
+"lift": 0.0,
+"top": 65.89,
+"tris": 260,
+"group": "e3",
+"mid": [
+1163.9,
+1008.2
+],
+"w": 4.0,
+"mapped": false,
+"far": 32
+},
+{
+"p0": [
+1164.95,
+1010.4
+],
+"s": 787.8,
+"side": "E",
+"look": "tan rendered building set forward, with a dark blue-grey rendered gable end. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1164.95,
+1010.4
+],
+[
+1168.4,
+1018.0
+],
+[
+1177.05,
+1014.07
+],
+[
+1173.6,
+1006.47
+]
+],
+"y": 58.58,
+"base": 57.68,
+"lift": 0.0,
+"top": 66.98,
+"tris": 536,
+"group": "e3",
+"mid": [
+1166.7,
+1014.2
+],
+"w": 8.3,
+"mapped": false,
+"far": 54
+},
+{
+"p0": [
+1169.1,
+1019.5
+],
+"s": 796.7,
+"side": "E",
+"look": "chemist: white render, one 3-light upper window, white fascia, bright blue front. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1169.1,
+1019.5
+],
+[
+1173.4,
+1028.95
+],
+[
+1181.59,
+1025.22
+],
+[
+1177.29,
+1015.77
+]
+],
+"y": 58.94,
+"base": 58.04,
+"lift": 0.0,
+"top": 66.74,
+"tris": 532,
+"group": "e3",
+"mid": [
+1171.2,
+1024.2
+],
+"w": 10.4,
+"mapped": false,
+"far": 44
+},
+{
+"p0": [
+1185.1,
+1027.4
+],
+"s": 807.3,
+"side": "E",
+"look": "left of a cream pair: 2 storeys over a half basement, tall sashes, raised door, hipped slate roof, black railings",
+"seen": "seen",
+"ring": [
+[
+1185.1,
+1027.4
+],
+[
+1186.8,
+1025.7
+],
+[
+1185.9,
+1024.8
+],
+[
+1184.9,
+1025.7
+],
+[
+1184.5,
+1025.2
+],
+[
+1181.9,
+1027.7
+],
+[
+1181.0,
+1026.7
+],
+[
+1174.7,
+1032.8
+],
+[
+1177.0,
+1035.1
+]
+],
+"y": 59.82,
+"base": 58.6,
+"lift": 0.75,
+"top": 67.0,
+"tris": 457,
+"group": "e3",
+"mid": [
+1175.8,
+1033.9
+],
+"w": 3.3,
+"mapped": true,
+"far": 67
+},
+{
+"p0": [
+1184.4,
+1032.9
+],
+"s": 810.8,
+"side": "E",
+"look": "right of the cream pair: canted raised-ground bay with moulded cornice, worn steps, black railings",
+"seen": "seen",
+"ring": [
+[
+1184.4,
+1032.9
+],
+[
+1185.2,
+1032.2
+],
+[
+1184.3,
+1031.3
+],
+[
+1186.7,
+1029.0
+],
+[
+1185.1,
+1027.4
+],
+[
+1177.0,
+1035.1
+],
+[
+1176.3,
+1035.8
+],
+[
+1178.8,
+1038.3
+]
+],
+"y": 59.93,
+"base": 58.64,
+"lift": 0.75,
+"top": 67.6,
+"tris": 578,
+"group": "e3",
+"mid": [
+1177.5,
+1037.0
+],
+"w": 3.5,
+"mapped": true,
+"far": 78
+},
+{
+"p0": [
+1187.4,
+1031.1
+],
+"s": 814.2,
+"side": "E",
+"look": "plain rendered house, blue-grey: one window above and one below, white panel door at the right up steps with a handrail, low brick wall",
+"seen": "seen",
+"ring": [
+[
+1187.4,
+1031.1
+],
+[
+1185.0,
+1033.5
+],
+[
+1184.4,
+1032.9
+],
+[
+1178.8,
+1038.3
+],
+[
+1178.2,
+1039.0
+],
+[
+1180.3,
+1041.1
+],
+[
+1188.9,
+1032.6
+]
+],
+"y": 59.97,
+"base": 58.78,
+"lift": 0.7,
+"top": 66.97,
+"tris": 424,
+"group": "e3",
+"mid": [
+1179.2,
+1040.0
+],
+"w": 3.0,
+"mapped": true,
+"far": 56
+},
+{
+"p0": [
+1188.9,
+1032.6
+],
+"s": 817.9,
+"side": "E",
+"look": "plain rendered house, cream: one window above and one below, white panel door at the right up steps with a handrail, low brick wall",
+"seen": "seen",
+"ring": [
+[
+1188.9,
+1032.6
+],
+[
+1189.2,
+1032.2
+],
+[
+1190.4,
+1033.3
+],
+[
+1189.4,
+1034.3
+],
+[
+1190.0,
+1034.9
+],
+[
+1187.5,
+1037.4
+],
+[
+1188.3,
+1038.1
+],
+[
+1187.8,
+1038.6
+],
+[
+1182.2,
+1044.5
+],
+[
+1179.5,
+1041.9
+],
+[
+1180.3,
+1041.1
+]
+],
+"y": 60.07,
+"base": 58.84,
+"lift": 0.7,
+"top": 67.3,
+"tris": 474,
+"group": "e3",
+"mid": [
+1180.8,
+1043.2
+],
+"w": 3.7,
+"mapped": true,
+"far": 70
+},
+{
+"p0": [
+1187.8,
+1038.6
+],
+"s": 821.5,
+"side": "E",
+"look": "plain rendered house, sand: one window above and one below, white panel door at the right up steps with a handrail, low brick wall",
+"seen": "seen",
+"ring": [
+[
+1187.8,
+1038.6
+],
+[
+1188.4,
+1039.2
+],
+[
+1193.1,
+1034.3
+],
+[
+1194.8,
+1035.9
+],
+[
+1184.0,
+1047.3
+],
+[
+1181.6,
+1045.1
+],
+[
+1182.2,
+1044.5
+]
+],
+"y": 60.11,
+"base": 58.97,
+"lift": 0.7,
+"top": 67.11,
+"tris": 434,
+"group": "e3",
+"mid": [
+1182.8,
+1046.2
+],
+"w": 3.3,
+"mapped": true,
+"far": 54
+},
+{
+"p0": [
+1194.8,
+1035.9
+],
+"s": 825.8,
+"side": "E",
+"look": "club or office: brown brick upper floor with a white window, long white fascia, white ground floor with a wide window",
+"seen": "seen",
+"ring": [
+[
+1194.8,
+1035.9
+],
+[
+1200.2,
+1030.0
+],
+[
+1203.3,
+1032.8
+],
+[
+1197.3,
+1039.4
+],
+[
+1197.0,
+1039.1
+],
+[
+1194.0,
+1042.4
+],
+[
+1193.3,
+1041.7
+],
+[
+1190.8,
+1044.4
+],
+[
+1192.0,
+1045.5
+],
+[
+1186.0,
+1052.0
+],
+[
+1182.6,
+1048.8
+],
+[
+1184.0,
+1047.3
+]
+],
+"y": 59.65,
+"base": 58.75,
+"lift": 0.0,
+"top": 67.55,
+"tris": 391,
+"group": "e3",
+"mid": [
+1184.3,
+1050.4
+],
+"w": 4.7,
+"mapped": true,
+"far": 73
+},
+{
+"p0": [
+1186.66,
+1053.26
+],
+"s": 832.7,
+"side": "E",
+"look": "white bay-window house behind a hedge. OUTLINE ASSUMED: not in the map",
+"seen": "part",
+"ring": [
+[
+1186.66,
+1053.26
+],
+[
+1189.94,
+1058.0
+],
+[
+1196.52,
+1053.45
+],
+[
+1193.24,
+1048.71
+]
+],
+"y": 59.98,
+"base": 59.08,
+"lift": 0.0,
+"top": 67.78,
+"tris": 476,
+"group": "e4",
+"mid": [
+1188.3,
+1055.6
+],
+"w": 5.8,
+"mapped": false,
+"far": 62
+},
+{
+"p0": [
+1190.76,
+1059.14
+],
+"s": 840.8,
+"side": "E",
+"look": "cream rendered 2.5-storey gable with a large triangular window under white barge boards. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1190.76,
+1059.14
+],
+[
+1194.75,
+1063.69
+],
+[
+1201.52,
+1057.76
+],
+[
+1197.53,
+1053.21
+]
+],
+"y": 60.11,
+"base": 59.21,
+"lift": 0.0,
+"top": 68.61,
+"tris": 238,
+"group": "e4",
+"mid": [
+1192.8,
+1061.4
+],
+"w": 6.1,
+"mapped": false,
+"far": 54
+},
+{
+"p0": [
+1214.3,
+1073.3
+],
+"s": 860.8,
+"side": "E",
+"look": "corner shop, chemist: cream-tan render, hipped brown roof, white windows, bright blue front and white fascia on both faces, splayed corner with the door",
+"seen": "seen",
+"ring": [
+[
+1214.3,
+1073.3
+],
+[
+1207.4,
+1067.1
+],
+[
+1203.04,
+1071.85
+],
+[
+1203.13,
+1074.12
+],
+[
+1208.68,
+1079.31
+]
+],
+"y": 60.77,
+"base": 59.78,
+"lift": 0.0,
+"top": 68.97,
+"tris": 961,
+"group": "e4",
+"mid": [
+1205.3,
+1076.2
+],
+"w": 7.6,
+"mapped": true,
+"far": 101
+},
+{
+"p0": [
+1223.3,
+1071.3
+],
+"s": 868.0,
+"side": "E",
+"look": "white bay-window terrace house",
+"seen": "seen",
+"ring": [
+[
+1223.3,
+1071.3
+],
+[
+1220.3,
+1068.4
+],
+[
+1215.0,
+1074.0
+],
+[
+1214.3,
+1073.3
+],
+[
+1208.68,
+1079.31
+],
+[
+1212.55,
+1082.95
+]
+],
+"y": 60.91,
+"base": 60.01,
+"lift": 0.0,
+"top": 68.9,
+"tris": 472,
+"group": "e4",
+"mid": [
+1210.6,
+1081.1
+],
+"w": 5.3,
+"mapped": true,
+"far": 80
+},
+{
+"p0": [
+1221.8,
+1080.2
+],
+"s": 873.1,
+"side": "E",
+"look": "cream house with a red-brown brick ground-floor extension",
+"seen": "seen",
+"ring": [
+[
+1221.8,
+1080.2
+],
+[
+1220.5,
+1079.0
+],
+[
+1225.6,
+1073.4
+],
+[
+1223.3,
+1071.3
+],
+[
+1212.55,
+1082.95
+],
+[
+1216.1,
+1086.3
+]
+],
+"y": 61.18,
+"base": 60.28,
+"lift": 0.0,
+"top": 68.6,
+"tris": 290,
+"group": "e4",
+"mid": [
+1214.3,
+1084.6
+],
+"w": 4.9,
+"mapped": true,
+"far": 60
+},
+{
+"p0": [
+1229.7,
+1076.7
+],
+"s": 881.6,
+"side": "E",
+"look": "detached 1970s-type house, 3 storeys with the box dormer: dark brown brick, wide white 3-light windows, dark hipped roof, drive",
+"seen": "seen",
+"ring": [
+[
+1229.7,
+1076.7
+],
+[
+1233.4,
+1080.0
+],
+[
+1224.0,
+1090.7
+],
+[
+1220.2,
+1087.5
+]
+],
+"y": 61.14,
+"base": 60.24,
+"lift": 0.0,
+"top": 70.04,
+"tris": 246,
+"group": "e4",
+"mid": [
+1222.1,
+1089.1
+],
+"w": 5.0,
+"mapped": true,
+"far": 68
+},
+{
+"p0": [
+1239.4,
+1087.6
+],
+"s": 889.2,
+"side": "E",
+"look": "one-storey flat-roofed convenience shop: red and yellow front, red fascia, white side wall, parcel lockers",
+"seen": "seen",
+"ring": [
+[
+1239.4,
+1087.6
+],
+[
+1233.4,
+1082.2
+],
+[
+1223.15,
+1093.35
+],
+[
+1228.75,
+1099.25
+]
+],
+"y": 61.53,
+"base": 60.63,
+"lift": 0.0,
+"top": 65.28,
+"tris": 388,
+"group": "e4",
+"mid": [
+1226.0,
+1096.3
+],
+"w": 8.1,
+"mapped": true,
+"far": 58
+},
+{
+"p0": [
+1231.4,
+1101.6
+],
+"s": 898.8,
+"side": "E",
+"look": "stucco or pebble-dash terrace house, tan: ground bay under a small tiled lean-to, brown tile roof, tall many-pot stack",
+"seen": "seen",
+"ring": [
+[
+1231.4,
+1101.6
+],
+[
+1234.5,
+1104.4
+],
+[
+1239.5,
+1099.1
+],
+[
+1244.0,
+1094.2
+],
+[
+1242.0,
+1092.4
+],
+[
+1237.5,
+1097.3
+],
+[
+1236.4,
+1096.2
+]
+],
+"y": 61.61,
+"base": 60.71,
+"lift": 0.0,
+"top": 68.81,
+"tris": 489,
+"group": "e5",
+"mid": [
+1233.0,
+1103.0
+],
+"w": 4.2,
+"mapped": true,
+"far": 91
+},
+{
+"p0": [
+1234.5,
+1104.4
+],
+"s": 902.8,
+"side": "E",
+"look": "stucco or pebble-dash terrace house, white: ground bay under a small tiled lean-to, brown tile roof, tall many-pot stack",
+"seen": "seen",
+"ring": [
+[
+1234.5,
+1104.4
+],
+[
+1237.6,
+1107.3
+],
+[
+1246.9,
+1097.4
+],
+[
+1245.4,
+1096.1
+],
+[
+1241.2,
+1100.7
+],
+[
+1239.5,
+1099.1
+]
+],
+"y": 61.77,
+"base": 60.87,
+"lift": 0.0,
+"top": 69.3,
+"tris": 402,
+"group": "e5",
+"mid": [
+1236.0,
+1105.8
+],
+"w": 4.2,
+"mapped": true,
+"far": 76
+},
+{
+"p0": [
+1237.6,
+1107.3
+],
+"s": 906.8,
+"side": "E",
+"look": "stucco or pebble-dash terrace house, blue-grey: ground bay under a small tiled lean-to, brown tile roof, tall many-pot stack",
+"seen": "seen",
+"ring": [
+[
+1237.6,
+1107.3
+],
+[
+1240.8,
+1110.2
+],
+[
+1245.7,
+1104.8
+],
+[
+1245.0,
+1104.1
+],
+[
+1249.2,
+1099.6
+],
+[
+1246.9,
+1097.4
+]
+],
+"y": 61.85,
+"base": 60.95,
+"lift": 0.0,
+"top": 69.7,
+"tris": 483,
+"group": "e5",
+"mid": [
+1239.2,
+1108.8
+],
+"w": 4.3,
+"mapped": true,
+"far": 85
+},
+{
+"p0": [
+1240.8,
+1110.2
+],
+"s": 911.0,
+"side": "E",
+"look": "stucco or pebble-dash terrace house, stone: ground bay under a small tiled lean-to, brown tile roof, tall many-pot stack",
+"seen": "part",
+"ring": [
+[
+1240.8,
+1110.2
+],
+[
+1243.9,
+1113.0
+],
+[
+1252.5,
+1103.7
+],
+[
+1250.4,
+1101.8
+],
+[
+1246.7,
+1105.8
+],
+[
+1245.7,
+1104.8
+]
+],
+"y": 61.96,
+"base": 61.06,
+"lift": 0.0,
+"top": 69.6,
+"tris": 410,
+"group": "e5",
+"mid": [
+1242.3,
+1111.6
+],
+"w": 4.2,
+"mapped": true,
+"far": 76
+},
+{
+"p0": [
+1243.9,
+1113.0
+],
+"s": 914.9,
+"side": "E",
+"look": "stucco or pebble-dash terrace house, blue-grey: ground bay under a small tiled lean-to, brown tile roof, tall many-pot stack",
+"seen": "seen",
+"ring": [
+[
+1243.9,
+1113.0
+],
+[
+1247.0,
+1115.9
+],
+[
+1252.0,
+1110.6
+],
+[
+1250.8,
+1109.5
+],
+[
+1254.5,
+1105.3
+],
+[
+1252.5,
+1103.7
+]
+],
+"y": 62.08,
+"base": 61.18,
+"lift": 0.0,
+"top": 69.8,
+"tris": 488,
+"group": "e5",
+"mid": [
+1245.5,
+1114.5
+],
+"w": 4.2,
+"mapped": true,
+"far": 86
+},
+{
+"p0": [
+1247.0,
+1115.9
+],
+"s": 918.6,
+"side": "E",
+"look": "stucco or pebble-dash terrace house, grey: ground bay under a small tiled lean-to, brown tile roof, tall many-pot stack",
+"seen": "seen",
+"ring": [
+[
+1247.0,
+1115.9
+],
+[
+1250.1,
+1118.8
+],
+[
+1257.7,
+1110.7
+],
+[
+1259.7,
+1108.6
+],
+[
+1257.3,
+1106.4
+],
+[
+1252.7,
+1111.2
+],
+[
+1252.0,
+1110.6
+]
+],
+"y": 62.18,
+"base": 61.28,
+"lift": 0.0,
+"top": 70.3,
+"tris": 410,
+"group": "e5",
+"mid": [
+1248.5,
+1117.3
+],
+"w": 4.2,
+"mapped": true,
+"far": 78
+},
+{
+"p0": [
+1250.1,
+1118.8
+],
+"s": 922.4,
+"side": "E",
+"look": "stucco or pebble-dash terrace house, cream: ground bay under a small tiled lean-to, brown tile roof, tall many-pot stack",
+"seen": "seen",
+"ring": [
+[
+1250.1,
+1118.8
+],
+[
+1253.2,
+1121.7
+],
+[
+1258.2,
+1116.3
+],
+[
+1256.2,
+1114.5
+],
+[
+1258.8,
+1111.7
+],
+[
+1257.7,
+1110.7
+]
+],
+"y": 62.31,
+"base": 61.41,
+"lift": 0.0,
+"top": 70.3,
+"tris": 476,
+"group": "e5",
+"mid": [
+1251.7,
+1120.2
+],
+"w": 4.2,
+"mapped": true,
+"far": 86
+},
+{
+"p0": [
+1253.2,
+1121.7
+],
+"s": 925.6,
+"side": "E",
+"look": "stucco or pebble-dash terrace house, cream, solar panels: ground bay under a small tiled lean-to, brown tile roof, tall many-pot stack",
+"seen": "seen",
+"ring": [
+[
+1253.2,
+1121.7
+],
+[
+1256.3,
+1124.5
+],
+[
+1261.3,
+1119.2
+],
+[
+1260.6,
+1118.5
+],
+[
+1265.3,
+1112.6
+],
+[
+1263.4,
+1110.8
+],
+[
+1258.2,
+1116.3
+]
+],
+"y": 62.46,
+"base": 61.56,
+"lift": 0.0,
+"top": 70.4,
+"tris": 446,
+"group": "e5",
+"mid": [
+1254.8,
+1123.1
+],
+"w": 4.2,
+"mapped": true,
+"far": 108
+},
+{
+"p0": [
+1258.9,
+1149.8
+],
+"s": 947.7,
+"side": "E",
+"look": "corner of Adelaide Road: long pinkish-cream rendered building, now homes; gable with white barge board and two pairs of white windows, dark green side door, brown tile roof",
+"seen": "seen",
+"ring": [
+[
+1259.01,
+1149.77
+],
+[
+1258.1,
+1144.9
+],
+[
+1264.1,
+1136.5
+],
+[
+1266.1,
+1137.9
+],
+[
+1271.1,
+1130.3
+],
+[
+1277.9,
+1134.8
+],
+[
+1269.4,
+1147.6
+],
+[
+1267.1,
+1148.0
+],
+[
+1267.3,
+1148.5
+]
+],
+"y": 63.2,
+"base": 61.95,
+"lift": 0.0,
+"top": 70.9,
+"tris": 443,
+"group": "e6",
+"mid": [
+1258.6,
+1147.3
+],
+"w": 5.0,
+"mapped": true,
+"far": 105
+},
+{
+"p0": [
+1259.5,
+1154.0
+],
+"s": 951.9,
+"side": "E",
+"look": "terrace house, white: arched paired upper windows, ground bay under a continuous brown tiled lean-to",
+"seen": "part",
+"ring": [
+[
+1260.02,
+1153.89
+],
+[
+1259.01,
+1149.77
+],
+[
+1267.3,
+1148.5
+],
+[
+1267.4,
+1149.6
+],
+[
+1271.2,
+1149.0
+],
+[
+1271.7,
+1152.2
+]
+],
+"y": 63.27,
+"base": 62.37,
+"lift": 0.0,
+"top": 71.1,
+"tris": 743,
+"group": "e6",
+"mid": [
+1259.5,
+1151.8
+],
+"w": 4.2,
+"mapped": true,
+"far": 83
+},
+{
+"p0": [
+1260.1,
+1158.2
+],
+"s": 956.1,
+"side": "E",
+"look": "terrace house, pale tan: arched paired upper windows, ground bay under a continuous brown tiled lean-to",
+"seen": "seen",
+"ring": [
+[
+1260.89,
+1158.05
+],
+[
+1260.02,
+1153.89
+],
+[
+1271.7,
+1152.2
+],
+[
+1272.1,
+1152.1
+],
+[
+1272.5,
+1155.3
+],
+[
+1268.4,
+1155.9
+],
+[
+1268.5,
+1156.9
+]
+],
+"y": 63.43,
+"base": 62.53,
+"lift": 0.0,
+"top": 71.2,
+"tris": 804,
+"group": "e6",
+"mid": [
+1260.5,
+1156.0
+],
+"w": 4.2,
+"mapped": true,
+"far": 90
+},
+{
+"p0": [
+1260.7,
+1162.4
+],
+"s": 960.2,
+"side": "E",
+"look": "terrace house, blue-grey: arched paired upper windows, ground bay under a continuous brown tiled lean-to",
+"seen": "seen",
+"ring": [
+[
+1261.63,
+1162.28
+],
+[
+1260.89,
+1158.05
+],
+[
+1268.5,
+1156.9
+],
+[
+1268.7,
+1158.1
+],
+[
+1274.3,
+1157.3
+],
+[
+1274.8,
+1160.3
+]
+],
+"y": 63.61,
+"base": 62.71,
+"lift": 0.0,
+"top": 71.1,
+"tris": 740,
+"group": "e6",
+"mid": [
+1261.3,
+1160.2
+],
+"w": 4.3,
+"mapped": true,
+"far": 78
+},
+{
+"p0": [
+1261.3,
+1166.5
+],
+"s": 964.1,
+"side": "E",
+"look": "terrace house, cream-yellow with a small gable: arched paired upper windows, ground bay under a continuous brown tiled lean-to",
+"seen": "seen",
+"ring": [
+[
+1262.17,
+1166.39
+],
+[
+1261.63,
+1162.28
+],
+[
+1274.8,
+1160.3
+],
+[
+1275.1,
+1163.1
+],
+[
+1269.6,
+1163.9
+],
+[
+1269.8,
+1165.3
+]
+],
+"y": 63.77,
+"base": 62.87,
+"lift": 0.0,
+"top": 70.97,
+"tris": 842,
+"group": "e6",
+"mid": [
+1261.9,
+1164.3
+],
+"w": 4.1,
+"mapped": true,
+"far": 120
+},
+{
+"p0": [
+1262.0,
+1170.7
+],
+"s": 968.3,
+"side": "E",
+"look": "terrace house, grey: arched paired upper windows, ground bay under a continuous brown tiled lean-to",
+"seen": "seen",
+"ring": [
+[
+1262.71,
+1170.61
+],
+[
+1262.17,
+1166.39
+],
+[
+1269.8,
+1165.3
+],
+[
+1270.0,
+1166.5
+],
+[
+1274.5,
+1165.9
+],
+[
+1274.9,
+1168.8
+]
+],
+"y": 63.93,
+"base": 63.03,
+"lift": 0.0,
+"top": 71.13,
+"tris": 736,
+"group": "e6",
+"mid": [
+1262.4,
+1168.5
+],
+"w": 4.3,
+"mapped": true,
+"far": 76
+},
+{
+"p0": [
+1262.6,
+1174.9
+],
+"s": 972.6,
+"side": "E",
+"look": "terrace house, yellow stock brick, brown lean-to: arched paired upper windows, ground bay under a continuous brown tiled lean-to",
+"seen": "seen",
+"ring": [
+[
+1263.28,
+1174.81
+],
+[
+1262.71,
+1170.61
+],
+[
+1274.9,
+1168.8
+],
+[
+1275.3,
+1171.5
+],
+[
+1270.8,
+1172.2
+],
+[
+1271.0,
+1173.6
+]
+],
+"y": 64.07,
+"base": 63.17,
+"lift": 0.0,
+"top": 71.27,
+"tris": 796,
+"group": "e6",
+"mid": [
+1263.0,
+1172.7
+],
+"w": 4.2,
+"mapped": true,
+"far": 84
+},
+{
+"p0": [
+1263.2,
+1179.1
+],
+"s": 976.9,
+"side": "E",
+"look": "terrace house, white with bright blue trim: arched paired upper windows, ground bay under a continuous brown tiled lean-to",
+"seen": "seen",
+"ring": [
+[
+1263.86,
+1179.01
+],
+[
+1263.28,
+1174.81
+],
+[
+1271.0,
+1173.6
+],
+[
+1271.2,
+1174.7
+],
+[
+1275.6,
+1174.1
+],
+[
+1275.9,
+1177.1
+]
+],
+"y": 64.14,
+"base": 63.24,
+"lift": 0.0,
+"top": 71.34,
+"tris": 738,
+"group": "e6",
+"mid": [
+1263.6,
+1176.9
+],
+"w": 4.2,
+"mapped": true,
+"far": 76
+},
+{
+"p0": [
+1263.9,
+1183.3
+],
+"s": 981.1,
+"side": "E",
+"look": "terrace house, white with an orange-red ornamental ridge gable: arched paired upper windows, ground bay under a continuous brown tiled lean-to",
+"seen": "seen",
+"ring": [
+[
+1264.45,
+1183.22
+],
+[
+1263.86,
+1179.01
+],
+[
+1275.9,
+1177.1
+],
+[
+1276.3,
+1179.8
+],
+[
+1272.1,
+1180.5
+],
+[
+1272.3,
+1182.0
+],
+[
+1269.0,
+1182.5
+],
+[
+1264.45,
+1183.18
+]
+],
+"y": 64.22,
+"base": 63.32,
+"lift": 0.0,
+"top": 71.5,
+"tris": 865,
+"group": "e6",
+"mid": [
+1264.2,
+1181.1
+],
+"w": 4.3,
+"mapped": true,
+"far": 123
+},
+{
+"p0": [
+1269.0,
+1182.5
+],
+"s": 987.6,
+"side": "E",
+"look": "wider plain house in cream pebble-dash, tiled door hood, white windows",
+"seen": "seen",
+"ring": [
+[
+1269.0,
+1182.5
+],
+[
+1264.45,
+1183.18
+],
+[
+1265.69,
+1191.79
+],
+[
+1270.4,
+1191.1
+]
+],
+"y": 64.53,
+"base": 63.63,
+"lift": 0.0,
+"top": 71.53,
+"tris": 400,
+"group": "e6",
+"mid": [
+1265.1,
+1187.5
+],
+"w": 8.7,
+"mapped": true,
+"far": 46
+},
+{
+"p0": [
+1278.1,
+1206.0
+],
+"s": 1006.0,
+"side": "E",
+"look": "detached 3-bay house: grey-yellow brick, hipped slate roof, pale stone quoins and window surrounds, bright blue door under a timber gabled porch, low wall with railings",
+"seen": "seen",
+"ring": [
+[
+1278.1,
+1206.0
+],
+[
+1272.6,
+1208.7
+],
+[
+1267.7,
+1198.7
+],
+[
+1276.1,
+1194.6
+],
+[
+1280.7,
+1203.7
+],
+[
+1277.7,
+1205.2
+]
+],
+"y": 65.19,
+"base": 64.27,
+"lift": 0.0,
+"top": 73.39,
+"tris": 1422,
+"group": "e7",
+"mid": [
+1270.2,
+1203.7
+],
+"w": 11.1,
+"mapped": true,
+"far": 122
+},
+{
+"p0": [
+1279.5,
+1207.2
+],
+"s": 1017.3,
+"side": "E",
+"look": "one of a tall bright red-orange brick pair: STEEP pointed gable with one small arched window, white stone bands, square bay, black doors side by side, white wall",
+"seen": "seen",
+"ring": [
+[
+1279.5,
+1207.2
+],
+[
+1272.0,
+1211.1
+],
+[
+1274.6,
+1216.0
+],
+[
+1287.8,
+1209.3
+],
+[
+1285.9,
+1205.5
+],
+[
+1280.1,
+1208.5
+]
+],
+"y": 65.49,
+"base": 64.59,
+"lift": 0.0,
+"top": 74.0,
+"tris": 719,
+"group": "e7",
+"mid": [
+1273.3,
+1213.5
+],
+"w": 5.5,
+"mapped": true,
+"far": 125
+},
+{
+"p0": [
+1274.6,
+1216.0
+],
+"s": 1022.8,
+"side": "E",
+"look": "one of a tall bright red-orange brick pair: STEEP pointed gable with one small arched window, white stone bands, square bay, black doors side by side, white wall",
+"seen": "seen",
+"ring": [
+[
+1274.6,
+1216.0
+],
+[
+1277.2,
+1221.0
+],
+[
+1284.7,
+1217.2
+],
+[
+1284.0,
+1216.1
+],
+[
+1289.8,
+1213.1
+],
+[
+1287.8,
+1209.3
+]
+],
+"y": 65.65,
+"base": 64.75,
+"lift": 0.0,
+"top": 74.4,
+"tris": 708,
+"group": "e7",
+"mid": [
+1275.9,
+1218.5
+],
+"w": 5.6,
+"mapped": true,
+"far": 120
+},
+{
+"p0": [
+1284.7,
+1217.2
+],
+"s": 1028.2,
+"side": "E",
+"look": "red brick house with a lower gable and a canted 2-storey bay",
+"seen": "seen",
+"ring": [
+[
+1284.7,
+1217.2
+],
+[
+1277.2,
+1221.0
+],
+[
+1276.69,
+1221.3
+],
+[
+1279.03,
+1225.68
+],
+[
+1292.0,
+1219.1
+],
+[
+1290.3,
+1215.6
+],
+[
+1285.2,
+1218.1
+]
+],
+"y": 65.88,
+"base": 64.98,
+"lift": 0.0,
+"top": 73.8,
+"tris": 652,
+"group": "e7",
+"mid": [
+1277.9,
+1223.5
+],
+"w": 5.0,
+"mapped": true,
+"far": 110
+},
+{
+"p0": [
+1278.8,
+1225.8
+],
+"s": 1033.2,
+"side": "E",
+"look": "cream-white rendered house, 2-storey white bay under a brown-edged gable",
+"seen": "seen",
+"ring": [
+[
+1279.03,
+1225.68
+],
+[
+1281.34,
+1230.03
+],
+[
+1289.3,
+1226.0
+],
+[
+1288.8,
+1225.1
+],
+[
+1293.8,
+1222.6
+],
+[
+1292.0,
+1219.1
+]
+],
+"y": 66.05,
+"base": 65.15,
+"lift": 0.0,
+"top": 73.4,
+"tris": 541,
+"group": "e7",
+"mid": [
+1280.2,
+1227.9
+],
+"w": 4.9,
+"mapped": true,
+"far": 103
+},
+{
+"p0": [
+1281.0,
+1230.2
+],
+"s": 1037.9,
+"side": "E",
+"look": "cream-white rendered house, 2-storey white bay under a brown-edged gable",
+"seen": "seen",
+"ring": [
+[
+1281.34,
+1230.03
+],
+[
+1283.53,
+1234.49
+],
+[
+1291.5,
+1230.5
+],
+[
+1296.6,
+1227.1
+],
+[
+1295.3,
+1224.0
+],
+[
+1289.5,
+1226.6
+],
+[
+1289.3,
+1226.0
+]
+],
+"y": 66.19,
+"base": 65.29,
+"lift": 0.0,
+"top": 74.0,
+"tris": 615,
+"group": "e7",
+"mid": [
+1282.4,
+1232.3
+],
+"w": 5.0,
+"mapped": true,
+"far": 119
+},
+{
+"p0": [
+1290.4,
+1241.1
+],
+"s": 1045.0,
+"side": "E",
+"look": "corner of Stopford Road: pale blue rendered house-shop, white gable edge, hipped brown tile roof, white fascia, maroon ground floor on both faces, wide splayed corner",
+"seen": "seen",
+"ring": [
+[
+1288.38,
+1239.16
+],
+[
+1292.97,
+1238.04
+],
+[
+1293.0,
+1238.0
+],
+[
+1299.1,
+1228.9
+],
+[
+1296.6,
+1227.1
+],
+[
+1291.5,
+1230.5
+],
+[
+1283.53,
+1234.49
+]
+],
+"y": 66.29,
+"base": 65.39,
+"lift": 0.0,
+"top": 74.69,
+"tris": 1097,
+"group": "e7",
+"mid": [
+1287.0,
+1237.8
+],
+"w": 6.7,
+"mapped": true,
+"far": 147
+},
+{
+"p0": [
+1305.3,
+1254.7
+],
+"s": 1070.5,
+"side": "E",
+"look": "corner: hipped house in grey-brown brick with cream bands, wide white windows, bright red door",
+"seen": "seen",
+"ring": [
+[
+1305.3,
+1254.7
+],
+[
+1296.8,
+1258.8
+],
+[
+1298.9,
+1263.1
+],
+[
+1307.4,
+1259.0
+],
+[
+1307.0,
+1258.2
+],
+[
+1315.4,
+1254.3
+],
+[
+1313.7,
+1250.7
+]
+],
+"y": 66.82,
+"base": 65.89,
+"lift": 0.0,
+"top": 74.42,
+"tris": 267,
+"group": "e8",
+"mid": [
+1297.8,
+1260.9
+],
+"w": 4.8,
+"mapped": true,
+"far": 53
+},
+{
+"p0": [
+1298.9,
+1263.1
+],
+"s": 1075.3,
+"side": "E",
+"look": "long uniform Edwardian terrace: grey-brown stock brick, full-height bay under its own steep front gable with white barge boards and timber pattern, dark tile roof, many-pot stack; red tile hung bay",
+"seen": "seen",
+"ring": [
+[
+1298.9,
+1263.1
+],
+[
+1301.1,
+1267.5
+],
+[
+1309.5,
+1263.3
+],
+[
+1308.7,
+1261.6
+],
+[
+1314.5,
+1258.7
+],
+[
+1313.2,
+1256.1
+],
+[
+1307.4,
+1259.0
+]
+],
+"y": 67.11,
+"base": 66.21,
+"lift": 0.0,
+"top": 76.0,
+"tris": 678,
+"group": "e8",
+"mid": [
+1300.0,
+1265.3
+],
+"w": 4.9,
+"mapped": true,
+"far": 116
+},
+{
+"p0": [
+1301.1,
+1267.5
+],
+"s": 1080.1,
+"side": "E",
+"look": "long uniform Edwardian terrace: grey-brown stock brick, full-height bay under its own steep front gable with white barge boards and timber pattern, dark tile roof, many-pot stack; red painted bay",
+"seen": "seen",
+"ring": [
+[
+1301.1,
+1267.5
+],
+[
+1303.2,
+1271.8
+],
+[
+1317.0,
+1264.9
+],
+[
+1315.4,
+1261.7
+],
+[
+1310.1,
+1264.4
+],
+[
+1309.5,
+1263.3
+]
+],
+"y": 67.32,
+"base": 66.42,
+"lift": 0.0,
+"top": 75.9,
+"tris": 611,
+"group": "e8",
+"mid": [
+1302.2,
+1269.7
+],
+"w": 4.8,
+"mapped": true,
+"far": 103
+},
+{
+"p0": [
+1303.2,
+1271.8
+],
+"s": 1084.9,
+"side": "E",
+"look": "long uniform Edwardian terrace: grey-brown stock brick, full-height bay under its own steep front gable with white barge boards and timber pattern, dark tile roof, many-pot stack; cream bay",
+"seen": "seen",
+"ring": [
+[
+1303.2,
+1271.8
+],
+[
+1305.3,
+1276.1
+],
+[
+1313.8,
+1272.0
+],
+[
+1312.8,
+1270.0
+],
+[
+1318.4,
+1267.4
+],
+[
+1317.0,
+1264.9
+]
+],
+"y": 67.42,
+"base": 66.52,
+"lift": 0.0,
+"top": 76.1,
+"tris": 679,
+"group": "e8",
+"mid": [
+1304.2,
+1273.9
+],
+"w": 4.8,
+"mapped": true,
+"far": 113
+},
+{
+"p0": [
+1305.3,
+1276.1
+],
+"s": 1089.8,
+"side": "E",
+"look": "long uniform Edwardian terrace: grey-brown stock brick, full-height bay under its own steep front gable with white barge boards and timber pattern, dark tile roof, many-pot stack; tan bay",
+"seen": "seen",
+"ring": [
+[
+1305.3,
+1276.1
+],
+[
+1307.5,
+1280.4
+],
+[
+1322.6,
+1273.1
+],
+[
+1321.0,
+1269.9
+],
+[
+1314.3,
+1273.1
+],
+[
+1313.8,
+1272.0
+]
+],
+"y": 67.63,
+"base": 66.73,
+"lift": 0.0,
+"top": 77.3,
+"tris": 605,
+"group": "e8",
+"mid": [
+1306.4,
+1278.2
+],
+"w": 4.8,
+"mapped": true,
+"far": 103
+},
+{
+"p0": [
+1307.5,
+1280.4
+],
+"s": 1094.6,
+"side": "E",
+"look": "long uniform Edwardian terrace: grey-brown stock brick, full-height bay under its own steep front gable with white barge boards and timber pattern, dark tile roof, many-pot stack; cream bay",
+"seen": "seen",
+"ring": [
+[
+1307.5,
+1280.4
+],
+[
+1309.6,
+1284.7
+],
+[
+1318.0,
+1280.6
+],
+[
+1317.3,
+1279.1
+],
+[
+1324.0,
+1276.0
+],
+[
+1322.6,
+1273.1
+]
+],
+"y": 67.72,
+"base": 66.82,
+"lift": 0.0,
+"top": 75.9,
+"tris": 671,
+"group": "e8",
+"mid": [
+1308.5,
+1282.6
+],
+"w": 4.8,
+"mapped": true,
+"far": 113
+},
+{
+"p0": [
+1309.6,
+1284.7
+],
+"s": 1099.3,
+"side": "E",
+"look": "long uniform Edwardian terrace: grey-brown stock brick, full-height bay under its own steep front gable with white barge boards and timber pattern, dark tile roof, many-pot stack; white bay with black trim",
+"seen": "seen",
+"ring": [
+[
+1309.6,
+1284.7
+],
+[
+1311.7,
+1289.0
+],
+[
+1326.9,
+1280.9
+],
+[
+1325.5,
+1278.0
+],
+[
+1318.4,
+1281.4
+],
+[
+1318.0,
+1280.6
+]
+],
+"y": 67.86,
+"base": 66.96,
+"lift": 0.0,
+"top": 76.6,
+"tris": 607,
+"group": "e8",
+"mid": [
+1310.7,
+1286.8
+],
+"w": 4.8,
+"mapped": true,
+"far": 103
+},
+{
+"p0": [
+1311.7,
+1289.0
+],
+"s": 1104.3,
+"side": "E",
+"look": "long uniform Edwardian terrace: grey-brown stock brick, full-height bay under its own steep front gable with white barge boards and timber pattern, dark tile roof, many-pot stack; cream bay",
+"seen": "seen",
+"ring": [
+[
+1311.7,
+1289.0
+],
+[
+1314.3,
+1293.4
+],
+[
+1322.6,
+1289.1
+],
+[
+1321.7,
+1287.5
+],
+[
+1328.7,
+1283.5
+],
+[
+1326.9,
+1280.9
+]
+],
+"y": 68.11,
+"base": 67.21,
+"lift": 0.0,
+"top": 76.3,
+"tris": 671,
+"group": "e8",
+"mid": [
+1313.0,
+1291.2
+],
+"w": 5.1,
+"mapped": true,
+"far": 113
+},
+{
+"p0": [
+1322.6,
+1289.1
+],
+"s": 1109.1,
+"side": "E",
+"look": "long uniform Edwardian terrace: grey-brown stock brick, full-height bay under its own steep front gable with white barge boards and timber pattern, dark tile roof, many-pot stack; tan bay",
+"seen": "seen",
+"ring": [
+[
+1322.6,
+1289.1
+],
+[
+1314.3,
+1293.4
+],
+[
+1316.7,
+1297.3
+],
+[
+1324.7,
+1293.1
+],
+[
+1330.1,
+1290.2
+],
+[
+1328.7,
+1287.5
+],
+[
+1323.3,
+1290.3
+]
+],
+"y": 68.28,
+"base": 67.38,
+"lift": 0.0,
+"top": 76.4,
+"tris": 594,
+"group": "e8",
+"mid": [
+1315.5,
+1295.3
+],
+"w": 4.6,
+"mapped": true,
+"far": 104
+},
+{
+"p0": [
+1316.7,
+1297.3
+],
+"s": 1113.5,
+"side": "E",
+"look": "long uniform Edwardian terrace: grey-brown stock brick, full-height bay under its own steep front gable with white barge boards and timber pattern, dark tile roof, many-pot stack; tan rendered",
+"seen": "seen",
+"ring": [
+[
+1316.7,
+1297.3
+],
+[
+1318.8,
+1301.3
+],
+[
+1326.8,
+1297.1
+],
+[
+1326.1,
+1295.7
+],
+[
+1331.7,
+1292.8
+],
+[
+1330.1,
+1290.2
+],
+[
+1324.7,
+1293.1
+]
+],
+"y": 68.47,
+"base": 67.57,
+"lift": 0.0,
+"top": 76.6,
+"tris": 682,
+"group": "e8",
+"mid": [
+1317.8,
+1299.3
+],
+"w": 4.5,
+"mapped": true,
+"far": 116
+},
+{
+"p0": [
+1318.8,
+1301.3
+],
+"s": 1120.4,
+"side": "E",
+"look": "corner of Kimberley Road, end of the terrace: tan render, 2 storeys, two bays with small red tile hoods, blank side with one window and a white door, brick wall",
+"seen": "seen",
+"ring": [
+[
+1318.8,
+1301.3
+],
+[
+1323.1,
+1309.3
+],
+[
+1331.0,
+1305.2
+],
+[
+1326.8,
+1297.1
+]
+],
+"y": 68.65,
+"base": 67.75,
+"lift": 0.0,
+"top": 77.05,
+"tris": 654,
+"group": "e8",
+"mid": [
+1320.9,
+1305.3
+],
+"w": 9.1,
+"mapped": true,
+"far": 102
+},
+{
+"p0": [
+1344.3,
+1326.1
+],
+"s": 1150.1,
+"side": "E",
+"look": "corner of Kimberley Road, S side: white 2-storey house, solar panels, bay, black trim; long blank white side wall with 2 windows",
+"seen": "seen",
+"ring": [
+[
+1344.3,
+1326.1
+],
+[
+1336.1,
+1320.0
+],
+[
+1329.83,
+1328.38
+],
+[
+1338.0,
+1334.4
+]
+],
+"y": 69.46,
+"base": 68.32,
+"lift": 0.0,
+"top": 76.66,
+"tris": 714,
+"group": "e8",
+"mid": [
+1333.9,
+1331.4
+],
+"w": 10.1,
+"mapped": true,
+"far": 98
+},
+{
+"p0": [
+1063.3,
+865.9
+],
+"s": 605.5,
+"side": "W",
+"look": "red-orange brick terrace: yellow brick quoins, white canted ground bay, slate roof, arched door, grey wall with an iron gate, white end gable",
+"seen": "seen",
+"ring": [
+[
+1063.3,
+865.9
+],
+[
+1065.32,
+870.34
+],
+[
+1060.82,
+872.36
+],
+[
+1060.1,
+867.3
+]
+],
+"y": 55.27,
+"base": 54.37,
+"lift": 0.0,
+"top": 63.67,
+"tris": 1042,
+"group": "w1",
+"mid": [
+1064.3,
+868.1
+],
+"w": 4.9,
+"mapped": true,
+"far": 69
+},
+{
+"p0": [
+1063.3,
+865.9
+],
+"s": 610.3,
+"side": "W",
+"look": "red-orange brick terrace: yellow brick quoins, white canted ground bay, slate roof, arched door, grey wall with an iron gate",
+"seen": "seen",
+"ring": [
+[
+1065.32,
+870.34
+],
+[
+1067.34,
+874.78
+],
+[
+1061.54,
+877.42
+],
+[
+1060.82,
+872.36
+]
+],
+"y": 55.35,
+"base": 54.45,
+"lift": 0.0,
+"top": 63.75,
+"tris": 1023,
+"group": "w1",
+"mid": [
+1066.3,
+872.6
+],
+"w": 4.9,
+"mapped": true,
+"far": 62
+},
+{
+"p0": [
+1063.3,
+865.9
+],
+"s": 615.1,
+"side": "W",
+"look": "red-orange brick terrace: yellow brick quoins, white canted ground bay, slate roof, arched door, grey wall with an iron gate",
+"seen": "seen",
+"ring": [
+[
+1067.34,
+874.78
+],
+[
+1069.36,
+879.22
+],
+[
+1062.26,
+882.48
+],
+[
+1061.54,
+877.42
+]
+],
+"y": 55.46,
+"base": 54.56,
+"lift": 0.0,
+"top": 63.86,
+"tris": 1029,
+"group": "w1",
+"mid": [
+1068.3,
+877.0
+],
+"w": 4.9,
+"mapped": true,
+"far": 62
+},
+{
+"p0": [
+1063.3,
+865.9
+],
+"s": 622.5,
+"side": "W",
+"look": "corner of Frederick Road: red-orange brick pair with a central brick gable, yellow quoins, date-stone panel, white windows with stone heads, canted bays, cream front walls",
+"seen": "seen",
+"ring": [
+[
+1069.36,
+879.22
+],
+[
+1073.4,
+888.1
+],
+[
+1063.7,
+892.6
+],
+[
+1062.26,
+882.48
+]
+],
+"y": 55.98,
+"base": 55.08,
+"lift": 0.0,
+"top": 64.58,
+"tris": 1288,
+"group": "w1",
+"mid": [
+1071.4,
+883.7
+],
+"w": 9.8,
+"mapped": true,
+"far": 156
+},
+{
+"p0": [
+1107.7,
+936.9
+],
+"s": 638.3,
+"side": "W",
+"look": "corner of Frederick Road: yellow stock brick, chamfered bay window upstairs, white cornice band, white window and door, rendered tan side",
+"seen": "seen",
+"ring": [
+[
+1079.7,
+895.8
+],
+[
+1082.5,
+899.91
+],
+[
+1066.95,
+907.43
+],
+[
+1064.0,
+903.1
+]
+],
+"y": 55.91,
+"base": 55.01,
+"lift": 0.0,
+"top": 64.31,
+"tris": 472,
+"group": "w1",
+"mid": [
+1081.1,
+897.9
+],
+"w": 5.0,
+"mapped": true,
+"far": 82
+},
+{
+"p0": [
+1107.7,
+936.9
+],
+"s": 643.1,
+"side": "W",
+"look": "2-storey canted bay house, grey painted: white windows, slate roof, stack, low wall and steps",
+"seen": "part",
+"ring": [
+[
+1082.5,
+899.91
+],
+[
+1085.3,
+904.02
+],
+[
+1069.9,
+911.76
+],
+[
+1066.95,
+907.43
+]
+],
+"y": 56.38,
+"base": 55.48,
+"lift": 0.35,
+"top": 64.58,
+"tris": 628,
+"group": "w1",
+"mid": [
+1083.9,
+902.0
+],
+"w": 5.0,
+"mapped": true,
+"far": 74
+},
+{
+"p0": [
+1107.7,
+936.9
+],
+"s": 648.0,
+"side": "W",
+"look": "2-storey canted bay house, yellow stock brick: white windows, slate roof, stack, low wall and steps",
+"seen": "seen",
+"ring": [
+[
+1085.3,
+904.02
+],
+[
+1088.1,
+908.13
+],
+[
+1072.85,
+916.09
+],
+[
+1069.9,
+911.76
+]
+],
+"y": 56.48,
+"base": 55.58,
+"lift": 0.35,
+"top": 64.68,
+"tris": 632,
+"group": "w1",
+"mid": [
+1086.7,
+906.1
+],
+"w": 5.0,
+"mapped": true,
+"far": 74
+},
+{
+"p0": [
+1107.7,
+936.9
+],
+"s": 653.2,
+"side": "W",
+"look": "2-storey canted bay house, yellow stock brick: white windows, slate roof, stack, low wall and steps",
+"seen": "seen",
+"ring": [
+[
+1088.1,
+908.13
+],
+[
+1090.9,
+912.24
+],
+[
+1075.8,
+920.42
+],
+[
+1072.85,
+916.09
+]
+],
+"y": 56.56,
+"base": 55.66,
+"lift": 0.35,
+"top": 64.76,
+"tris": 628,
+"group": "w1",
+"mid": [
+1089.5,
+910.2
+],
+"w": 5.0,
+"mapped": true,
+"far": 74
+},
+{
+"p0": [
+1107.7,
+936.9
+],
+"s": 658.0,
+"side": "W",
+"look": "small shop: white fascia, bright blue front, yellow brick",
+"seen": "seen",
+"ring": [
+[
+1090.9,
+912.24
+],
+[
+1093.7,
+916.35
+],
+[
+1078.75,
+924.75
+],
+[
+1075.8,
+920.42
+]
+],
+"y": 56.39,
+"base": 55.49,
+"lift": 0.0,
+"top": 64.39,
+"tris": 410,
+"group": "w1",
+"mid": [
+1092.3,
+914.3
+],
+"w": 5.0,
+"mapped": true,
+"far": 52
+},
+{
+"p0": [
+1107.7,
+936.9
+],
+"s": 663.0,
+"side": "W",
+"look": "house with a canted white first-floor bay, white door, raised orange-red brick stair block in front: pink, blue front",
+"seen": "seen",
+"ring": [
+[
+1093.7,
+916.35
+],
+[
+1096.5,
+920.46
+],
+[
+1081.7,
+929.08
+],
+[
+1078.75,
+924.75
+]
+],
+"y": 56.93,
+"base": 56.0,
+"lift": 0.5,
+"top": 64.93,
+"tris": 394,
+"group": "w1",
+"mid": [
+1095.1,
+918.4
+],
+"w": 5.0,
+"mapped": true,
+"far": 60
+},
+{
+"p0": [
+1107.7,
+936.9
+],
+"s": 667.9,
+"side": "W",
+"look": "house with a canted white first-floor bay, white door, raised orange-red brick stair block in front: cream",
+"seen": "seen",
+"ring": [
+[
+1096.5,
+920.46
+],
+[
+1099.3,
+924.57
+],
+[
+1084.65,
+933.41
+],
+[
+1081.7,
+929.08
+]
+],
+"y": 56.94,
+"base": 56.03,
+"lift": 0.5,
+"top": 64.94,
+"tris": 470,
+"group": "w1",
+"mid": [
+1097.9,
+922.5
+],
+"w": 5.0,
+"mapped": true,
+"far": 70
+},
+{
+"p0": [
+1107.7,
+936.9
+],
+"s": 673.0,
+"side": "W",
+"look": "house with a canted white first-floor bay, white door, raised orange-red brick stair block in front: white",
+"seen": "seen",
+"ring": [
+[
+1099.3,
+924.57
+],
+[
+1102.1,
+928.68
+],
+[
+1087.6,
+937.74
+],
+[
+1084.65,
+933.41
+]
+],
+"y": 57.02,
+"base": 56.05,
+"lift": 0.5,
+"top": 65.02,
+"tris": 398,
+"group": "w1",
+"mid": [
+1100.7,
+926.6
+],
+"w": 5.0,
+"mapped": true,
+"far": 60
+},
+{
+"p0": [
+1107.7,
+936.9
+],
+"s": 677.8,
+"side": "W",
+"look": "house with a canted white first-floor bay, white door, raised orange-red brick stair block in front: cream",
+"seen": "seen",
+"ring": [
+[
+1102.1,
+928.68
+],
+[
+1104.9,
+932.79
+],
+[
+1090.55,
+942.07
+],
+[
+1087.6,
+937.74
+]
+],
+"y": 57.07,
+"base": 56.12,
+"lift": 0.5,
+"top": 65.07,
+"tris": 476,
+"group": "w1",
+"mid": [
+1103.5,
+930.7
+],
+"w": 5.0,
+"mapped": true,
+"far": 70
+},
+{
+"p0": [
+1107.7,
+936.9
+],
+"s": 682.8,
+"side": "W",
+"look": "end house by Jeyes Road: cream render, no bay",
+"seen": "seen",
+"ring": [
+[
+1104.9,
+932.79
+],
+[
+1107.7,
+936.9
+],
+[
+1093.5,
+946.4
+],
+[
+1090.55,
+942.07
+]
+],
+"y": 57.01,
+"base": 56.11,
+"lift": 0.0,
+"top": 65.01,
+"tris": 338,
+"group": "w1",
+"mid": [
+1106.3,
+934.8
+],
+"w": 5.0,
+"mapped": true,
+"far": 50
+},
+{
+"p0": [
+1114.62,
+947.07
+],
+"s": 700.8,
+"side": "W",
+"look": "parade shop with rooms above, slate roof: end shop by Jeyes Road, dark green shutter, side awning. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1114.62,
+947.07
+],
+[
+1116.97,
+951.22
+],
+[
+1109.31,
+955.56
+],
+[
+1106.96,
+951.41
+]
+],
+"y": 57.09,
+"base": 56.19,
+"lift": 0.0,
+"top": 65.19,
+"tris": 316,
+"group": "w2",
+"mid": [
+1115.8,
+949.1
+],
+"w": 4.8,
+"mapped": false,
+"far": 44
+},
+{
+"p0": [
+1116.97,
+951.22
+],
+"s": 705.2,
+"side": "W",
+"look": "parade shop with rooms above, slate roof: steep white-boarded front gable over a red awning and red fascia. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1116.97,
+951.22
+],
+[
+1119.3,
+955.13
+],
+[
+1111.74,
+959.63
+],
+[
+1109.41,
+955.72
+]
+],
+"y": 57.04,
+"base": 56.14,
+"lift": 0.0,
+"top": 65.14,
+"tris": 317,
+"group": "w2",
+"mid": [
+1118.1,
+953.2
+],
+"w": 4.6,
+"mapped": false,
+"far": 65
+},
+{
+"p0": [
+1119.3,
+955.13
+],
+"s": 710.0,
+"side": "W",
+"look": "parade shop with rooms above, slate roof: white, dark fascia, orange frames. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1119.3,
+955.13
+],
+[
+1121.2,
+958.73
+],
+[
+1113.42,
+962.84
+],
+[
+1111.52,
+959.24
+]
+],
+"y": 57.1,
+"base": 56.2,
+"lift": 0.0,
+"top": 65.2,
+"tris": 540,
+"group": "w2",
+"mid": [
+1120.2,
+956.9
+],
+"w": 4.1,
+"mapped": false,
+"far": 44
+},
+{
+"p0": [
+1121.2,
+958.73
+],
+"s": 714.3,
+"side": "W",
+"look": "parade shop with rooms above, slate roof: white with a dormer and a red shutter. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1121.2,
+958.73
+],
+[
+1123.41,
+962.85
+],
+[
+1115.66,
+967.01
+],
+[
+1113.45,
+962.89
+]
+],
+"y": 57.2,
+"base": 56.3,
+"lift": 0.0,
+"top": 65.3,
+"tris": 268,
+"group": "w2",
+"mid": [
+1122.3,
+960.8
+],
+"w": 4.7,
+"mapped": false,
+"far": 52
+},
+{
+"p0": [
+1123.41,
+962.85
+],
+"s": 718.9,
+"side": "W",
+"look": "parade shop with rooms above, slate roof: dark navy all over, orange sign. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1123.41,
+962.85
+],
+[
+1125.58,
+966.85
+],
+[
+1117.84,
+971.05
+],
+[
+1115.67,
+967.05
+]
+],
+"y": 57.25,
+"base": 56.35,
+"lift": 0.0,
+"top": 65.35,
+"tris": 384,
+"group": "w2",
+"mid": [
+1124.5,
+964.9
+],
+"w": 4.6,
+"mapped": false,
+"far": 44
+},
+{
+"p0": [
+1125.58,
+966.85
+],
+"s": 723.4,
+"side": "W",
+"look": "parade shop with rooms above, slate roof: pale, white fascia. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1125.58,
+966.85
+],
+[
+1127.76,
+970.85
+],
+[
+1120.03,
+975.06
+],
+[
+1117.85,
+971.06
+]
+],
+"y": 57.28,
+"base": 56.38,
+"lift": 0.0,
+"top": 65.38,
+"tris": 480,
+"group": "w2",
+"mid": [
+1126.7,
+968.9
+],
+"w": 4.6,
+"mapped": false,
+"far": 34
+},
+{
+"p0": [
+1127.76,
+970.85
+],
+"s": 728.0,
+"side": "W",
+"look": "parade shop with rooms above, slate roof: red shop front. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1127.76,
+970.85
+],
+[
+1129.84,
+974.75
+],
+[
+1122.08,
+978.89
+],
+[
+1120.0,
+974.99
+]
+],
+"y": 57.33,
+"base": 56.43,
+"lift": 0.0,
+"top": 65.43,
+"tris": 396,
+"group": "w2",
+"mid": [
+1128.8,
+972.8
+],
+"w": 4.4,
+"mapped": false,
+"far": 44
+},
+{
+"p0": [
+1129.84,
+974.75
+],
+"s": 732.4,
+"side": "W",
+"look": "parade shop with rooms above, slate roof: cream, dark small fascia. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1129.84,
+974.75
+],
+[
+1131.77,
+978.5
+],
+[
+1123.95,
+982.53
+],
+[
+1122.02,
+978.78
+]
+],
+"y": 57.43,
+"base": 56.53,
+"lift": 0.0,
+"top": 65.53,
+"tris": 528,
+"group": "w2",
+"mid": [
+1130.8,
+976.6
+],
+"w": 4.2,
+"mapped": false,
+"far": 44
+},
+{
+"p0": [
+1131.2,
+979.7
+],
+"s": 738.6,
+"side": "W",
+"look": "corner of Windmill Road: cream rendered shop, wide low-pitched gable and two small windows to the side street, repair-trade boards, red shutters and fascia",
+"seen": "seen",
+"ring": [
+[
+1131.2,
+979.7
+],
+[
+1135.1,
+984.4
+],
+[
+1128.7,
+990.6
+],
+[
+1122.7,
+997.1
+],
+[
+1116.3,
+991.4
+],
+[
+1123.1,
+985.7
+]
+],
+"y": 57.8,
+"base": 56.9,
+"lift": 0.0,
+"top": 64.7,
+"tris": 346,
+"group": "w2",
+"mid": [
+1133.2,
+982.0
+],
+"w": 6.1,
+"mapped": true,
+"far": 82
+},
+{
+"p0": [
+1132.6,
+1020.3
+],
+"s": 775.0,
+"side": "W",
+"look": "detached 1930s-60s type house: red-brown brick, hipped brown roof, white 4-light windows, hung-tile panel between the floors, low fence and clipped shrubs",
+"seen": "seen",
+"ring": [
+[
+1132.6,
+1020.3
+],
+[
+1126.5,
+1027.0
+],
+[
+1133.9,
+1033.7
+],
+[
+1130.0,
+1038.0
+],
+[
+1122.6,
+1031.3
+],
+[
+1115.7,
+1038.8
+],
+[
+1110.5,
+1033.9
+],
+[
+1114.3,
+1029.8
+],
+[
+1115.4,
+1030.8
+],
+[
+1124.7,
+1020.5
+],
+[
+1123.5,
+1019.5
+],
+[
+1127.3,
+1015.4
+]
+],
+"y": 58.72,
+"base": 57.82,
+"lift": 0.0,
+"top": 66.32,
+"tris": 426,
+"group": "w3",
+"mid": [
+1129.9,
+1017.8
+],
+"w": 7.2,
+"mapped": true,
+"far": 84
+},
+{
+"p0": [
+1153.4,
+1028.6
+],
+"s": 796.7,
+"side": "W",
+"look": "club or former public house, N part: white, 2 storeys, one tall 3-light window, one blocked window, white quoins, two brick stacks, red door on the Rock Avenue side",
+"seen": "seen",
+"ring": [
+[
+1153.4,
+1028.6
+],
+[
+1156.01,
+1029.88
+],
+[
+1159.85,
+1035.8
+],
+[
+1153.8,
+1035.0
+]
+],
+"y": 58.99,
+"base": 58.09,
+"lift": 0.0,
+"top": 67.39,
+"tris": 483,
+"group": "w3",
+"mid": [
+1157.9,
+1032.8
+],
+"w": 7.1,
+"mapped": true,
+"far": 91
+},
+{
+"p0": [
+1153.4,
+1028.6
+],
+"s": 807.9,
+"side": "W",
+"look": "long white painted one-storey hall side: parapet about 5 m, blocked and glazed windows in moulded stone surrounds, rusticated quoins, a bush on the parapet",
+"seen": "seen",
+"ring": [
+[
+1159.85,
+1035.8
+],
+[
+1168.06,
+1048.76
+],
+[
+1168.5,
+1051.4
+],
+[
+1165.4,
+1051.6
+],
+[
+1154.8,
+1051.9
+],
+[
+1153.8,
+1035.0
+]
+],
+"y": 59.34,
+"base": 58.44,
+"lift": 0.0,
+"top": 64.34,
+"tris": 428,
+"group": "w3",
+"mid": [
+1164.0,
+1042.3
+],
+"w": 15.3,
+"mapped": true,
+"far": 164
+},
+{
+"p0": [
+1153.4,
+1028.6
+],
+"s": 822.4,
+"side": "W",
+"look": "3-storey modern flats: cream render, slate mansard with small dormers, black iron gates; set back",
+"seen": "seen",
+"ring": [
+[
+1165.4,
+1051.6
+],
+[
+1166.2,
+1064.4
+],
+[
+1167.8,
+1067.8
+],
+[
+1168.0,
+1070.6
+],
+[
+1156.0,
+1071.3
+],
+[
+1154.8,
+1051.9
+]
+],
+"y": 60.73,
+"base": 58.96,
+"lift": 0.0,
+"top": 71.13,
+"tris": 800,
+"group": "w3",
+"mid": [
+1165.8,
+1058.0
+],
+"w": 12.8,
+"mapped": true,
+"far": 280
+},
+{
+"p0": [
+1176.3,
+1064.2
+],
+"s": 835.2,
+"side": "W",
+"look": "detached red-brown brick house, once a shop: white-boarded front gable, 2 upper windows, white shop front with a wide small-paned window, black railings",
+"seen": "seen",
+"ring": [
+[
+1176.3,
+1064.2
+],
+[
+1176.7,
+1070.1
+],
+[
+1170.4,
+1070.4
+],
+[
+1170.0,
+1064.6
+]
+],
+"y": 60.54,
+"base": 59.39,
+"lift": 0.0,
+"top": 67.54,
+"tris": 553,
+"group": "w3",
+"mid": [
+1176.5,
+1067.2
+],
+"w": 5.9,
+"mapped": true,
+"far": 47
+},
+{
+"p0": [
+1182.73,
+1075.73
+],
+"s": 847.1,
+"side": "W",
+"look": "cream end house with a one-storey flat-roofed rendered front extension on the pavement: 3 small windows, white door, dark red gate. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1182.73,
+1075.73
+],
+[
+1186.89,
+1079.88
+],
+[
+1180.89,
+1085.9
+],
+[
+1176.73,
+1081.75
+]
+],
+"y": 60.41,
+"base": 59.51,
+"lift": 0.0,
+"top": 68.81,
+"tris": 244,
+"group": "w4",
+"mid": [
+1184.8,
+1077.8
+],
+"w": 5.9,
+"mapped": false,
+"far": 76
+},
+{
+"p0": [
+1186.89,
+1079.88
+],
+"s": 852.4,
+"side": "W",
+"look": "pale YELLOW painted-brick house: 2 upper sashes, white toothed quoins, white door at the left up steps, 4-light ground window. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1186.89,
+1079.88
+],
+[
+1190.34,
+1083.22
+],
+[
+1184.43,
+1089.33
+],
+[
+1180.98,
+1085.99
+]
+],
+"y": 61.2,
+"base": 60.03,
+"lift": 0.7,
+"top": 69.2,
+"tris": 516,
+"group": "w4",
+"mid": [
+1188.6,
+1081.6
+],
+"w": 4.8,
+"mapped": false,
+"far": 32
+},
+{
+"p0": [
+1190.34,
+1083.22
+],
+"s": 856.9,
+"side": "W",
+"look": "cream rendered terrace on a raised ground floor: white 3-light windows, outside steps with solid rendered sides, low rendered wall. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1190.34,
+1083.22
+],
+[
+1193.67,
+1086.36
+],
+[
+1187.84,
+1092.54
+],
+[
+1184.51,
+1089.4
+]
+],
+"y": 61.44,
+"base": 60.11,
+"lift": 0.7,
+"top": 69.44,
+"tris": 248,
+"group": "w4",
+"mid": [
+1192.0,
+1084.8
+],
+"w": 4.6,
+"mapped": false,
+"far": 30
+},
+{
+"p0": [
+1193.67,
+1086.36
+],
+"s": 861.4,
+"side": "W",
+"look": "cream rendered terrace on a raised ground floor: white 3-light windows, outside steps with solid rendered sides, low rendered wall. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1193.67,
+1086.36
+],
+[
+1196.89,
+1089.36
+],
+[
+1191.1,
+1095.58
+],
+[
+1187.88,
+1092.58
+]
+],
+"y": 61.44,
+"base": 60.27,
+"lift": 0.7,
+"top": 69.44,
+"tris": 316,
+"group": "w4",
+"mid": [
+1195.3,
+1087.9
+],
+"w": 4.4,
+"mapped": false,
+"far": 40
+},
+{
+"p0": [
+1196.89,
+1089.36
+],
+"s": 865.9,
+"side": "W",
+"look": "long raised terrace, 2 bays, white stone window surrounds, steps with rendered sides, slate roof: white painted. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1196.89,
+1089.36
+],
+[
+1200.24,
+1092.49
+],
+[
+1194.44,
+1098.7
+],
+[
+1191.09,
+1095.57
+]
+],
+"y": 61.54,
+"base": 60.33,
+"lift": 0.7,
+"top": 69.74,
+"tris": 358,
+"group": "w4",
+"mid": [
+1198.6,
+1090.9
+],
+"w": 4.6,
+"mapped": false,
+"far": 32
+},
+{
+"p0": [
+1200.24,
+1092.49
+],
+"s": 870.6,
+"side": "W",
+"look": "long raised terrace, 2 bays, white stone window surrounds, steps with rendered sides, slate roof: cream painted. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1200.24,
+1092.49
+],
+[
+1203.61,
+1095.69
+],
+[
+1197.76,
+1101.85
+],
+[
+1194.39,
+1098.65
+]
+],
+"y": 61.7,
+"base": 60.45,
+"lift": 0.7,
+"top": 69.9,
+"tris": 426,
+"group": "w4",
+"mid": [
+1201.9,
+1094.1
+],
+"w": 4.6,
+"mapped": false,
+"far": 42
+},
+{
+"p0": [
+1203.61,
+1095.69
+],
+"s": 875.3,
+"side": "W",
+"look": "long raised terrace, 2 bays, white stone window surrounds, steps with rendered sides, slate roof: cream painted. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1203.61,
+1095.69
+],
+[
+1206.85,
+1098.84
+],
+[
+1200.92,
+1104.93
+],
+[
+1197.68,
+1101.78
+]
+],
+"y": 61.79,
+"base": 60.62,
+"lift": 0.7,
+"top": 69.99,
+"tris": 360,
+"group": "w4",
+"mid": [
+1205.2,
+1097.3
+],
+"w": 4.5,
+"mapped": false,
+"far": 32
+},
+{
+"p0": [
+1206.85,
+1098.84
+],
+"s": 879.9,
+"side": "W",
+"look": "long raised terrace, 2 bays, white stone window surrounds, steps with rendered sides, slate roof: lilac-grey painted. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1206.85,
+1098.84
+],
+[
+1210.06,
+1102.03
+],
+[
+1204.07,
+1108.06
+],
+[
+1200.86,
+1104.87
+]
+],
+"y": 61.92,
+"base": 60.7,
+"lift": 0.7,
+"top": 70.12,
+"tris": 426,
+"group": "w4",
+"mid": [
+1208.5,
+1100.4
+],
+"w": 4.5,
+"mapped": false,
+"far": 42
+},
+{
+"p0": [
+1210.06,
+1102.03
+],
+"s": 884.5,
+"side": "W",
+"look": "long raised terrace, 2 bays, white stone window surrounds, steps with rendered sides, slate roof: tan bay. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1210.06,
+1102.03
+],
+[
+1213.34,
+1105.32
+],
+[
+1207.32,
+1111.32
+],
+[
+1204.04,
+1108.03
+]
+],
+"y": 62.02,
+"base": 60.83,
+"lift": 0.7,
+"top": 70.22,
+"tris": 460,
+"group": "w4",
+"mid": [
+1211.7,
+1103.7
+],
+"w": 4.6,
+"mapped": false,
+"far": 52
+},
+{
+"p0": [
+1213.34,
+1105.32
+],
+"s": 889.3,
+"side": "W",
+"look": "long raised terrace, 2 bays, white stone window surrounds, steps with rendered sides, slate roof: red-brown bay. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1213.34,
+1105.32
+],
+[
+1216.3,
+1108.48
+],
+[
+1210.1,
+1114.29
+],
+[
+1207.14,
+1111.13
+]
+],
+"y": 62.16,
+"base": 60.99,
+"lift": 0.7,
+"top": 70.36,
+"tris": 528,
+"group": "w4",
+"mid": [
+1214.8,
+1106.9
+],
+"w": 4.3,
+"mapped": false,
+"far": 62
+},
+{
+"p0": [
+1216.3,
+1108.48
+],
+"s": 893.9,
+"side": "W",
+"look": "long raised terrace, 2 bays, white stone window surrounds, steps with rendered sides, slate roof: dark yellow-brown stock brick, canted cream bay with white quoins, arched dark door. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1216.3,
+1108.48
+],
+[
+1219.35,
+1111.8
+],
+[
+1213.09,
+1117.55
+],
+[
+1210.04,
+1114.23
+]
+],
+"y": 62.33,
+"base": 61.08,
+"lift": 0.7,
+"top": 70.53,
+"tris": 564,
+"group": "w4",
+"mid": [
+1217.8,
+1110.1
+],
+"w": 4.5,
+"mapped": false,
+"far": 52
+},
+{
+"p0": [
+1210.5,
+1121.4
+],
+"s": 901.2,
+"side": "W",
+"look": "end of the stock brick terrace: dark yellow-brown, dark brown-framed windows, arched dark door",
+"seen": "part",
+"ring": [
+[
+1210.5,
+1121.4
+],
+[
+1212.4,
+1124.0
+],
+[
+1217.1,
+1120.5
+],
+[
+1217.8,
+1121.5
+],
+[
+1224.3,
+1116.8
+],
+[
+1221.6,
+1113.2
+]
+],
+"y": 62.51,
+"base": 61.24,
+"lift": 0.7,
+"top": 70.71,
+"tris": 458,
+"group": "w5",
+"mid": [
+1222.9,
+1115.0
+],
+"w": 4.5,
+"mapped": true,
+"far": 62
+},
+{
+"p0": [
+1213.3,
+1124.5
+],
+"s": 906.1,
+"side": "W",
+"look": "white rendered house with BLACK stepped window heads, stone block wall",
+"seen": "seen",
+"ring": [
+[
+1213.3,
+1124.5
+],
+[
+1215.0,
+1127.1
+],
+[
+1220.0,
+1124.0
+],
+[
+1220.5,
+1124.9
+],
+[
+1227.4,
+1120.4
+],
+[
+1224.3,
+1116.8
+],
+[
+1217.8,
+1121.5
+]
+],
+"y": 62.57,
+"base": 61.43,
+"lift": 0.7,
+"top": 70.6,
+"tris": 458,
+"group": "w5",
+"mid": [
+1225.8,
+1118.6
+],
+"w": 4.8,
+"mapped": true,
+"far": 64
+},
+{
+"p0": [
+1216.8,
+1131.4
+],
+"s": 910.3,
+"side": "W",
+"look": "pale grey rendered house with BLACK stepped window heads, stone block wall",
+"seen": "seen",
+"ring": [
+[
+1216.8,
+1131.4
+],
+[
+1215.6,
+1129.5
+],
+[
+1221.2,
+1126.0
+],
+[
+1220.5,
+1124.9
+],
+[
+1227.4,
+1120.4
+],
+[
+1229.6,
+1123.4
+]
+],
+"y": 62.7,
+"base": 61.49,
+"lift": 0.7,
+"top": 70.4,
+"tris": 374,
+"group": "w5",
+"mid": [
+1228.5,
+1121.9
+],
+"w": 3.7,
+"mapped": true,
+"far": 46
+},
+{
+"p0": [
+1218.4,
+1134.4
+],
+"s": 915.1,
+"side": "W",
+"look": "raised house, grey, black door, stone and brick piers",
+"seen": "seen",
+"ring": [
+[
+1218.4,
+1134.4
+],
+[
+1224.7,
+1130.6
+],
+[
+1225.5,
+1131.9
+],
+[
+1232.7,
+1127.7
+],
+[
+1229.6,
+1123.4
+],
+[
+1216.8,
+1131.4
+]
+],
+"y": 62.91,
+"base": 61.63,
+"lift": 0.7,
+"top": 70.4,
+"tris": 415,
+"group": "w5",
+"mid": [
+1231.2,
+1125.6
+],
+"w": 5.3,
+"mapped": true,
+"far": 59
+},
+{
+"p0": [
+1219.4,
+1135.5
+],
+"s": 920.3,
+"side": "W",
+"look": "raised house, cream, black door, stone and brick piers",
+"seen": "seen",
+"ring": [
+[
+1219.4,
+1135.5
+],
+[
+1221.5,
+1139.1
+],
+[
+1227.7,
+1135.4
+],
+[
+1234.9,
+1131.3
+],
+[
+1232.7,
+1127.7
+],
+[
+1225.5,
+1131.9
+]
+],
+"y": 62.95,
+"base": 61.83,
+"lift": 0.7,
+"top": 70.25,
+"tris": 324,
+"group": "w5",
+"mid": [
+1233.8,
+1129.5
+],
+"w": 4.2,
+"mapped": true,
+"far": 44
+},
+{
+"p0": [
+1234.9,
+1131.3
+],
+"s": 925.7,
+"side": "W",
+"look": "raised end house: olive-brown render, white bay, black door",
+"seen": "seen",
+"ring": [
+[
+1234.9,
+1131.3
+],
+[
+1237.0,
+1135.1
+],
+[
+1220.9,
+1144.3
+],
+[
+1219.5,
+1141.8
+],
+[
+1228.5,
+1136.7
+],
+[
+1227.7,
+1135.4
+]
+],
+"y": 63.09,
+"base": 61.87,
+"lift": 0.7,
+"top": 70.8,
+"tris": 498,
+"group": "w5",
+"mid": [
+1236.0,
+1133.2
+],
+"w": 4.3,
+"mapped": true,
+"far": 76
+},
+{
+"p0": [
+1240.11,
+1141.39
+],
+"s": 938.5,
+"side": "W",
+"look": "semi-detached pair in textured block-pattern cladding: lilac-blue, ground bay, twin arched doorways in the middle, steps, orange-red brick front wall. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1240.11,
+1141.39
+],
+[
+1241.87,
+1145.84
+],
+[
+1233.97,
+1148.97
+],
+[
+1232.21,
+1144.52
+]
+],
+"y": 63.51,
+"base": 62.33,
+"lift": 0.6,
+"top": 71.61,
+"tris": 591,
+"group": "w5",
+"mid": [
+1241.0,
+1143.6
+],
+"w": 4.8,
+"mapped": false,
+"far": 62
+},
+{
+"p0": [
+1241.87,
+1145.84
+],
+"s": 943.4,
+"side": "W",
+"look": "semi-detached pair in textured block-pattern cladding: white, ground bay, twin arched doorways in the middle, steps, orange-red brick front wall. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1241.87,
+1145.84
+],
+[
+1243.31,
+1150.19
+],
+[
+1235.24,
+1152.86
+],
+[
+1233.8,
+1148.51
+]
+],
+"y": 63.61,
+"base": 62.53,
+"lift": 0.6,
+"top": 71.71,
+"tris": 591,
+"group": "w5",
+"mid": [
+1242.6,
+1148.0
+],
+"w": 4.6,
+"mapped": false,
+"far": 62
+},
+{
+"p0": [
+1244.29,
+1153.24
+],
+"s": 951.5,
+"side": "W",
+"look": "pale stone-coloured house with a 2-storey canted bay. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1244.29,
+1153.24
+],
+[
+1245.31,
+1157.28
+],
+[
+1237.07,
+1159.36
+],
+[
+1236.05,
+1155.32
+]
+],
+"y": 63.78,
+"base": 62.78,
+"lift": 0.5,
+"top": 71.98,
+"tris": 590,
+"group": "w6",
+"mid": [
+1244.8,
+1155.3
+],
+"w": 4.2,
+"mapped": false,
+"far": 66
+},
+{
+"p0": [
+1245.31,
+1157.28
+],
+"s": 956.3,
+"side": "W",
+"look": "red-orange brick flat-fronted house, 3-light windows (post-war rebuild). OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1245.31,
+1157.28
+],
+[
+1246.16,
+1161.43
+],
+[
+1237.83,
+1163.14
+],
+[
+1236.98,
+1158.99
+]
+],
+"y": 63.92,
+"base": 62.9,
+"lift": 0.5,
+"top": 71.62,
+"tris": 244,
+"group": "w6",
+"mid": [
+1245.7,
+1159.4
+],
+"w": 4.2,
+"mapped": false,
+"far": 30
+},
+{
+"p0": [
+1246.16,
+1161.43
+],
+"s": 960.7,
+"side": "W",
+"look": "red-orange brick flat-fronted house, 3-light windows (post-war rebuild). OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1246.16,
+1161.43
+],
+[
+1246.81,
+1165.36
+],
+[
+1238.42,
+1166.75
+],
+[
+1237.77,
+1162.82
+]
+],
+"y": 64.07,
+"base": 63.04,
+"lift": 0.5,
+"top": 71.77,
+"tris": 312,
+"group": "w6",
+"mid": [
+1246.5,
+1163.4
+],
+"w": 4.0,
+"mapped": false,
+"far": 40
+},
+{
+"p0": [
+1246.91,
+1165.35
+],
+"s": 965.5,
+"side": "W",
+"look": "terrace house, plain white. OUTLINE ASSUMED: not in the map",
+"seen": "unseen",
+"ring": [
+[
+1246.91,
+1165.35
+],
+[
+1247.48,
+1169.81
+],
+[
+1239.05,
+1170.89
+],
+[
+1238.48,
+1166.43
+]
+],
+"y": 64.35,
+"base": 63.18,
+"lift": 0.6,
+"top": 72.45,
+"tris": 306,
+"group": "w6",
+"mid": [
+1247.2,
+1167.6
+],
+"w": 4.5,
+"mapped": false,
+"far": 32
+},
+{
+"p0": [
+1247.58,
+1169.8
+],
+"s": 970.0,
+"side": "W",
+"look": "brown brick over a white ground floor, pale blue bay columns and hood. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1247.58,
+1169.8
+],
+[
+1248.16,
+1174.26
+],
+[
+1239.73,
+1175.36
+],
+[
+1239.15,
+1170.9
+]
+],
+"y": 64.5,
+"base": 63.36,
+"lift": 0.6,
+"top": 72.6,
+"tris": 518,
+"group": "w6",
+"mid": [
+1247.9,
+1172.0
+],
+"w": 4.5,
+"mapped": false,
+"far": 88
+},
+{
+"p0": [
+1234.3,
+1178.1
+],
+"s": 974.7,
+"side": "W",
+"look": "cream stucco with incised blockwork lines, moulded bay cornice, arched white door",
+"seen": "seen",
+"ring": [
+[
+1234.3,
+1178.1
+],
+[
+1235.0,
+1181.1
+],
+[
+1240.4,
+1179.8
+],
+[
+1240.7,
+1181.0
+],
+[
+1249.2,
+1178.9
+],
+[
+1248.1,
+1174.6
+]
+],
+"y": 64.65,
+"base": 63.53,
+"lift": 0.6,
+"top": 72.6,
+"tris": 567,
+"group": "w6",
+"mid": [
+1248.7,
+1176.8
+],
+"w": 4.4,
+"mapped": true,
+"far": 66
+},
+{
+"p0": [
+1248.77,
+1180.12
+],
+"s": 980.3,
+"side": "W",
+"look": "terrace on raised ground, rock-faced block wall, stepped path, half basement: yellow stock brick, cream canted bay, arched dark door. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1248.77,
+1180.12
+],
+[
+1249.41,
+1184.69
+],
+[
+1240.99,
+1185.87
+],
+[
+1240.35,
+1181.3
+]
+],
+"y": 64.79,
+"base": 63.71,
+"lift": 0.6,
+"top": 72.99,
+"tris": 557,
+"group": "w6",
+"mid": [
+1249.1,
+1182.4
+],
+"w": 4.6,
+"mapped": false,
+"far": 52
+},
+{
+"p0": [
+1249.41,
+1184.69
+],
+"s": 984.9,
+"side": "W",
+"look": "terrace on raised ground, rock-faced block wall, stepped path, half basement: lilac-grey. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1249.41,
+1184.69
+],
+[
+1250.06,
+1189.29
+],
+[
+1241.64,
+1190.48
+],
+[
+1240.99,
+1185.88
+]
+],
+"y": 64.95,
+"base": 63.81,
+"lift": 0.6,
+"top": 73.15,
+"tris": 530,
+"group": "w6",
+"mid": [
+1249.7,
+1187.0
+],
+"w": 4.6,
+"mapped": false,
+"far": 62
+},
+{
+"p0": [
+1250.06,
+1189.29
+],
+"s": 989.5,
+"side": "W",
+"look": "terrace on raised ground, rock-faced block wall, stepped path, half basement: red brick, red-painted bay. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1250.06,
+1189.29
+],
+[
+1250.72,
+1193.81
+],
+[
+1242.31,
+1195.04
+],
+[
+1241.65,
+1190.52
+]
+],
+"y": 65.11,
+"base": 63.96,
+"lift": 0.6,
+"top": 73.31,
+"tris": 462,
+"group": "w6",
+"mid": [
+1250.4,
+1191.5
+],
+"w": 4.6,
+"mapped": false,
+"far": 52
+},
+{
+"p0": [
+1250.72,
+1193.81
+],
+"s": 994.3,
+"side": "W",
+"look": "terrace on raised ground, rock-faced block wall, stepped path, half basement: tan bay house. OUTLINE ASSUMED: not in the map",
+"seen": "seen",
+"ring": [
+[
+1250.72,
+1193.81
+],
+[
+1251.5,
+1198.78
+],
+[
+1243.1,
+1200.1
+],
+[
+1242.32,
+1195.13
+]
+],
+"y": 65.31,
+"base": 64.13,
+"lift": 0.6,
+"top": 73.51,
+"tris": 520,
+"group": "w6",
+"mid": [
+1251.1,
+1196.3
+],
+"w": 5.0,
+"mapped": false,
+"far": 62
+},
+{
+"p0": [
+1255.5,
+1216.3
+],
+"s": 1010.2,
+"side": "W",
+"look": "corner of Montgomery Road: white, heavy black toothed quoins",
+"seen": "seen",
+"ring": [
+[
+1255.5,
+1216.3
+],
+[
+1253.4,
+1212.3
+],
+[
+1237.7,
+1220.1
+],
+[
+1239.1,
+1222.9
+],
+[
+1247.1,
+1218.9
+],
+[
+1247.8,
+1220.2
+]
+],
+"y": 66.01,
+"base": 64.78,
+"lift": 0.75,
+"top": 73.31,
+"tris": 863,
+"group": "w7",
+"mid": [
+1254.5,
+1214.3
+],
+"w": 4.5,
+"mapped": true,
+"far": 76
+},
+{
+"p0": [
+1257.5,
+1220.4
+],
+"s": 1014.1,
+"side": "W",
+"look": "pinkish-tan, dark green sills, small square bay with a brown cornice, black arched door",
+"seen": "seen",
+"ring": [
+[
+1257.5,
+1220.4
+],
+[
+1255.5,
+1216.3
+],
+[
+1247.8,
+1220.2
+],
+[
+1248.5,
+1221.6
+],
+[
+1243.3,
+1224.1
+],
+[
+1244.7,
+1226.8
+]
+],
+"y": 66.2,
+"base": 64.87,
+"lift": 0.75,
+"top": 74.0,
+"tris": 573,
+"group": "w7",
+"mid": [
+1256.5,
+1218.3
+],
+"w": 4.6,
+"mapped": true,
+"far": 66
+},
+{
+"p0": [
+1259.5,
+1224.5
+],
+"s": 1018.0,
+"side": "W",
+"look": "cream, full 2-storey canted bay, white arched door up a steep stair with an iron handrail",
+"seen": "seen",
+"ring": [
+[
+1259.5,
+1224.5
+],
+[
+1257.5,
+1220.4
+],
+[
+1241.9,
+1228.2
+],
+[
+1243.3,
+1231.0
+],
+[
+1251.2,
+1227.0
+],
+[
+1251.8,
+1228.3
+]
+],
+"y": 66.36,
+"base": 65.08,
+"lift": 0.75,
+"top": 73.8,
+"tris": 743,
+"group": "w7",
+"mid": [
+1258.5,
+1222.5
+],
+"w": 4.6,
+"mapped": true,
+"far": 80
+},
+{
+"p0": [
+1261.5,
+1228.6
+],
+"s": 1022.8,
+"side": "W",
+"look": "white, paired arched porches, black trim",
+"seen": "seen",
+"ring": [
+[
+1261.5,
+1228.6
+],
+[
+1259.5,
+1224.5
+],
+[
+1251.8,
+1228.3
+],
+[
+1246.7,
+1230.7
+],
+[
+1248.1,
+1233.4
+],
+[
+1253.2,
+1231.1
+],
+[
+1253.8,
+1232.3
+]
+],
+"y": 66.82,
+"base": 65.25,
+"lift": 0.75,
+"top": 74.2,
+"tris": 478,
+"group": "w7",
+"mid": [
+1260.5,
+1226.5
+],
+"w": 4.6,
+"mapped": true,
+"far": 49
+},
+{
+"p0": [
+1263.6,
+1232.6
+],
+"s": 1027.4,
+"side": "W",
+"look": "white, black toothed quoins, black base wall; blank cream gable to the lane",
+"seen": "seen",
+"ring": [
+[
+1263.6,
+1232.6
+],
+[
+1261.5,
+1228.6
+],
+[
+1253.8,
+1232.3
+],
+[
+1245.7,
+1236.3
+],
+[
+1247.8,
+1240.4
+]
+],
+"y": 66.82,
+"base": 65.59,
+"lift": 0.75,
+"top": 74.12,
+"tris": 757,
+"group": "w7",
+"mid": [
+1262.5,
+1230.6
+],
+"w": 4.5,
+"mapped": true,
+"far": 56
+},
+{
+"p0": [
+1259.1,
+1241.4
+],
+"s": 1038.0,
+"side": "W",
+"look": "white with bright BLUE quoins and wedge heads, arched door, 2-storey bay",
+"seen": "seen",
+"ring": [
+[
+1259.1,
+1241.4
+],
+[
+1265.9,
+1238.0
+],
+[
+1267.9,
+1242.0
+],
+[
+1256.2,
+1248.0
+],
+[
+1254.6,
+1244.9
+],
+[
+1259.6,
+1242.3
+]
+],
+"y": 67.0,
+"base": 65.74,
+"lift": 0.75,
+"top": 74.3,
+"tris": 884,
+"group": "w7",
+"mid": [
+1266.9,
+1240.0
+],
+"w": 4.5,
+"mapped": true,
+"far": 71
+},
+{
+"p0": [
+1267.9,
+1242.0
+],
+"s": 1042.0,
+"side": "W",
+"look": "white, 2-storey canted bay",
+"seen": "seen",
+"ring": [
+[
+1267.9,
+1242.0
+],
+[
+1269.8,
+1245.6
+],
+[
+1263.0,
+1249.1
+],
+[
+1262.7,
+1248.4
+],
+[
+1256.9,
+1251.3
+],
+[
+1255.3,
+1248.4
+],
+[
+1256.2,
+1248.0
+]
+],
+"y": 67.05,
+"base": 65.87,
+"lift": 0.75,
+"top": 74.8,
+"tris": 747,
+"group": "w7",
+"mid": [
+1268.8,
+1243.8
+],
+"w": 4.1,
+"mapped": true,
+"far": 86
+},
+{
+"p0": [
+1269.8,
+1245.6
+],
+"s": 1045.9,
+"side": "W",
+"look": "stone-beige, 2-storey canted bay, dark red arched door",
+"seen": "seen",
+"ring": [
+[
+1269.8,
+1245.6
+],
+[
+1271.5,
+1248.8
+],
+[
+1264.8,
+1252.3
+],
+[
+1256.6,
+1256.5
+],
+[
+1255.1,
+1253.8
+],
+[
+1263.3,
+1249.6
+],
+[
+1263.0,
+1249.1
+]
+],
+"y": 67.26,
+"base": 65.92,
+"lift": 0.75,
+"top": 74.8,
+"tris": 675,
+"group": "w7",
+"mid": [
+1270.7,
+1247.2
+],
+"w": 3.6,
+"mapped": true,
+"far": 72
+},
+{
+"p0": [
+1271.5,
+1248.8
+],
+"s": 1049.9,
+"side": "W",
+"look": "cream, ground bay",
+"seen": "seen",
+"ring": [
+[
+1271.5,
+1248.8
+],
+[
+1273.5,
+1252.7
+],
+[
+1263.4,
+1257.9
+],
+[
+1261.3,
+1259.0
+],
+[
+1259.8,
+1256.2
+],
+[
+1265.3,
+1253.3
+],
+[
+1264.8,
+1252.3
+]
+],
+"y": 67.37,
+"base": 66.14,
+"lift": 0.75,
+"top": 74.9,
+"tris": 642,
+"group": "w7",
+"mid": [
+1272.5,
+1250.8
+],
+"w": 4.4,
+"mapped": true,
+"far": 79
+},
+{
+"p0": [
+1273.5,
+1252.7
+],
+"s": 1054.3,
+"side": "W",
+"look": "pinkish-tan, ground bay, black arched door",
+"seen": "seen",
+"ring": [
+[
+1273.5,
+1252.7
+],
+[
+1275.5,
+1256.5
+],
+[
+1268.7,
+1259.9
+],
+[
+1268.3,
+1259.1
+],
+[
+1264.9,
+1260.9
+],
+[
+1263.4,
+1257.9
+]
+],
+"y": 67.41,
+"base": 66.24,
+"lift": 0.75,
+"top": 75.2,
+"tris": 567,
+"group": "w7",
+"mid": [
+1274.5,
+1254.6
+],
+"w": 4.3,
+"mapped": true,
+"far": 64
+},
+{
+"p0": [
+1275.5,
+1256.5
+],
+"s": 1058.7,
+"side": "W",
+"look": "narrow dark infill with a wide brown boarded garage door",
+"seen": "seen",
+"ring": [
+[
+1275.5,
+1256.5
+],
+[
+1277.4,
+1260.3
+],
+[
+1270.7,
+1263.7
+],
+[
+1268.7,
+1259.9
+]
+],
+"y": 66.81,
+"base": 65.91,
+"lift": 0.0,
+"top": 70.31,
+"tris": 44,
+"group": "w7",
+"mid": [
+1276.5,
+1258.4
+],
+"w": 4.2,
+"mapped": true,
+"far": 34
+},
+{
+"p0": [
+1277.4,
+1260.3
+],
+"s": 1063.1,
+"side": "W",
+"look": "yellow-ochre bay house",
+"seen": "seen",
+"ring": [
+[
+1277.4,
+1260.3
+],
+[
+1279.4,
+1264.1
+],
+[
+1272.7,
+1267.5
+],
+[
+1272.0,
+1266.3
+],
+[
+1268.3,
+1268.2
+],
+[
+1267.0,
+1265.6
+],
+[
+1270.7,
+1263.7
+]
+],
+"y": 67.6,
+"base": 66.44,
+"lift": 0.75,
+"top": 75.5,
+"tris": 543,
+"group": "w7",
+"mid": [
+1278.4,
+1262.2
+],
+"w": 4.3,
+"mapped": true,
+"far": 75
+},
+{
+"p0": [
+1264.9,
+1271.5
+],
+"s": 1067.8,
+"side": "W",
+"look": "white house with a RED painted ground floor and red gable trim (map: a place of worship in a converted house)",
+"seen": "seen",
+"ring": [
+[
+1264.9,
+1271.5
+],
+[
+1280.4,
+1264.6
+],
+[
+1281.9,
+1268.0
+],
+[
+1266.5,
+1275.0
+]
+],
+"y": 67.46,
+"base": 66.43,
+"lift": 0.4,
+"top": 75.06,
+"tris": 268,
+"group": "w7",
+"mid": [
+1281.2,
+1266.3
+],
+"w": 3.7,
+"mapped": true,
+"far": 72
+},
+{
+"p0": [
+1275.4,
+1271.9
+],
+"s": 1073.0,
+"side": "W",
+"look": "house blurred in the picture: plain white terrace house",
+"seen": "unseen",
+"ring": [
+[
+1275.4,
+1271.9
+],
+[
+1282.7,
+1268.8
+],
+[
+1284.5,
+1273.0
+],
+[
+1277.2,
+1276.1
+],
+[
+1271.7,
+1278.3
+],
+[
+1270.5,
+1275.4
+],
+[
+1276.0,
+1273.2
+]
+],
+"y": 67.98,
+"base": 66.68,
+"lift": 0.75,
+"top": 75.8,
+"tris": 553,
+"group": "w7",
+"mid": [
+1283.6,
+1270.9
+],
+"w": 4.6,
+"mapped": true,
+"far": 62
+},
+{
+"p0": [
+1284.5,
+1273.0
+],
+"s": 1077.6,
+"side": "W",
+"look": "white terrace house, black trim",
+"seen": "seen",
+"ring": [
+[
+1284.5,
+1273.0
+],
+[
+1286.4,
+1277.3
+],
+[
+1279.0,
+1280.4
+],
+[
+1278.2,
+1278.4
+],
+[
+1274.7,
+1279.9
+],
+[
+1273.8,
+1277.7
+],
+[
+1277.2,
+1276.1
+]
+],
+"y": 68.22,
+"base": 66.88,
+"lift": 0.75,
+"top": 75.52,
+"tris": 572,
+"group": "w7",
+"mid": [
+1285.5,
+1275.2
+],
+"w": 4.7,
+"mapped": true,
+"far": 73
+},
+{
+"p0": [
+1286.4,
+1277.3
+],
+"s": 1082.5,
+"side": "W",
+"look": "end house by the lane: cream bay, grey stone-like end wall",
+"seen": "seen",
+"ring": [
+[
+1286.4,
+1277.3
+],
+[
+1288.2,
+1281.6
+],
+[
+1280.8,
+1284.6
+],
+[
+1275.0,
+1287.1
+],
+[
+1273.4,
+1283.4
+],
+[
+1279.2,
+1280.8
+],
+[
+1279.0,
+1280.4
+]
+],
+"y": 68.29,
+"base": 67.1,
+"lift": 0.75,
+"top": 75.59,
+"tris": 654,
+"group": "w7",
+"mid": [
+1287.3,
+1279.4
+],
+"w": 4.7,
+"mapped": true,
+"far": 79
+},
+{
+"p0": [
+1292.6,
+1289.7
+],
+"s": 1091.6,
+"side": "W",
+"look": "tall white rendered house: steep red-tiled front gable, 2-storey bay, dark green cornice lines",
+"seen": "seen",
+"ring": [
+[
+1292.6,
+1289.7
+],
+[
+1290.6,
+1285.6
+],
+[
+1279.8,
+1290.7
+],
+[
+1281.4,
+1294.2
+],
+[
+1284.3,
+1292.8
+],
+[
+1284.6,
+1293.4
+]
+],
+"y": 68.54,
+"base": 67.32,
+"lift": 0.75,
+"top": 76.2,
+"tris": 712,
+"group": "w8",
+"mid": [
+1291.6,
+1287.7
+],
+"w": 4.6,
+"mapped": true,
+"far": 99
+},
+{
+"p0": [
+1294.6,
+1293.9
+],
+"s": 1096.1,
+"side": "W",
+"look": "one of a matched PAIR in white with black trim: 2-storey canted bay, black wedge window heads, black toothed quoins, arched doorway up high steps with solid sloping sides",
+"seen": "seen",
+"ring": [
+[
+1294.6,
+1293.9
+],
+[
+1292.6,
+1289.7
+],
+[
+1284.6,
+1293.4
+],
+[
+1285.1,
+1294.4
+],
+[
+1281.4,
+1296.1
+],
+[
+1283.0,
+1299.4
+]
+],
+"y": 68.66,
+"base": 67.4,
+"lift": 0.75,
+"top": 76.7,
+"tris": 880,
+"group": "w8",
+"mid": [
+1293.6,
+1291.8
+],
+"w": 4.7,
+"mapped": true,
+"far": 69
+},
+{
+"p0": [
+1296.5,
+1297.9
+],
+"s": 1100.8,
+"side": "W",
+"look": "one of a matched PAIR in white with black trim: 2-storey canted bay, black wedge window heads, black toothed quoins, arched doorway up high steps with solid sloping sides",
+"seen": "seen",
+"ring": [
+[
+1296.5,
+1297.9
+],
+[
+1294.6,
+1293.9
+],
+[
+1283.0,
+1299.4
+],
+[
+1284.3,
+1302.2
+],
+[
+1288.1,
+1300.5
+],
+[
+1288.6,
+1301.6
+]
+],
+"y": 68.93,
+"base": 67.56,
+"lift": 0.75,
+"top": 76.4,
+"tris": 951,
+"group": "w8",
+"mid": [
+1295.5,
+1295.9
+],
+"w": 4.4,
+"mapped": true,
+"far": 80
+},
+{
+"p0": [
+1298.5,
+1302.1
+],
+"s": 1105.3,
+"side": "W",
+"look": "white house, square bay, brown canopy",
+"seen": "seen",
+"ring": [
+[
+1298.5,
+1302.1
+],
+[
+1296.5,
+1297.9
+],
+[
+1288.6,
+1301.6
+],
+[
+1289.2,
+1302.8
+],
+[
+1281.6,
+1306.4
+],
+[
+1283.0,
+1309.4
+],
+[
+1286.0,
+1307.9
+]
+],
+"y": 69.09,
+"base": 67.8,
+"lift": 0.75,
+"top": 76.9,
+"tris": 476,
+"group": "w8",
+"mid": [
+1297.5,
+1300.0
+],
+"w": 4.7,
+"mapped": true,
+"far": 82
+},
+{
+"p0": [
+1300.4,
+1306.1
+],
+"s": 1109.8,
+"side": "W",
+"look": "brown brick, white quoins, white bay",
+"seen": "seen",
+"ring": [
+[
+1300.4,
+1306.1
+],
+[
+1298.5,
+1302.1
+],
+[
+1286.0,
+1307.9
+],
+[
+1287.3,
+1310.7
+],
+[
+1292.0,
+1308.5
+],
+[
+1292.6,
+1309.9
+]
+],
+"y": 69.17,
+"base": 67.97,
+"lift": 0.75,
+"top": 77.3,
+"tris": 932,
+"group": "w8",
+"mid": [
+1299.5,
+1304.1
+],
+"w": 4.4,
+"mapped": true,
+"far": 76
+},
+{
+"p0": [
+1302.4,
+1310.3
+],
+"s": 1114.5,
+"side": "W",
+"look": "white with quoins",
+"seen": "seen",
+"ring": [
+[
+1302.4,
+1310.3
+],
+[
+1300.4,
+1306.1
+],
+[
+1292.6,
+1309.9
+],
+[
+1293.2,
+1311.2
+],
+[
+1288.0,
+1313.6
+],
+[
+1289.3,
+1316.5
+],
+[
+1290.4,
+1316.0
+]
+],
+"y": 69.37,
+"base": 68.03,
+"lift": 0.75,
+"top": 77.7,
+"tris": 599,
+"group": "w8",
+"mid": [
+1301.4,
+1308.2
+],
+"w": 4.7,
+"mapped": true,
+"far": 49
+},
+{
+"p0": [
+1304.4,
+1314.4
+],
+"s": 1119.1,
+"side": "W",
+"look": "white, dark windows, brown lean-to hood joined with the next",
+"seen": "seen",
+"ring": [
+[
+1304.4,
+1314.4
+],
+[
+1302.4,
+1310.3
+],
+[
+1290.4,
+1316.0
+],
+[
+1291.7,
+1318.8
+],
+[
+1295.9,
+1316.8
+],
+[
+1296.6,
+1318.1
+]
+],
+"y": 69.45,
+"base": 68.25,
+"lift": 0.75,
+"top": 76.75,
+"tris": 540,
+"group": "w8",
+"mid": [
+1303.4,
+1312.3
+],
+"w": 4.6,
+"mapped": true,
+"far": 86
+},
+{
+"p0": [
+1306.4,
+1318.5
+],
+"s": 1123.6,
+"side": "W",
+"look": "white, dark windows, brown lean-to hood joined with the last",
+"seen": "seen",
+"ring": [
+[
+1306.4,
+1318.5
+],
+[
+1304.4,
+1314.4
+],
+[
+1296.6,
+1318.1
+],
+[
+1291.5,
+1320.5
+],
+[
+1292.8,
+1323.0
+],
+[
+1297.8,
+1320.6
+],
+[
+1298.6,
+1322.2
+]
+],
+"y": 69.58,
+"base": 68.34,
+"lift": 0.75,
+"top": 77.1,
+"tris": 465,
+"group": "w8",
+"mid": [
+1305.4,
+1316.5
+],
+"w": 4.6,
+"mapped": true,
+"far": 79
+},
+{
+"p0": [
+1308.4,
+1322.7
+],
+"s": 1128.3,
+"side": "W",
+"look": "grey-buff house",
+"seen": "seen",
+"ring": [
+[
+1308.4,
+1322.7
+],
+[
+1306.4,
+1318.5
+],
+[
+1298.6,
+1322.2
+],
+[
+1299.1,
+1323.2
+],
+[
+1295.6,
+1324.9
+],
+[
+1297.1,
+1328.0
+]
+],
+"y": 69.77,
+"base": 68.45,
+"lift": 0.75,
+"top": 77.07,
+"tris": 450,
+"group": "w8",
+"mid": [
+1307.4,
+1320.6
+],
+"w": 4.7,
+"mapped": true,
+"far": 56
+},
+{
+"p0": [
+1310.3,
+1326.7
+],
+"s": 1132.9,
+"side": "W",
+"look": "white house",
+"seen": "seen",
+"ring": [
+[
+1310.3,
+1326.7
+],
+[
+1308.4,
+1322.7
+],
+[
+1297.1,
+1328.0
+],
+[
+1295.0,
+1329.0
+],
+[
+1296.1,
+1331.3
+],
+[
+1301.7,
+1328.7
+],
+[
+1302.5,
+1330.4
+]
+],
+"y": 69.85,
+"base": 68.65,
+"lift": 0.75,
+"top": 77.2,
+"tris": 649,
+"group": "w8",
+"mid": [
+1309.3,
+1324.7
+],
+"w": 4.4,
+"mapped": true,
+"far": 69
+},
+{
+"p0": [
+1312.2,
+1330.7
+],
+"s": 1137.3,
+"side": "W",
+"look": "red brick, partly painted",
+"seen": "seen",
+"ring": [
+[
+1312.2,
+1330.7
+],
+[
+1310.3,
+1326.7
+],
+[
+1302.5,
+1330.4
+],
+[
+1303.0,
+1331.3
+],
+[
+1297.8,
+1333.7
+],
+[
+1299.3,
+1336.8
+]
+],
+"y": 69.97,
+"base": 68.71,
+"lift": 0.75,
+"top": 77.7,
+"tris": 451,
+"group": "w8",
+"mid": [
+1311.2,
+1328.7
+],
+"w": 4.4,
+"mapped": true,
+"far": 61
+},
+{
+"p0": [
+1314.2,
+1334.9
+],
+"s": 1141.8,
+"side": "W",
+"look": "white bay house",
+"seen": "seen",
+"ring": [
+[
+1314.2,
+1334.9
+],
+[
+1312.2,
+1330.7
+],
+[
+1299.3,
+1336.8
+],
+[
+1295.3,
+1338.7
+],
+[
+1296.5,
+1341.2
+],
+[
+1305.4,
+1337.0
+],
+[
+1306.2,
+1338.7
+]
+],
+"y": 70.09,
+"base": 68.85,
+"lift": 0.75,
+"top": 77.8,
+"tris": 489,
+"group": "w8",
+"mid": [
+1313.2,
+1332.8
+],
+"w": 4.7,
+"mapped": true,
+"far": 69
+},
+{
+"p0": [
+1306.2,
+1338.7
+],
+"s": 1147.1,
+"side": "W",
+"look": "corner of Byron Road: modern block, 2 storeys and a roof floor: yellow-brown brick, red brick corners and bands, small brown windows, brown tile roof with rooflights, low red-brown wall",
+"seen": "seen",
+"ring": [
+[
+1306.2,
+1338.7
+],
+[
+1314.2,
+1334.9
+],
+[
+1317.6,
+1341.9
+],
+[
+1309.5,
+1345.7
+],
+[
+1309.0,
+1344.5
+],
+[
+1308.9,
+1344.4
+]
+],
+"y": 69.83,
+"base": 68.93,
+"lift": 0.0,
+"top": 78.53,
+"tris": 432,
+"group": "w8",
+"mid": [
+1315.9,
+1338.4
+],
+"w": 7.8,
+"mapped": true,
+"far": 124
+},
+{
+"p0": [
+1303.9,
+1364.7
+],
+"s": 1179.5,
+"side": "W",
+"look": "SCHOOL, main range: one tall storey, yellow-brown and red brick, pointed gables, tall arched white windows, tiled roof, small bright BLUE ventilator turret",
+"seen": "seen",
+"ring": [
+[
+1307.3,
+1374.0
+],
+[
+1332.3,
+1397.1
+],
+[
+1327.35,
+1402.46
+],
+[
+1302.35,
+1379.36
+]
+],
+"y": 72.02,
+"base": 70.74,
+"lift": 0.0,
+"top": 81.62,
+"tris": 747,
+"group": "w9",
+"mid": [
+1319.8,
+1385.5
+],
+"w": 34.0,
+"mapped": true,
+"far": 443
+},
+{
+"p0": [
+1303.9,
+1364.7
+],
+"s": 1163.5,
+"side": "W",
+"look": "school, gabled wing towards Byron Road, seen only from afar",
+"seen": "part",
+"ring": [
+[
+1303.9,
+1364.7
+],
+[
+1310.1,
+1370.2
+],
+[
+1293.3,
+1389.0
+],
+[
+1287.0,
+1383.5
+]
+],
+"y": 72.02,
+"base": 69.79,
+"lift": 0.0,
+"top": 81.72,
+"tris": 170,
+"group": "w9",
+"mid": [
+1307.0,
+1367.5
+],
+"w": 8.3,
+"mapped": true,
+"far": 116
+},
+{
+"p0": [
+1303.9,
+1364.7
+],
+"s": 1179.5,
+"side": "W",
+"look": "rear parts of the school: plain low blocks with a flat roof",
+"seen": "unseen",
+"ring": [
+[
+1302.35,
+1379.36
+],
+[
+1327.35,
+1402.46
+],
+[
+1307.5,
+1419.3
+],
+[
+1298.4,
+1415.0
+],
+[
+1284.2,
+1403.8
+],
+[
+1274.0,
+1397.7
+],
+[
+1284.7,
+1384.7
+],
+[
+1293.3,
+1389.0
+]
+],
+"y": 72.02,
+"base": 70.99,
+"lift": 0.0,
+"top": 76.42,
+"tris": 88,
+"group": "w9",
+"mid": [
+1314.8,
+1390.9
+],
+"w": 34.0,
+"mapped": true,
+"far": 36
+},
+{
+"p0": [
+1335.8,
+1362.0
+],
+"s": 1170.5,
+"side": "W",
+"look": "small building inside the school railings: plain modern yellow brick, one storey, low gable",
+"seen": "part",
+"ring": [
+[
+1335.8,
+1362.0
+],
+[
+1331.7,
+1366.0
+],
+[
+1324.5,
+1358.7
+],
+[
+1328.6,
+1354.7
+]
+],
+"y": 69.98,
+"base": 69.08,
+"lift": 0.0,
+"top": 74.38,
+"tris": 122,
+"group": "w9",
+"mid": [
+1332.2,
+1358.3
+],
+"w": 10.3,
+"mapped": true,
+"far": 20
+}
+]
+}

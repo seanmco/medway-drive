@@ -21,21 +21,48 @@ uses are copied into `assets/sfx/`, unchanged.
 Every other sound in the game is made from scratch by the game's own code (`scripts/audio/synth.gd`,
 `scripts/audio/music.gd`, baked by `tools/audio_bake.gd` into `assets/audio/`): car, van, bus, GT, supercar and
 outboard engines, tyres, skids, wind, horn, indicators, sirens, police radio chatter (bleeps and static, no
-voices), phone ring and text ping, the mission passed, failed and busted stings, the traffic hum, birds, gulls,
-pub chatter, trains and marsh wind.
+voices), phone ring and text ping, the mission passed, failed and busted stings, the traffic hum and the marsh wind.
 
 The three radio stations (Tideline 97.3, Slipway Soul 101.9 and Hulk Beats 88.6) are invented, and their music is
 composed procedurally by the game. No real songs, artists or stations are used.
 
 ## Sounds of places
 
-The sounds of streets, water, woods, stations, factories and weather (`assets/audio/pl_*.ogg`) were made for this game
-by its own code (`tools/place_sounds.cs`). Most are pure synthesis: sine waves, filtered noise and simple models of
+The real recordings are listed in the next part. All other sounds of streets, water, woods, stations, factories and
+weather (`assets/audio/pl_*.ogg`) were made for this game by its own code (`tools/place_sounds.cs`). Most are pure synthesis: sine waves, filtered noise and simple models of
 bells, bubbles, engines and struck metal. Shop and house doors, gates, creaks, pallets, dropped metal, footsteps in mud
 and on shingle, and the car's handbrake, belt and gear stick are layered from altered recordings in **Kenney**'s Impact
-Sounds and RPG Audio packs (CC0 1.0, see above). The crowds are made by the code from buzzes and filters: no real voice
-was recorded or used, and they say no words. The bells, the station chime, the ice-cream van's tune and the bass line
-behind the bar door are the game's own.
+Sounds and RPG Audio packs (CC0 1.0, see above). The few people out in the evening and the crowd under the station roof
+are made by the code from buzzes and filters and say no words. The cathedral's bells, the station chime, the ice-cream
+van's tune and the bass line behind the bar door are the game's own.
+
+## Real recordings
+
+These 21 recordings are from **freesound.org**, all released under **Creative Commons Zero (CC0 1.0)**. Credit is not
+required by the licence, but it is given gladly. Thank you all. Each was changed for the game: cut, filtered,
+levelled, and the loops crossfaded or layered. The high street, pub, playground and stadium crowds are real people.
+
+- **Andy_Gardner**, skylark: freesound.org/people/Andy_Gardner/sounds/277149
+- **Canardo55**, herring gull, the long call: freesound.org/people/Canardo55/sounds/538016
+- **CBeeching**, high street crowd: freesound.org/people/CBeeching/sounds/74967
+- **chris_dagorne**, robin: freesound.org/people/chris_dagorne/sounds/563153
+- **chris_dagorne**, cuckoo and spring wood: freesound.org/people/chris_dagorne/sounds/425315
+- **clgood**, playground: freesound.org/people/clgood/sounds/264045
+- **cognito perceptu**, playground far off: freesound.org/people/cognito%20perceptu/sounds/84359
+- **felix.blume**, dogs far off at night: freesound.org/people/felix.blume/sounds/705299
+- **FirediesProductions**, lawn mower: freesound.org/people/FirediesProductions/sounds/351524
+- **FoolBoyMedia**, stadium roar: freesound.org/people/FoolBoyMedia/sounds/397434
+- **giddster**, crows: freesound.org/people/giddster/sounds/437345
+- **JarredGibb**, church clock: freesound.org/people/JarredGibb/sounds/219044
+- **nigelcoop**, herring gull: freesound.org/people/nigelcoop/sounds/73497
+- **pillonoise**, ducks: freesound.org/people/pillonoise/sounds/263104
+- **Simon Spiers**, fox: freesound.org/people/Simon%20Spiers/sounds/431302
+- **squashy555**, blackbirds: freesound.org/people/squashy555/sounds/341675
+- **stomachache**, stadium crowd: freesound.org/people/stomachache/sounds/274516
+- **TheGeckoGeek**, trains: freesound.org/people/TheGeckoGeek/sounds/712799
+- **UnderlinedDesigns**, dog: freesound.org/people/UnderlinedDesigns/sounds/191687
+- **wjb_88**, pub chatter: freesound.org/people/wjb_88/sounds/828867
+- **Yuval**, sheep: freesound.org/people/Yuval/sounds/210511
 
 ## Voices
 

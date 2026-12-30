@@ -42,6 +42,7 @@ extends RefCounted
 ##   8 SIGHTLINES  extra blockers for sight cones only (hedges, fences, fog banks): not solid for anything
 ##   9 SHOTS       hit boxes queried by shots and melee hits; nothing moves against them
 ##  10 TRIGGERS    Area3D mission triggers, checkpoints, prompts; monitor PEOPLE and CARS, block nothing
+##  11 PAVING      the drawn top of pavements and footways, for people's feet only (paving.gd); cars never feel it
 
 const WORLD := 1 << 0
 const TERRAIN := 1 << 1
@@ -53,6 +54,7 @@ const WATER := 1 << 6
 const SIGHTLINES := 1 << 7
 const SHOTS := 1 << 8
 const TRIGGERS := 1 << 9
+const PAVING := 1 << 10
 
 ## Everything solid a vehicle or a person stands on or bumps into.
 const SOLID := WORLD | TERRAIN
@@ -89,7 +91,7 @@ const GROUND_MASK := WORLD | TERRAIN
 
 ## Layer number (1-based) to name, for debug output and docs.
 const NAMES := {1: "world", 2: "terrain", 3: "cars", 4: "people", 5: "ragdolls", 6: "climbable", 7: "water",
-	8: "sightlines", 9: "shots", 10: "triggers"}
+	8: "sightlines", 9: "shots", 10: "triggers", 11: "paving"}
 
 
 ## Bit value for a 1-based layer number (what the inspector shows): bit(3) == CARS.

@@ -2,15 +2,20 @@ extends Node
 ## The sounds of places (plan section 14): reads the list in place_table.gd and the map in data/sound_map.res, and
 ## plays what belongs where the player is, at this hour, with what is happening. Made and driven by audio_manager.gd.
 ##
-## At most 12 voices: 6 beds (loops all round), 2 spots (loops that stand somewhere) and 4 single sounds. The list is
-## gone through a few sounds a frame, once in about half a second, and levels are eased over about four seconds, so
-## one place melts into the next. A loop at silence is stopped and costs nothing. Everything goes to the "Places" bus (its own slider).
+## At most MAX_VOICES (8, on Low graphics 6) sound at once, the traffic hum and the marsh wind of ambience.gd among
+## them: LOOP_MAX loops (beds all round, spots that stand somewhere) and single sounds in what is left. Whoever is
+## loudest at the ear gets the voice; one that already plays counts as 30 % louder, so that nothing flickers. A loop
+## that loses fades out, and only then may another begin; a single sound is never cut off. A clock that strikes and a
+## train that comes hold the free voices for themselves. The list is gone through a few sounds a frame, once in about
+## half a second, and levels are eased over about four seconds, so one place melts into the next. A loop at silence is
+## stopped and costs nothing. Everything goes to the "Places" bus (its own slider).
 ##
 ## From outside, all optional:
 ##   rain: 0..1, storm: bool   nothing sets them yet; the rain and thunder sounds wait for weather
 ##   match_override: -1 follow the calendar (every third game day, 3 to 5 pm), 0 none, 1 on
-## In a tunnel, a subway or a covered car park the "SFX" and "Places" buses get an echo; in the car's inside view the
-## town outside is muffled.
+##   school_override: -1 school every day but match days (the game has no days of the week), 0 none, 1 on
+## In a tunnel, a subway or a covered car park the "SFX" and "Places" buses get an echo; in a car the town outside is
+## quieter, and in its inside view muffled.
 
 const Table = preload("res://scripts/audio/place_table.gd")
 const PlaceMap = preload("res://scripts/audio/place_map.gd")
@@ -18,9 +23,16 @@ const Layers = preload("res://scripts/layers.gd")
 
 const BUS := "Places"
 const MAP_FILE := "res://data/sound_map.res"
-const N_BEDS := 6
+const MAX_VOICES := 8             # with those of ambience.gd, everything together
+const LOW_VOICES := 6             # on Low graphics
+const LOOP_MAX := 5               # loops at once (Low: 4), so that single sounds always have room
+const BASE_MAX := 4               # of these, all round: hum, marsh wind and beds
+const N_BEDS := 4
 const N_SPOTS := 2
-const N_SHOTS := 4
+const N_SHOTS := 5                # single sounds: 3 of the list; the others are for a clock or a train
+const LIST_SHOTS := 3
+const WAIT_MAX := 20.0            # s a clock or a train waits for a voice; the longest single sound is 18 s
+const SHELTER := 0.6              # what comes through a car's closed windows
 const CHUNK := 4                  # sounds of the list weighed in one frame; a whole look round takes about 35 frames
 const EASE := 0.8                 # a second; a bed is nine tenths of the way after three
 const BED_DB := 9.0               # set against footsteps and the older beds, by numbers
@@ -29,13 +41,8 @@ const CLOSE := 1.6                # how much nearer than `unit` still gets loude
 const SHOT_GAP := 1.6             # s between two single sounds, at least
 const FAST := 9.0                 # m/s: above this the small near sounds are left out
 const MATCH_DAYS := 3
-## The older beds of ambience.gd were made to be the only ones and drown everything (its birds alone are 12 dB over a
-## high street here), so they are set back while the places play: dB for hum, gulls, marsh, pub. Birds go by the ground.
-const OLD_BEDS := {"hum": -5.0, "gulls": -7.0, "marsh": -7.0, "pub": -3.0}
-const OLD_BIRDS := {"woods": -6.0, "park": -6.0, "graveyard": -6.0, "housing": -8.0, "school": -8.0, "farmland": -8.0,
-	"open": -9.0, "stadium": -10.0, "old_town": -12.0, "marsh": -12.0, "shore": -12.0, "docks": -15.0, "river": -15.0,
-	"station": -14.0, "high_street": -15.0, "main_road": -15.0, "retail": -15.0, "car_park": -16.0, "industrial": -17.0,
-	"centre": -17.0, "motorway": -21.0}
+## The two loops of ambience.gd were made to be the only ones, so they are set back while the places play: dB.
+const OLD_BEDS := {"hum": -5.0, "marsh": -7.0}
 const OPEN_HZ := 20000.0
 const CAR_HZ := 1100.0            # inside view
 const CHASE_HZ := 7000.0          # driving, seen from behind
@@ -45,6 +52,7 @@ var map: Resource = null
 var rain := 0.0
 var storm := false
 var match_override := -1
+var school_override := -1
 var hour_override := -1.0         # tests
 var on := true
 var weights := PackedFloat32Array()   # kind index -> 0..1, what surrounds the listener
@@ -58,13 +66,21 @@ var last_shot := ""
 var log_to: Callable = Callable()     # tests: called with (kind, file, db, distance)
 
 var _beds: Array[Dictionary] = []     # name, player, now, want, stream name
-var _spots: Array[Dictionary] = []
+var _spots: Array[Dictionary] = []    # the same, and: stay (s left), over (its stay has run out)
+var _loops: Array = []                # what asks for a loop this time round: [score, what, name, level, place, slot]
+var _cap := MAX_VOICES
+var _loop_cap := LOOP_MAX
+var _road := 0.0                      # how big the roads are, how far the water, how open the marsh (ambience.gd's probes)
+var _water := 0.0
+var _marsh := 0.0
+var _shelter := 1.0                   # SHELTER in a car, eased
+var trains := 0                       # sent so far (tests)
 var _shots: Array[AudioStreamPlayer3D] = []
 var _shot_left := PackedFloat32Array()
 var _due := {}                        # single sound -> seconds of being possible left
 var _spot_due := {}
 var _last_variant := {}
-var _queue: Array = []                # [seconds left, name, position]
+var _queue: Array = []                # [seconds left, name, position, seconds it has waited for a voice]
 var hold := false                     # tests: stop looking round
 var dry := false                      # tests: choose and log, but start no player (hours of sound in a minute choke the mixer)
 var _step := 0                        # where the look round has got to
@@ -75,12 +91,12 @@ var _bed_names: Array = []
 var _spot_names: Array = []
 var _shot_names: Array = []
 var _since_shot := 9.0
-var _birds := -9.0
 var _hour_was := -1
 var _hf_was := -1.0
 var _day := 0
 var _strikes := 0
 var _strike_t := 0.0
+var _strike_first := false            # the first stroke waits until two voices are free
 var _strike_name := ""
 var _strike_pos := Vector3.ZERO
 var _train_t := 45.0
@@ -113,10 +129,9 @@ func setup(manager: Node) -> void:
 		_beds.append({"name": "", "p": p, "now": 0.0, "want": 0.0, "on": false})
 	for i in N_SPOTS:
 		var p := _p3()
-		_spots.append({"name": "", "p": p, "now": 0.0, "want": 0.0, "stay": 0.0, "on": false})
+		_spots.append({"name": "", "p": p, "now": 0.0, "want": 0.0, "stay": 0.0, "over": false, "on": false})
 	for i in N_SHOTS:
 		var p := _p3()
-		p.max_polyphony = 3            # a clock's strokes ring into each other
 		_shots.append(p)
 		_shot_left.append(0.0)
 	_effects()
@@ -199,13 +214,24 @@ func match_on() -> bool:
 	return _day % MATCH_DAYS == 0
 
 
+func school_on() -> bool:
+	if school_override >= 0:
+		return school_override == 1
+	return not match_on()
+
+
 func _wanted() -> bool:
 	var w = mgr.game.get("wanted") if mgr != null and mgr.game != null else null
 	return w != null and int(w.get("level")) > 0
 
 
-## 0 outside the hours, 1 inside, half an hour of fade at each end.
+## 0 outside the hours, 1 inside, a quarter of an hour of fade at each end. h is one span or a list of spans.
 static func in_hours(h: Array, t: float) -> float:
+	if h[0] is Array:
+		var most := 0.0
+		for one in h:
+			most = maxf(most, in_hours(one, t))
+		return most
 	var span := fposmod(float(h[1]) - float(h[0]), 24.0)
 	var x := fposmod(t - float(h[0]), 24.0)
 	if x <= span:
@@ -223,14 +249,26 @@ func fit(e: Dictionary) -> float:
 		for k in where:
 			v += weights[_kind(k)] * float(where[k])
 		v = minf(v, 1.0)
+	if e.has("water"):              # full within a third of the reach, then less and less
+		v *= clampf(1.5 * (1.0 - _water / float(e.water)), 0.0, 1.0)
+	if e.has("tip"):                # gulls over a rubbish tip
+		for t in Table.TIPS:
+			v = maxf(v, 1.0 - Vector2(_lis.x, _lis.z).distance_to(t) / float(e.tip))
 	if v <= 0.01:
 		return 0.0
+	if e.has("not") and _slot(_beds, e["not"]) >= 0:      # that bed has the same thing in it
+		return 0.0
+	if e.has("hush"):
+		v *= 1.0 - float(e.hush) * _road
+	if e.has("open"):
+		v = minf(1.0, v * (1.0 + float(e.open) * _marsh))
 	if e.has("h"):
 		v *= in_hours(e.h, hour())
 		if v <= 0.01:
 			return 0.0
 	match str(e.get("if", "")):
 		"match": v *= 1.0 if match_on() else 0.0
+		"school": v *= clampf(1.0 - rain * 4.0, 0.0, 1.0) if school_on() else 0.0
 		"rain": v *= rain
 		"rain_car": v *= rain if _driving() else 0.0
 		"dry": v *= clampf(1.0 - rain * 4.0, 0.0, 1.0)
@@ -280,6 +318,14 @@ func look_round(lis: Vector3) -> void:
 		if weights[i] > weights[best]:
 			best = i
 	place = PlaceMap.KINDS[best]
+	var am: Node = mgr.ambience if mgr != null else null
+	if am != null:
+		_road = clampf(float(am.road_probe.call(lis)), 0.0, 1.0) if am.road_probe.is_valid() else 0.0
+		_water = float(am.water_probe.call(lis)) if am.water_probe.is_valid() else 0.0
+		_marsh = clampf(float(am.marsh_probe.call(lis)), 0.0, 1.0) if am.marsh_probe.is_valid() else 0.0
+	var low: bool = mgr != null and mgr.game != null and mgr.game.get("quality") is int and mgr.game.get("quality") == 0
+	_cap = LOW_VOICES if low else MAX_VOICES
+	_loop_cap = LOOP_MAX - (1 if low else 0)
 
 
 func _look_up(lis: Vector3) -> void:
@@ -324,7 +370,7 @@ func update(dt: float, lis: Vector3) -> void:
 	if map == null:
 		return
 	if dt <= 0.0:
-		_set_back(0.0)      # ambience.gd has just set its levels all the same
+		_set_back()      # ambience.gd has just set its levels all the same
 		return
 	_speed = lerpf(_speed, mgr.listener_v.length(), minf(1.0, dt * 2.0))
 	_lis = lis
@@ -339,24 +385,28 @@ func update(dt: float, lis: Vector3) -> void:
 			b.want = 0.0
 		for b in _spots:
 			b.want = 0.0
+		if mgr.ambience != null:
+			mgr.ambience.cut.fill(false)
+	_shelter = move_toward(_shelter, SHELTER if _driving() else 1.0, dt * 0.8)
 	_strike(dt)
 	_run_queue(dt)
 	var k := minf(1.0, dt * EASE)
 	for b in _beds:
-		_ease(b, k)
+		_ease(b, k, dt)
 	for s in _spots:
-		if s.stay > 0.0:
+		if s.stay > 0.0 and s.on:
 			s.stay -= dt
 			if s.stay <= 0.0:
+				s.over = true
 				s.want = 0.0
-		_ease(s, k)
+		_ease(s, k, dt)
 	tunnel = move_toward(tunnel, 1.0 if in_tunnel or in_car_park else 0.0, dt * 1.6)
 	_space(dt)
-	_set_back(k)
+	_set_back()
 
 
-## The older beds, straight after ambience.gd has set this frame's levels.
-func _set_back(k: float) -> void:
+## The two loops of ambience.gd, straight after it has set this frame's levels.
+func _set_back() -> void:
 	var am: Node = mgr.ambience
 	if not on or am == null:
 		return
@@ -365,16 +415,6 @@ func _set_back(k: float) -> void:
 		var p = am.get(n)
 		if p != null and p.playing:
 			p.volume_db += OLD_BEDS[n] + walls
-	var to := 0.0
-	var sum := 0.0
-	for i in weights.size():
-		if weights[i] > 0.0:
-			to += weights[i] * float(OLD_BIRDS.get(PlaceMap.KINDS[i], -10.0))
-			sum += weights[i]
-	if sum > 0.0:
-		_birds += (to / sum - _birds) * k
-	if am.birds.playing:
-		am.birds.volume_db += _birds + walls
 
 
 ## What a step sounds like, given what the ground is made of: mud on the marsh, shingle by the water, and every other
@@ -414,14 +454,18 @@ func _look() -> void:
 			if f >= 0.04:
 				_fits.append([_bed_names[k], f])
 		if (i + 1) * CHUNK >= _bed_names.size():
-			_aim_beds()
+			_weigh_beds()
 			_fits.clear()
 		return
 	i -= ceili(float(_bed_names.size()) / CHUNK)
 	if i < _spot_names.size():
-		_aim_spot(_spot_names[i])
+		_weigh_spot(_spot_names[i])
 		return
 	i -= _spot_names.size()
+	if i == 0:
+		_choose_loops()
+		return
+	i -= 1
 	for k in range(i * CHUNK, mini((i + 1) * CHUNK, _shot_names.size())):
 		var f := fit(Table.SHOTS[_shot_names[k]])
 		if f >= 0.08:
@@ -433,46 +477,127 @@ func _look() -> void:
 		_round = 0.0
 
 
-func _ease(b: Dictionary, k: float) -> void:
-	b.now += (b.want - b.now) * k
+func _ease(b: Dictionary, k: float, dt: float) -> void:
+	if b.name == "":
+		return
 	var p = b.p
+	if not b.on:                    # chosen, but it waits in silence until there is a voice, and then comes in softly
+		if b.want <= 0.0:
+			b.name = ""
+		elif may_loop():
+			b.on = true
+			b.now = 0.001
+			p.volume_db = -60.0
+			p.pitch_scale = _rng.randf_range(0.985, 1.015)
+			if not dry:
+				p.play(_rng.randf() * maxf(0.0, p.stream.get_length() - 0.1))
+			_log("loop", "pl_" + b.name, linear_to_db(b.want), 0.0)
+		return
+	b.now = move_toward(b.now + (b.want - b.now) * k, b.want, dt * 0.003)
 	if b.now < 0.002 and b.want <= 0.0:
-		if p.playing:
-			p.stop()
+		p.stop()
 		b.on = false
 		b.name = ""
+		b.now = 0.0
 		return
 	var db := linear_to_db(maxf(b.now, 0.0001))
-	if absf(p.volume_db - db) > 0.05 or not b.on:      # the mixer is only told of a change that could be heard
+	if absf(p.volume_db - db) > 0.05:      # the mixer is only told of a change that could be heard
 		p.volume_db = db
-	if not b.on and b.now > 0.001:
-		b.on = true
-		if not dry:
-			p.play(_rng.randf() * maxf(0.0, p.stream.get_length() - 0.1))
-		_log("loop", "pl_" + b.name, p.volume_db, 0.0)
 
 
-func _aim_beds() -> void:
+# ------------------------------------------------------------------ who gets a voice
+
+func loops_on() -> int:
+	var n: int = mgr.ambience.voices() if mgr != null and mgr.ambience != null else 0
 	for b in _beds:
-		b.want = 0.0
-	# the six loudest; one already playing keeps its place against a newcomer that is hardly louder
-	var got: Array = []
+		n += int(b.on)
+	for s in _spots:
+		n += int(s.on)
+	return n
+
+
+## Everything that sounds now, the two loops of ambience.gd among it.
+func voices() -> int:
+	var n := loops_on()
+	for t in _shot_left:
+		n += int(t > 0.0)
+	return n
+
+
+## May another loop begin (also asked by ambience.gd)?
+func may_loop() -> bool:
+	return loops_on() < _loop_cap and voices() < _cap - _held()
+
+
+## Voices kept free: two for a clock, whose strokes ring into each other, one for a train.
+func _held() -> int:
+	return 2 if _strikes > 0 else (1 if not _queue.is_empty() else 0)
+
+
+## The beds that fit, with the level each would have.
+func _weigh_beds() -> void:
+	_loops.clear()
 	for x in _fits:
 		var n: String = x[0]
-		var amp: float = x[1] * db_to_linear(float(Table.BEDS[n].db) + BED_DB)
-		var slot := _slot(_beds, n)
-		got.append([amp * (1.3 if slot >= 0 else 1.0), n, amp, slot])
-	got.sort_custom(func(a, b): return a[0] > b[0])
-	for i in mini(got.size(), N_BEDS):
-		var slot: int = got[i][3]
-		if slot < 0:
-			slot = _slot(_beds, "")
+		var e: Dictionary = Table.BEDS[n]
+		var amp: float = x[1] * db_to_linear(float(e.db) + BED_DB)
+		if str(e.get("if", "")) not in ["tunnel", "rain_car"]:
+			amp *= _shelter
+		_ask_for("bed", n, amp, amp, null, _slot(_beds, n))
+	var am: Node = mgr.ambience
+	if am != null:
+		for i in 2:
+			var amp: float = am.target[i] * db_to_linear(OLD_BEDS[["hum", "marsh"][i]])
+			_ask_for("town", str(i), amp, amp, null, 0 if am.level[i] > 0.01 else -1)
+
+
+## level: what the player is set to; ear: how loud that is where he stands.
+func _ask_for(what: String, n: String, level: float, ear: float, at: Variant, slot: int) -> void:
+	if ear >= (0.006 if slot >= 0 else 0.01):
+		_loops.append([ear * (1.3 if slot >= 0 else 1.0), what, n, level, at, slot])
+
+
+func _choose_loops() -> void:
+	for b in _beds:
+		b.want = 0.0
+	for s in _spots:
+		s.want = 0.0
+	var town := [true, true]
+	_loops.sort_custom(func(a, b): return a[0] > b[0])
+	var all := 0
+	var base := 0
+	var spots := 0
+	for x in _loops:
+		if all >= _loop_cap:
+			break
+		var slot: int = x[5]
+		if x[1] == "spot":
+			if spots >= N_SPOTS:
+				continue
 			if slot < 0:
-				continue            # all six still fading: next time
-			_beds[slot].name = got[i][1]
-			_beds[slot].now = 0.0
-			_beds[slot].p.stream = mgr.stream("pl_" + got[i][1])
-		_beds[slot].want = got[i][2]
+				slot = _slot(_spots, "")
+				if slot < 0:
+					continue
+				_start_spot(slot, x[2], Table.SPOTS[x[2]], x[4])
+			_spots[slot].want = x[3]
+			spots += 1
+		else:
+			if base >= BASE_MAX:
+				continue
+			if x[1] == "town":
+				town[int(x[2])] = false
+			else:
+				if slot < 0:
+					slot = _slot(_beds, "")
+					if slot < 0:
+						continue            # all still fading: next time
+					_beds[slot].name = x[2]
+					_beds[slot].p.stream = mgr.stream("pl_" + x[2])
+				_beds[slot].want = x[3]
+			base += 1
+		all += 1
+	if mgr.ambience != null:
+		mgr.ambience.cut.assign(town)
 
 
 static func _slot(list: Array[Dictionary], n: String) -> int:
@@ -482,31 +607,31 @@ static func _slot(list: Array[Dictionary], n: String) -> int:
 	return -1
 
 
-func _aim_spot(n: String) -> void:
+## Does this spot want to be heard, and how loud would it be? Those that say nothing here fade out.
+func _weigh_spot(n: String) -> void:
 	var e: Dictionary = Table.SPOTS[n]
 	var f := fit(e)
 	var slot := _slot(_spots, n)
+	var amp := f * db_to_linear(float(e.db) + BED_DB) * _shelter
 	if e.has("at"):                     # there as long as he is near it
 		var i: int = map.nearest(e.at, _lis.x, _lis.z, float(e.d[1])) if f > 0.05 else -1
 		if i < 0:
-			if slot >= 0:
-				_spots[slot].want = 0.0
 			return
-		if slot < 0:
-			slot = _slot(_spots, "")
-			if slot < 0:
+		var at := _on_map(map.points[e.at][i])
+		if _far(at) < float(e.get("beyond", 0.0)):
+			return
+		if slot >= 0:
+			# he has walked on to the next bar or mooring: let this one die away, then it starts afresh at the nearer one
+			var stands: Vector3 = _spots[slot].p.global_position
+			if Vector2(stands.x - at.x, stands.z - at.z).length() > 1.0 and _far(at) + 8.0 < _far(stands):
 				return
-			_start_spot(slot, n, e, _on_map(map.points[e.at][i]))
-		# he has walked on to the next bar or mooring: let this one die away, then it starts afresh at the nearer one
-		var stands := Vector2(_spots[slot].p.global_position.x, _spots[slot].p.global_position.z)
-		if stands.distance_to(map.points[e.at][i]) > 1.0 and _far(_on_map(map.points[e.at][i])) + 8.0 < _far(_spots[slot].p.global_position):
-			_spots[slot].want = 0.0
-			return
-		_spots[slot].want = f * db_to_linear(float(e.db) + BED_DB)
+			at = stands
+		_ask_for("spot", n, amp, amp * _reach(e, at), at, slot)
 		return
 	if slot >= 0:                       # comes and goes
-		if f < 0.05 or _far(_spots[slot].p.global_position) > float(e.d[1]) * 2.0:
-			_spots[slot].want = 0.0
+		var stands: Vector3 = _spots[slot].p.global_position
+		if f >= 0.05 and not _spots[slot].over and _far(stands) <= float(e.d[1]) * 2.0:
+			_ask_for("spot", n, amp, amp * _reach(e, stands), stands, slot)
 		return
 	if f < 0.15:
 		return
@@ -515,23 +640,25 @@ func _aim_spot(n: String) -> void:
 	_spot_due[n] -= _took * f
 	if _spot_due[n] > 0.0:
 		return
-	slot = _slot(_spots, "")
-	if slot < 0:
-		_spot_due[n] = 5.0
-		return
+	_spot_due[n] = 5.0                  # asks again soon if louder ones have the voices now
 	var at = _somewhere(e)
-	_spot_due[n] = _rng.randf_range(e.gap[0], e.gap[1])
-	if at == null:
-		return
-	_start_spot(slot, n, e, at)
-	_spots[slot].want = f * db_to_linear(float(e.db) + BED_DB)
-	_spots[slot].stay = _rng.randf_range(e.stay[0], e.stay[1])
+	if at != null:
+		_ask_for("spot", n, amp, amp * _reach(e, at), at, -1)
+
+
+## What is left of a spot's level at the ear (the player's own rule: unit / distance, at most 6 dB up).
+func _reach(e: Dictionary, at: Vector3) -> float:
+	return minf(2.0, float(e.unit) / maxf(at.distance_to(_lis), 1.0))
+
 
 func _start_spot(slot: int, n: String, e: Dictionary, at: Vector3) -> void:
 	var s: Dictionary = _spots[slot]
 	s.name = n
 	s.now = 0.0
-	s.stay = 0.0
+	s.over = false
+	s.stay = _rng.randf_range(e.stay[0], e.stay[1]) if e.has("stay") else 0.0
+	if e.has("gap"):
+		_spot_due[n] = _rng.randf_range(e.gap[0], e.gap[1])
 	s.p.stream = mgr.stream("pl_" + n)
 	s.p.unit_size = minf(float(e.unit), maxf(_far(at), 1.0) * CLOSE * 2.0)
 	s.p.global_position = at
@@ -570,11 +697,14 @@ func _pick_shot() -> void:
 		if _due[n] < 0.0:                    # the first one comes sooner, or a walk through a place hears none
 			_due[n] = _rng.randf_range(0.1, 0.8) * float(e.gap[0])
 		_due[n] -= _took * (0.35 + 0.65 * f)
-		if _due[n] <= 0.0 and n != last_shot and -_due[n] + f > most:
-			most = -_due[n] + f
+		if _due[n] > 0.0 or n == last_shot:
+			continue
+		var ear: float = f * db_to_linear(float(e.db)) * (1.0 - 0.1 * _due[n])      # the loudest first, but none waits for ever
+		if ear > most:
+			most = ear
 			best = n
 			level = f
-	if best == "" or _since_shot < SHOT_GAP:
+	if best == "" or _since_shot < SHOT_GAP or not _free_for_list():
 		return
 	var e: Dictionary = Table.SHOTS[best]
 	var at = null
@@ -590,13 +720,27 @@ func _pick_shot() -> void:
 		play(best, at, level)
 
 
-## Play one of the single sounds at a place now. Returns false when all four voices are busy.
-func play(n: String, at: Vector3, level := 1.0) -> bool:
-	var slot := -1
+## Is there a voice for an ordinary single sound?
+func _free_for_list() -> bool:
+	var n := 0
+	for t in _shot_left:
+		n += int(t > 0.0)
+	return n < LIST_SHOTS and voices() < _cap - _held()
+
+
+func _free_shot() -> int:
 	for i in N_SHOTS:
 		if _shot_left[i] <= 0.0:
-			slot = i
-			break
+			return i
+	return -1
+
+
+## Play one of the single sounds at a place now. Returns false when there is no voice for it. sure: it may take one of
+## the voices held for clocks and trains.
+func play(n: String, at: Vector3, level := 1.0, sure := false) -> bool:
+	if voices() >= _cap or (not sure and not _free_for_list()):
+		return false
+	var slot := _free_shot()
 	if slot < 0:
 		return false
 	var e: Dictionary = Table.SHOTS[n]
@@ -610,7 +754,8 @@ func play(n: String, at: Vector3, level := 1.0) -> bool:
 	var d := at.distance_to(_lis)
 	# with no `unit`, `db` is what he hears; right beside the source it is never more than 4 dB over the list
 	p.unit_size = minf(float(e.unit), maxf(d, 1.0) * CLOSE) if e.has("unit") else maxf(d, 1.0)
-	p.volume_db = float(e.db) + SHOT_DB + linear_to_db(clampf(level, 0.25, 1.0)) + _rng.randf_range(-2.0, 1.0)
+	p.volume_db = float(e.db) + SHOT_DB + linear_to_db(clampf(level, 0.25, 1.0)) + _rng.randf_range(-2.0, 1.0) \
+			+ linear_to_db(0.4 if indoors else _shelter)
 	p.global_position = at
 	if not dry:
 		p.play()
@@ -648,10 +793,10 @@ func _clock() -> void:
 			_hour_strikes(h)
 	_hour_was = h
 	for bell in [8.75, 15.25]:
-		if _hf_was >= 0.0 and _hf_was < bell and t >= bell and t - bell < 0.3:
+		if _hf_was >= 0.0 and _hf_was < bell and t >= bell and t - bell < 0.3 and school_on():
 			var i: int = map.nearest("school", _lis.x, _lis.z, float(Table.SHOTS.school_bell.d[1]))
 			if i >= 0:
-				play("school_bell", _on_map(map.points.school[i]))
+				_queue.append([0.0, "school_bell", _on_map(map.points.school[i]), 0.0])
 	_hf_was = t
 
 
@@ -667,6 +812,7 @@ func _hour_strikes(h: int) -> void:
 		_strike_pos = _on_map(map.points[e.at][i]) + Vector3(0, 20, 0)
 		_strikes = (h + 11) % 12 + 1
 		_strike_t = 0.0
+		_strike_first = true
 		return
 
 
@@ -681,31 +827,45 @@ func _strike(dt: float) -> void:
 	_strike_t -= dt
 	if _strike_t > 0.0:
 		return
-	_strike_t = 2.5 if _strike_name == "bell_hour" else 2.0
+	var slot := _free_shot()
+	if slot < 0 or voices() > _cap - (2 if _strike_first else 1):
+		if _strike_t < -WAIT_MAX:
+			_strikes = 0
+		return
+	_strike_first = false
+	_strike_t = 2.6 if _strike_name == "bell_hour" else 2.0      # over half a stroke's length: never three at once
 	_strikes -= 1
 	var e: Dictionary = Table.SHOTS[_strike_name]
-	var p := _shots[N_SHOTS - 1]          # the last voice is held for the clock while it strikes
-	p.stream = mgr.stream("pl_" + _strike_name)
+	var file := pick_file(_strike_name)
+	var p := _shots[slot]
+	p.stream = mgr.stream(file)
 	p.pitch_scale = 1.0
 	p.unit_size = minf(float(e.unit), maxf(_far(_strike_pos), 1.0) * CLOSE)
-	p.volume_db = float(e.db) + SHOT_DB
+	p.volume_db = float(e.db) + SHOT_DB + linear_to_db(0.4 if indoors else _shelter)
 	p.global_position = _strike_pos
 	if not dry:
 		p.play()
-	_shot_left[N_SHOTS - 1] = 5.0
+	_shot_left[slot] = p.stream.get_length()
 	played += 1
 	last_shot = _strike_name
-	_log("shot", "pl_" + _strike_name, p.volume_db, _far(_strike_pos))
+	_log("shot", file, p.volume_db - 20.0 * log(maxf(_far(_strike_pos), 1.0) / p.unit_size) / log(10.0), _far(_strike_pos))
 
 
+## What comes in order, the first first: while that waits for a voice, those after it wait too.
 func _run_queue(dt: float) -> void:
-	for i in range(_queue.size() - 1, -1, -1):
-		_queue[i][0] -= dt
-		if _queue[i][0] <= 0.0:
-			var q: Array = _queue[i]
-			_queue.remove_at(i)
-			if on and _far(q[2]) < 400.0:
-				play(q[1], q[2])
+	if _queue.is_empty():
+		return
+	for x in _queue:
+		x[0] -= dt
+	var q: Array = _queue[0]
+	if q[0] > 0.0:
+		return
+	if on and _far(q[2]) < 400.0 and not play(q[1], q[2], 1.0, true) and q[3] < WAIT_MAX:
+		for x in _queue:
+			x[0] += dt
+		q[3] += dt
+		return
+	_queue.remove_at(0)
 
 
 ## Every so often a train on the line nearby: at a station the chime first and the doors after it.
@@ -715,7 +875,7 @@ func _trains() -> void:
 	if i < 0 or in_hours(e.h, hour()) < 0.5 or indoors or _speed > 20.0:
 		return
 	_train_t -= _took
-	if _train_t > 0.0 or (mgr.ambience != null and mgr.ambience.train.playing):
+	if _train_t > 0.0 or not _queue.is_empty():
 		return
 	_train_t = _rng.randf_range(80.0, 190.0)
 	send_train()
@@ -726,18 +886,19 @@ func send_train() -> void:
 	var i: int = map.nearest("rail", _lis.x, _lis.z, 260.0)
 	if i < 0:
 		return
+	trains += 1
 	var at := _on_map(map.points.rail[i])
 	var pl: int = map.nearest("platform", _lis.x, _lis.z, 110.0)
 	var wait := 0.5
 	if pl >= 0:
-		_queue.append([0.2, "station_chime", _on_map(map.points.platform[pl])])
+		_queue.append([0.2, "station_chime", _on_map(map.points.platform[pl]), 0.0])
 		wait = 5.0
 	if _far(at) < 45.0:
-		_queue.append([wait, "rail_sing", at])
+		_queue.append([wait, "rail_sing", at, 0.0])
 		wait += 3.5
-	_queue.append([wait, "train_pass", at])
+	_queue.append([wait, "train_pass", at, 0.0])
 	if pl >= 0:
-		_queue.append([wait + 13.5, "train_doors", _on_map(map.points.platform[pl])])
+		_queue.append([wait + 11.0, "train_doors", _on_map(map.points.platform[pl]), 0.0])
 
 
 ## Real buses of the traffic: brakes when one stops, doors and engine when it goes.
@@ -793,17 +954,6 @@ func _space(dt: float) -> void:
 
 # ------------------------------------------------------------------ for tests
 
-func voices() -> int:
-	var n := 0
-	for b in _beds:
-		n += 1 if b.name != "" else 0
-	for s in _spots:
-		n += 1 if s.name != "" else 0
-	for t in _shot_left:
-		n += 1 if t > 0.0 else 0
-	return n
-
-
 ## The loops now playing, loudest first: "bed_crowd -12 dB".
 func loops() -> Array:
 	var o := []
@@ -826,6 +976,7 @@ func reset() -> void:
 		b.want = 0.0
 		b.on = false
 		b.p.stop()
+	_loops.clear()
 	for i in N_SHOTS:
 		_shots[i].stop()
 		_shot_left[i] = 0.0

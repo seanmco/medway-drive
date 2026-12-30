@@ -349,14 +349,14 @@ func _shelters() -> void:
 	_check(not _seen_from_road(Vector2(-1827.4, -129.0)), "the old shelter's back, behind the railway wall, is told from one in view")
 
 
-## Every sign of part C, from straight in front and from 35 degrees either side: nothing of its own building before it.
+## Every sign of the pubs and the row by College Gate, from straight in front and from 35 degrees either side: nothing of its own building before it.
 func _signs() -> void:
 	var hid := []
-	for id: String in ["pubs", "row"]:
-		var set: Dictionary = LmRochC.DATA[id]
-		var org := Vector3(set.origin[0], 0, set.origin[1])
+	for id: String in ["sx_pubs", "sx_row"]:
+		var set: Dictionary = LmSvRochWest2.DATA[id]
+		var org := Vector3((set.origin as Vector2).x, 0, (set.origin as Vector2).y)
 		var faces := PackedVector3Array()
-		var model := (load("res://assets/models/rc_%s.glb" % id) as PackedScene).instantiate()
+		var model := (load("res://assets/models/%s.glb" % id) as PackedScene).instantiate()
 		for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 			faces.append_array(mi.mesh.get_faces())
 		model.free()

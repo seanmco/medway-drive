@@ -27,6 +27,28 @@ const ACROSS := 6.0        # metres a road square to the car's heading counts as
 const FOLLOW_AHEAD := 60.0 # how far along the route the car can have got since the last look
 const REJOIN := 12.0       # within this of a later part of the route, driving along it, the car has taken a short cut
 
+## Pieces of data/nav.json that the rebuilt streets have closed to cars. They stay out of the graph, the snapping and the
+## map's roads. Each is named by a point of its own line (decimetres, as in the file; no junction with a road that stays open),
+## not by its number, so they stay closed when tools/build-tiles.ps1 writes nav.json again. tools/satnav_walls_test.gd looks
+## after them and searches for more.
+const CLOSED := {
+	Vector2i(-13981, 5709): "St Margaret's Banks, Rochester: a raised walk behind a wall and railings",
+	Vector2i(-14436, 5318): "its west end, up from the High Street",
+	Vector2i(-14461, 5486): "the lane behind it, which has no other way out",
+	Vector2i(-14058, 5220): "yard north of the High Street, shut by a wall at its mouth",
+	Vector2i(-14168, 5410): "the 7 m from the High Street to that wall",
+	Vector2i(-11418, 7178): "St Margaret's Banks, the east half: a railed walk from the High Street on",
+	Vector2i(-11878, 7058): "St Margaret's Banks, the east half, on to its west end with the bollards",
+	Vector2i(-11610, 7176): "the lane behind it, which has no other way out",
+	Vector2i(-13803, 5378): "Lyon Court, the yard behind the houses: joined to no other road",
+	Vector2i(-13792, 5366): "Lyon Court",
+	Vector2i(-13748, 5331): "Lyon Court",
+	Vector2i(-13682, 5403): "Lyon Court",
+	Vector2i(-13922, 5271): "Lyon Court (its blind end)",
+	Vector2i(-16343, 3612): "Eastgate Court, Rochester: the arch from the High Street is too narrow for cars; the way in is Eastgate Terrace",
+	Vector2i(9758, 4993): "passage through the houses at 497 Canterbury Street, built up",
+}
+
 
 func load_all() -> void:
 	var f := FileAccess.open("res://data/nav.json", FileAccess.READ)
@@ -57,30 +79,20 @@ func load_all() -> void:
 		var o := i * 8
 		e_a[i] = ed[o]; e_b[i] = ed[o + 1]; e_dir[i] = ed[o + 2]; e_cls[i] = ed[o + 3]
 		e_name[i] = ed[o + 4]; e_p0[i] = ed[o + 5]; e_pn[i] = ed[o + 6]; e_len[i] = maxf(float(ed[o + 7]) * 0.1, 0.5)
-		adj[e_a[i]].append(i)
-		adj[e_b[i]].append(i)
-		var L: PackedVector2Array = lines[e_cls[i]]
-		for k in range(e_p0[i], e_p0[i] + e_pn[i] - 1):
-			var a := pts[k]
-			var b := pts[k+1]
-			var lo := Vector2i((a.min(b)/100.0).floor())
-			var hi := Vector2i((a.max(b)/100.0).floor())
-			for x in range(lo.x, hi.x+1):
-				for y in range(lo.y, hi.y+1):
-					var cell := Vector2i(x,y)
-					if not segments.has(cell):
-						segments[cell] = PackedInt32Array()
-					segments[cell].append(i)
-					segments[cell].append(k)
-			L.append(pts[k]); L.append(pts[k + 1])
-		lines[e_cls[i]] = L
+		var shut := false
+		for k in range(e_p0[i], e_p0[i] + e_pn[i]):
+			shut = shut or CLOSED.has(Vector2i(pp[k * 2], pp[k * 2 + 1]))
+		if not shut:
+			_open(i)
 		var nm := names[e_name[i]]
 		var centre := pts[e_p0[i] + e_pn[i]/2]
 		var key := nm + str(Vector2i((centre/1800.0).floor()))
-		if nm != "" and not indexed.has(key):
+		if nm != "" and not indexed.has(key):      # a closed street can still be looked up: the way there ends at the nearest road
 			indexed[key] = true
 			streets.append([nm, "road", centre, 0.0])
 	for i in nodes.size():
+		if adj[i].is_empty():      # only closed pieces met here
+			continue
 		var c := Vector2i(floori(nodes[i].x / 200.0), floori(nodes[i].y / 200.0))
 		if not _grid.has(c):
 			_grid[c] = PackedInt32Array()
@@ -89,12 +101,33 @@ func load_all() -> void:
 	if pf:
 		for p in JSON.parse_string(pf.get_as_text()):
 			places.append([p[0], p[1], Vector2(p[2], p[3]) * 0.1, float(p[4]) * 0.1])
-	for place in [["Rochester Corn Exchange","landmark",Vector2(-1844,-23)],["KFC Gillingham","food",Vector2(1014.3,583.3)],["Robson","landmark",Vector2(1014.3,583.3)],
+	for place in [["Rochester Corn Exchange","landmark",Vector2(-1844,-23)],["Robson","landmark",Vector2(1009.6,578.2)],
 			["The Victorian Ropery","landmark",Vector2(-328,-155)],["Covered Slipways","landmark",Vector2(-171,-748)],
 			["Mountbatten House","landmark",Vector2(-369,667)],["Fort Amherst","landmark",Vector2(-287,295)],
 			["Gun Wharf – Medway Council","landmark",Vector2(-407,108)]]:
 		places.append([place[0],place[1],place[2],0.0])
 	ready = true
+
+
+## Link i goes into the graph, the 100 m squares and the map's lines.
+func _open(i: int) -> void:
+	adj[e_a[i]].append(i)
+	adj[e_b[i]].append(i)
+	var L: PackedVector2Array = lines[e_cls[i]]
+	for k in range(e_p0[i], e_p0[i] + e_pn[i] - 1):
+		var a := pts[k]
+		var b := pts[k + 1]
+		var lo := Vector2i((a.min(b) / 100.0).floor())
+		var hi := Vector2i((a.max(b) / 100.0).floor())
+		for x in range(lo.x, hi.x + 1):
+			for y in range(lo.y, hi.y + 1):
+				var cell := Vector2i(x, y)
+				if not segments.has(cell):
+					segments[cell] = PackedInt32Array()
+				segments[cell].append(i)
+				segments[cell].append(k)
+		L.append(a); L.append(b)
+	lines[e_cls[i]] = L
 
 
 func nearest_node(p: Vector2) -> int:

@@ -98,6 +98,12 @@ var carry := 0
 var crouch := false        # set by player.gd while crouched (stealth): the walk blends into a low crouch
 var passenger_pose := false   # set by car_entry.gd: seated (sit_drive) with the hands in the lap, not on a wheel
 var hold_l := false           # set by player.gd while a torch is in the left hand: that arm points forward
+## Planted feet (2.2, the player only: player.gd sets both). A foot on the ground stays where it was put, at the height
+## and slope of the ground under it (ground_probe: position -> Vector4 of the normal and the height), until the clip
+## lifts it or the leg can reach no further; standing still, a foot left behind is brought up with a small step.
+var foot_lock := false
+var ground_probe := Callable()
+var want_speed := -1.0       # the speed being made for (player.gd), so that a run starts and ends without a walk in it
 var _crouch_w := 0.0
 var height := 1.78
 var build := 1.0
@@ -355,7 +361,10 @@ func _loco() -> String:
 		return "jump" if vy > 0.5 else "fall"
 	if speed < 0.15:
 		return "idle"
-	return "walk" if speed < RUN_FROM else "run"
+	if foot_lock and want_speed == 0.0 and state in ["walk", "run"]:
+		return state                   # stopping: the stride slows down with the body, no other clip between
+	var v := maxf(speed, want_speed) if foot_lock else speed
+	return "walk" if v < RUN_FROM else "run"
 
 
 # ---------- building ----------
@@ -1426,9 +1435,28 @@ func bone(bname: String) -> int:
 	return _bi.get(bname, -1)
 
 
+## Metres a second at which a planted foot goes back in each clip (1.78 m tall, build 1), measured from the clips.
+const PACE := {"walk": 1.35, "run": 3.6, "carry_heavy": 1.10, "push_pushchair": 1.23}
+## Where in the stride a clip begins when starting from a stand: one foot under the body, the other coming through.
+const START_AT := {"walk": 0.2, "run": 0.11, "carry_heavy": 0.2}
+## Part of the stride each foot is on the ground for.
+const STANCE := {"walk": 0.44, "run": 0.24}
+
+
+## The place in clip `to`'s stride that matches place f (0..1) in clip `from`'s: planted stays planted.
+static func _same_step(from: String, to: String, f: float) -> float:
+	if from == to or not STANCE.has(from) or not STANCE.has(to):
+		return f
+	var a: float = STANCE[from]
+	var b: float = STANCE[to]
+	var half := 0.5 if f >= 0.5 else 0.0
+	var h := f - half
+	return half + (h * b / a if h < a else b + (h - a) * (0.5 - b) / (0.5 - a))
+
+
 func _pick_clip() -> Array:
 	var s := state
-	var k := maxf(_k, 0.3)
+	var k := maxf(_k * build, 0.3)     # the model is scaled by both, so the stride is as well (2.2: it was the height alone)
 	var clip := "idle"
 	var sc := 1.0
 	if action == "" and s in LOCO:
@@ -1436,16 +1464,16 @@ func _pick_clip() -> Array:
 			"walk", "run":
 				if carry == 2:
 					clip = "carry_heavy"
-					sc = speed / (1.10 * k)
+					sc = speed / (PACE.carry_heavy * k)
 				elif _push:
 					clip = "push_pushchair"
-					sc = speed / (1.23 * k)
+					sc = speed / (PACE.push_pushchair * k)
 				elif s == "run":
 					clip = "run"
-					sc = speed / (3.6 * k)
+					sc = speed / (PACE.run * k * lerpf(1.0, SPRINT_STRIDE, _sprint_w))
 				else:
 					clip = "walk"
-					sc = speed / (1.35 * k)
+					sc = speed / (PACE.walk * k * (lerpf(1.0, CROUCH_STRIDE, _crouch_w) if foot_lock else 1.0))
 			"jump", "fall":
 				clip = "jump"
 			_:
@@ -1487,6 +1515,8 @@ func _animate(delta: float) -> void:
 		_anim_acc = 0.0
 		return
 	_crouch_w = move_toward(_crouch_w, 1.0 if (crouch and action == "" and state in LOCO and grounded) else 0.0, delta * 5.0)
+	_sprint_w = move_toward(_sprint_w, smoothstep(4.6, 6.4, speed) if foot_lock and state == "run" and carry != 2 else 0.0, delta * 5.0)
+	_foot_dt += delta
 	var pc := _pick_clip()
 	var clip: String = pc[0]
 	var sc: float = pc[1]
@@ -1499,12 +1529,16 @@ func _animate(delta: float) -> void:
 			# a one-shot started part way (car_entry.gd sets action_t when backing out of a cancelled get-in)
 			var na := _ap.get_animation(clip)
 			var at := action_t * na.length if na != null and action != "" and not (clip in LOOPS) else 0.0
+			if START_AT.has(clip) or clip == "push_pushchair":
+				# the stride goes on from where it was, or begins with a foot under the body (2.2: it began again)
+				var f: float = _same_step(_clip, clip, _clip_frac) if _clip in PACE else float(START_AT.get(clip, 0.0))
+				at = f * na.length
 			_ap.seek(at, false)
 		if clip == "jump":
 			_ap.seek(0.18 if state == "jump" else 0.42, false)
 		_clip = clip
 		_played_serial = _serial
-		_clip_frac = 0.0
+		_clip_frac = fposmod(_ap.current_animation_position / maxf(_ap.current_animation_length, 0.01), 1.0) if clip in PACE else 0.0
 	var a := _ap.get_animation(clip)
 	var ln := a.length if a else 1.0
 	var pos := _ap.current_animation_position
@@ -1515,7 +1549,7 @@ func _animate(delta: float) -> void:
 		sc = 0.0                       # one-shots hold their last frame
 	_ap.speed_scale = maxf(sc, 0.0)
 	_mod.active = _ext or _crouch_w > 0.001 or (carry == 2 and clip != "carry_heavy") or _prop != null \
-		or (passenger_pose and clip == "sit") or _holding_l()
+		or (passenger_pose and clip == "sit") or _holding_l() or _feet_on()
 	_anim_acc += delta
 	if _anim_div > 1 and (Engine.get_process_frames() + get_instance_id()) % _anim_div != 0:
 		return
@@ -1538,7 +1572,17 @@ func _modify(sk: Skeleton3D) -> void:
 	if _ext:
 		_channels(sk, _c, false)
 		return
-	if _crouch_w > 0.001:
+	var feet := _feet_on()
+	if feet:
+		_read_feet(sk)
+	if _crouch_w > 0.001 and feet:
+		# (the legs fold by themselves, _plant_feet(): the feet keep the clip's own steps)
+		_t.fill(0.0)
+		_t[RY] = -lerpf(0.35, 0.27, clampf(speed, 0.0, 1.0)) * _k * _crouch_w
+		_t[SPINE] = -0.4 * _crouch_w
+		_t[HEAD] = 0.3 * _crouch_w
+		_channels(sk, _t, true)
+	elif _crouch_w > 0.001:
 		var w := _crouch_w
 		_t.fill(0.0)
 		_t[RY] = -0.35 * _k * w
@@ -1571,6 +1615,207 @@ func _modify(sk: Skeleton3D) -> void:
 		# torch held out in front at chest height (the beam itself is aimed by player.gd)
 		_rot(sk, "LeftUpperArm", Vector3(0.85, 0.0, -(0.05 - APOSE)), false)
 		_rot(sk, "LeftLowerArm", Vector3(0.55, 0.0, 0.0), false)
+	if feet:
+		_plant_feet(sk)
+
+
+# ---------- planted feet (2.2) ----------
+
+const SPRINT_STRIDE := 1.25   # the run clip's stride is this much longer at a full sprint (and its steps slower to match)
+const CROUCH_STRIDE := 0.7    # crouched, steps are shorter (and quicker), so that the back knee keeps off the ground
+const SPRINT_BACK := 0.05     # ... and lies this much further back (m): the foot still comes down near the body
+const LIFT := 0.012           # m: a foot no higher than this above its place on the flat is on the ground
+const STEP_FROM := 0.09       # m: standing, a foot further than this from its place steps to it
+const STEP_T := 0.2           # s for that step
+const STEP_UP := 0.05         # m it is lifted
+
+var _sprint_w := 0.0
+var _foot_dt := 0.0
+var _fc_ankle: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]      # this frame's feet as the clip has them (skeleton space)
+var _fc_ball: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _fc_basis: Array[Basis] = [Basis(), Basis()]
+var _f_on: Array[bool] = [false, false]                           # planted
+var _f_at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]          # planted: where the ball of the foot stands (world, on the ground)
+var _f_n: Array[Vector3] = [Vector3.UP, Vector3.UP]               # the slope under it
+var _f_yaw: Array[float] = [0.0, 0.0]                             # the way it was put down (world)
+var _f_off: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]         # not planted: still this far from the clip's place (level, world)
+var _f_turn: Array[float] = [0.0, 0.0]
+var _f_step: Array[float] = [-1.0, -1.0]                          # 0..1 through a small step, -1: none
+var _f_lift: Array[float] = [0.0, 0.0]     # how high the clip had it last time
+var _f_gy: Array[float] = [NAN, NAN]                              # ground height under it, eased while it is in the air
+var _drop := 0.0
+
+
+func _feet_on() -> bool:
+	return foot_lock and not _ext and action == "" and state in LOCO and not _push and _model != null \
+		and _model.global_basis.determinant() > 0.0
+
+
+## The clip's own feet, before anything is laid over it; at a sprint with a longer stride.
+func _read_feet(sk: Skeleton3D) -> void:
+	for i in 2:
+		var side := "Left" if i == 0 else "Right"
+		var ft := sk.get_bone_global_pose(_bi[side + "Foot"])
+		var toe := sk.get_bone_global_pose(_bi[side + "Toes"]).origin
+		var dz := (ft.origin.z * (SPRINT_STRIDE - 1.0) - SPRINT_BACK) * _sprint_w + ft.origin.z * (CROUCH_STRIDE - 1.0) * _crouch_w
+		_fc_ankle[i] = ft.origin + Vector3(0.0, 0.0, dz)
+		_fc_ball[i] = toe + Vector3(0.0, 0.0, dz)
+		_fc_basis[i] = ft.basis.orthonormalized()
+
+
+func _plant_feet(sk: Skeleton3D) -> void:
+	var dt := _foot_dt
+	_foot_dt = 0.0
+	var xf := sk.global_transform
+	var inv := xf.affine_inverse()
+	var base := global_position
+	var yaw := global_rotation.y
+	var air := not grounded
+	var still := speed < 0.15
+	var braking := want_speed == 0.0
+	var rest_a: float = _skel.get_bone_global_rest(_bi["LeftFoot"]).origin.y
+	var rest_b: float = _skel.get_bone_global_rest(_bi["LeftToes"]).origin.y
+	if _sprint_w > 0.0:
+		_t.fill(0.0)
+		_t[RY] = -0.02 * _k * _sprint_w
+		_t[SPINE] = -0.1 * _sprint_w
+		_t[HEAD] = 0.08 * _sprint_w
+		_channels(sk, _t, true)
+	var ankle: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	var foot: Array[Basis] = [Basis(), Basis()]
+	for i in 2:
+		var lift := minf(_fc_ankle[i].y - rest_a, _fc_ball[i].y - rest_b)
+		# (a foot on its way down is taken a little earlier: stopping, it would come in with the speed of the body)
+		var down := lift < (LIFT if _f_on[i] or lift >= _f_lift[i] else 0.02) and not air
+		_f_lift[i] = lift
+		var clip_at: Vector3 = xf * Vector3(_fc_ball[i].x, 0.0, _fc_ball[i].z)
+		var up := 0.0
+		if _f_on[i]:
+			var d := _f_at[i] - clip_at
+			d.y = 0.0
+			var far := d.length()
+			var turned := absf(wrapf(_f_yaw[i] - yaw, -PI, PI))
+			if far > 1.0 or air:
+				_f_on[i] = false           # moved somewhere else, or jumping
+				_f_off[i] = Vector3.ZERO if far > 1.0 else d
+				_f_turn[i] = 0.0 if far > 1.0 else wrapf(_f_yaw[i] - yaw, -PI, PI)
+			elif braking and not _f_on[1 - i] and far < 0.45:
+				pass                       # stopping: the last foot down stays down till the other one is
+			elif not down or (_f_step[1 - i] < 0.0 and ((still and (far > STEP_FROM or turned > 0.5)) or far > 0.3 or turned > 0.9)):
+				_f_on[i] = false
+				_f_off[i] = d
+				_f_turn[i] = wrapf(_f_yaw[i] - yaw, -PI, PI)
+				_f_step[i] = 0.0 if down else -1.0
+		if not _f_on[i]:
+			if _f_step[i] >= 0.0:
+				var u0 := smoothstep(0.2, 0.85, _f_step[i])        # (up first, then across)
+				_f_step[i] = minf(_f_step[i] + dt / (STEP_T if still else STEP_T * 0.6), 1.0)
+				var u1 := smoothstep(0.2, 0.85, _f_step[i])
+				var left := (1.0 - u1) / maxf(1.0 - u0, 0.001)
+				# (from the spot it stood on, which stays behind while the body moves on)
+				_f_off[i] = Vector3(_f_at[i].x - clip_at.x, 0.0, _f_at[i].z - clip_at.z).limit_length(1.0)
+				if u0 < 1.0:
+					_f_off[i] *= 1.0 - u1
+					if u1 >= 1.0:
+						_f_at[i] = clip_at         # straight down from here
+				_f_turn[i] *= left
+				up = STEP_UP * sqrt(maxf(sin(PI * _f_step[i]), 0.0))
+				if _f_step[i] >= 1.0 and not down:
+					_f_step[i] = -1.0          # the clip has it in the air by now: on with that
+			else:
+				_f_off[i] *= exp(-12.0 * dt)
+				_f_turn[i] *= exp(-12.0 * dt)
+			if air:
+				_f_step[i] = -1.0
+			var at := clip_at + _f_off[i]
+			var g := _probe(Vector3(at.x, base.y, at.z)) if not air else Vector4(0.0, 1.0, 0.0, base.y)
+			if is_nan(_f_gy[i]) or absf(_f_gy[i] - g.w) > 0.8:
+				_f_gy[i] = g.w
+			if down and (_f_step[i] < 0.0 or _f_step[i] >= 1.0):
+				_f_on[i] = true
+				_f_step[i] = -1.0
+				_f_at[i] = Vector3(at.x, g.w, at.z)
+				_f_n[i] = Vector3(g.x, g.y, g.z)
+				_f_yaw[i] = yaw + _f_turn[i]
+				_f_gy[i] = g.w
+			else:
+				_f_gy[i] = move_toward(_f_gy[i], g.w, (9.0 if g.w > _f_gy[i] else 2.5) * dt)      # (never through a kerb)
+				_f_n[i] = _f_n[i].lerp(Vector3(g.x, g.y, g.z), 1.0 - exp(-12.0 * dt)).normalized()
+				clip_at = Vector3(at.x, _f_gy[i], at.z)
+		var turn := _f_turn[i]
+		if _f_on[i]:
+			clip_at = _f_at[i]
+			turn = clampf(wrapf(_f_yaw[i] - yaw, -PI, PI), -0.9, 0.9)
+		var tilt := Basis()
+		var n: Vector3 = (_model.global_basis.orthonormalized().inverse() * _f_n[i]).normalized()
+		var lean := Vector3.UP.angle_to(n)
+		if lean > 0.01:
+			tilt = Basis(Vector3.UP.cross(n).normalized(), minf(lean, 0.45))
+		var rot := tilt * Basis(Vector3.UP, turn)
+		var ball: Vector3 = inv * clip_at + Vector3(0.0, _fc_ball[i].y + up, 0.0)
+		ankle[i] = ball + rot * (_fc_ankle[i] - _fc_ball[i])
+		foot[i] = rot * _fc_basis[i]
+	# the hips come down as far as a standing leg needs
+	var need := 0.0
+	var hip := sk.get_bone_global_pose(0)
+	var legs: Array[float] = [0.0, 0.0]
+	for i in 2:
+		var side := "Left" if i == 0 else "Right"
+		var a := sk.get_bone_global_pose(_bi[side + "UpperLeg"]).origin
+		var b := sk.get_bone_global_pose(_bi[side + "LowerLeg"]).origin
+		var c := sk.get_bone_global_pose(_bi[side + "Foot"]).origin
+		legs[i] = (a.distance_to(b) + b.distance_to(c)) * 0.998
+		if _f_on[i]:
+			var h2 := Vector2(ankle[i].x - a.x, ankle[i].z - a.z).length_squared()
+			need = maxf(need, a.y - ankle[i].y - sqrt(maxf(legs[i] * legs[i] - h2, 0.04)))
+	need = clampf(need, 0.0, 0.3)
+	_drop = maxf(need, lerpf(_drop, need, 1.0 - exp(-10.0 * dt)))
+	if _drop > 0.0005:
+		sk.set_bone_pose_position(0, sk.get_bone_pose_position(0) + Vector3(0.0, -_drop, 0.0))
+	for i in 2:
+		_leg(sk, "Left" if i == 0 else "Right", ankle[i], foot[i], legs[i])
+
+
+func _probe(at: Vector3) -> Vector4:
+	if ground_probe.is_valid():
+		var g: Vector4 = ground_probe.call(at)
+		if not is_nan(g.w):
+			return g
+	return Vector4(0.0, 1.0, 0.0, at.y)
+
+
+## Bend one leg so that the ankle is at `to` with the foot turned to `fb` (skeleton space), the knee forward.
+func _leg(sk: Skeleton3D, side: String, to: Vector3, fb: Basis, reach: float) -> void:
+	var iu: int = _bi[side + "UpperLeg"]
+	var il: int = _bi[side + "LowerLeg"]
+	var it: int = _bi[side + "Foot"]
+	var gu := sk.get_bone_global_pose(iu)
+	var gl := sk.get_bone_global_pose(il)
+	var a := gu.origin
+	var b := gl.origin
+	var c := sk.get_bone_global_pose(it).origin
+	var la := a.distance_to(b)
+	var lb := b.distance_to(c)
+	var v := to - a
+	var d := clampf(v.length(), 0.1, reach)
+	var dir := v.normalized()
+	to = a + dir * d
+	var x := (la * la - lb * lb + d * d) / (2.0 * d)
+	var h := sqrt(maxf(la * la - x * x, 0.0))
+	# the knee goes the way the clip bends it, and always forward of the leg
+	var pole := (b - a) - dir * (b - a).dot(dir)
+	pole = pole * 2.0 + Vector3(0.0, 0.0, 0.2) + fb * (_rest_g[it].inverse() * Vector3(0.0, 0.0, 0.05))
+	pole = (pole - dir * pole.dot(dir)).normalized()
+	var k := a + dir * x + pole * h
+	var nu := Basis(Quaternion((b - a).normalized(), (k - a).normalized())) * gu.basis.orthonormalized()
+	sk.set_bone_pose_rotation(iu, (sk.get_bone_global_pose(0).basis.orthonormalized().inverse() * nu).get_rotation_quaternion())
+	gl = sk.get_bone_global_pose(il)
+	# the knee is a hinge: the calf follows the thigh as at rest and is only bent. (The run clip rolls it half round about its own
+	# length in mid stride, which wrung the knee thin when the leg was nearly straight.)
+	var cb := nu * (sk.get_bone_global_rest(iu).basis.orthonormalized().inverse() * sk.get_bone_global_rest(il).basis.orthonormalized())
+	var nl := Basis(Quaternion((cb * sk.get_bone_rest(it).origin).normalized(), (to - gl.origin).normalized())) * cb
+	sk.set_bone_pose_rotation(il, (nu.inverse() * nl).get_rotation_quaternion())
+	sk.set_bone_pose_rotation(it, (nl.inverse() * fb).get_rotation_quaternion())
 
 
 func _holding_l() -> bool:

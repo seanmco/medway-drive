@@ -264,7 +264,7 @@ func _skinned_checks() -> void:
 	for i in 240:
 		mum.set_motion(1.2, true, 0.0)
 		await physics_frame
-	var push_sc: float = 1.2 / (1.23 * float(mum._k))
+	var push_sc: float = 1.2 / (1.23 * float(mum._k) * float(mum.build))      # (2.2: the stride is as wide as the body)
 	check("pushchair_push_clip", mum._clip == "push_pushchair" and absf(mum._ap.speed_scale - push_sc) < 0.01
 		and mum.find_child("Prop", true, false) != null, "%s x%.2f" % [mum._clip, mum._ap.speed_scale])
 	check("footsteps_from_clip", steps[0] >= 3, "%d footsteps in 2 s" % steps[0])

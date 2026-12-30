@@ -17,7 +17,7 @@ const LIMITS := [0, 30, 60, 90, 120, 144]
 const DAYS := [12.0, 24.0, 48.0, 96.0, 0.0]
 ## Sound bus -> what the row is called and what it says about it. Which of them there are is up to settings.gd (BUSES).
 const SOUNDS := {"Master": ["All sound", "Everything together."], "Music": ["Music and radio", "The car radio and the music."], "SFX": ["Effects", "Engines, tyres, doors, steps and shots."],
-	"Voices": ["Voices", "People talking and phone calls."], "Ambience": ["Town", "Traffic hum, gulls, wind and crowds."], "Places": ["Places", "What you hear only in certain places, such as the river, a wood or a station."]}
+	"Voices": ["Voices", "People talking and phone calls."], "Ambience": ["Town", "Traffic hum and wind."], "Places": ["Places", "Birds, animals, crowds, pubs, bells and trains: what belongs to where you are."]}
 
 
 static func _of(section: String, key: String, def: Variant) -> Variant:

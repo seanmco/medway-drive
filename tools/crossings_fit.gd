@@ -260,7 +260,10 @@ func check(part: String) -> void:
 		var data: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/tiles/t_%s.json" % k))
 		var res := TileBuilder.build(data, k)
 		load("res://scripts/speed_humps.gd").apply(res, data, k)
+		var banks = load("res://scripts/lm_sv_banks.gd")      # (as in main.gd's _job())
+		banks.walk_feats(k, data)
 		var g = WG.new().build(res, load("res://scripts/lm_roch_a.gd").walk_feats(data, k), k)
+		banks.unlink(g, k)
 		for i in by[k]:
 			var q := Vector2(list[i].p[0], list[i].p[1])
 			var c = null
