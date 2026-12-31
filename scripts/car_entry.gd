@@ -158,7 +158,7 @@ func setup(g: Node) -> void:
 	_probe.radius = 0.28
 	_probe.height = 1.5
 	_query.shape = _probe
-	_query.collision_mask = Layers.WORLD | Layers.TERRAIN | Layers.CARS | Layers.PEOPLE
+	_query.collision_mask = Layers.WORLD | Layers.TERRAIN | Layers.CARS | Layers.PEOPLE | Layers.TRUNKS
 	_ray.collision_mask = Layers.SOLID
 	_demo = OS.get_environment("MD_CAR_ENTRY_DEMO")
 

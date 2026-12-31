@@ -44,7 +44,7 @@ func _run() -> void:
 		if n.get_script() == load("res://scripts/mission_ui.gd"):
 			ui = n
 	check("story_hud_fills_window", ui != null and ui.size.x > 0.0 and ui.size.is_equal_approx(g.get_viewport().get_visible_rect().size), str(ui.size) if ui != null else "none")
-	check("version", str(ProjectSettings.get_setting("application/config/version")) == "2.5.0")
+	check("version", str(ProjectSettings.get_setting("application/config/version")) == "2.6.0")
 	# the picker: every listed car but the patrol car and the 1.x hatch
 	var names := {}
 	for k in g.menus.Cars.styles():

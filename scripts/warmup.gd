@@ -282,6 +282,7 @@ func _car_step() -> bool:
 
 
 func _boat_step() -> bool:
+	for n: Node in PlantKit.samples(): _holder.add_child(n)      # trees and hedges: none may stand near the start
 	for style in BoatModel.STYLES:
 		var b: Dictionary = BoatModel.build(style)
 		if b.get("root") is Node3D:

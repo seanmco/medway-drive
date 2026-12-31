@@ -47,6 +47,13 @@ const CLOSED := {
 	Vector2i(-13922, 5271): "Lyon Court (its blind end)",
 	Vector2i(-16343, 3612): "Eastgate Court, Rochester: the arch from the High Street is too narrow for cars; the way in is Eastgate Terrace",
 	Vector2i(9758, 4993): "passage through the houses at 497 Canterbury Street, built up",
+	Vector2i(-33590, 4571): "Cuxton Road, the fuel station: a way past its shop, too narrow for a car",
+	Vector2i(-3234, 1012): "Dock Road, the fuel station: a way through its shop, and the stub that led to it",
+	Vector2i(-41715, -9429): "Watling Street, Strood, the fuel station: a way against a post of the canopy",
+	Vector2i(-10563, -12323): "Anthonys Way, the fuel station: a way through a pump",
+	Vector2i(130029, 51518): "Sittingbourne, the fuel station in the west: a way through the pumps",
+	Vector2i(-10511, -12312): "Anthonys Way, the fuel station: a way through the car wash",
+	Vector2i(15172, 14607): "Nelson Road, the fuel station: a way against its shop",
 }
 
 
@@ -64,6 +71,7 @@ func load_all() -> void:
 	for i in pts.size():
 		pts[i] = Vector2(pp[i * 2], pp[i * 2 + 1]) * 0.1
 	names = PackedStringArray(d.names)
+	for i in names.size(): names[i] = FuelStations.plain(names[i])
 	var ed: Array = d.edges
 	var ne := ed.size() / 8
 	for arr in [e_a, e_b, e_dir, e_cls, e_name, e_p0, e_pn]:
@@ -106,6 +114,7 @@ func load_all() -> void:
 			["Mountbatten House","landmark",Vector2(-369,667)],["Fort Amherst","landmark",Vector2(-287,295)],
 			["Gun Wharf – Medway Council","landmark",Vector2(-407,108)]]:
 		places.append([place[0],place[1],place[2],0.0])
+	places = FuelStations.on_map(places)
 	ready = true
 
 

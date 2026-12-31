@@ -106,7 +106,8 @@ func _road(e: int, line: PackedVector2Array, way: PackedVector2Array, out: Array
 		var mid := _cell(line[i], way[i], 0, h)
 		if i % 3 == 0 and not is_nan(mid[0]):
 			var r: Dictionary = g.nearest_road(line[i], 1, false, mid[0])
-			if r.is_empty() or r.d > OFF or absf(r.h - mid[0]) > OVER:
+			# a forecourt is a floor to drive on; what stands on it, and a step in it, count below as everywhere
+			if not FuelStations.on_forecourt(line[i]) and (r.is_empty() or r.d > OFF or absf(r.h - mid[0]) > OVER):
 				if gone < GONE and gone + PACE * 3.0 >= GONE:
 					out.append([e, Vector3(line[i].x, mid[0], line[i].y), "no road: %s" % ("none near" if r.is_empty() else "%s %.1f m off, %.2f m lower" % [r.road[2], r.d, mid[0] - r.h])])
 				gone += PACE * 3.0

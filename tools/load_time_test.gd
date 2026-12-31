@@ -14,7 +14,9 @@ func check(n: String, ok: bool, d := "") -> void:
 func build(k: String) -> Array:
 	var ij := k.split("_")
 	var at := Vector2i(int(ij[0]), int(ij[1]))
-	var r := TileBuilder.build(JSON.parse_string(FileAccess.get_file_as_string("res://data/tiles/t_%s.json" % k)), k)
+	var feats = JSON.parse_string(FileAccess.get_file_as_string("res://data/tiles/t_%s.json" % k))
+	FuelStations.before(feats, k)      # as the game does (main.gd _job)
+	var r := TileBuilder.build(feats, k)
 	Terrain._mutex.lock()
 	var d = Terrain._drawn.get(at)
 	Terrain._mutex.unlock()

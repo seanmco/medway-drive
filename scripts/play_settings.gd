@@ -54,8 +54,8 @@ static var trees := 1               # index into TREES
 const HOLD := [0.45, 1.0, 1.7]
 const STEADY := [0.35, 1.0, 2.2]
 const LOCK := [1.25, 1.0, 0.85]
-## m up to which a tree has all its leaves, and up to which it is drawn at all. The middle one is 2.2.0's.
-const TREES := [[220.0, 1000.0], [420.0, 1700.0], [700.0, 2600.0]]
+## Times the distances up to which the plant kit draws a tree's near and middle model and its flat picture (PlantKit.RINGS).
+const TREES := [0.6, 1.0, 1.5]
 const TEXT_K := [1.0, 1.2, 1.45, 1.8]
 const MENU_TEXT_K := [1.0, 1.1, 1.18, 1.25]
 const AA := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X]
@@ -71,7 +71,6 @@ var _trauma := 0.0                  # 0..1: how hard the last knock was, dying a
 var _was_v := Vector3.ZERO
 var _was_at := Vector3.INF
 var _pad_used := false              # the last input was a gamepad's: only then does it shake
-var _trees_t := 0.0
 var _buzz_t := 0.0
 
 
@@ -198,6 +197,7 @@ static func _pick(k: String) -> int:
 
 ## Called whenever a preset has been set (main.gd _apply_quality) and when a graphics row changes.
 static func after_quality(g: Node) -> void:
+	set_trees(g)
 	var vp: Viewport = g.get_viewport()
 	if _pick("shadows") > 0: g.sun.directional_shadow_max_distance = [0.0, 110.0, 200.0, 300.0, 450.0][clampi(_pick("shadows"), 0, 4)]
 	if _pick("view") > 0:
@@ -220,27 +220,9 @@ static func after_quality(g: Node) -> void:
 	g.env.adjustment_brightness = clampf(float(Settings.read("graphics", "brightness", 1.0)), 0.5, 2.0)
 
 
-## [mesh, from, to] for the full trees and the simple crowns, as main.gd builds a tile.
-static func tree_rings(g: Node) -> Array:
-	var r: Array = TREES[trees]
-	return [[g.tree_mesh, 0.0, r[0]], [g.tree_far_mesh, r[0], r[1]]]
-
-
-## The same for the trees that stand already. Returns how many blocks of trees there are.
-static func set_trees(g: Node) -> int:
-	var n := 0
-	for t in g.tiles.values():
-		var node = t.get("node")
-		if node == null or not is_instance_valid(node): continue
-		for c in node.get_children():
-			var mm := c as MultiMeshInstance3D
-			if mm == null or mm.multimesh == null: continue
-			for r in tree_rings(g):
-				if mm.multimesh.mesh == r[0]:
-					mm.visibility_range_begin = r[1]
-					mm.visibility_range_end = r[2]
-					n += 1
-	return n
+## Trees and hedges by the preset and the player's choice. Those that stand and those still being built follow by themselves.
+static func set_trees(g: Node) -> void:
+	PlantKit.style(g.quality, TREES[trees])
 
 
 # ---------- the node: knocks, vibration, colours, text size ----------
@@ -280,16 +262,7 @@ func refresh(k: String) -> void:
 		if game.missions and game.missions.ui: game.missions.ui.refresh_sub()
 	if k == "trees":
 		set_trees(game)
-		_trees_t = 20.0             # tiles that are being built now have read the old figures
-		set_process(true)
 	if k == "": after_quality(game)
-
-
-func _process(dt: float) -> void:
-	var was := ceili(_trees_t)
-	_trees_t -= dt
-	if ceili(_trees_t) != was: set_trees(game)
-	if _trees_t <= 0.0: set_process(false)
 
 
 func _input(e: InputEvent) -> void:

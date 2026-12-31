@@ -103,6 +103,7 @@ static func source(k: String) -> String:
 			var q := "%d_%d" % [int(ij[0]) + di, int(ij[1]) + dj]
 			for p: String in ["res://data/tiles/t_%s.json", "res://data/terrain/h_%s.bin", "res://data/terrain/l_%s.bin"]:
 				s += FileAccess.get_md5(p % q) if FileAccess.file_exists(p % q) else "-"
+	if not FuelStations.here(k).is_empty(): s += FileAccess.get_md5("res://data/fuel_stations.json")
 	return s.md5_text()
 
 static func plain(v):
@@ -132,6 +133,7 @@ static func sum(r: Dictionary) -> String:
 
 func _build(k: String) -> Dictionary:
 	var feats = JSON.parse_string(FileAccess.get_file_as_string("res://data/tiles/t_%s.json" % k))
+	FuelStations.before(feats, k)      # as the game does (main.gd _job)
 	return TileBuilder.build(feats if feats is Array else [], k)
 
 static func _at(k: String) -> Vector2i:

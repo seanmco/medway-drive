@@ -43,6 +43,7 @@ extends RefCounted
 ##   9 SHOTS       hit boxes queried by shots and melee hits; nothing moves against them
 ##  10 TRIGGERS    Area3D mission triggers, checkpoints, prompts; monitor PEOPLE and CARS, block nothing
 ##  11 PAVING      the drawn top of pavements and footways, for people's feet only (paving.gd); cars never feel it
+##  12 TRUNKS      tree trunks (greenery.gd): solid for cars and people, but no camera, sight line or ground probe meets them
 
 const WORLD := 1 << 0
 const TERRAIN := 1 << 1
@@ -55,6 +56,7 @@ const SIGHTLINES := 1 << 7
 const SHOTS := 1 << 8
 const TRIGGERS := 1 << 9
 const PAVING := 1 << 10
+const TRUNKS := 1 << 11
 
 ## Everything solid a vehicle or a person stands on or bumps into.
 const SOLID := WORLD | TERRAIN
@@ -62,9 +64,9 @@ const SOLID := WORLD | TERRAIN
 # ---- masks: what each kind of body looks for ----
 
 ## Player's car on open ground (the old value 3 = WORLD | TERRAIN, plus CARS now traffic is on CARS).
-const CAR_MASK := WORLD | TERRAIN | CARS
+const CAR_MASK := WORLD | TERRAIN | CARS | TRUNKS
 ## Player's car where the road runs below the ground mesh (cuttings, under-bridges): ignore TERRAIN (today's value 1).
-const CAR_MASK_BELOW := WORLD | CARS
+const CAR_MASK_BELOW := WORLD | CARS | TRUNKS
 ## Traffic cars are kinematic (moved by transform) and detect nothing. Collisions with them still happen
 ## because Godot pairs two bodies when EITHER mask sees the other's layer: the player's car (CAR_MASK), people
 ## (PERSON_MASK) and ragdolls (RAGDOLL_MASK) all look for CARS. Two kinematic bodies never push each other
@@ -75,7 +77,7 @@ const TRAFFIC_MASK := 0
 ## both behave the same.
 const STATIC_MASK := 0
 ## A person (on-foot player, pedestrian): stands on the world, is stopped by cars and other people.
-const PERSON_MASK := WORLD | TERRAIN | CARS | PEOPLE
+const PERSON_MASK := WORLD | TERRAIN | CARS | PEOPLE | TRUNKS
 ## A ragdoll bone: falls onto the world and is pushed by cars, ignores people and other ragdolls (cheap).
 const RAGDOLL_MASK := WORLD | TERRAIN | CARS
 ## A sight-cone ray: blocked by the world, the ground and sight-only blockers, not by cars or people.
@@ -91,7 +93,7 @@ const GROUND_MASK := WORLD | TERRAIN
 
 ## Layer number (1-based) to name, for debug output and docs.
 const NAMES := {1: "world", 2: "terrain", 3: "cars", 4: "people", 5: "ragdolls", 6: "climbable", 7: "water",
-	8: "sightlines", 9: "shots", 10: "triggers", 11: "paving"}
+	8: "sightlines", 9: "shots", 10: "triggers", 11: "paving", 12: "trunks"}
 
 
 ## Bit value for a 1-based layer number (what the inspector shows): bit(3) == CARS.

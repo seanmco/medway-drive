@@ -76,8 +76,8 @@ func _run() -> void:
 	say("graphics", [g.load_r, g.unload_r, g.env.fog_depth_begin, g.env.fog_depth_end, g.sun.directional_shadow_max_distance, g.env.adjustment_brightness, g.traffic.max_cars, root.msaa_3d, root.scaling_3d_scale,
 		root.scaling_3d_mode, int(g.env.ssr_enabled), Engine.max_fps, root.content_scale_factor])
 	for t in g.tiles.values():
-		for c in (t.node.get_children() if t.get("node") != null else []):
-			if c is MultiMeshInstance3D and c.multimesh.mesh == g.tree_mesh:
+		for c in (t.node.get_node("Plants").get_children() if t.get("node") != null and t.node.has_node("Plants") else []):
+			if (c.name as String).begins_with("Far_"):
 				say("trees", [c.visibility_range_begin, c.visibility_range_end])
 				break
 		if out[-1].begins_with("trees"): break

@@ -63,6 +63,10 @@ void fragment() {
 		vec2 s = abs(fract(UV2 / 0.4) - 0.5);
 		ALBEDO *= 1.0 - 0.35 * smoothstep(0.485, 0.495, max(s.x, s.y)) * fade;
 		ROUGHNESS = 0.85;
+	} else if (k == 5) {      // tarmac over old road lines, as shaders/surf_ground.gdshader shows it
+		float close = 1.0 - smoothstep(2.5, 14.0, length(VERTEX));
+		ALBEDO *= 0.92 + 0.3 * close * (h12(floor(wpos.xz * 90.0)) - 0.5);
+		ROUGHNESS = 0.86;
 	} else if (k == 4) {
 		vec2 q = floor(wpos.xz * 14.0);
 		ALBEDO *= 0.84 + 0.16 * h12(q);
@@ -496,9 +500,9 @@ static func _one(g: RefCounted, x: Dictionary, out: Shape) -> void:
 	# the road's own middle line stops short of it
 	if (kind == ZEBRA or kind == SIGNALS) and one == 0 and isl == 0.0:
 		for e: float in [1.0, -1.0]:
-			pen.rect(e * (HALF + 0.12), e * minf(LINE + 0.4, room[e]), -0.12, 0.12, tar, 0.0, LIFT - 0.004)
+			pen.rect(e * (HALF + 0.12), e * minf(LINE + 0.4, room[e]), -0.12, 0.12, tar, 5.0, LIFT - 0.004)
 		if kind == SIGNALS:
-			pen.rect(-HALF + 0.08, HALF - 0.08, -0.12, 0.12, tar, 0.0, LIFT - 0.004)
+			pen.rect(-HALF + 0.08, HALF - 0.08, -0.12, 0.12, tar, 5.0, LIFT - 0.004)
 
 	# lines before it, for each way that traffic comes
 	for e: float in [1.0, -1.0]:
@@ -525,7 +529,7 @@ static func _one(g: RefCounted, x: Dictionary, out: Shape) -> void:
 			var ws := [hw - 0.72, -hw + 0.72]
 			if one == 0 and hw > 2.4:
 				ws.append(0.0)
-				pen.rect(e * (LINE + 0.4), e * (LINE + 0.6 + n * 2.0), -0.22, 0.22, tar, 0.0, LIFT - 0.004)
+				pen.rect(e * (LINE + 0.4), e * (LINE + 0.6 + n * 2.0), -0.22, 0.22, tar, 5.0, LIFT - 0.004)
 			for w: float in ws:
 				for i in n:
 					var u0 := e * (LINE + 0.5 + i * 2.0)

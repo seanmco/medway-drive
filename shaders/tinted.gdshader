@@ -19,10 +19,10 @@ uniform float per_m = 0.8;             // texture repeats per metre, world proje
 uniform vec3 base_col : source_color = vec3(1.0);
 uniform float rough = 0.85;
 
-varying vec4 v_custom;
+varying flat vec4 v_custom;     // flat: the same number for the whole house, or doors come out in two colours
 varying vec3 v_wpos;
 varying vec3 v_wnrm;
-varying float v_west;
+varying flat float v_west;
 
 // door colours (sRGB): navy, black, oxblood, racing green, cream, indigo, oak, slate blue
 const vec3 DOORS[8] = vec3[8](vec3(0.141, 0.314, 0.561), vec3(0.11, 0.11, 0.12), vec3(0.42, 0.12, 0.14),

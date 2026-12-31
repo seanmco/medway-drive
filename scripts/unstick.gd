@@ -308,7 +308,7 @@ func _stand(c: Vector3, graphs: Array, below: Array, tubes: Array) -> Vector3:
 	var s := PhysicsShapeQueryParameters3D.new()
 	s.shape = _shape
 	s.transform = Transform3D(Basis(), at + Vector3(0, 0.4 + _shape.height * 0.5, 0))
-	s.collision_mask = solid | Layers.CARS | Layers.PEOPLE
+	s.collision_mask = solid | Layers.CARS | Layers.PEOPLE | Layers.TRUNKS
 	s.exclude = [game.player.get_rid()]
 	return at + Vector3(0, 0.03, 0) if space.intersect_shape(s, 1).is_empty() else Vector3.INF
 

@@ -192,7 +192,7 @@ static func factories(key: String) -> Array:
 			# Tesco Extra and its petrol station: Blender models (tools/blender/tesco.py) on the mapped outlines,
 			# from Street View and the owner's Gemini render
 			out.append(func(): return LmChatham._blender("tesco_extra.glb", "Tesco Extra Courteney Road", 3700.0, 71.15, 2510.0, TESCO, 71.15 + 8.6))
-			out.append(func(): return LmChatham._blender("tesco_fuel.glb", "Tesco petrol station", 3520.0, 74.6, 2530.0, [], 74.6))
+			# (the petrol station beside it: scripts/fuel_stations.gd)
 			out.append(func(): return _store("Iceland Business Park", ICELAND_BP, 75.3, 6.6, 7.6, "#d3212d", ""))
 	return out
 

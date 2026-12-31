@@ -215,51 +215,6 @@ void fragment() {
 }
 "
 
-## The trees. COLOR.a: 1 inner crown, 0.75 leaf cards (leaves cut out by place on the card), 0.5 grey trunk, 0.25 birch trunk.
-const TREE_CODE := "shader_type spatial;
-render_mode cull_disabled;
-#include \"res://shaders/noise.gdshaderinc\"
-varying vec3 w;
-varying flat float kd;
-// noise in space: two flat layers of vnoise, one above the other, so that no slope draws it out into streaks
-float solid(vec3 p) {
-	float i = floor(p.y);
-	float f = smoothstep(0.0, 1.0, p.y - i);
-	return mix(vnoise(p.xz + i * vec2(17.3, 9.1)), vnoise(p.xz + (i + 1.0) * vec2(17.3, 9.1)), f);
-}
-void vertex() {
-	w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	kd = COLOR.a;
-	// a far crown whose 125 m square still shows its near trees: nothing
-	if (INSTANCE_CUSTOM.a > 0.5 && distance(CAMERA_POSITION_WORLD, vec3(INSTANCE_CUSTOM.x + 0.5, 0.12, INSTANCE_CUSTOM.y + 0.5) * 125.0) < 150.0) {
-		VERTEX = vec3(0.0);
-	}
-}
-void fragment() {
-	vec3 c = COLOR.rgb;
-	if (kd < 0.62) {
-		c = (kd > 0.37 ? vec3(0.17, 0.145, 0.115) : vec3(0.36, 0.345, 0.31)) * (0.65 + 0.7 * vnoise(vec2((w.x + w.z) * 7.0, w.y * 1.6)));
-	} else {
-		if (kd < 0.87) {
-			vec2 q = UV * 10.0;
-			vec2 i = floor(q);
-			float a = hash12(i + floor(UV2 * 31.0)) * 6.283;
-			vec2 f = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * (fract(q) - 0.5);
-			if (length(f * vec2(1.0, 1.9)) > 0.5 || hash12(i * 1.7 + UV2 * 9.0) < length(UV - 0.5) * 2.9 - 0.65) {
-				discard;
-			}
-		}
-		float d = clamp(1.4 - length(VERTEX) / 70.0, 0.0, 1.0);
-		float n = mix(0.5, solid(w * 14.0), d) * 0.62 + solid(w * 4.1) * 0.28 + vnoise(w.xz * 0.6) * 0.1;
-		c *= max(0.12, (n - 0.5) * 4.0 + 0.85);
-		BACKLIGHT = c * 0.3;
-	}
-	ALBEDO = c;
-	ROUGHNESS = 0.9;
-	SPECULAR = 0.15;
-}
-"
-
 static var _own := {}
 static var _tone := {}                  # the colours of KIND, linear
 static var _made := false
@@ -285,7 +240,7 @@ static func _materials() -> void:
 static func _make_materials() -> void:
 	for k: String in KIND:
 		_tone[k] = Color(KIND[k][1]).srgb_to_linear()
-	for e: Array in [["all", ALL_CODE], ["tree", TREE_CODE]]:
+	for e: Array in [["all", ALL_CODE]]:
 		var sh := Shader.new()
 		sh.code = e[1]
 		var m := ShaderMaterial.new()
@@ -488,7 +443,7 @@ class Way:
 	var tunnel := false
 	var nm := ""
 
-static var _tree_mesh := {}
+static var _hedges := {}                # tile -> hedges for the plant kit, put up by _planting()
 static var _ways: Array[Way] = []
 static var _grid := {}                   # 25 m squares -> [[way, segment], ...]
 static var _rings: Array = []            # mapped building outlines: [Rect2, ring]
@@ -691,144 +646,25 @@ static func _beam(k: Batch, f: PackedVector3Array, run: Array, _s: int) -> void:
 		_upright(f, a, b, ya - 0.2, yb - 0.2, ya + 0.75, yb + 0.75)
 
 
-## Hedge of a rounded section with uneven faces. wild: a bramble bank instead, low and high by turns, sloping to the ground.
-static func _hedge(k: Batch, run: Array, high: float, wide: float, hex: String, wild := false) -> void:
-	var prof := [[-0.5, -0.1], [-0.54, 0.6], [-0.34, 0.97], [0.0, 1.04], [0.34, 0.97], [0.54, 0.6], [0.5, -0.1]]
-	if wild:
-		prof = [[-0.62, -0.1], [-0.52, 0.32], [-0.3, 0.8], [0.02, 1.0], [0.3, 0.75], [0.5, 0.34], [0.62, -0.1]]
-	var ring := func(e: Array, end: bool) -> Array:
-		var out: Array = []
-		var q: Vector2 = e[0]
-		var y := Terrain.height(q.x, q.y)
-		var n := _side(e[2], 1)
-		var tall := high
-		if wild:
-			tall *= 0.62 + 0.75 * _rnd(floorf(q.x * 0.7), floorf(q.y * 0.7))
-			if end:
-				tall *= 0.3
-		for i in prof.size():
-			var r := (0.72 + 0.4 * _rnd(q.x * 3.0 + i, q.y)) if wild else (0.88 + 0.24 * _rnd(q.x * 3.0 + i, q.y))
-			out.append(_v(q + n * prof[i][0] * wide * r, y + prof[i][1] * tall * (0.94 + 0.12 * _rnd(q.x + i, 9.0))))
-		return out
-	var prev: Array = []
-	for j in run.size():
-		var now: Array = ring.call(run[j], j == 0 or j == run.size() - 1)
-		var c := _col(hex, 0.85 if not wild else 0.7 + 0.35 * _rnd(j, 4.0))
-		if not prev.is_empty():
-			for i in now.size() - 1:
-				var mid: Vector3 = (prev[i] + now[i + 1]) * 0.5 - _v(run[j][0], (prev[0] as Vector3).y + high * 0.4)
-				var n: Vector3 = ((now[i] - prev[i]) as Vector3).cross(prev[i + 1] - prev[i]).normalized()
-				k.quad("tw_leaf", prev[i], now[i], now[i + 1], prev[i + 1], n if n.dot(mid) > 0.0 else -n, c)
-		if j == 0 or j == run.size() - 1:
-			var n2 := _v(run[j][2], 0.0) * (-1.0 if j == 0 else 1.0)
-			for i in range(1, now.size() - 1):
-				k.tri("tw_leaf", now[0], now[i], now[i + 1], n2, c)
-		prev = now
+## A hedge of the plant kit (res://kit). wild: a bank of scrub or bramble; one that is wider than high is several rows, one behind
+## the other and of uneven height.
+## The ground for planting: beside a road the drawn ground can lie up to a metre under the plain height map.
+static func _low(q: Vector2) -> float:
+	return minf(Terrain.height(q.x, q.y), Terrain.ground(q.x, q.y))
 
 
-## Tree of soft lumps on a trunk, 8 m high at scale 1. Kinds: 0 broad, 1 tall, 2 light and airy, 3 a bush 3.4 m high.
-## 4 the broad tree for its shadow only: plainer lumps, the same leaf cards. far: the same crown without its leaf cards. COLOR.a says what a face is (see TREE_CODE).
-static func _tree(kind: int, far := false) -> ArrayMesh:
-	_mx.lock()
-	var id := kind + (10 if far else 0)
-	if not _tree_mesh.has(id):
-		_tree_mesh[id] = _make_tree(kind, far)
-	_mx.unlock()
-	return _tree_mesh[id]
+static func _hedge(key: String, run: Array, high: float, wide: float, wild := false, back := 0.0) -> void:
+	if run.size() < 2:
+		return
+	var rows := maxi(1, roundi(wide / (high * 0.9))) if wild else 1
+	for r in rows:
+		var line := PackedVector3Array()
+		for e: Array in run:
+			var q: Vector2 = (e[0] as Vector2) + _side(e[2], 1) * (wide * ((r + 0.5) / rows - 0.5) - back)
+			line.append(_v(q, _low(q) - (0.25 if wild else 0.05)))
+		_hedges[key].append({"line": line, "high": high * (0.85 + 0.3 * _rnd(line[0].x, r)) if wild else high, "deep": wide / rows * (1.15 if wild else 0.9), "wild": wild})
 
 
-static func _make_tree(kind: int, far: bool) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_material(_m("tree"))
-	var lumps: Array = [[0.0, 5.4, 0.0, 2.5, 2.1], [1.6, 4.3, 0.5, 1.8, 1.4], [-1.4, 4.4, 0.9, 1.8, 1.5], [0.1, 4.2, -1.6, 1.9, 1.4], [0.4, 6.7, 0.3, 1.5, 1.2]]
-	if kind == 1:
-		lumps = [[0.0, 5.0, 0.0, 1.9, 2.6], [0.8, 3.4, 0.4, 1.5, 1.5], [-0.8, 3.6, -0.5, 1.5, 1.6], [0.1, 6.9, 0.1, 1.3, 1.3]]
-	elif kind == 2:
-		lumps = [[0.2, 5.8, 0.1, 1.2, 1.7], [0.9, 4.2, 0.3, 1.0, 1.1], [-0.8, 4.6, 0.4, 1.0, 1.2], [-0.1, 3.4, -0.8, 0.9, 0.9], [0.1, 7.1, -0.2, 0.7, 0.9]]
-	elif kind == 3:
-		lumps = [[0.0, 1.3, 0.0, 1.8, 1.5], [1.1, 0.8, 0.6, 1.4, 1.1], [-1.1, 0.9, -0.5, 1.4, 1.3], [0.3, 0.7, -1.2, 1.3, 1.1], [0.1, 2.3, -0.1, 1.2, 1.1]]
-	var low := 0.0 if kind == 3 else 2.4
-	var plain := far or kind == 4
-	var nu := 5 if plain else 7
-	var nv := 3 if plain else 4
-	for li in lumps.size():
-		var l: Array = lumps[li]
-		var o := Vector3(l[0], l[1], l[2])
-		var pt := func(u: int, v: int) -> Vector3:
-			var a := TAU * (u % nu) / nu
-			var b := PI * v / nv
-			var r := (1.05 if far else 0.85) * (1.0 if v == 0 or v == nv else 0.82 + 0.36 * _rnd(u % nu + li * 7.0, v + 2.0))
-			return o + Vector3(cos(a) * sin(b) * l[3], cos(b) * l[4], sin(a) * sin(b) * l[3]) * r
-		for v in nv:
-			for u in nu:
-				var q := [pt.call(u, v), pt.call(u + 1, v), pt.call(u + 1, v + 1), pt.call(u, v + 1)]
-				for t in ([[0, 1, 2], [0, 2, 3]] if v > 0 and v < nv - 1 else ([[0, 2, 3]] if v == 0 else [[0, 1, 2]])):
-					for z: int in t:
-						var p: Vector3 = q[z]
-						var shade := clampf(0.55 + 0.5 * (p.y - low) / 5.0, 0.4, 1.0) * (1.12 if far else 0.95)
-						st.set_color(Color(shade, shade, shade, 1.0))
-						st.set_normal(((p - o) / Vector3(l[3], l[4], l[3])).normalized())
-						st.set_uv(Vector2.ZERO)
-						st.set_uv2(Vector2.ZERO)
-						st.add_vertex(p)
-	for i in (0 if far else (48 if kind == 3 else 76)):
-		var l: Array = lumps[i % lumps.size()]
-		var n := Vector3(_rnd(i, 11.0) - 0.5, _rnd(i, 12.0) - (0.2 if kind == 3 else 0.38), _rnd(i, 13.0) - 0.5).normalized()
-		var o := Vector3(l[0], l[1], l[2]) + n * Vector3(l[3], l[4], l[3]) * (0.8 + 0.25 * _rnd(i, 14.0))
-		var tilt := (n + Vector3(_rnd(i, 15.0) - 0.5, _rnd(i, 16.0) - 0.5, _rnd(i, 17.0) - 0.5) * 1.5).normalized()
-		var u := tilt.cross(Vector3.UP if absf(tilt.y) < 0.9 else Vector3.RIGHT).normalized()
-		var v := tilt.cross(u)
-		var sz: float = (0.62 if kind == 2 else (0.84 if kind == 3 else 1.05)) * (0.75 + 0.5 * _rnd(i, 18.0))
-		var shade := clampf(0.95 + 0.5 * (o.y - low) / 5.0, 0.8, 1.5) * 0.66
-		for c: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]:
-			st.set_color(Color(shade, shade, shade, 0.75))
-			st.set_normal(n)
-			st.set_uv(c)
-			st.set_uv2(Vector2(_rnd(i, 19.0), _rnd(i, 20.0)))
-			st.add_vertex(o + (u * (c.x - 0.5) + v * (c.y - 0.5)) * sz * 2.0)
-	if kind != 3:
-		var tr := 0.12 if kind == 2 else 0.24
-		var m := 4 if far else 6
-		for i in m:
-			var a := Vector3(cos(TAU * i / m), 0, sin(TAU * i / m))
-			var b := Vector3(cos(TAU * (i + 1) / m), 0, sin(TAU * (i + 1) / m))
-			for p: Vector3 in [a * tr, Vector3.UP * 6.5, b * tr]:      # to a point inside the crown
-				st.set_color(Color(1, 1, 1, 0.25 if kind == 2 else 0.5))
-				st.set_normal(Vector3(p.x, 0, p.z).normalized() if p.y == 0.0 else (a + b).normalized())
-				st.set_uv(Vector2.ZERO)
-				st.set_uv2(Vector2.ZERO)
-				st.add_vertex(p)
-	return st.commit()
-
-
-## Trees in 125 m squares: with their leaf cards near by, plain crowns farther off. A square of mixed trees casts one
-## shadow, by one kind of tree in the shape of each. The crowns of all kinds go together in 250 m squares; TREE_CODE leaves
-## out those whose own 125 m square shows its near trees.
-static func _instances(trees: Array, far: float) -> Array:
-	var near := {}      # [square, kind] -> trees
-	var shade := {}     # square -> stand-ins for those with a trunk
-	var crowns := {}    # 250 m square -> stand-ins and their own square
-	for kind in trees.size():
-		for e: Array in trees[kind]:
-			var o: Vector3 = (e[0] as Transform3D).origin
-			var c := Vector2i(floori(o.x / 125.0), floori(o.z / 125.0))
-			_into(near, [c, kind], e)
-			# the broad tree stands for all: narrower for the tall and airy, sunk for a bush
-			var x := e[0] as Transform3D
-			x.basis = x.basis.scaled([Vector3.ONE, Vector3(0.72, 1.03, 0.72), Vector3(0.55, 1.03, 0.55), Vector3(0.72, 0.62, 0.72)][kind])
-			x.origin.y -= x.basis.y.length() * (2.9 if kind == 3 else 0.0)
-			if kind != 3:
-				_into(shade, c, [x, e[1]])
-			_into(crowns, Vector2i(floori(o.x / 250.0), floori(o.z / 250.0)), [x, e[1], c])
-	var out: Array = []
-	for id: Array in near:
-		out.append(_many("Trees%d" % id[1], near[id], _tree(id[1]), id[0], 125.0, 150.0, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF))
-	for c: Vector2i in shade:
-		out.append(_many("Shade", shade[c], _tree(4), c, 125.0, 150.0, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY))
-	for c: Vector2i in crowns:
-		out.append(_many("Crowns_far", crowns[c], _tree(0, true), c, 250.0, far, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF))
-	return out
 
 
 ## Middle and inner radius of the mapped roundabout nearest to q, and its road height.
@@ -944,6 +780,7 @@ static func _joined(parts: Array) -> ArrayMesh:
 static func _group(key: String, g: String, root: Node3D, parts: Array) -> void:
 	var mine: Array = []
 	for d: Dictionary in LmSvTunnelWestData.GROUPS[g]:
+		if g == "fuel": continue      # scripts/fuel_stations.gd stands there now
 		if _here(Vector2(d.o[0], d.o[1]), key):
 			mine.append(d)
 	if mine.is_empty():
@@ -1417,6 +1254,7 @@ static func _edges(key: String) -> Node3D:
 	_load()
 	var k := Batch.new()
 	k.cell = 500.0
+	_hedges[key] = []
 	_street[key] = k      # _signs(), the last of these for a tile, makes the mesh
 	var f := PackedVector3Array()
 	var fine := k
@@ -1439,7 +1277,7 @@ static func _edges(key: String) -> Node3D:
 				for run: Array in _split(_beside(i, east, w.half + 3.2, 2.4, r, 0.8, 1.2), key):
 					_knee(fine, run)
 				for run: Array in _split(_beside(i, east, w.half + 4.4, 1.6, r, 0.8, 1.4), key):
-					_hedge(fine, run, 0.75, 1.1, "#5d6b33")
+					_hedge(key, run, 0.75, 1.1)
 		elif w.nm == "Maritime Close":
 			var south := -1 if w.p[-1].x < w.p[0].x else 1
 			for run: Array in _split(_beside(i, south, w.half + 2.6, 2.8, Rect2(-1182, -1176, 30, 22), 1.0, 1.2), key):
@@ -1449,7 +1287,7 @@ static func _edges(key: String) -> Node3D:
 		for run: Array in _split(_beside(path, -1, 1.5, 2.0, Rect2(-1076, -1156, 52, 40), 0.3, 0.9, true, [path]), key):
 			_knee(fine, run, "#17191b", "#202325")
 		for run: Array in _split(_beside(path, -1, 2.7, 1.6, Rect2(-1036, -1156, 12, 28), 0.7, 0.9, true, [path]), key):
-			_hedge(fine, run, 0.85, 1.1, "#5d6b33")
+			_hedge(key, run, 0.85, 1.1)
 	if key == "-2_-2":
 		var run: Array = []
 		for j in 8:
@@ -1481,7 +1319,8 @@ static func _planting(key: String) -> Node3D:
 	_materials()
 	_load()
 	var k: Batch = _street[key]
-	var trees := [[], [], [], []]
+	var trees := []       # one list for the plant kit; in an array, for the function below adds to it
+	trees.append(PackedFloat32Array())
 	var add := func(kind: int, q: Vector2, tall: float, hex: String, y: float, foot := 1.4, sink := 0.0) -> bool:
 		if not _here(q, key) or _before_door(q):
 			return false
@@ -1496,10 +1335,23 @@ static func _planting(key: String) -> Node3D:
 		var wide := (2.0 if kind == 3 else 1.6) * s * fat
 		if not _clear(q, maxf(0.5, wide) if kind == 3 else 1.5, y, foot) or _built(q, minf(wide, 2.0)):
 			return false
+		if FuelStations.no_tree(q, 3.0 * s * fat):
+			return false
 		var g := Terrain.height(q.x, q.y)
 		if absf(g - y) > 16.0:
 			return false
-		trees[kind].append([Transform3D(Basis(Vector3.UP, r * TAU).scaled(Vector3(s * fat, s, s * fat)), _v(q, g - 0.1 - sink * s)), _col(hex, 0.8 + 0.5 * _rnd(q.x + 3.0))])
+		# kinds here: 0 broad (from 10.5 m: the planes in front of the shops), 1 tall, 2 birch, 3 a bush or small thorn
+		var what: Array
+		if kind == 3:
+			var b := int(r * 97.0) % 3
+			what = [18 + b, 3.0 * s / PlantKit.BUSH_TALL[b]] if s < 0.75 else PlantKit.pick(3.6 * s, r, "field")
+		else:
+			what = PlantKit.pick(8.0 * s, r, "wood")
+			if kind == 2 or tall >= 10.5:
+				what = PlantKit.pick(8.0 * s, 0.0, "birch" if kind == 2 else "plane")
+		var list: PackedFloat32Array = trees[0]
+		PlantKit.add(list, what, _v(q, minf(g, Terrain.ground(q.x, q.y)) - 0.1 - sink * s), r + (2.0 if hex == "#6e4638" else 0.0))
+		trees[0] = list
 		return true
 	for i in _ways.size():
 		var w := _ways[i]
@@ -1538,7 +1390,7 @@ static func _planting(key: String) -> Node3D:
 						add.call(n / 2 % 3, (st[0] as Vector2) + out * (w.half + 7.0 + 5.0 * _rnd(n)), 8.5, hue, st[2])
 				for run: Array in _split(_beside(i, -1, w.half + (5.0 if se else 1.4), 2.2, WULFERE.grow_side(SIDE_LEFT, -44.0), 1.0 if se else 0.5, 1.4), key):
 					if se:
-						_hedge(k, run, 3.4, 4.2, "#42562c", true)
+						_hedge(key, run, 3.4, 4.2, true)
 					else:
 						for z in run.size() - 1:
 							if _clear((run[z][0] as Vector2).lerp(run[z + 1][0], 0.5), 0.6, run[z][1], 1.2) and (run[z][0] as Vector2).distance_to(run[z + 1][0]) < 4.0:
@@ -1546,10 +1398,10 @@ static func _planting(key: String) -> Node3D:
 			# bramble in front of the trees
 			if w.nm == "Vanguard Way":
 				for run: Array in _split(_beside(i, -1, w.half + 5.2, 2.2, Rect2(-1062, -1330, 420, 130), 1.6, 1.6), key):
-					_hedge(k, run, 1.5, 3.2, "#66733a", true)
+					_hedge(key, run, 1.5, 2.6, true, 0.9)      # clear of the bus shelter
 			elif w.nm == "Berwick Way" and w.p[-1].y > w.p[0].y:
 				for run: Array in _split(_beside(i, -1, w.half + 6.5, 2.2, Rect2(-1330, -1690, 220, 310), 1.6, 1.6), key):
-					_hedge(k, run, 1.4, 2.6, "#56682f", true)
+					_hedge(key, run, 1.4, 2.6, true)
 		elif w.nm == "Anthonys Way":
 			var up := 1 if w.p[-1].y > w.p[0].y else -1
 			var east := -1 * up
@@ -1574,7 +1426,7 @@ static func _planting(key: String) -> Node3D:
 		# the wooded bank between the estate road, the A289 and the petrol station
 		if w.nm == "Anthonys Way" and w.p[0].distance_to(Vector2(-1098, -1200)) < 80.0:
 			for run: Array in _split(_beside(i, 1, w.half + 7.0, 2.2, Rect2(-1100, -1240, 40, 110), 2.0, 1.6), key):
-				_hedge(k, run, 1.6, 3.2, "#5f6e35", true)
+				_hedge(key, run, 1.6, 3.2, true)
 		# bramble bank before the two modern units, and scrub round the north of the south roundabout
 		if w.nm == "Terance Butler Avenue":
 			var south := 1 if w.p[-1].x > w.p[0].x else -1
@@ -1603,7 +1455,7 @@ static func _planting(key: String) -> Node3D:
 				for st: Array in _stations(i, 11.0):
 					add.call(0, st[0] + _side(st[1], -1 if w.p[-1].x < w.p[0].x else 1) * (w.half + 3.4), 9.0, "#6c7f36", st[2], 1.1)
 			for run: Array in _split(_beside(i, 1 if w.p[-1].y > w.p[0].y else -1, w.half + 6.5, 1.8, Rect2(-1112, -1166, 40, 52), 1.0, 1.4), key):
-				_hedge(k, run, 0.9, 1.1, "#566a30")
+				_hedge(key, run, 0.9, 1.1)
 	if key == "-2_-2":
 		for i in 620:
 			var q := Vector2(-1091.0 + 75.0 * _rnd(i, 21.0), -1254.0 + 122.0 * _rnd(i, 22.0))
@@ -1620,8 +1472,9 @@ static func _planting(key: String) -> Node3D:
 		for o: Vector2 in [Vector2(-931, -861), Vector2(-932, -864), Vector2(-930, -867), Vector2(-928, -869)]:
 			if add.call(0, o, 9.5, "#6e4638", Terrain.height(o.x, o.y), 1.2):
 				break
-	for mi: Node3D in _instances(trees, 800.0):
-		root.add_child(mi)
+	root.add_child(PlantKit.plants(trees[0]))
+	root.add_child(PlantKit.hedges(_hedges[key]))
+	_hedges.erase(key)
 	return root
 
 
@@ -1819,10 +1672,7 @@ static func lamp_heads(key: String) -> Array:
 	if key in TILES:
 		for l: Array in _lamp_list(key):
 			out.append([(l[0] as Vector3) + _v((l[1] as Vector2) * 1.7, float(l[2]) - 0.12), l[1], 0.3, 0.3])
-	if key == "-2_-2":      # under the canopy of the petrol station
-		for x: float in [-1061.0, -1043.5, -1030.0]:
-			var q := Vector2(x, -1219.2)
-			out.append([_v(q, Terrain.height(q.x, q.y) + 5.1), Vector2(1, 0), 0.3, 0.3])
+	# (the petrol station has its own: scripts/fuel_stations.gd)
 	return out
 
 

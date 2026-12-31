@@ -114,8 +114,8 @@ func _play() -> void:
 	for t in g.tiles.values():
 		var n := 0
 		var mid := Vector3.ZERO
-		for c in (t.node.get_children() if t.get("node") != null and is_instance_valid(t.node) else []):
-			if c is MultiMeshInstance3D and c.multimesh.mesh == g.tree_mesh and c.global_position.distance_to(g.car.global_position) < 900.0:
+		for c in (t.node.get_node("Plants").get_children() if t.get("node") != null and is_instance_valid(t.node) and t.node.has_node("Plants") else []):
+			if (c.name as String).begins_with("Far_") and c.global_position.distance_to(g.car.global_position) < 900.0:
 				n += c.multimesh.instance_count
 				mid += c.global_position * c.multimesh.instance_count
 		if n > most:

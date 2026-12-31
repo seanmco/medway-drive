@@ -293,16 +293,18 @@ func shots() -> float:
 	return sum / maxf(dirs.size(), 1.0) if dirs.size() > 100 else -1.0
 
 
+## How far the plant kit draws the middle models and the flat pictures of the tiles that stand.
 func trees() -> Dictionary:
+	await frames(3)
 	var out := {"near": 0.0, "far": 0.0, "blocks": 0}
 	for t in g.tiles.values():
-		for c in (t.node.get_children() if t.get("node") != null and is_instance_valid(t.node) else []):
-			if c is MultiMeshInstance3D and c.multimesh.mesh == g.tree_mesh:
-				out.near = maxf(out.near, c.visibility_range_end)
-				out.blocks += 1
-			if c is MultiMeshInstance3D and c.multimesh.mesh == g.tree_far_mesh:
-				ok(near(c.visibility_range_begin, PS.TREES[PS.trees][0]), "a crown begins where the full tree ends")
-				out.far = maxf(out.far, c.visibility_range_end)
+		var p = t.node.get_node_or_null("Plants") if t.get("node") != null and is_instance_valid(t.node) else null
+		if p == null: continue
+		for c in p.get_children():
+			if not (c.name as String).begins_with("Far_"): continue
+			out.near = p._reach[1]
+			out.far = maxf(out.far, c.visibility_range_end - 193.0)
+			out.blocks += 1
 	return out
 
 
@@ -347,7 +349,7 @@ func gun() -> Dictionary:
 
 func all() -> Dictionary:
 	var out := {}
-	out["trees"] = trees()
+	out["trees"] = await trees()
 	out["camera"] = await camera()
 	out["speeds"] = await speeds()
 	out["help"] = await help()
@@ -371,7 +373,7 @@ func show(name: String, a: Dictionary, b: Dictionary) -> void:
 
 ## Every effect at the standard value (a) against the values of LEFT (b).
 func judge(a: Dictionary, b: Dictionary, when: String) -> void:
-	ok(a.trees.blocks > 0 and near(a.trees.near, 420.0) and near(b.trees.near, 220.0) and near(a.trees.far, 1700.0) and near(b.trees.far, 1000.0), when + ": trees")
+	ok(a.trees.blocks > 0 and near(b.trees.near, a.trees.near * 0.6) and near(b.trees.far, a.trees.far * 0.6) and near(a.trees.far, PlantKit.RINGS[g.quality][2]), when + ": trees")
 	ok(near(b.camera.behind, a.camera.behind * 1.5, 0.05) and near(b.camera.far_behind, a.camera.far_behind * 1.5, 0.05), when + ": camera distance")
 	ok(near(b.camera.over, a.camera.over + 2.1 * 0.6, 0.05) and near(b.camera.far_over, a.camera.far_over + 6.5 * 0.6, 0.05), when + ": camera height")
 	ok(near(b.camera.fov, a.camera.fov + 12.0, 0.1) and near(b.foot.fov, a.foot.fov + 12.0, 0.1), when + ": field of view")
@@ -415,6 +417,7 @@ func _run() -> void:
 	root.add_child(g)
 	root.size = Vector2i(1600, 900)
 	m = g.menus
+	g._auto_done = true      # on a busy PC main.gd _auto_quality() lowers the preset half way through, and "standard again" then differs
 	await frames(5)
 	if not again: _old_file()
 	m.start_at(0)

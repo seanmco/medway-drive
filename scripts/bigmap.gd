@@ -15,7 +15,7 @@ const ROAD_COLS := [Color(0.35, 0.62, 0.95), Color(0.98, 0.82, 0.35), Color(0.98
 const ROAD_W := [3.0, 2.5, 2.0, 1.4, 1.0]
 const KIND_COLS := {"landmark": Color(0.85, 0.35, 0.95), "hospital": Color(0.95, 0.25, 0.25), "shopping": Color(0.25, 0.8, 0.85),
 	"station": Color(0.3, 0.5, 1.0), "leisure": Color(0.35, 0.8, 0.35), "food": Color(1.0, 0.6, 0.2), "shop": Color(0.9, 0.9, 0.5),
-	"church": Color(0.75, 0.75, 0.75), "school": Color(0.6, 0.6, 0.9)}
+	"fuel": Color(0.95, 0.75, 0.3), "church": Color(0.75, 0.75, 0.75), "school": Color(0.6, 0.6, 0.9)}
 
 
 func _ready() -> void:
@@ -130,7 +130,7 @@ func _on_search(t: String) -> void:
 		if q == "":
 			if p[1] in ["landmark", "hospital", "shopping", "station"] and (p[2] as Vector2).distance_to(here) < 6000.0:
 				cands.append(p)
-		elif nm.to_lower().replace("'","").replace("’","").contains(q) or (p[1] as String) == q:
+		elif nm.to_lower().replace("'","").replace("’","").contains(q) or (p[1] as String) == q or (p[1] == "fuel" and _fuel_word(q)):
 			cands.append(p)
 	cands.sort_custom(func(a, b):
 		var sa: float = (a[2] as Vector2).distance_to(here) - (3000.0 if (a[0] as String).to_lower().begins_with(q) else 0.0)
@@ -244,9 +244,11 @@ func _draw() -> void:
 		taken.append(Rect2(_to_screen(Vector2(here.x,here.z))-Vector2(17,17),Vector2(34,34)))
 		if game.dest != null: taken.append(Rect2(_to_screen(game.dest)-Vector2(15,15),Vector2(30,30)))
 		_draw_events(font, taken)        # first: the place names then keep off these
+		_draw_fuel(font, taken)
 		for priority in [true,false]:
 			for p in nav.places:
 				var k: String = p[1]
+				if k == "fuel": continue      # _draw_fuel()
 				var key: bool = NOTES.has(p[0]) or k=="hospital" or k=="station"
 				if key!=priority: continue
 				if not key and (zoom<0.16 or (zoom<0.5 and k not in ["landmark","shopping"])): continue
@@ -307,6 +309,42 @@ func _draw_events(font: Font, taken: Array[Rect2]) -> void:
 	if sc != null and zoom > 0.08:
 		for mk in sc.get_map_markers():
 			_marker(font, mk, 4.0, false, taken)
+
+
+## What people type when they look for one.
+func _fuel_word(q: String) -> bool:
+	if q.length() < 3: return false
+	for t: String in ["fuel station", "petrol station", "diesel", "filling station", "gas station", "forecourt"]:
+		if t.begins_with(q): return true
+	return false
+
+
+## The fuel stations: a small pump on a dark plate, with the name when the map is close enough.
+func _draw_fuel(font: Font, taken: Array[Rect2]) -> void:
+	if zoom < 0.045: return
+	var u := clampf(zoom * 60.0, 5.0, 9.0)
+	for p in game.nav.places:
+		if p[1] != "fuel": continue
+		var at := _to_screen(p[2])
+		if at.x < 440.0 or at.x > size.x - 8.0 or at.y < 8.0 or at.y > size.y - 8.0: continue
+		var plate := Rect2(at - Vector2(u, u), Vector2(u, u) * 2.0)
+		draw_rect(plate.grow(1.0), Color(0.95, 0.75, 0.3))
+		draw_rect(plate, Color(0.05, 0.16, 0.12))
+		var ink := Color(1.0, 0.93, 0.75)
+		draw_rect(Rect2(at + Vector2(-0.55, -0.65) * u, Vector2(0.75, 1.3) * u), ink)
+		draw_rect(Rect2(at + Vector2(-0.4, -0.48) * u, Vector2(0.45, 0.35) * u), Color(0.05, 0.16, 0.12))
+		draw_polyline(PackedVector2Array([at + Vector2(0.2, 0.1) * u, at + Vector2(0.42, 0.15) * u, at + Vector2(0.45, 0.5) * u, at + Vector2(0.65, 0.45) * u, at + Vector2(0.65, -0.3) * u, at + Vector2(0.4, -0.6) * u]), ink, maxf(1.0, u * 0.14))
+		taken.append(plate.grow(2.0))
+		if zoom < 0.3: continue
+		var w := font.get_string_size(p[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 12.0
+		var rect := Rect2(at + Vector2(u + 4.0, -12.0), Vector2(w, 24.0))
+		if rect.end.x > size.x - 5.0: rect.position.x = at.x - u - 4.0 - w
+		var clear := true
+		for box in taken: clear = clear and (box == taken[-1] or not box.intersects(rect))
+		if not clear: continue
+		taken.append(rect.grow(2.0))
+		draw_rect(rect, Color(0.045, 0.085, 0.12, 0.88))
+		draw_string(font, rect.position + Vector2(6.0, 17.0), p[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
 
 
 func _marker(font: Font, mk: Dictionary, r: float, label: bool, taken: Array[Rect2]) -> void:

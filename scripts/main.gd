@@ -10,6 +10,8 @@ const Director = preload("res://scripts/director.gd")
 const Phone = preload("res://scripts/phone.gd")
 const Player = preload("res://scripts/player.gd")
 const Paving = preload("res://scripts/paving.gd")
+const GroundMesh = preload("res://scripts/ground_mesh.gd")
+const Greenery = preload("res://scripts/greenery.gd")
 const CarEntry = preload("res://scripts/car_entry.gd")
 const Interact = preload("res://scripts/interact.gd")
 const Ragdoll = preload("res://scripts/ragdoll.gd")
@@ -51,6 +53,7 @@ const Shop = preload("res://scripts/shop.gd")
 const Warmup = preload("res://scripts/warmup.gd")
 const Unstick = preload("res://scripts/unstick.gd")
 const PlaySettings = preload("res://scripts/play_settings.gd")
+const Surfaces = preload("res://scripts/surfaces.gd")
 const Stats = preload("res://scripts/stats.gd")
 const FrameLimit = preload("res://scripts/frame_limit.gd")
 const Menu = preload("res://scripts/menu.gd")
@@ -101,10 +104,11 @@ var cam_dir := Vector3.FORWARD
 var cam_mode := 0
 var env: Environment
 var sun: DirectionalLight3D
-var ground: MeshInstance3D
+var ground: Node3D               # the far ground: its blocks are its children (scripts/ground_mesh.gd)
 var water: MeshInstance3D
 var terrain_mat: ShaderMaterial
 var far_mat: ShaderMaterial
+var terrain_whole: Shader        # the ground's shader with nothing left out (scripts/ground_mesh.gd)
 var water_level := 1.0
 var layer_mats: Array[Material] = []
 var wall_mat: ShaderMaterial
@@ -117,8 +121,6 @@ var glow_mat: StandardMaterial3D
 var cut_mats: Array[ShaderMaterial] = []
 var cut_t := 0.0
 var car_below := false
-var tree_mesh: ArrayMesh
-var tree_far_mesh: ArrayMesh
 var mask_img: Image
 var water_map_tex: Texture2D
 var spawn_point := Vector3.ZERO
@@ -273,6 +275,8 @@ func _setup_world(mask_tex: Texture2D) -> void:
 	psm.shader=load("res://shaders/estuary.gdshader")
 	var sky := Sky.new()
 	sky.sky_material = psm
+	# the sky's light on things is worked out anew in every frame, for the sun always moves: at half the size a quarter of the cost
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = 0.9
@@ -330,10 +334,16 @@ func _setup_world(mask_tex: Texture2D) -> void:
 	var wmat := ShaderMaterial.new(); wmat.shader = load("res://shaders/water.gdshader")
 	# land, water, rail, pavement, footpath, minor road, major road, markings
 	layer_mats = [land, wmat, road, land, land, road, road, marks]
+	# The ground last: Godot draws by material, not by distance, and worked out the ground behind every house and car before they
+	# covered it. The order changes nothing in the picture. (30 Dec 2026: 0.3 to 0.9 ms a frame, more in streets than in fields)
+	for m: ShaderMaterial in [land, road, marks]:
+		m.render_priority = 4
+	wmat.render_priority = 6      # (the sea lies under the whole town as one sheet)
 	wall_mat = ShaderMaterial.new()
-	wall_mat.shader = load("res://shaders/walls.gdshader")
+	wall_mat.shader = load("res://shaders/surf_wall.gdshader")
 	tiles_mat = ShaderMaterial.new()
-	tiles_mat.shader=load("res://shaders/tiles.gdshader")
+	tiles_mat.shader=load("res://shaders/surf_roof.gdshader")
+	Surfaces.put_on(self)
 	roof_mat = StandardMaterial3D.new()
 	roof_mat.vertex_color_use_as_albedo = true
 	roof_mat.roughness = 0.85
@@ -352,6 +362,8 @@ func _setup_world(mask_tex: Texture2D) -> void:
 	var rect := Vector4(meta.x0, meta.z0, meta.w, meta.h)
 	terrain_mat = ShaderMaterial.new()
 	terrain_mat.shader = load("res://shaders/terrain.gdshader")
+	terrain_whole = load("res://shaders/terrain_whole.gdshader")
+	terrain_mat.render_priority = 5
 	terrain_mat.set_shader_parameter("mask", mask_tex)
 	terrain_mat.set_shader_parameter("rect", rect)
 	terrain_mat.set_shader_parameter("water_level", water_level)
@@ -361,12 +373,11 @@ func _setup_world(mask_tex: Texture2D) -> void:
 		terrain_mat.set_shader_parameter("has_detail", true)
 		terrain_mat.set_shader_parameter("detail_luma", 0.131)
 	far_mat = terrain_mat.duplicate()
-	ground = MeshInstance3D.new()
-	ground.mesh = _far_ground()
-	ground.material_override = far_mat
-	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	far_mat.render_priority = 7
+	ground = Node3D.new()
 	add_child(ground)
-	cut_mats = [wmat, land, road, marks]
+	_far_ground()
+	cut_mats = [wmat, land, road, marks, layer_mats[3]]     # (3: the pavement has its own material)
 	# the river and the sea at mid tide; the water map keeps it off low-lying land
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(9000, 9000)
@@ -381,9 +392,9 @@ func _setup_world(mask_tex: Texture2D) -> void:
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)
 
-	tree_mesh = _make_tree_mesh()
-	tree_far_mesh = _make_far_tree_mesh()
+	PlantKit.warm()               # the trees and hedges: every model once, before a worker asks for one
 
+	FuelStations.warm()           # the parts of the fuel stations, once, behind the loading screen
 	car = Car.new()
 	add_child(car)
 	nav = Nav.new()
@@ -464,14 +475,17 @@ func _vehicle_velocity() -> Vector3:
 
 
 ## The whole map at 50 m, for the distance beyond the detailed tiles.
-func _far_ground() -> ArrayMesh:
+func _far_ground() -> void:
 	var c: Dictionary = Terrain.info.get("coarse", {})
 	if c.is_empty():
 		var pm := PlaneMesh.new()
 		pm.size = Vector2(30000, 30000)
-		var am := ArrayMesh.new()
-		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pm.get_mesh_arrays())
-		return am
+		var one := MeshInstance3D.new()
+		one.mesh = pm
+		one.material_override = far_mat
+		one.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ground.add_child(one)
+		return
 	var raw := FileAccess.get_file_as_bytes("res://data/terrain/coarse.bin").decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP)
 	var w := int(c.w)
 	var h := int(c.h)
@@ -479,7 +493,6 @@ func _far_ground() -> ArrayMesh:
 	var v := PackedVector3Array()
 	var nr := PackedVector3Array()
 	var uv := PackedVector2Array()
-	var idx := PackedInt32Array()
 	v.resize(w * h)
 	nr.resize(w * h)
 	uv.resize(w * h)
@@ -495,36 +508,25 @@ func _far_ground() -> ArrayMesh:
 			var hu := v[maxi(j - 1, 0) * w + i].y
 			var hd := v[mini(j + 1, h - 1) * w + i].y
 			nr[j * w + i] = Vector3((hl - hr) / (2.0 * r), 1.0, (hu - hd) / (2.0 * r)).normalized()
-	idx.resize((h - 1) * (w - 1) * 6)
-	var at := 0
-	for j in h - 1:
-		for i in w - 1:
-			var k := j * w + i
-			idx[at] = k
-			idx[at + 1] = k + 1
-			idx[at + 2] = k + w
-			idx[at + 3] = k + 1
-			idx[at + 4] = k + w + 1
-			idx[at + 5] = k + w
-			at += 6
-	var arr := []
-	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = v
-	arr[Mesh.ARRAY_NORMAL] = nr
-	arr[Mesh.ARRAY_TEX_UV] = uv
-	arr[Mesh.ARRAY_INDEX] = idx
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	return m
+	for mi: MeshInstance3D in GroundMesh.far_blocks(v, nr, uv, w, h, far_mat):
+		ground.add_child(mi)
+		_far_parts.append(mi)
+
+
+var _far_parts: Array = []
+var _hole_was := Vector3.INF
 
 
 ## Graphics presets. Medium is the RTX 3050 target (1080p, 45 fps); Low is for weaker cards; High is the old
 ## "high"; Ultra adds longer shadows, indirect light and more traffic. Each row:
 ## traffic, shadow distance, shadow atlas, load radius, haze start, MSAA, render scale, SSR, SSAO, SSIL.
+## High's shadow picture is 4096 wide, not 8192 as until 2.4.0: 0.4 to 0.9 ms a frame less, most at golden hour. The blur is counted
+## in its points, so half the blur looks as before (_apply_quality; pictures of both compared, 30 Dec 2026). Godot rounds the width
+## up to a power of two.
 const QUALITY := [
 	[15, 110.0, 2048, 900.0, 160.0, Viewport.MSAA_DISABLED, 0.67, false, false, false],
 	[25, 170.0, 4096, 1050.0, 230.0, Viewport.MSAA_DISABLED, 0.8, false, true, false],
-	[45, 300.0, 8192, 1350.0, 350.0, Viewport.MSAA_4X, 1.0, true, true, false],
+	[45, 300.0, 4096, 1350.0, 350.0, Viewport.MSAA_4X, 1.0, true, true, false],
 	[60, 450.0, 8192, 1350.0, 420.0, Viewport.MSAA_4X, 1.0, true, true, true],
 ]
 
@@ -560,73 +562,16 @@ func _apply_quality() -> void:
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q[6] < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.fsr_sharpness = 0.3
 	RenderingServer.directional_shadow_atlas_set_size(q[2], true)
+	sun.shadow_blur = 0.6 if quality == 2 else 1.2
+	sun.shadow_bias = 0.2 if quality == 2 else 0.1             # ... and so are these two: without them shallow doorways
+	sun.shadow_normal_bias = 1.0 if quality == 2 else 2.0      # and window reveals went dark in the smaller picture
 	if inventory: inventory.refresh_quality()     # the torch beam's shadows (High and up)
 	PlaySettings.after_quality(self)              # the player's own graphics choices go over the preset
+	Surfaces.quality(self)
 
 
 func _save_quality() -> void:
 	Settings.set_value("graphics", "preset", quality)
-
-## Distant trees: one low crown, no trunk.
-func _make_far_tree_mesh() -> ArrayMesh:
-	var leaf:=ShaderMaterial.new()
-	leaf.shader=load("res://shaders/foliage.gdshader")
-	var blob := SphereMesh.new()
-	blob.radius = 2.8
-	blob.height = 5.6
-	blob.radial_segments = 6
-	blob.rings = 3
-	var arr: Array = blob.get_mesh_arrays()
-	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-	for i in v.size():
-		var q:=v[i]
-		v[i]*=1.0+0.15*sin(q.dot(Vector3(4.3,11.2,2.7)))
-		v[i] += Vector3(0, 5.2, 0)
-	arr[Mesh.ARRAY_VERTEX] = v
-	var am := ArrayMesh.new()
-	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	am.surface_set_material(0, leaf)
-	return am
-
-
-func _make_tree_mesh() -> ArrayMesh:
-	var am := ArrayMesh.new()
-	var bark := StandardMaterial3D.new()
-	bark.albedo_color = Color(0.22, 0.16, 0.11)
-	bark.roughness = 0.95
-	var leaf:=ShaderMaterial.new()
-	leaf.shader=load("res://shaders/foliage.gdshader")
-	var trunk := CylinderMesh.new()
-	trunk.top_radius = 0.16
-	trunk.bottom_radius = 0.27
-	trunk.height = 3.4
-	trunk.radial_segments = 6
-	trunk.rings = 1
-	var blob1 := SphereMesh.new()
-	blob1.radius = 2.6
-	blob1.height = 4.4
-	blob1.radial_segments = 9
-	blob1.rings = 5
-	var blob2 := SphereMesh.new()
-	blob2.radius = 1.9
-	blob2.height = 3.2
-	blob2.radial_segments = 8
-	blob2.rings = 4
-	var parts := [[trunk, Vector3(0, 1.7, 0), bark], [blob1, Vector3(0, 5.0, 0), leaf], [blob2, Vector3(0.9, 6.5, 0.5), leaf], [blob2, Vector3(-0.8, 6.0, -0.7), leaf]]
-	for p in parts:
-		var arr: Array = p[0].get_mesh_arrays()
-		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-		for i in v.size():
-			if p[2] == leaf:
-				var q := v[i]
-				var jitter := 1.0+0.12*sin(q.dot(Vector3(13.1,7.4,4.3)))+0.07*cos(q.dot(Vector3(3.9,11.2,1.1)))
-				v[i] *= jitter
-			v[i] += p[1]
-		arr[Mesh.ARRAY_VERTEX] = v
-		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-		am.surface_set_material(am.get_surface_count() - 1, p[2])
-	return am
-
 
 # ---------- tile streaming ----------
 
@@ -975,6 +920,7 @@ func _job(key: String) -> void:
 	var t_parse := Time.get_ticks_msec() - t0
 	var t1 := Time.get_ticks_msec()
 	_ph(key, "build")
+	FuelStations.before(data, key)      # a mapped block that is only partly a fuel station
 	var res := TileBuilder.build(data if data is Array else [], key)
 	if _closing: return
 	if _is_dropped(key):
@@ -997,6 +943,7 @@ func _job(key: String) -> void:
 	LmSvRochWest.apply(res, data if data is Array else [], key)
 	LmSvRochWest2.apply(res, data if data is Array else [], key)
 	LmSvBlueBoar.apply(res, key)      # Blue Boar Lane car park: after it, for it lies on the finished ground
+	FuelStations.apply(res, key)      # the forecourts, laid into the finished ground
 	LmSvChathamBrook.walkers(key, res)      # The Brook: walkers go round the feet under the Pentagon's front
 	if _closing: return
 	var t2 := Time.get_ticks_msec()
@@ -1180,6 +1127,7 @@ func _prebuild(key: String, res: Dictionary) -> Dictionary:
 	var node := Node3D.new()
 	var tmats := []
 	var cols: Array = []   # [layer, mask, faces]: collision pieces, added by the main thread a few per frame
+	var grounds: Array = []     # [ground mesh, its surface without tarmac, the material that can cut it]: GroundMesh.settle()
 	var gd: Dictionary = res.ground
 	_ph(key, "ground")
 	if not gd.is_empty():
@@ -1193,19 +1141,16 @@ func _prebuild(key: String, res: Dictionary) -> Dictionary:
 			mat.set_shader_parameter("has_land", true)
 			_pace()
 		tmats.append(mat)
-		for lod in [["near", 0.0, 900.0], ["mid", 900.0, 1700.0], ["far", 1700.0, 0.0]]:
-			var a: Array = gd[lod[0]]
-			var arr := []
-			arr.resize(Mesh.ARRAY_MAX)
-			arr[Mesh.ARRAY_VERTEX] = a[0]
-			arr[Mesh.ARRAY_NORMAL] = a[1]
-			arr[Mesh.ARRAY_TEX_UV] = a[2]
-			arr[Mesh.ARRAY_INDEX] = a[3]
-			var am := ArrayMesh.new()
-			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var whole: ShaderMaterial = mat.duplicate()
+		whole.shader = terrain_whole
+		var free: PackedByteArray = GroundMesh.free_cells(gd.get("asphalt"))
+		_pace()
+		for lod in [["near", 0.0, 900.0, 1], ["mid", 900.0, 1700.0, 2], ["far", 1700.0, 0.0, 8]]:
+			var made: Array = GroundMesh.mesh(gd[lod[0]], lod[3], free, mat, whole)
 			var gmi := MeshInstance3D.new()
-			gmi.mesh = am
-			gmi.material_override = mat
+			gmi.mesh = made[0]
+			if made[1] >= 0:
+				grounds.append([gmi, made[1], mat])
 			gmi.visibility_range_begin = lod[1]
 			gmi.visibility_range_end = lod[2]
 			gmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1213,6 +1158,7 @@ func _prebuild(key: String, res: Dictionary) -> Dictionary:
 			_pace()
 		for piece in _chunks(gd.faces):
 			cols.append([Layers.TERRAIN, Layers.STATIC_MASK, piece])
+	for f: Node3D in FuelStations.forecourts(key): node.add_child(f)      # with the ground that is cut out for them
 	_ph(key, "layers")
 	var layers: Array = res.layers
 	for li in layers.size():
@@ -1255,62 +1201,15 @@ func _prebuild(key: String, res: Dictionary) -> Dictionary:
 	_ph(key, "trees")
 	var tr: PackedFloat32Array = res.trees
 	if tr.size() >= 5:
-		# x, z, random, ground, measured height (0 = unknown); full trees near, simple crowns far off
-		# in 250 m blocks, each placed at its middle: a visibility range is measured to a mesh's middle
-		var tblocks := {}
-		for i in tr.size() / 5:
-			var k := Vector2i(floori(tr[i * 5] / 250.0), floori(tr[i * 5 + 1] / 250.0))
-			if not tblocks.has(k):
-				tblocks[k] = PackedInt32Array()
-			tblocks[k].append(i)
-		var jobs_t: Array = []
-		var tree_n := 0
-		for lod in PlaySettings.tree_rings(self):
-			for tk in tblocks:
-				jobs_t.append([lod, tk])
-		for jt in jobs_t:
-			var lod: Array = jt[0]
-			var tk: Vector2i = jt[1]
-			var ids: PackedInt32Array = tblocks[tk]
-			var mid := Vector3((tk.x + 0.5) * 250.0, 0.0, (tk.y + 0.5) * 250.0)
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.use_colors = true
-			mm.mesh = lod[0]
-			mm.instance_count = ids.size()
-			# all the trees of a block in one buffer (one rendering command; setting each transform and colour was
-			# two commands a tree for the main thread to run): 12 floats of transform, rows first, then the colour
-			var tb := PackedFloat32Array()
-			tb.resize(ids.size() * 16)
-			for ii in ids.size():
-				var i := ids[ii]
-				var rnd := tr[i * 5 + 2]
-				var hgt := tr[i * 5 + 4]
-				var s := 0.7 + rnd * 0.8
-				var sy := s * (0.85 + rnd * 0.4)
-				if hgt > 0.0:
-					sy = clampf(hgt / 8.0, 0.4, 3.5)
-					s = clampf(sy * (0.8 + rnd * 0.4), 0.45, 2.6)
-				var b := Basis(Vector3.UP, rnd * 40.0).scaled(Vector3(s, sy, s))
-				var at := Vector3(tr[i * 5], tr[i * 5 + 3] - 0.2, tr[i * 5 + 1]) - mid
-				var q := ii * 16
-				tb[q] = b.x.x; tb[q + 1] = b.y.x; tb[q + 2] = b.z.x; tb[q + 3] = at.x
-				tb[q + 4] = b.x.y; tb[q + 5] = b.y.y; tb[q + 6] = b.z.y; tb[q + 7] = at.y
-				tb[q + 8] = b.x.z; tb[q + 9] = b.y.z; tb[q + 10] = b.z.z; tb[q + 11] = at.z
-				tb[q + 12] = 0.75 + rnd * 0.4; tb[q + 13] = 0.8 + fmod(rnd * 7.0, 1.0) * 0.35; tb[q + 14] = 0.7 + rnd * 0.25; tb[q + 15] = 1.0
-			mm.buffer = tb
-			var mmi := MultiMeshInstance3D.new()
-			mmi.multimesh = mm
-			mmi.position = mid
-			mmi.visibility_range_begin = lod[1]
-			mmi.visibility_range_end = lod[2]
-			if lod[1] > 0.0:
-				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			node.add_child(mmi)
-			tree_n += ids.size()
-			if tree_n > 1500:
-				tree_n = 0
-				_pace()
+		# the plant kit's near and middle models round the camera, flat pictures far off, all from one node (scripts/greenery.gd)
+		node.add_child(Greenery.trees(res))
+		_pace()
+		for piece in _chunks(Greenery.trunks(res)):
+			cols.append([Layers.TRUNKS, Layers.STATIC_MASK, piece])
+	var gh: Array = Greenery.garden_hedges(res)      # takes their plain green blocks out of res.detail, just below
+	if not gh.is_empty():
+		node.add_child(PlantKit.hedges(gh))
+	_pace()
 	_ph(key, "detail parts")
 	for part in [["detail",roof_mat],["conc", works_mat], ["earth", earth_mat], ["tube", tube_mat], ["glow", glow_mat]]:
 		var arr: Array = res[part[0]]
@@ -1344,7 +1243,7 @@ func _prebuild(key: String, res: Dictionary) -> Dictionary:
 	park_lock.lock()
 	_add_parked(node, res.get("parked", PackedFloat32Array()), PackedVector3Array())
 	park_lock.unlock()
-	return {"node": node, "mats": tmats, "cols": cols, "paving": Paving.squares(res.layers)}
+	return {"node": node, "mats": tmats, "cols": cols, "grounds": grounds, "paving": Paving.squares(res.layers)}
 
 
 ## Landmark models and bridge dressing for a tile, made after the tile itself so that driving can start
@@ -1475,7 +1374,7 @@ func _works_material(id: String, per_m: float, with_brick: bool) -> Material:
 func _landmark_rings(node: Node) -> void:
 	for ch in node.find_children("*", "GeometryInstance3D", true, false):
 		var gi := ch as GeometryInstance3D
-		if gi.visibility_range_end > 0.0:
+		if gi.visibility_range_end > 0.0 or gi.get_parent() is PlantBed or gi.get_parent() is PlantField:      # the plant kit has its own rings
 			continue
 		var big := gi.get_aabb().size.length()
 		if big < 8.0:
@@ -1563,7 +1462,7 @@ func _split_heavy(node: Node3D) -> Array:
 	var kids := node.get_children()
 	for ci in range(kids.size() - 1, -1, -1):
 		var ch: Node = kids[ci]
-		if ch.name == &"Houses" or ch.name == &"StreetFurniture":
+		if ch.name == &"Houses" or ch.name == &"StreetFurniture" or ch.name == &"Plants":
 			var gk := ch.get_children()
 			for gi in range(gk.size() - 1, -1, -1):
 				ch.remove_child(gk[gi])
@@ -1686,6 +1585,9 @@ func _tile_ready(key: String) -> void:
 	t.erase("res")
 	t.cuts = res.cuts
 	t.mats = res.pre.mats
+	t.grounds = res.pre.get("grounds", [])
+	t.cut_over = GroundMesh.reach(res.cuts)
+	GroundMesh.settle(tiles)
 	t.paving = res.pre.get("paving", {})      # pavement tops, solid for feet only (paving.gd)
 	for m in t.mats:
 		_apply_cuts(m)
@@ -2593,7 +2495,11 @@ func _process(dt: float) -> void:
 	_aim_guns(dt)
 	var p := cam.global_position
 	var fp := _focus()
-	far_mat.set_shader_parameter("hole", Vector4(fp.x, fp.z, maxf(load_r - 700.0, 300.0), 0.0))
+	var hole := maxf(load_r - 700.0, 300.0)
+	far_mat.set_shader_parameter("hole", Vector4(fp.x, fp.z, hole, 0.0))
+	if Vector3(fp.x, hole, fp.z).distance_to(_hole_was) > 5.0:
+		_hole_was = Vector3(fp.x, hole, fp.z)
+		GroundMesh.hide(_far_parts, Vector2(fp.x, fp.z), hole - 10.0)
 	water.position = Vector3(snappedf(p.x, 50.0), water_level, snappedf(p.z, 50.0))
 	hud_t -= dt
 	if hud.visible and hud_t <= 0.0:
@@ -4066,6 +3972,7 @@ func _update_cuts() -> void:
 	cut_segs = segs
 	cut_radii = radii
 	cut_n = mini(items.size(), 96)
+	GroundMesh.settle(tiles)      # (a tile with a cutting may have gone)
 	for m in cut_mats:
 		_apply_cuts(m)
 	_apply_cuts(far_mat)
