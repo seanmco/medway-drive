@@ -6,15 +6,15 @@
 			"letterbox": true,
 			"skippable": true,
 			"marks": {
-				"wide": {"pos": [-2096.0, 0.0, -726.0], "above_ground": 6.0, "yaw": -113.0, "pitch": -12.0},
-				"wide_in": {"pos": [-2086.0, 0.0, -718.0], "above_ground": 4.0, "yaw": -110.0, "pitch": -9.0},
-				"kit_close": {"pos": [-2054.0, 0.0, -693.0], "above_ground": 1.8, "yaw": -50.0, "pitch": -4.0},
-				"sam_close": {"pos": [-2066.0, 0.0, -709.0], "above_ground": 1.7, "yaw": 120.0, "pitch": -3.0},
-				"two_shot": {"pos": [-2062.0, 0.0, -684.0], "above_ground": 2.4, "yaw": -150.0, "pitch": -8.0},
-				"sam_exit": {"pos": [-2078.0, 0.0, -705.0], "above_ground": 0.0, "yaw": -110.0},
-				"sam_stop": {"pos": [-2070.0, 0.0, -702.0], "above_ground": 0.0, "yaw": -110.0},
-				"kit_lean": {"pos": [-2047.0, 0.0, -699.0], "above_ground": 0.0, "yaw": 70.0},
-				"kit_wave": {"pos": [-2052.0, 0.0, -698.0], "above_ground": 0.0, "yaw": 70.0}
+				"wide": {"pos": [-2046.0, 0.0, -684.0], "above_ground": 5.0, "yaw": 49.0, "pitch": -10.0},
+				"wide_in": {"pos": [-2049.0, 0.0, -686.5], "above_ground": 3.4, "yaw": 49.0, "pitch": -7.0},
+				"kit_close": {"pos": [-2055.5, 0.0, -694.5], "above_ground": 1.8, "yaw": -45.0, "pitch": -4.0},
+				"sam_close": {"pos": [-2055.0, 0.0, -695.0], "above_ground": 1.7, "yaw": 51.0, "pitch": -3.0},
+				"two_shot": {"pos": [-2054.0, 0.0, -689.0], "above_ground": 2.2, "yaw": 5.0, "pitch": -6.0},
+				"sam_exit": {"pos": [-2062.0, 0.0, -697.0], "above_ground": 0.0, "yaw": -90.0},
+				"sam_stop": {"pos": [-2057.5, 0.0, -697.0], "above_ground": 0.0, "yaw": -90.0},
+				"kit_lean": {"pos": [-2047.0, 0.0, -699.0], "above_ground": 0.0, "yaw": 80.0},
+				"kit_wave": {"pos": [-2052.0, 0.0, -698.0], "above_ground": 0.0, "yaw": 80.0}
 			},
 			"cues": [
 				{"at": 0.0, "do": "fade", "to": 1.0, "dur": 0.0},

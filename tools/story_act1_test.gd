@@ -396,7 +396,7 @@ func _test_offer_and_texts() -> void:
 	e.tick(1.1)
 	check("story_offered_on_map", e.offer_here.get("id", "") == "story_01", "offer %s" % e.offer_here.get("id", "-"))
 	e.start("story_01", true)
-	check("spawn_on_foot", e.sim_in_vehicle == false and Vector2(e.sim_pos.x, e.sim_pos.z).distance_to(Vector2(-2078, -705)) < 0.5)
+	check("spawn_on_foot", e.sim_in_vehicle == false and Vector2(e.sim_pos.x, e.sim_pos.z).distance_to(Vector2(-2057.5, -697)) < 0.5)
 	_drive_until(e, func(_x: Node) -> bool: return false)
 	check("story_01_passes", e.last_result.get("passed", false) and int(e.save.mission) == 1 and e.next_story_id() == "story_02")
 	var before: int = e.save.phone.size()
@@ -438,7 +438,7 @@ func _test_main_glue() -> void:
 	ce.start_in_car()
 	e._process(0.016)
 	var last: Array = ce.seats[-1] if not (ce.seats as Array).is_empty() else []
-	check("on_foot_start_after_load", not last.is_empty() and last[0] == "foot" and (last[1] as Vector2).distance_to(Vector2(-2078, -705)) < 0.5,
+	check("on_foot_start_after_load", not last.is_empty() and last[0] == "foot" and (last[1] as Vector2).distance_to(Vector2(-2057.5, -697)) < 0.5,
 		"seats %s" % [ce.seats])
 	# texts go to phone.gd directly (once)
 	check("text_to_phone_once", (ph.texts as Array).size() == 1 and ph.texts[0][0] == "kit", "texts %s" % [ph.texts])

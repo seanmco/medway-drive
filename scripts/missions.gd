@@ -694,6 +694,9 @@ func next_story_id() -> String:
 
 
 ## A story mission's opening position: {"x", "z", "heading" (deg, 0 = north), "on_foot", "car": {"x", "z"}}.
+## With a "heading" of its own the car stands exactly there; without one it goes to the nearest road, which can be
+## the wrong one (at Strood station the nearest road lies across the railway).
+var _exact_car := {}
 func _place_start(sp: Dictionary) -> void:
 	var p := Vector2(float(sp.get("x", 0.0)), float(sp.get("z", 0.0)))
 	var on_foot := bool(sp.get("on_foot", false))
@@ -704,6 +707,7 @@ func _place_start(sp: Dictionary) -> void:
 		sim_destroyed = false
 		return
 	var c: Dictionary = sp.get("car", {})
+	_exact_car = c if c.has("heading") else {}
 	var loading := _respawn(Vector2(float(c.get("x", p.x)), float(c.get("z", p.y))))
 	_seat(on_foot, p, deg_to_rad(float(sp.get("heading", 0.0))), loading)
 
@@ -721,6 +725,14 @@ func _seat(on_foot: bool, p: Vector2, heading: float, deferred: bool) -> void:
 	var ce = game.get("car_entry")
 	if ce == null:
 		return
+	if not _exact_car.is_empty():
+		var c := _exact_car
+		_exact_car = {}
+		var at := Vector2(float(c.x), float(c.z))
+		var yaw := deg_to_rad(float(c.heading))
+		var body = game.get("car")
+		if body != null and body.has_method("place"):
+			body.place(Vector3(at.x, Terrain.ground(at.x, at.y) + 0.65, at.y), Vector3(-sin(yaw), 0.0, -cos(yaw)))
 	if on_foot and ce.has_method("start_on_foot"):
 		ce.start_on_foot(Vector3(p.x, Terrain.ground(p.x, p.y), p.y), heading)
 	elif not on_foot and ce.has_method("start_in_car"):
