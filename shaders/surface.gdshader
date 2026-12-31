@@ -4,6 +4,10 @@ render_mode cull_disabled;
 
 #include "res://shaders/noise.gdshaderinc"
 #include "res://shaders/cuts.gdshaderinc"
+#include "res://shaders/lamp_field.gdshaderinc"
+#include "res://shaders/wet_mirror.gdshaderinc"
+#include "res://shaders/rain_cover.gdshaderinc"
+global uniform float wet;
 
 uniform float grain = 0.3;
 uniform float rough = 0.85;
@@ -43,4 +47,13 @@ void fragment() {
 	if(rough<.65) ALBEDO*=.76+.24*vnoise(wpos.xz*12.);
 	ROUGHNESS = rough - 0.15 * n;
 	SPECULAR = 0.35;
+	float film = 0.0;
+	if (wet > 0.0) {
+		// rain: darker and shinier; painted lines lie in the same film of water as the road round them
+		float wt = wet * open_soft(wpos);
+		ALBEDO *= 1.0 - 0.30 * wt; ROUGHNESS = mix(ROUGHNESS, rough < 0.65 ? 0.34 : 0.62, wt);
+		if (rough < 0.65) { film = 0.75 * wt * (0.02 + 0.98 * pow(1.0 - clamp(normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz).y, 0.0, 1.0), 5.0)); }
+	}
+	EMISSION = ALBEDO * lamp_ground(wpos);
+	if (film > 0.0) { EMISSION += textureLod(wet_soft, SCREEN_UV, 0.0).rgb * film; }
 }

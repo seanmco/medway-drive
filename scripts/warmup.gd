@@ -28,6 +28,7 @@ extends Node3D
 ## It prints one line: "WARMUP ...".
 
 const BoatModel = preload("res://scripts/boat_model.gd")
+const Figure = preload("res://scripts/figure.gd")
 
 const CELL := 0.5                 # grid cell in front of the camera, metres
 const COLS := 16
@@ -170,9 +171,11 @@ func _begin() -> void:
 	_holder.name = "WarmHolder"
 	_holder.visible = false
 	add_child(_holder)
-	_steps = [_car_step, _fx_step, _boat_step, _model_step, _made_start, _census_step, _sound_step, _fill_tables, _material_step,
+	preload("res://scripts/house_swap.gd").samples(_holder)
+	_steps = [_car_step, _fx_step, _boat_step, _model_step, _people_step, _made_start, _census_step, _sound_step, _fill_tables, _material_step,
 		_census_start, _census_step, _late_materials]
-	_gate = 9
+	_gate = 10
+	Figure.request_new()      # the people with a model of their own (Robson): large files, read by another thread from now on
 	_styles = CarModel.STYLES.keys() + CarModel.TRAFFIC_ONLY.keys()
 
 
@@ -340,6 +343,21 @@ func _model_step() -> bool:
 			_holder.add_child(inst)
 			stats.models += 1
 	return _model_paths.is_empty()
+
+
+## One of each of the people with a model of their own, in the hidden holder: figure.gd's tables of them are filled here, and
+## the census draws their skin, hair and cloth. Waits for the files asked for in _begin().
+func _people_step() -> bool:
+	for kind in Figure.NEW_MODELS:
+		if ResourceLoader.load_threaded_get_status(Figure.NEW_MODELS[kind].file) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			OS.delay_usec(1000)
+			return false
+	for kind in Figure.NEW_MODELS:
+		if Figure.load_new([kind]):
+			var f: Node3D = Figure.new()
+			f.configure({"model": kind})
+			_holder.add_child(f)
+	return true
 
 
 ## Worker: every model, one after another. Not on the main thread (until 2.3 it was): its load() can wait for a worker that

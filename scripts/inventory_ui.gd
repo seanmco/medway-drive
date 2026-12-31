@@ -5,6 +5,7 @@ extends Node
 ## switch the torch on or off, use batteries). Bag items from the job are shown, not used. I, Esc or Close shuts
 ## it (Esc is eaten so the pause menu stays shut). On foot the player stands still while it is open.
 
+const SlantButton = preload("res://scripts/slant_button.gd")
 const COLS := 4
 const ACCENT := Color(1.0, 0.78, 0.35)
 
@@ -120,7 +121,7 @@ func _build() -> void:
 	_msg.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
 	_msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_msg)
-	var close_b := Button.new()
+	var close_b := SlantButton.new()
 	close_b.text = "Close"
 	close_b.pressed.connect(func() -> void: inv.close_ui.call_deferred())
 	_hook(close_b, "back")
@@ -139,9 +140,10 @@ func refresh() -> void:
 	var found := false
 	var first: Button = null
 	for i in inv.SLOTS:
-		var b := Button.new()
+		var b := SlantButton.new()
 		b.custom_minimum_size = Vector2(140, 64)
-		b.clip_text = true
+		b.slot = true
+		b.letters = 15
 		if i < sl.size():
 			var s: Dictionary = sl[i]
 			var t := str(s.name)
@@ -154,11 +156,10 @@ func refresh() -> void:
 			b.text = t
 			b.toggle_mode = true
 			b.button_pressed = str(s.id) == selected
+			b.marked = b.button_pressed
 			if str(s.id) == selected:
 				found = true
 				first = b
-			if bool(s.equipped):
-				b.add_theme_color_override("font_color", ACCENT)
 			var id := str(s.id)
 			b.pressed.connect(func() -> void:
 				selected = id
@@ -226,7 +227,7 @@ func _detail(sl: Array) -> void:
 
 
 func _button(text: String, cb: Callable) -> void:
-	var b := Button.new()
+	var b := SlantButton.new()
 	b.text = text
 	b.pressed.connect(cb)
 	_hook(b)

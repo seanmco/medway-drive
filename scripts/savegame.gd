@@ -36,6 +36,7 @@ extends RefCounted
 ## =========================================================================================================
 
 const Mods = preload("res://scripts/vehicle_mods.gd")
+const Settings = preload("res://scripts/settings.gd")
 
 const VERSION := 1
 const KERB_PAINT_2_0 := ["#3a3d42", "#101114", "#e8e8ea", "#9aa0a6", "#1f3f7a", "#8a1318", "#c8ccd0", "#2b2f36", "#5a6068", "#24452f"]   # main.gd PARK_PAINT
@@ -53,6 +54,7 @@ static func fresh() -> Dictionary:
 		# lockup_parts: those parts are the lock-up's (garage.gd); "lockup_i" (which of its cars) only when known
 		"car": {"style": "civic", "paint": [], "damage": 0.0, "mods": {}, "lockup_parts": false},
 		"hour": 13.0,
+		"weather": {"kind": "", "left": 0.0, "dry_left": 0.0, "turn": 0.0, "rain": 0.0, "wet": 0.0, "pools": 0.0, "cloud": 0.0},   # scripts/rain.gd; kind "" = none kept
 		"money": 0,
 		"story": {"slot": 0, "mission": 0, "checkpoint": 0, "done": []},   # the slot in use, in free roam too
 		"free_roam": false,               # saved in free roam (is_story())
@@ -130,6 +132,9 @@ static func capture(game: Node) -> Dictionary:
 	var dn = game.get("daynight")
 	if dn != null and dn.get("hour") != null:
 		d.hour = float(dn.hour)
+	var rn = game.get("rain")
+	if rn != null and rn.has_method("to_save"):
+		(d.weather as Dictionary).merge(rn.to_save(), true)
 	var m = game.get("missions")
 	if m != null:
 		if m.has_method("money"):
@@ -304,9 +309,14 @@ static func apply(game: Node, d: Dictionary, teleport := true) -> bool:
 			dn.set_hour(float(d.hour))
 		else:
 			dn.set("hour", float(d.hour))
+	var rn = game.get("rain")
+	if rn != null and rn.has_method("from_save"):
+		rn.from_save(d.weather)
 	var m = game.get("missions")
 	if m != null:
+		var unwritten := false      # no file of that slot yet: missions.gd makes an empty one with the time of now, which says nothing
 		if int(d.story.slot) > 0 and m.has_method("use_slot"):
+			unwritten = Settings.load_slot(int(d.story.slot)).is_empty()
 			m.use_slot(int(d.story.slot))       # story progress comes from the slot itself
 			var ce = game.get("car_entry")
 			if ce != null and ce.has_method("disown_shells"):
@@ -316,7 +326,7 @@ static func apply(game: Node, d: Dictionary, teleport := true) -> bool:
 		var slot_time := ""
 		if sv is Dictionary:
 			slot_time = str(sv.get("time", ""))
-		if int(d.story.slot) <= 0 or slot_time == "" or String(d.saved_at) >= slot_time:
+		if int(d.story.slot) <= 0 or unwritten or slot_time == "" or String(d.saved_at) >= slot_time:
 			if m.has_method("_set_money"):
 				m._set_money(int(d.money))
 			elif sv is Dictionary:

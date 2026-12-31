@@ -13,6 +13,7 @@ extends Node
 ##   shop.close_menu() on the pause menu and teleports; shop.map_pos(), get_map_marker(), MAP_COLOUR, NAME.
 ## Cost: nothing per frame; the menu exists only while open.
 
+const SlantButton = preload("res://scripts/slant_button.gd")
 signal opened
 signal closed
 signal bought(id: String, price: int)
@@ -187,7 +188,7 @@ func _build_ui() -> void:
 		_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_list.add_theme_constant_override("separation", 4)
 		sc.add_child(_list)
-		var leave := Button.new()
+		var leave := SlantButton.new()
 		leave.text = "Leave"
 		leave.pressed.connect(close_menu)
 		_hook(leave, "back")
@@ -280,7 +281,7 @@ func _row(text: String, sub: String, buttons: Array) -> void:
 		vb.add_child(s)
 	hb.add_child(vb)
 	for b in buttons:
-		var bt := Button.new()
+		var bt := SlantButton.new()
 		bt.text = b[0]
 		bt.disabled = b[1]
 		bt.pressed.connect(b[2])

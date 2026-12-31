@@ -1,5 +1,5 @@
 // Shared by surf_wall and surf_ground. `wet` is one value for the whole game: 0 dry, 1 soaked.
-const float wet = 0.0;
+global uniform float wet;
 
 // Water darkens a porous surface and makes it smoother. soak: how much of the wet reaches this spot.
 void soak_in(float soak, inout vec3 col, inout float rough, inout float spec) {

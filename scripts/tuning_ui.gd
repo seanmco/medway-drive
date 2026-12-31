@@ -27,6 +27,7 @@ extends Node
 ##   menu exists only while open; the rolling road is about 2000 steps of arithmetic each time it is redrawn.
 ## =============================================================================================
 
+const SlantButton = preload("res://scripts/slant_button.gd")
 const Spec = preload("res://scripts/vehicle_spec.gd")
 const Mods = preload("res://scripts/vehicle_mods.gd")
 const BoostModel = preload("res://scripts/boost.gd")
@@ -806,11 +807,10 @@ func _build_ui() -> void:
 	_road.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	_road.size_flags_vertical = Control.SIZE_FILL
 	cols.add_child(_road)
-	var shut := Button.new()
+	var shut := SlantButton.new()
 	shut.text = "Done"
 	shut.pressed.connect(close)
 	_hook(shut, "back")
-	_dress(shut)
 	vb.add_child(shut)
 	_shut = shut
 	_refresh_ui()
@@ -848,12 +848,11 @@ func _refresh_ui() -> void:
 	sl.focus_exited.connect(func() -> void: sl.modulate = Color.WHITE)
 	hb.add_child(_slider)
 	if charge:
-		var fitb := Button.new()
+		var fitb := SlantButton.new()
 		fitb.text = "Set up £%d" % RIDE_SETUP
 		fitb.disabled = stop != "" or money() < RIDE_SETUP
 		fitb.pressed.connect(func() -> void: _act(set_ride(_slider.value)))
 		_hook(fitb)
-		_dress(fitb)
 		hb.add_child(fitb)
 	_ride_text(m.ride_height_offset)
 	# parts
@@ -866,12 +865,12 @@ func _refresh_ui() -> void:
 		var row := _part_row(str(p.name), note)
 
 		for lv in levels.size():
-			var b := Button.new()
+			var b := SlantButton.new()
 			var cost := price(id, lv)
 			b.text = str(levels[lv]) + (("  £%d" % cost) if cost > 0 else "")
 			b.disabled = lv == cur or stop != "" or money() < cost or (id == "nos_shot" and not m.has_nos())
 			b.toggle_mode = false
-			_dress(b, lv == cur)
+			b.marked = lv == cur
 			b.pressed.connect(func() -> void:
 				_row = id
 				_row_lv = lv
@@ -885,7 +884,7 @@ func _refresh_ui() -> void:
 			if (id == _row and lv == _row_lv) or (_first == null and lv > cur and not b.disabled):
 				_first = b
 		if id == "nos_bottle" and m.has_nos():
-			var rb := Button.new()
+			var rb := SlantButton.new()
 			var rc := refill_cost()
 			var full := m.nos_remaining >= m.nos_capacity - 0.001
 			rb.text = "Bottle full" if full else ("Refill £%d" % rc if charge else "Refill")
@@ -896,10 +895,9 @@ func _refresh_ui() -> void:
 			if _row == "refill":
 				_first = rb
 			_hook(rb)
-			_dress(rb)
 			row.add_child(rb)
 		if id == "gun" and not m.weapons.is_empty():
-			var ab := Button.new()
+			var ab := SlantButton.new()
 			var ac := rounds_cost()
 			var loaded := Guns.refill_cost(m.weapons) <= 0
 			ab.text = "Belt full" if loaded else ("Rounds £%d" % ac if charge else "Rounds")
@@ -910,9 +908,8 @@ func _refresh_ui() -> void:
 			if _row == "rounds":
 				_first = ab
 			_hook(ab)
-			_dress(ab)
 			row.add_child(ab)
-	var std := Button.new()
+	var std := SlantButton.new()
 	std.text = "Back to standard"
 	std.disabled = stop != "" or m.is_stock()
 	std.pressed.connect(func() -> void:
@@ -920,7 +917,6 @@ func _refresh_ui() -> void:
 		if _sure("standard"):
 			_act(strip()))
 	_hook(std)
-	_dress(std)
 	_list.add_child(std)
 	_std = std
 	if _row == "standard" and not std.disabled:
@@ -1025,39 +1021,6 @@ func _part_row(t: String, note: Label) -> HBoxContainer:
 	right.add_child(note)
 	_list.add_child(line)
 	return row
-
-
-static var _boxes := {}
-
-
-## Buttons that look like buttons on the dark panel; the fitted level has a green edge.
-static func _dress(b: Button, fitted_one := false) -> void:
-	if _boxes.is_empty():
-		_boxes["normal"] = _flat(Color(0.2, 0.22, 0.25), Color(0.36, 0.39, 0.43))
-		_boxes["hover"] = _flat(Color(0.3, 0.33, 0.37), Color(0.6, 0.64, 0.7))
-		_boxes["pressed"] = _flat(Color(0.12, 0.13, 0.15), Color(0.6, 0.64, 0.7))
-		_boxes["disabled"] = _flat(Color(0.1, 0.11, 0.12), Color(0.17, 0.18, 0.2))
-		_boxes["fitted"] = _flat(Color(0.08, 0.2, 0.13), Color(0.35, 0.9, 0.6))
-		_boxes["focus"] = _flat(Color(0, 0, 0, 0), Color(1.0, 0.85, 0.4))
-	for k in ["normal", "hover", "pressed"]:
-		b.add_theme_stylebox_override(k, _boxes[k])
-	b.add_theme_stylebox_override("disabled", _boxes["fitted" if fitted_one else "disabled"])
-	b.add_theme_stylebox_override("focus", _boxes["focus"])
-	if fitted_one:
-		b.add_theme_color_override("font_disabled_color", Color(0.55, 1.0, 0.7))
-
-
-static func _flat(bg: Color, edge: Color) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = bg
-	s.border_color = edge
-	s.set_border_width_all(2)
-	s.set_corner_radius_all(5)
-	s.content_margin_left = 10.0
-	s.content_margin_right = 10.0
-	s.content_margin_top = 3.0
-	s.content_margin_bottom = 3.0
-	return s
 
 
 ## Buttons in the open menu (tests and automation).

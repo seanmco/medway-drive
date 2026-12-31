@@ -46,7 +46,7 @@ func _run() -> void:
 		_check("simple version, quality %d" % q, ok)
 	g.quality = was
 	g._apply_quality()
-	_check("wet is a fixed 0, no project setting: an updated game keeps its old program file's settings", "const float wet = 0.0;" in FileAccess.get_file_as_string("res://shaders/layers.gdshaderinc") and not ProjectSettings.has_setting("shader_globals/wet"))
+	_check("wet is there and dry", ProjectSettings.get_setting("shader_globals/wet", {}).get("value", -1.0) == 0.0)
 	_check("one colour a door", (load("res://shaders/tinted.gdshader") as Shader).code.contains("varying flat vec4 v_custom"))
 	print("TEST surfaces %s" % ("PASS" if bad == 0 else "FAIL %d" % bad))
 	g.set_process(false)

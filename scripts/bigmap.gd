@@ -1,6 +1,7 @@
 extends Control
 ## Full-screen map (M). Scroll to zoom, drag to move, click a spot or search for a place to set the sat nav.
 
+const SlantButton = preload("res://scripts/slant_button.gd")
 var game: Node = null
 var zoom := 0.12          # pixels per metre
 var centre := Vector2.ZERO
@@ -57,15 +58,15 @@ func _ready() -> void:
 	vb.add_child(results)
 	var hb := HBoxContainer.new()
 	vb.add_child(hb)
-	var clear := Button.new()
+	var clear := SlantButton.new()
 	clear.text = "Clear route"
 	clear.pressed.connect(func(): game.set_destination(null, ""); _update_info())
 	hb.add_child(clear)
-	var fly := Button.new()
+	var fly := SlantButton.new()
 	fly.text = "3D aerial"
 	fly.pressed.connect(func(): game.aerial_open(centre))
 	hb.add_child(fly)
-	var close := Button.new()
+	var close := SlantButton.new()
 	close.text = "Close (M)"
 	close.pressed.connect(func(): game.toggle_big_map())
 	hb.add_child(close)

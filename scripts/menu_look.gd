@@ -25,6 +25,10 @@ static func font(kind := "text") -> Font:
 		if kind == "light":
 			f.variation_embolden = -0.55
 			f.spacing_glyph = -1
+		elif kind == "bold":                 # heavy, narrow and leaning a little, for the large lines and headings
+			f.variation_embolden = 1.15
+			f.variation_transform = Transform2D(Vector2(0.9, 0.16), Vector2(0.0, 1.06), Vector2.ZERO)
+			f.spacing_glyph = -1
 		elif kind == "text":
 			f.variation_embolden = -0.12
 		_fonts[kind] = f
@@ -44,6 +48,12 @@ static func shrink(l: Label, wide: float) -> void:
 	var fs := l.get_theme_font_size("font_size")
 	var w := l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	if w > px(wide) and w > 0.0: l.add_theme_font_size_override("font_size", maxi(1, int(fs * px(wide) / w)))
+
+
+## The size at which one line of words takes no more than `most` pixels: the one asked for, or as much smaller as it must be.
+static func fit(words: String, size: float, kind: String, most: float) -> float:
+	while size > 8.0 and font(kind).get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, text_px(size)).x > most: size -= 0.5
+	return size
 
 
 static func width(text: String, size: float, kind := "text") -> float:

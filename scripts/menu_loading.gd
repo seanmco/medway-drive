@@ -72,13 +72,26 @@ func _lay() -> void:
 	add_child(_page)
 	var h := size.y / Look.s
 	var wide := size.x / Look.s - LEFT * 2.0
-	_text(title if title != "" else "Medway Drive", LEFT - 4, 92, wide, 84, Look.TEXT, "light")
-	var under := ColorRect.new()
-	under.color = Look.ACCENT
-	under.position = Vector2(Look.px(LEFT), Look.px(218))
-	under.size = Vector2(Look.px(64), Look.px(3))
-	_page.add_child(under)
-	_text(words, LEFT, 240, wide, 27, Look.ACCENT, "light")
+	if title != "":
+		var big := title.to_upper()
+		var fs := Look.fit(big, 84, "bold", Look.px(wide))      # a long name is smaller, just as near to its line
+		_text(big, LEFT - 4, 92 + (84 - fs) * 1.1, wide, fs, Look.TEXT, "bold")
+		var under := ColorRect.new()
+		under.color = Color("#ffc62e")
+		under.position = Vector2(Look.px(LEFT), Look.px(218))
+		under.size = Vector2(Look.px(96), Look.px(5))
+		_page.add_child(under)
+	else:                                 # the logo stands alone: the short line would run across its letters
+		var mark := TextureRect.new()
+		mark.texture = load("res://assets/ui/logo.png")
+		mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+		mark.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mark.position = Vector2(Look.px(LEFT - 40), Look.px(14))
+		mark.size = Vector2(Look.px(521), Look.px(320))
+		_page.add_child(mark)
+	_text(words, LEFT, 240 if title != "" else 346, wide, 27, Look.ACCENT, "light")
 	_text("Building the streets", LEFT, h - 142, wide, 20, Look.TEXT)
 	_tip = _text("", LEFT, h - 76, wide, 18, Look.SOFT)
 	bar.position = Vector2(Look.px(LEFT), Look.px(h - 96))

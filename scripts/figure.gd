@@ -45,6 +45,15 @@ extends Node3D
 ## Animation LOD: clips advance every frame within 12 m, every other frame to 40 m, not at all beyond.
 ## The pose channels (_c / _apply, climb.gd) still work: set_external_pose(true) makes the skeleton follow them.
 
+##
+## NEW CHARACTERS (look key "model": a name in NEW_MODELS). One glb per character, made by char_convert.py: the bones carry the
+## names and rest directions of char_base.glb (plus fingers and Spine2), so the clips, every procedural layer, the ragdoll and
+## the attach points work on it as they are. In the glb the game's movements are the clips mv_<name>, carried over for this
+## body's lengths; the character's own clips keep their names and are played as "own/<name>" (play_own()). Look key "night":
+## the night clothes. These models are made to size: the look's "height" and "build" do not change them ("scale" does). The
+## cast in CAST_MODELS get theirs without a "model" key; a character whose files are missing looks as before.
+## Loading takes a moment: request_new() when a loading screen comes up, load_new() before it goes.
+
 signal action_finished(state: String)
 signal footstep(side: int)
 
@@ -153,6 +162,16 @@ const M_PROPS := "res://assets/models/char_props.glb"
 const M_PUSHCHAIR := "res://assets/models/char_pushchair.glb"
 const CAST_FILE := "res://data/story/cast.json"
 const LOOPS := ["idle", "walk", "run", "sit", "block", "carry_heavy", "push_pushchair"]
+## file (made by char_convert.py); mats: script with _material(source, near) (near: L0_ and L1_), "" for the glb's own materials; height: standing height
+## to the top of the skull (m) and stride: against char_base's (char_convert.py prints both); near, mid: how far the L0_ and L1_
+## meshes are drawn, L2_ from there on; day, night: the meshes (names without "L0_") worn only then, all others always.
+static var NEW_MODELS := {
+	"robson": {"file": "res://robson/robson_hero.glb", "mats": "res://robson/robson_hero.gd", "height": 1.83, "stride": 1.068,
+		"near": 9.0, "mid": 28.0, "day": ["shirt", "arms", "day"], "night": ["puffer", "night"]},
+}
+## Cast id -> NEW_MODELS name, used as soon as NEW_MODELS has it. An empty look is Sam. (The key "sam" is today's Sam: {"model": "sam"}.)
+const CAST_MODELS := {"sam": "sam_ash", "kit": "kit_coty"}
+const FAR_DIV := 8                    # beyond LOD_DIST a new character's clip goes on every so many frames
 const TINT_KEYS := ["skin", "hair", "top", "legs", "shoes", "accessory", "gloves"]
 const TINT_GAIN := 1.15
 const APOSE := 0.61           # the rest pose's arms are this far out from the sides (rad)
@@ -229,6 +248,7 @@ const GLOVE_COLS := ["#3a3430", "#1c1c1e", "#6b5a48", "#2a2d33"]
 static var _lib_state := 0           # 0 not loaded, 1 ready, -1 failed
 static var _lib := {}                # mesh instance name -> [Mesh, Skin]
 static var _scenes := {}             # "base" | "sam" -> PackedScene (kept so the clips stay loaded)
+static var _new_lib := {}            # NEW_MODELS name -> {"scene", "meshes": [[name, Mesh, Skin, level, [materials]]], "moves", "own", "grip"}, {} if it failed
 static var _far_lib := {}            # Far_<name> -> Mesh
 static var _far_key := {}            # Far_<name> -> one-surface ArrayMesh (key in COLOR.r)
 static var _prop_lib := {}           # prop name -> Mesh
@@ -263,6 +283,9 @@ var _frozen := false
 var _push := false
 var _todo: Array = []                # what is left of the dressing: see _dress_start()
 var _todo_cols := {}
+var _stride := 1.0                   # NEW_MODELS: this body's stride against char_base's
+var _own := ""                       # play_own(): the character's own clip that is running
+var _shapes_t := -1.0                # since an own clip ended: its shape keys go back to 0 (seconds, -1: nothing to do)
 
 
 func _ready() -> void:
@@ -323,7 +346,7 @@ func attach(point: String) -> Node3D:
 
 ## Height of the hip joint above the feet when standing (seats are lined up with it).
 func hip_height() -> float:
-	return 0.94 * height / 1.78
+	return 0.94 * _k if NEW_MODELS.has(_model_kind) else 0.94 * height / 1.78
 
 
 func set_motion(spd: float, on_ground: bool, vertical: float) -> void:
@@ -570,6 +593,9 @@ func _process(delta: float) -> void:
 		_dist2 = cam.global_position.distance_squared_to(global_position) if cam else 0.0
 		_near = cam == null or _dist2 < (LOD_DIST + 5.0) * (LOD_DIST + 5.0)
 		_anim_div = 1 if _dist2 < (LOD0_DIST + 2.0) * (LOD0_DIST + 2.0) else 2
+		if not _near and NEW_MODELS.has(_model_kind) and _dist2 < (FAR_END + 10.0) * (FAR_END + 10.0):
+			_near = true               # (no stand-in of its own beyond LOD_DIST: its L2_ meshes go on moving, slowly)
+			_anim_div = FAR_DIV
 	if skinned:
 		_animate(delta)
 		return
@@ -581,6 +607,8 @@ func _process(delta: float) -> void:
 
 ## Something else (scripts/climb.gd) writes the pose: pause this figure's own animation while it does.
 func set_external_pose(on: bool) -> void:
+	if on:
+		_end_own()
 	_ext = on
 	set_process(not on)
 	# _animate (which normally switches the modifier) does not run while external: turn it on here
@@ -588,8 +616,19 @@ func set_external_pose(on: bool) -> void:
 		_mod.active = true
 
 
+## A NEW_MODELS character's own clip and its shape keys end at once.
+func _end_own() -> void:
+	if _own != "" or _shapes_t >= 0.0 or _clip.begins_with("own/"):
+		_own = ""
+		_shapes_t = 1.0
+		_ease_shapes(0.0)
+		_clip = ""
+
+
 ## Ragdolls (scripts/ragdoll.gd) set the bones themselves: no clips, no overlays.
 func freeze_pose(on: bool) -> void:
+	if on:
+		_end_own()
 	_frozen = on
 	if _ap:
 		_ap.active = not on
@@ -901,6 +940,83 @@ static func _seed_of(lk: Dictionary) -> int:
 	return hash(s)
 
 
+## Have these characters read from disk on another thread (all of NEW_MODELS if none are named): at the start of a loading screen.
+static func request_new(kinds: Array = []) -> void:
+	for kind in (NEW_MODELS.keys() if kinds.is_empty() else kinds):
+		if NEW_MODELS.has(kind) and not _new_lib.has(kind) and ResourceLoader.exists(NEW_MODELS[kind].file):
+			ResourceLoader.load_threaded_request(NEW_MODELS[kind].file)
+
+
+## Make them ready (waits for request_new()): before the loading screen goes. False if one of them could not be loaded.
+static func load_new(kinds: Array = []) -> bool:
+	var ok := true
+	for kind in (NEW_MODELS.keys() if kinds.is_empty() else kinds):
+		ok = NEW_MODELS.has(kind) and _load_new(kind) and ok
+	return ok
+
+
+## Load one of NEW_MODELS (once): its meshes with their materials, and its clips in two libraries: "" the game's movements,
+## "own" the character's. False if its files are missing or were not made by char_convert.py.
+static func _load_new(kind: String) -> bool:
+	if _new_lib.has(kind):
+		return not (_new_lib[kind] as Dictionary).is_empty()
+	_new_lib[kind] = {}
+	var d: Dictionary = NEW_MODELS[kind]
+	var mats_file := str(d.get("mats", ""))
+	if not ResourceLoader.exists(d.file) or (mats_file != "" and not ResourceLoader.exists(mats_file)):
+		push_warning("figure.gd: the files of %s are missing, today's figure is used" % kind)
+		return false
+	var ps: PackedScene = null
+	if ResourceLoader.load_threaded_get_status(d.file) in [ResourceLoader.THREAD_LOAD_IN_PROGRESS, ResourceLoader.THREAD_LOAD_LOADED]:
+		ps = ResourceLoader.load_threaded_get(d.file)
+	else:
+		ps = load(d.file)
+	if ps == null:
+		return false
+	var inst := ps.instantiate()
+	var sk: Skeleton3D = inst.find_child("Skeleton3D", true, false)
+	var ap: AnimationPlayer = inst.find_child("AnimationPlayer", true, false)
+	if sk == null or ap == null or sk.get_bone_name(0) != "Hips" or sk.find_bone("RightToes") < 0 or not ap.has_animation("mv_sit"):
+		push_warning("figure.gd: %s has not been through char_convert.py, today's figure is used" % d.file)
+		inst.free()
+		return false
+	var tailor: Object = (load(mats_file) as GDScript).new() if mats_file != "" else null      # (only its _material() is wanted)
+	var meshes := []
+	for mi: MeshInstance3D in inst.find_children("*", "MeshInstance3D", true, false):
+		var n := str(mi.name)
+		var level := ["L0_", "L1_", "L2_"].find(n.left(3))
+		if level < 0:
+			push_warning("figure.gd: mesh %s of %s has no level in its name, left out" % [n, kind])
+			continue
+		var mats := []
+		for s in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(s)
+			mats.append(tailor.call("_material", m, level < 2) if tailor != null else m)
+		meshes.append([n, mi.mesh, mi.skin, level, mats])
+	if tailor is Node:
+		(tailor as Node).free()
+	var moves := AnimationLibrary.new()
+	var own := AnimationLibrary.new()
+	for n in ap.get_animation_list():
+		var a := ap.get_animation(n)
+		if n.begins_with("mv_"):
+			var m := n.trim_prefix("mv_")
+			a.loop_mode = Animation.LOOP_LINEAR if m in LOOPS else Animation.LOOP_NONE
+			moves.add_animation(m, a)
+		else:
+			a.loop_mode = Animation.LOOP_LINEAR
+			own.add_animation(n, a)
+	inst.free()
+	var grip := {}                # the fingers of a hand holding on to something, from the driving clip
+	var sit := moves.get_animation("sit")
+	for t in sit.get_track_count():
+		var bn := str(sit.track_get_path(t).get_concatenated_subnames())
+		if sit.track_get_type(t) == Animation.TYPE_ROTATION_3D and bn.right(1) in ["1", "2", "3"]:
+			grip[bn] = sit.track_get_key_value(t, 0)
+	_new_lib[kind] = {"scene": ps, "meshes": meshes, "moves": moves, "own": own, "grip": grip}
+	return true
+
+
 ## What a look wears: {"model": "base"|"sam", "sex", "parts": [char_parts names incl. hair], "prop", "hand",
 ## "far"}. Deterministic for a given look.
 static func outfit_for(lk: Dictionary) -> Dictionary:
@@ -908,6 +1024,14 @@ static func outfit_for(lk: Dictionary) -> Dictionary:
 	var cast := str(lk.get("cast", ""))
 	if cast == "" and not lk.has("outfit"):
 		cast = _cast_of(lk)
+	if CAST_MODELS.values().has(model) and cast == "":
+		cast = str(CAST_MODELS.find_key(model))          # (if its files are missing: that person as before)
+	var made := model
+	if model == "" and not lk.has("outfit"):
+		made = str(CAST_MODELS.get("sam" if lk.is_empty() else cast, ""))
+	if NEW_MODELS.has(made) and _load_new(made):
+		return {"model": made, "sex": str(lk.get("sex", "M")), "parts": [], "prop": str(lk.get("prop", "")),
+			"hand": str(lk.get("hand", "R")), "far": str(lk.get("far", "Far_teen"))}
 	if lk.is_empty() or model == "sam" or (cast == "sam" and not lk.has("outfit")):
 		return {"model": "sam", "sex": "M", "parts": [], "prop": "", "hand": "R", "far": "Far_sam"}
 	var c: Dictionary = CAST_OUTFITS.get(cast, {})
@@ -1191,7 +1315,7 @@ func _drop_skinned() -> void:
 
 
 func _new_model(kind: String) -> void:
-	var ps: PackedScene = _scenes[kind]
+	var ps: PackedScene = _new_lib[kind].scene if NEW_MODELS.has(kind) else _scenes[kind]
 	_model = ps.instantiate()
 	_model.name = "Model"
 	for mi in _model.find_children("*", "MeshInstance3D", true, false):
@@ -1201,7 +1325,14 @@ func _new_model(kind: String) -> void:
 	_ap = _model.find_child("AnimationPlayer", true, false)
 	_ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	_model_kind = kind
+	_own = ""
+	if NEW_MODELS.has(kind):
+		_ap.remove_animation_library("")
+		_ap.add_animation_library("", _new_lib[kind].moves)
+		_ap.add_animation_library("own", _new_lib[kind].own)
 	add_child(_model)
+	if NEW_MODELS.has(kind):
+		_first_pose()
 	_bi.clear()
 	_rest_g.clear()
 	_rest_l.clear()
@@ -1239,7 +1370,7 @@ func _new_model(kind: String) -> void:
 			if pts[p][1] is String and pts[p][1] == "ground":
 				at = Vector3(rg.origin.x, 0.0, rg.origin.z)
 			elif pts[p][1] is String:
-				at = Vector3(0.0, 1.04, 0.35)
+				at = Vector3(0.0, rg.origin.y + 0.09, 0.35)      # (1.04 on char_base; the hands keep their place to the hips)
 			else:
 				at = rg.origin + (pts[p][1] as Vector3)
 			off = Transform3D(rg.basis.inverse() * fwd_fig, rg.affine_inverse() * at)
@@ -1277,7 +1408,14 @@ func _dress_start() -> void:
 	var kind: String = outfit.model
 	if kind == "sam" and not look.has("height"):
 		height = 1.76
-	var k := height / 1.78
+	var made: Dictionary = NEW_MODELS.get(kind, {})
+	if not made.is_empty():            # made to size
+		height = float(made.height) * float(look.get("scale", 1.0))
+		build = 1.0
+	_own = ""
+	_shapes_t = -1.0
+	_stride = made.get("stride", 1.0)
+	var k: float = height / float(made.get("height", 1.78))
 	_k = k
 	var b := build
 	_t.resize(NCH)
@@ -1307,7 +1445,10 @@ func _dress_start() -> void:
 	_model.rotation = Vector3(0.0, PI, 0.0)
 	_model.scale = Vector3(b * k, k, b * k)
 	var names: Array[String] = []
-	if kind == "sam":
+	if not made.is_empty():
+		for i in (_new_lib[kind].meshes as Array).size():
+			names.append("@new%d" % i)
+	elif kind == "sam":
 		for n in SAM_PARTS:
 			names.append(n)
 	else:
@@ -1337,6 +1478,10 @@ func _dress_next() -> bool:
 				n.queue_free()
 	elif what == "@far":
 		_add_far()
+	elif (what as String).begins_with("@new"):
+		_add_new(_new_lib[_model_kind].meshes[int((what as String).substr(4))])
+		if not str(_todo[0]).begins_with("@new"):
+			_ap.clear_caches()             # the last one: the shape key tracks must find these meshes, not those taken off
 	elif what == "@prop":
 		_add_prop()
 		set_carry(carry)
@@ -1346,7 +1491,84 @@ func _dress_next() -> bool:
 	return _todo.is_empty()
 
 
+## One mesh of a NEW_MODELS character: [name, Mesh, Skin, level, materials].
+func _add_new(e: Array) -> void:
+	var d: Dictionary = NEW_MODELS[_model_kind]
+	var mi := MeshInstance3D.new()
+	mi.name = e[0]
+	mi.mesh = e[1]
+	mi.skin = e[2]
+	for s in (e[4] as Array).size():
+		mi.set_surface_override_material(s, e[4][s])
+	_skel.add_child(mi)
+	mi.skeleton = NodePath("..")
+	mi.custom_aabb = BODY_BOX
+	var l: int = e[3]
+	mi.visibility_range_begin = [0.0, d.near, d.mid][l]
+	mi.visibility_range_end = [d.near, d.mid, FAR_END][l]
+	if l == 2:
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	mi.visible = _worn_now(str(e[0]), look.get("night", false))
+	_parts.append(mi)
+
+
+func _worn_now(n: String, night: bool) -> bool:
+	var d: Dictionary = NEW_MODELS[_model_kind]
+	return not (n.substr(3) in d.get("day" if night else "night", []))
+
+
+## Day or night clothes of a NEW_MODELS character (nothing happens to any other figure).
+func wear_night(on: bool) -> void:
+	if not NEW_MODELS.has(_model_kind):
+		return
+	look = look.duplicate()            # (looks are shared between figures)
+	look["night"] = on
+	for n in _parts:
+		if n is MeshInstance3D and str(n.name).left(3) in ["L0_", "L1_", "L2_"]:
+			(n as MeshInstance3D).visible = _worn_now(str(n.name), on)
+
+
+## A NEW_MODELS character's own clip ("arms_folded" ...) in place of standing about, by night "<clip>_night" if there is one.
+## It goes on until play_own(""), or until any movement or action, and does not come back by itself. False if there is no such clip.
+func play_own(clip: String) -> bool:
+	_own = clip if _ap != null and _ap.has_animation("own/" + clip) else ""
+	return _own != ""
+
+
+## Shape keys an own clip has set (cloth, eyelids) go back to 0 once the next clip has taken over: the game's clips have none.
+func _ease_shapes(delta: float) -> void:
+	_shapes_t += delta
+	if _shapes_t < 0.17:
+		return                         # (the own clip is still being faded out and writes them)
+	var left := 0.0 if _shapes_t > 0.4 else exp(-14.0 * delta)
+	var found := false
+	for n in _parts:
+		if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
+			for i in (n as MeshInstance3D).get_blend_shape_count():
+				var v := (n as MeshInstance3D).get_blend_shape_value(i)
+				if v != 0.0:
+					found = true
+					(n as MeshInstance3D).set_blend_shape_value(i, v * left)
+	if left == 0.0 and (not found or delta == 0.0):      # (not before the old clip has stopped writing them)
+		_shapes_t = -1.0
+
+
+## The first pose of standing about, set at once: seen before its first animation step the skeleton would stand with its arms out.
+func _first_pose() -> void:
+	var a := (_new_lib[_model_kind].moves as AnimationLibrary).get_animation("idle")
+	for t in a.get_track_count():
+		var i := _skel.find_bone(str(a.track_get_path(t).get_concatenated_subnames()))
+		if i < 0 or a.track_get_key_count(t) == 0:
+			continue
+		if a.track_get_type(t) == Animation.TYPE_ROTATION_3D:
+			_skel.set_bone_pose_rotation(i, a.track_get_key_value(t, 0))
+		elif a.track_get_type(t) == Animation.TYPE_POSITION_3D:
+			_skel.set_bone_pose_position(i, a.track_get_key_value(t, 0))
+
+
 func _add_far() -> void:
+	if NEW_MODELS.has(_model_kind):
+		return                         # its L2_ meshes are the far figure
 	var k := _k
 	var b := build
 	var fm = _far_lib.get(str(outfit.far))
@@ -1456,7 +1678,7 @@ static func _same_step(from: String, to: String, f: float) -> float:
 
 func _pick_clip() -> Array:
 	var s := state
-	var k := maxf(_k * build, 0.3)     # the model is scaled by both, so the stride is as well (2.2: it was the height alone)
+	var k := maxf(_k * build * _stride, 0.3)     # the model is scaled by both, so the stride is as well (2.2: it was the height alone)
 	var clip := "idle"
 	var sc := 1.0
 	if action == "" and s in LOCO:
@@ -1501,7 +1723,18 @@ func _pick_clip() -> Array:
 			"get_up":
 				clip = "get_up"
 				sc = 1.8 / float(DUR.get_up)
+	if _own != "":
+		if clip != "idle" or action != "" or carry == 2 or crouch:
+			_own = ""
+		else:
+			clip = "own/" + _own
+			if look.get("night", false) and _ap.has_animation(clip + "_night"):
+				clip += "_night"
 	return [clip, sc]
+
+
+static func _loops(clip: String) -> bool:
+	return clip in LOOPS or clip.begins_with("own/")
 
 
 var _played_serial := -1
@@ -1520,19 +1753,25 @@ func _animate(delta: float) -> void:
 	var pc := _pick_clip()
 	var clip: String = pc[0]
 	var sc: float = pc[1]
-	if clip != _clip or (_played_serial != _serial and not (clip in LOOPS)):
+	if clip != _clip or (_played_serial != _serial and not _loops(clip)):
+		var was := _ap.current_animation_position if _clip.begins_with("own/") else 0.0
 		var blend := 0.1 if clip in ["punch", "block", "jump"] else 0.15
 		if clip == "fall" and _clip == "":
 			blend = 0.0
+		if _clip.begins_with("own/") != clip.begins_with("own/"):
+			_shapes_t = 0.0 if _clip.begins_with("own/") else -1.0
+			blend *= maxf(sc, 0.05)            # (AnimationPlayer counts it in the clip's own time: a slow step would keep the arms folded)
 		_ap.play(clip, blend)
-		if clip != _clip or not (clip in LOOPS):
+		if clip != _clip or not _loops(clip):
 			# a one-shot started part way (car_entry.gd sets action_t when backing out of a cancelled get-in)
 			var na := _ap.get_animation(clip)
-			var at := action_t * na.length if na != null and action != "" and not (clip in LOOPS) else 0.0
+			var at := action_t * na.length if na != null and action != "" and not _loops(clip) else 0.0
 			if START_AT.has(clip) or clip == "push_pushchair":
 				# the stride goes on from where it was, or begins with a foot under the body (2.2: it began again)
 				var f: float = _same_step(_clip, clip, _clip_frac) if _clip in PACE else float(START_AT.get(clip, 0.0))
 				at = f * na.length
+			if clip.begins_with("own/") and _clip.trim_suffix("_night") == clip.trim_suffix("_night"):
+				at = was                       # only the clothes have changed
 			_ap.seek(at, false)
 		if clip == "jump":
 			_ap.seek(0.18 if state == "jump" else 0.42, false)
@@ -1545,7 +1784,7 @@ func _animate(delta: float) -> void:
 	if clip == "jump":
 		# in the air: hold the tucked part of the jump until landing
 		sc = 0.0 if pos >= 0.5 else 1.0
-	elif not (clip in LOOPS) and pos >= ln - 0.03:
+	elif not _loops(clip) and pos >= ln - 0.03:
 		sc = 0.0                       # one-shots hold their last frame
 	_ap.speed_scale = maxf(sc, 0.0)
 	_mod.active = _ext or _crouch_w > 0.001 or (carry == 2 and clip != "carry_heavy") or _prop != null \
@@ -1554,6 +1793,8 @@ func _animate(delta: float) -> void:
 	if _anim_div > 1 and (Engine.get_process_frames() + get_instance_id()) % _anim_div != 0:
 		return
 	_ap.advance(_anim_acc)
+	if _shapes_t >= 0.0:
+		_ease_shapes(_anim_acc)
 	_anim_acc = 0.0
 	# footfalls: walk-type clips strike at 0 (left) and half way (right)
 	if clip in ["walk", "run", "carry_heavy", "push_pushchair"] and sc > 0.05:
@@ -1602,6 +1843,11 @@ func _modify(sk: Skeleton3D) -> void:
 		_rot(sk, "LeftLowerArm", Vector3(0.9, 0.0, 0.0), false)
 		_rot(sk, "RightLowerArm", Vector3(0.9, 0.0, 0.0), false)
 	if _prop != null:
+		if _new_lib.has(_model_kind):
+			var side := "Left" if str(outfit.get("hand", "R")) == "L" else "Right"
+			for bn: String in _new_lib[_model_kind].grip:
+				if bn.begins_with(side):
+					sk.set_bone_pose_rotation(_bi[bn], _new_lib[_model_kind].grip[bn])
 		var fb: int = _bi.get("LeftFingers" if str(outfit.get("hand", "R")) == "L" else "RightFingers", -1)
 		if fb >= 0:
 			sk.set_bone_pose_rotation(fb, _rest_l[fb] * Quaternion(Vector3.RIGHT, 1.2))

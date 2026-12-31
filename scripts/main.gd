@@ -1,10 +1,12 @@
 extends Node3D
+const ShaderGlobals = preload("res://scripts/shader_globals.gd")
 const Settings = preload("res://scripts/settings.gd")
 const Controls = preload("res://scripts/controls.gd")
 const Figure = preload("res://scripts/figure.gd")
 # 1.5.0 - 2.0.0 modules (no class_names: preloaded here)
 const Layers = preload("res://scripts/layers.gd")
 const HouseKit = preload("res://scripts/house_kit.gd")
+const HouseSwap = preload("res://scripts/house_swap.gd")      # ordinary houses drawn as the five house types of Medway
 const Missions = preload("res://scripts/missions.gd")
 const Director = preload("res://scripts/director.gd")
 const Phone = preload("res://scripts/phone.gd")
@@ -53,6 +55,7 @@ const Shop = preload("res://scripts/shop.gd")
 const Warmup = preload("res://scripts/warmup.gd")
 const Unstick = preload("res://scripts/unstick.gd")
 const PlaySettings = preload("res://scripts/play_settings.gd")
+const Rain = preload("res://scripts/rain.gd")
 const Surfaces = preload("res://scripts/surfaces.gd")
 const Stats = preload("res://scripts/stats.gd")
 const FrameLimit = preload("res://scripts/frame_limit.gd")
@@ -98,6 +101,7 @@ var building := 0                 # those of them that a worker has
 var car: Car
 var traffic: Traffic
 var daynight: DayNight
+var rain: Node = null              # rain and wet roads (scripts/rain.gd): only with F9 or --rain=
 var clock_lbl: Label
 var cam: Camera3D
 var cam_dir := Vector3.FORWARD
@@ -213,9 +217,15 @@ var unstick: Node = null              # scripts/unstick.gd: R on foot
 var _scene_auto_input := false
 var _spawn_yaw := NAN                # Continue: turn the car to this heading when the spawn ends
 var _spawn_on_foot := false          # Continue: step out of the car when the spawn ends
+var _spawn_damage := 0.0             # Continue: the car's damage; placing the car mends it, so it is given back when the spawn ends
 var _arrival := ""                   # the name of the place, said when the spawn ends
 ## Places the story uses that are not mission data yet: name -> [Vector3 position, yaw].
 var story_spots := {"old_fire_station_parking": [LmChatham.FIRE_STATION_PARKING, LmChatham.FIRE_STATION_PARKING_YAW]}
+
+
+## Before the first material is drawn: shared shader values an older program file does not know (an updated game).
+static func _static_init() -> void:
+	ShaderGlobals.ensure()
 
 
 func _ready() -> void:
@@ -243,6 +253,7 @@ func _ready() -> void:
 	# Blender houses and street furniture: models and shared materials loaded once, on this thread, before any
 	# tile job runs (the workers only read them)
 	HouseKit.warm()
+	HouseSwap.warm()
 	_warm_props()
 	_setup_story()
 	play_settings = PlaySettings.new(); play_settings.name = "PlaySettings"; add_child(play_settings); play_settings.setup(self)
@@ -430,6 +441,7 @@ func _setup_world(mask_tex: Texture2D) -> void:
 	cam.position = Vector3(0, 300, 300)
 	cam.look_at(Vector3.ZERO)
 	_setup_story_systems()
+	rain = Rain.new(); rain.name = "Rain"; add_child(rain); rain.setup(self)      # last: after the camera, the sun and the lamps
 
 
 ## Story systems (2.0.0): interiors, climbing, crews and the Sam / Kit switch, stealth and ghosts. Made once the
@@ -568,6 +580,7 @@ func _apply_quality() -> void:
 	if inventory: inventory.refresh_quality()     # the torch beam's shadows (High and up)
 	PlaySettings.after_quality(self)              # the player's own graphics choices go over the preset
 	Surfaces.quality(self)
+	HouseSwap.quality(self)
 
 
 func _save_quality() -> void:
@@ -946,8 +959,14 @@ func _job(key: String) -> void:
 	FuelStations.apply(res, key)      # the forecourts, laid into the finished ground
 	LmSvChathamBrook.walkers(key, res)      # The Brook: walkers go round the feet under the Pentagon's front
 	if _closing: return
+	_ph(key, "house types")
+	HouseSwap.apply(res, data, key)      # last: it takes the fitting houses out of what is drawn, never out of what is solid
 	var t2 := Time.get_ticks_msec()
+	# street lamps (street_lamps.gd): the rule's columns come out of the tile's `detail` and stand again as new ones
+	var street := daynight.lamps.make(DayNight.StreetLamps.of_tile(res, LandmarkSets.lamp_heads(key), key))
 	res["pre"] = _prebuild(key, res)
+	(res.pre.node as Node3D).add_child(street.node)
+	res["street"] = street
 	res["stage_ms"] = {"read": t_parse, "build": t2 - t1, "meshes and models": Time.get_ticks_msec() - t2}
 	if _closing:
 		(res.pre.node as Node).free()
@@ -1191,6 +1210,8 @@ func _prebuild(key: String, res: Dictionary) -> Dictionary:
 		_pace()
 		for piece in _chunks(hk["col"]):
 			cols.append([Layers.WORLD, Layers.STATIC_MASK, piece])
+	HouseSwap.nodes(node, res, wall_mat, tiles_mat, _pace)
+	_pace()
 	# street furniture by rule (bins, pillar boxes, bus shelters, roundabout chevrons)
 	_ph(key, "furniture")
 	if key != "global":
@@ -1416,6 +1437,9 @@ func _job_done(key: String, res: Dictionary) -> void:
 		return
 	_lap_t = Time.get_ticks_usec()
 	var later := _split_heavy(node)
+	for m: Node in res.street.heavy:
+		res.street.node.remove_child(m)
+		later.append([res.street.node, m])
 	add_child(node)
 	for e in later:
 		attach_queue.append([key, node, e[0], e[1]])
@@ -1428,7 +1452,8 @@ func _job_done(key: String, res: Dictionary) -> void:
 		ol.omni_range = 24.0
 		ol.omni_attenuation = 1.2
 		node.add_child(ol)
-	var lamp_glow := daynight.glow_for(res.get("heads", []))
+	daynight.lamps.add(res.street)
+	var lamp_glow := daynight.glow_for(res.get("plates", []))
 	if lamp_glow:
 		node.add_child(lamp_glow)
 	for s in res.get("signs", []):
@@ -1462,7 +1487,7 @@ func _split_heavy(node: Node3D) -> Array:
 	var kids := node.get_children()
 	for ci in range(kids.size() - 1, -1, -1):
 		var ch: Node = kids[ci]
-		if ch.name == &"Houses" or ch.name == &"StreetFurniture" or ch.name == &"Plants":
+		if ch.name == &"Houses" or ch.name == &"StreetFurniture" or ch.name == &"Plants" or ch.name == &"TypeCells":
 			var gk := ch.get_children()
 			for gi in range(gk.size() - 1, -1, -1):
 				ch.remove_child(gk[gi])
@@ -2443,6 +2468,8 @@ func _process(dt: float) -> void:
 			# the first loading screen stays up a little longer while every kind of surface is drawn once (warmup.gd).
 			# Only behind the screen: a spawn without one (_visit, a test, the HUD hidden) never shows the warm-up's copies.
 			warmup.tick()
+		elif all_ready and have and rain != null and load_screen.is_visible_in_tree() and not rain.rehearsed():
+			pass                      # once in a session: the wet things are drawn behind the screen (rain.gd)
 		elif all_ready and have:
 			if warmup != null: warmup.hold()
 			waiting_spawn = false
@@ -2463,6 +2490,8 @@ func _process(dt: float) -> void:
 				car_entry.start_on_foot(car.global_position + side, _spawn_yaw if not is_nan(_spawn_yaw) else 0.0)
 			_spawn_yaw = NAN
 			_spawn_on_foot = false
+			if _spawn_damage > 0.0: car.damage = _spawn_damage
+			_spawn_damage = 0.0
 			if _arrival != "": _message(_arrival)
 			_arrival = ""
 	if playing and not waiting_spawn and not aerial:
@@ -4638,6 +4667,7 @@ func _start_story(slot_n: int, fresh: bool) -> void:
 	playing = true
 	_arrival = ""
 	place_lbl.text = "Story"
+	if rain: rain.new_game()
 	if car.has_meta("lockup_i"): car.remove_meta("lockup_i")      # the slot's own lock-up says which car is out
 	hold_cars()
 	var ok: bool = missions.new_story(slot_n) if fresh else missions.continue_story(slot_n)
@@ -4669,6 +4699,7 @@ func _continue_game() -> void:
 	if inventory: inventory.set_story_mode(story)
 	_story_mode_2_1(story)
 	hold_cars()
+	_spawn_damage = clampf(float(d.car.get("damage", 0.0)), 0.0, 99.0)      # (at 100 it would be a wreck at once)
 	SaveGame.apply(self, d, true)      # sets the car, hour, slot, money, weapons, then _spawn_at(place)
 	free_cars()
 	load_screen.say(String(sp.name), daynight.clock())

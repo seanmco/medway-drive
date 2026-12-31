@@ -30,6 +30,7 @@ const ALL := {
 	"colours": ["accessibility", "colours", 0],
 	"big_text": ["accessibility", "big_text", 0],
 	"trees": ["graphics", "trees", 1],
+	"always_dry": ["world", "always_dry", false],
 }
 
 static var cam_far := 1.0           # times the distance behind the car or the walker
@@ -48,6 +49,7 @@ static var sub_back := 0            # 0 none, 1 light, 2 dark
 static var colours := 0             # 0 as they are, 1 red-weak, 2 green-weak, 3 blue-weak
 static var big_text := 0            # index into TEXT_K
 static var trees := 1               # index into TREES
+static var always_dry := false      # no rain (scripts/rain.gd)
 
 ## What driving help multiplies in car.gd, by driving_help: how hard the car is held from sliding sideways, how much it
 ## resists being spun, and how far the wheels may turn at speed.
@@ -103,6 +105,7 @@ static func value(k: String) -> Variant:
 		"colours": return colours
 		"big_text": return big_text
 		"trees": return trees
+		"always_dry": return always_dry
 	return null
 
 
@@ -126,6 +129,7 @@ static func _take(k: String, v: Variant) -> void:
 		"colours": colours = clampi(int(v), 0, 3)
 		"big_text": big_text = clampi(int(v), 0, TEXT_K.size() - 1)
 		"trees": trees = clampi(int(v), 0, TREES.size() - 1)
+		"always_dry": always_dry = bool(v)
 
 
 ## The player's choice: kept, and in force at once.
@@ -262,6 +266,7 @@ func refresh(k: String) -> void:
 		if game.missions and game.missions.ui: game.missions.ui.refresh_sub()
 	if k == "trees":
 		set_trees(game)
+	if k in ["", "always_dry"] and game.rain: game.rain.keep_dry(always_dry)
 	if k == "": after_quality(game)
 
 

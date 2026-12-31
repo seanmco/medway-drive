@@ -6,6 +6,7 @@ shader_type sky;
 global uniform float night;
 global uniform float dusk;
 global uniform vec3 sun_dir;
+global uniform float cloud_over;
 
 void sky(){
 	vec3 eye=normalize(EYEDIR);
@@ -32,6 +33,10 @@ void sky(){
 	// clouds at night: lit from below by the towns, dark above
 	vec3 ncloud=mix(vec3(.05,.04,.035),vec3(.02,.022,.03),smoothstep(.0,.4,y));
 	cloud=mix(cloud,ncloud,night);
+	// rain: one low, heavy sheet of cloud
+	float over=cloud_over;
+	vec3 rcloud=mix(mix(vec3(.40,.43,.46),vec3(.20,.23,.26),smoothstep(0.,.5,y+.25*(cotton-.5))),mix(vec3(.060,.047,.036),vec3(.017,.017,.020),smoothstep(0.,.45,y+.3*(cotton-.5))),night);
+	cloud=mix(cloud,rcloud,over); clouds=mix(clouds,1.12,over);
 	// stars, hidden by cloud and near the horizon
 	vec3 sp=eye*190.;
 	vec3 cell=floor(sp);
@@ -44,9 +49,9 @@ void sky(){
 	float moon=smoothstep(.99955,.99975,mdot)*night;
 	float mglow=pow(max(mdot,0.),180.)*night*.18;
 	blue=mix(blue,cloud,clouds*.89);
-	blue+=vec3(1.,.86,.68)*pow(sunward,15.)*.17*(1.-night);
-	blue+=vec3(1.,.7,.4)*pow(sunward,6.)*.25*dusk;
-	blue+=vec3(.85,.88,.95)*(star*1.4+moon*(1.-clouds*.7)*1.6)+vec3(.5,.55,.65)*mglow;
+	blue+=vec3(1.,.86,.68)*pow(sunward,15.)*.17*(1.-over)*(1.-night);
+	blue+=vec3(1.,.7,.4)*pow(sunward,6.)*.25*(1.-over)*dusk;
+	blue+=vec3(.85,.88,.95)*(1.-over)*(star*1.4+moon*(1.-clouds*.7)*1.6)+vec3(.5,.55,.65)*mglow*(1.-over);
 	vec3 below=mix(vec3(.115,.127,.127),vec3(.012,.012,.014),night);
 	COLOR=mix(below,blue,smoothstep(-.21,.01,eye.y));
 }

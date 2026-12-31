@@ -5,6 +5,7 @@
 // Custom data of each plant: x hue, y brightness, z autumn (0 green .. 1 turned), w spare.
 
 global uniform float dusk;
+global uniform float night;
 #ifdef PLAIN
 uniform sampler2D sheet : source_color, filter_linear_mipmap, repeat_disable;
 #else
@@ -70,7 +71,7 @@ void fragment() {
 	ALPHA = t.a * thin;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	vec3 c = t.rgb * COLOR.r * mix(vec3(1.0), tint, min(COLOR.a * 1.7, 1.0)) * lift;
-	ALBEDO = c;
+	ALBEDO = c * mix(1.0, 0.5, night);      // the lightening above is for the sun: in the light of a street lamp the leaves glowed
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.12;
 	if (!FRONT_FACING) {      // grass only

@@ -38,6 +38,11 @@ const AMBER := Color(1.0, 0.42, 0.03)
 
 const SHADER := "shader_type spatial;
 render_mode cull_disabled;
+#include \"res://shaders/noise.gdshaderinc\"
+#include \"res://shaders/lamp_field.gdshaderinc\"
+#include \"res://shaders/wet_mirror.gdshaderinc\"
+#include \"res://shaders/rain_cover.gdshaderinc\"
+global uniform float wet;
 // UV.x: 0 plain, 1 beacon (UV.y: when it flashes), 2 lit at night, 3 tactile paving (UV2 in metres), 4 paint
 uniform float night = 0.0;
 varying vec3 wpos;
@@ -71,6 +76,17 @@ void fragment() {
 		vec2 q = floor(wpos.xz * 14.0);
 		ALBEDO *= 0.84 + 0.16 * h12(q);
 		ROUGHNESS = 0.55;
+	}
+	vec3 wn = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	if (wn.y > 0.7 && k != 1 && k != 2) {      // paint and paving on the ground: lamp light and rain as on the road round them
+		float film = 0.0;
+		if (wet > 0.0) {
+			float wt = wet * open_soft(wpos);
+			ALBEDO *= 1.0 - (k == 5 ? 0.45 : 0.30) * wt; ROUGHNESS = mix(ROUGHNESS, 0.34, wt);
+			film = 0.75 * wt * (0.02 + 0.98 * pow(1.0 - clamp((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).y, 0.0, 1.0), 5.0));
+		}
+		EMISSION += ALBEDO * lamp_ground(wpos);
+		if (film > 0.0) { EMISSION += textureLod(wet_soft, SCREEN_UV, 0.0).rgb * film; }
 	}
 }
 "

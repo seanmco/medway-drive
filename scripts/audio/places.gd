@@ -68,6 +68,7 @@ var log_to: Callable = Callable()     # tests: called with (kind, file, db, dist
 var _beds: Array[Dictionary] = []     # name, player, now, want, stream name
 var _spots: Array[Dictionary] = []    # the same, and: stay (s left), over (its stay has run out)
 var _loops: Array = []                # what asks for a loop this time round: [score, what, name, level, place, slot]
+var other_voices := 0                 # sounding elsewhere: the rain (rain_sound.gd) writes it here
 var _cap := MAX_VOICES
 var _loop_cap := LOOP_MAX
 var _road := 0.0                      # how big the roads are, how far the water, how open the marsh (ambience.gd's probes)
@@ -325,7 +326,7 @@ func look_round(lis: Vector3) -> void:
 		_marsh = clampf(float(am.marsh_probe.call(lis)), 0.0, 1.0) if am.marsh_probe.is_valid() else 0.0
 	var low: bool = mgr != null and mgr.game != null and mgr.game.get("quality") is int and mgr.game.get("quality") == 0
 	_cap = LOW_VOICES if low else MAX_VOICES
-	_loop_cap = LOOP_MAX - (1 if low else 0)
+	_loop_cap = clampi(_cap - other_voices, 0, LOOP_MAX - (1 if low else 0))
 
 
 func _look_up(lis: Vector3) -> void:
@@ -518,7 +519,7 @@ func loops_on() -> int:
 
 ## Everything that sounds now, the two loops of ambience.gd among it.
 func voices() -> int:
-	var n := loops_on()
+	var n := loops_on() + other_voices
 	for t in _shot_left:
 		n += int(t > 0.0)
 	return n

@@ -9,8 +9,13 @@ render_mode cull_disabled;
 #include "res://shaders/noise.gdshaderinc"
 #include "res://shaders/cuts.gdshaderinc"
 #include "res://shaders/layers.gdshaderinc"
+#include "res://shaders/lamp_field.gdshaderinc"
+#include "res://shaders/wet_mirror.gdshaderinc"
+#include "res://shaders/rain_cover.gdshaderinc"
+global uniform float pools;             // standing water, 0..1: fills after the road is wet, lasts longer
 #include "res://shaders/surfaces.gdshaderinc"
 
+global uniform float night;
 uniform float grain = 0.3;
 uniform float rough = 0.85;
 uniform sampler2DArray ch : source_color, filter_linear_mipmap_anisotropic, repeat_enable;   // colour, height
@@ -22,10 +27,16 @@ uniform float dirt : hint_range(0.0, 1.0) = 0.5;
 uniform float moss : hint_range(0.0, 1.0) = 0.3;
 uniform float wear : hint_range(0.0, 1.0) = 0.4;       // cracks in tarmac
 uniform float puddles : hint_range(0.0, 1.0) = 0.6;
+uniform float near_lighter = 2.0;      // wet tarmac close to the car by day: 0 = as dark as it soaks, 2 = clearly lighter
 
 varying vec3 wpos;
 
 void vertex() {
+	// a paved, gravel or concrete road and the tarmac it meets are drawn in one plane, and swapped as the camera moved:
+	// tarmac lies 1 mm higher and the others 1 mm lower (the ground is 3 mm under the edge of a road)
+	if (!kerb && rough > 0.77 && rough < 0.79) {
+		VERTEX.y += COLOR.a > 0.91 && max(COLOR.r, max(COLOR.g, COLOR.b)) < 0.13 ? 0.001 : -0.001;
+	}
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
@@ -63,7 +74,7 @@ void fragment() {
 	vec3 rel = (INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz;
 	vec3 gn = cross(dFdy(rel), dFdx(rel));
 	float dist = length(VERTEX);
-	float dry_edge = 0.0; float hgt = 0.5;
+	float dry_edge = 0.0; float hgt = 0.5; float pud = 0.0; vec2 ring = vec2(0.0);
 	vec3 wn = vec3(0.0, 1.0, 0.0);
 	vec2 p = wpos.xz;
 	if (k >= 0) {
@@ -131,15 +142,20 @@ void fragment() {
 		// oil and grime
 		col *= 1.0 - dirt * (k < 2 ? 0.34 : 0.26) * smoothstep(0.60, 0.80, vnoise(p * 0.55 + 21.0));
 	}
+	float open = wet > 0.0 ? open_soft(wpos) : 1.0;       // dry under bridges, a little damp
+	float wt = wet * mix(0.12, 1.0, open);
 	if (wet > 0.0) {
-		soak_in(wet, col, r_out, sp);
+		soak_in(wt, col, r_out, sp);
+		if (road) { col *= 1.0 + near_lighter * wt * (1.0 - night) * (1.0 - smoothstep(12.0, 24.0, dist)); }
 		if (road || (k >= 2 && k != 4)) {
 			// puddles stand where the ground dips: a slow pattern, with the stones breaking the edge; fewer on paving
 			float dip = 1.0 - (vnoise(p * 0.55 + 2.0) * 0.62 + vnoise(p * 1.7) * 0.26 + vnoise(p * 5.0) * 0.12);
-			float lvl = dip + (0.5 - hgt) * 0.10 - (1.0 - puddles * wet * (road ? 0.53 : 0.44));
-			float pud = smoothstep(-0.015, 0.03, lvl);
-			col *= 1.0 - 0.45 * pud; r_out = mix(r_out, 0.04, pud); sp = mix(sp, 0.55, pud);
+			float lvl = dip + (0.5 - hgt) * 0.10 - (1.0 - puddles * mix(0.72, 1.0, pools) * open * (road ? 0.53 : 0.44));
+			pud = smoothstep(-0.015, 0.03, lvl) * smoothstep(0.0, 0.08, pools * open);
+			col *= 1.0 - 0.25 * pud; r_out = mix(r_out, simple ? 0.22 : 0.06, pud); sp = mix(sp, 0.55, pud);
 			wn = normalize(mix(wn, vec3(0.0, 1.0, 0.0), pud));
+			float near = 1.0 - smoothstep(9.0, 20.0, dist);
+			if (rain > 0.0 && near > 0.0 && !simple) { ring = rain_rings(p, mod(TIME, 600.0)) * near * open * (0.25 + 0.75 * pud); wn = normalize(wn + vec3(ring.x, 0.0, ring.y) * 0.5); }
 		}
 	}
 	if (k >= 0 || (wet > 0.0 && road)) {
@@ -148,6 +164,31 @@ void fragment() {
 		NORMAL = normalize(up + (VIEW_MATRIX * vec4(wn, 0.0)).xyz - flat_up);
 	}
 	if (rough < 0.65) { col *= 0.76 + 0.24 * vnoise(wpos.xz * 12.0); }
+	vec3 lit = lamp_ground(wpos);
+	EMISSION = col * lit;
+	if (wet > 0.0 && (road || k >= 2)) {
+		// water mirrors little from above and much at a flat angle
+		float cv = clamp(-normalize(rel).y, 0.0, 1.0);
+		float fres = 0.02 + 0.98 * pow(1.0 - cv, 5.0);
+		if (simple) {
+			EMISSION += (lit * (0.10 + 0.35 * fres) + vec3(0.060, 0.052, 0.046) * night * pow(1.0 - cv, 3.0)) * pud * wt;          // Low: a soft shine
+			EMISSION += vec3(0.36, 0.39, 0.42) * (1.0 - night) * (road ? 0.75 : 0.45) * fres * (1.0 + 0.35 * pud) * wt;      // and by day the sky, without a mirror picture; brightest in the puddles
+		} else {
+			vec2 lean = vec2(dot((VIEW_MATRIX * vec4(wn.x, 0.0, wn.z, 0.0)).xyz, vec3(1.0, 0.0, 0.0)), length(wn.xz) * sign(wn.x + wn.z));
+			vec2 uv = SCREEN_UV + lean * vec2(0.035, 0.06) * mix(0.35, 1.0, pud);
+			vec3 sh = pud > 0.0 ? textureLod(wet_sharp, uv, 0.0).rgb : vec3(0.0);
+			vec3 so = textureLod(wet_soft, uv, 0.0).rgb;
+			float still = 0.05 + 0.95 * pow(1.0 - cv, 3.4);              // standing water: more than the book says, it is what the eye looks for
+			vec3 glow = mix(vec3(0.0), vec3(0.050, 0.043, 0.038), night);
+			float film = (road ? 0.75 : 0.45) * (0.75 + 0.5 * hgt) * mix(0.62, 1.0, night);     // between the stones the film is thinner; by day less, or a far road turns white
+			// by day a puddle shows the mirror picture and less than half of the engine's own sky: so houses stand darker before the sky
+			float day = 1.0 - night;
+			vec3 pool = (sh * mix(0.9, 0.75, day) + so * mix(0.35, 0.25, day) + glow) * mix(still, 0.06 + 0.94 * pow(1.0 - cv, 4.0), day);
+			pool = max(pool, so * film * fres * day);                    // never darker than the wet road round it
+			sp *= 1.0 - 0.6 * pud * day;
+			EMISSION += wt * mix(so * film * fres, pool, pud);
+		}
+	}
 	ALBEDO = col;
 	ROUGHNESS = r_out;
 	SPECULAR = sp;

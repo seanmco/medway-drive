@@ -9,6 +9,7 @@ render_mode cull_disabled, skip_vertex_transform, shadows_disabled;
 
 const int MANY = 21;
 global uniform float dusk;
+global uniform float night;
 uniform sampler2D sheet : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D facing : filter_linear_mipmap, repeat_disable;
 uniform vec4 cells[63];         // of each plant level, from 35 and from 70 degrees: place and size of the first of sixteen pictures
@@ -100,7 +101,7 @@ void fragment() {
 	o = o * 2.0 - 1.0;
 	NORMAL = normalize(ax * o.x + ay * o.y + az * o.z);
 	float wy = dot(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-	ALBEDO = t.rgb * tint * (1.0 + clamp(0.35 - wy, 0.0, 1.0) * under);
+	ALBEDO = t.rgb * tint * (1.0 + clamp(0.35 - wy, 0.0, 1.0) * under) * mix(1.0, 0.5, night);      // as plants.gdshaderinc
 	BACKLIGHT = ALBEDO * shine * mix(vec3(1.0), vec3(1.6, 1.25, 0.8), dusk);
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.12;

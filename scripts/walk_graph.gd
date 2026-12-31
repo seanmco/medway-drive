@@ -41,6 +41,8 @@ const MAX_STEP := 1.2     # a link with a drop or rise of more than this between
 const LAT := 0.5          # how far to either side walkers on a pavement spread (pedestrians.gd _lat) ...
 const LAT_OFF := 0.1      # ... and how much the surface there may differ before they keep off that side
 const FLAT := 0.03        # a link this near a straight slope all along keeps no heights
+const MIDDLE := 16.0      # the other half of a dual carriageway counts up to this far from the strip between them
+const STOP_R := 30.0      # ... and this near a real crossing the strip stays
 const PAVE_OFF := 1.0     # pavement centre beyond the carriageway edge (the builder's pavement is 2 m wide)
 const JOIN_R := 14.0      # chain ends join other nodes this close (corners, footway ends)
 const MAX_CROSS_W := 15.0 # widest road crossed informally at a junction mouth
@@ -185,6 +187,9 @@ static func _listed(tile_key: String) -> Array:
 	return (by as Dictionary).get(Vector2i(int(k[0]), int(k[1])), [])
 
 
+var _stops := PackedVector2Array()       # the tile's real crossings
+
+
 ## Build from a tile result (or anything with "segs" and "roads") and, optionally, the tile's raw features
 ## (for footways). Returns self.
 func build(tile: Dictionary, feats: Array = [], tile_key := "") -> RefCounted:
@@ -216,6 +221,9 @@ func build(tile: Dictionary, feats: Array = [], tile_key := "") -> RefCounted:
 		polys.append([cur, pts, hts])
 	# pavements, pedestrian streets
 	var bare := _bare_bridges(feats)
+	_stops = PackedVector2Array()
+	for c in _listed(tile_key):
+		_stops.append(c[0])
 	var sides: Array = []   # [poly, road, left chain, right chain]
 	for pl in polys:
 		var ri: int = pl[0]
@@ -238,8 +246,10 @@ func build(tile: Dictionary, feats: Array = [], tile_key := "") -> RefCounted:
 			continue
 		var wt: float = PAVE[hw]
 		var off := w * 0.5 + PAVE_OFF
-		var left := _chain(p, h, off, STEP, K_PAVE, wt, KERB, true)
-		var right := _chain(p, h, -off, STEP, K_PAVE, wt, KERB, true)
+		var ow := int(road[4])          # its driver's right hand is the middle of a dual carriageway
+		var other := _other_half(ri, segs, roads) if ow != 0 and int(road[6]) == 0 else PackedVector2Array()
+		var left := _chain(p, h, off, STEP, K_PAVE, wt, KERB, true, other if ow == 1 else PackedVector2Array())
+		var right := _chain(p, h, -off, STEP, K_PAVE, wt, KERB, true, other if ow == -1 else PackedVector2Array())
 		sides.append([p, road, left, right])
 	# footways from the raw features
 	var tile_rect := Rect2()
@@ -694,7 +704,7 @@ func _linked(a: int, b: int) -> bool:
 ## road's carriageway are skipped (when `skip_road`), which breaks the chain there. Returns the node index
 ## of each sample, -1 where skipped.
 func _chain(p: PackedVector2Array, h: PackedFloat32Array, off: float, step: float, k: int, wt: float, lift: float,
-		skip_road: bool) -> PackedInt32Array:
+		skip_road: bool, other := PackedVector2Array()) -> PackedInt32Array:
 	var out := PackedInt32Array()
 	var total := 0.0
 	for i in p.size() - 1:
@@ -717,7 +727,7 @@ func _chain(p: PackedVector2Array, h: PackedFloat32Array, off: float, step: floa
 		var dir := (b - a) / sl
 		var q := a.lerp(b, u) + Vector2(-dir.y, dir.x) * off
 		var y := lerpf(h[seg], h[seg + 1], u) + lift
-		if skip_road and _road_hit(q, 0.45):
+		if skip_road and (_road_hit(q, 0.45) or _in_middle(q, dir * signf(off), other)):
 			out.append(-1)
 			prev = -1
 			continue
@@ -727,6 +737,39 @@ func _chain(p: PackedVector2Array, h: PackedFloat32Array, off: float, step: floa
 		prev = id
 		out.append(id)
 	return out
+
+
+## The one-way carriageways with the same name or number as road ri, as pairs of points along their traffic.
+func _other_half(ri: int, segs: PackedFloat32Array, roads: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var me: Array = roads[ri]
+	for o in range(0, segs.size() - SEG + 1, SEG):
+		var k := int(segs[o + 4])
+		if k == ri or k < 0 or k >= roads.size():
+			continue
+		var r: Array = roads[k]
+		if int(r[4]) == 0 or not ((str(r[0]) != "" and r[0] == me[0]) or (str(r[1]) != "" and r[1] == me[1])):
+			continue
+		var a := Vector2(segs[o], segs[o + 1])
+		var b := Vector2(segs[o + 2], segs[o + 3])
+		out.append_array([a, b] if int(r[4]) == 1 else [b, a])
+	return out
+
+
+## True on the strip between the two halves of a dual carriageway: nobody walks there, but for the wait at a crossing. dir: along this half's traffic.
+func _in_middle(q: Vector2, dir: Vector2, other: PackedVector2Array) -> bool:
+	if other.is_empty():
+		return false
+	for c in _stops:
+		if c.distance_squared_to(q) < STOP_R * STOP_R:
+			return false
+	var out := Vector2(-dir.y, dir.x)
+	for i in range(0, other.size(), 2):
+		var c := Geometry2D.get_closest_point_to_segment(q, other[i], other[i + 1])
+		var d := c - q
+		if d.length_squared() < MIDDLE * MIDDLE and d.dot(out) > 0.8 * d.length() and (other[i + 1] - other[i]).normalized().dot(dir) < -0.85:
+			return true
+	return false
 
 
 ## A mapped footway: nodes every FSTEP, the ones on a carriageway dropped, the ones either side of a road

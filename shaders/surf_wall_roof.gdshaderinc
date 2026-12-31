@@ -6,12 +6,16 @@
 
 #include "res://shaders/noise.gdshaderinc"
 #include "res://shaders/layers.gdshaderinc"
+#include "res://shaders/lamp_field.gdshaderinc"
 #include "res://shaders/surfaces.gdshaderinc"
 
 uniform vec3 frame : source_color = vec3(0.92, 0.91, 0.88);
 global uniform float night;
 
-#ifdef ROOF
+#ifdef HOUSE
+varying flat float v_roof;
+#define roof (v_roof > 0.5)
+#elif defined(ROOF)
 const bool roof = true;
 #else
 const bool roof = false;
@@ -118,6 +122,7 @@ void lay(int k, vec3 base, vec2 m, vec2 m_tex, vec3 along, vec3 up, vec3 n, floa
 	}
 }
 
+#ifndef HOUSE
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = MODEL_NORMAL_MATRIX * NORMAL;
@@ -219,7 +224,7 @@ void fragment() {
 	}
 	// darker at street level, like grime and shade
 	if (windows) { col *= mix(0.75, 1.0, smoothstep(0.0, 0.8, UV.y)); }
-	EMISSION += night_glow;
+	EMISSION += night_glow + col * (1.0 - win * 0.8) * (lamp_wall(wpos, n) + lantern_wall(wpos, n, foot));
 	ALBEDO = col;
 	ROUGHNESS = rough;
 	METALLIC = metal;
@@ -232,3 +237,4 @@ void fragment() {
 	}
 	}
 }
+#endif

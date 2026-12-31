@@ -5,6 +5,7 @@ render_mode cull_disabled;
 
 #include "res://shaders/noise.gdshaderinc"
 #include "res://shaders/cuts.gdshaderinc"
+#include "res://shaders/lamp_field.gdshaderinc"
 
 uniform sampler2D land : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D asphalt : filter_linear, repeat_disable;
@@ -102,4 +103,5 @@ void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = rough;
 	SPECULAR = 0.25;
+	EMISSION = col * lamp_ground(wpos);      // street lamps too far off for a real light
 }

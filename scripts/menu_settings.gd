@@ -119,6 +119,7 @@ static func rows(tab: String, game: Node, menu: Node) -> Array:
 				_flag("blood", "Blood", "Marks when somebody is hurt.", true, func() -> bool: return Weapons.blood_on(), func(on: bool) -> void:
 					if game.weapons: game.weapons.set_blood(on)
 					else: Settings.set_value("world", "blood", on)),
+				_play("always_dry", "Weather", "Rain comes and goes by itself, or never. Rain that is falling stops, and the roads dry.", ["Changing", "Always dry"], game),
 				_flag("torch_battery", "Torch batteries run down", "Off: the torch never goes out.", false, func() -> bool: return bool(Settings.get_value("gameplay", "torch_battery")), func(on: bool) -> void:
 					Settings.set_value("gameplay", "torch_battery", on)
 					if game.inventory: game.inventory.refresh_settings()),

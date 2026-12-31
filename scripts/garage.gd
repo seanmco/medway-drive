@@ -34,6 +34,7 @@ extends Node
 ## Cost: a 2-D distance check five times a second; the menu exists only while open.
 ## =========================================================================================================
 
+const SlantButton = preload("res://scripts/slant_button.gd")
 const Layers = preload("res://scripts/layers.gd")
 const Mods = preload("res://scripts/vehicle_mods.gd")
 const TyreDamage = preload("res://scripts/tyre_damage.gd")
@@ -593,11 +594,10 @@ func _build_ui() -> void:
 		_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_list.add_theme_constant_override("separation", 4)
 		sc.add_child(_list)
-		var leave := Button.new()
+		var leave := SlantButton.new()
 		leave.text = "Leave"
 		leave.pressed.connect(close_menu)
 		_hook(leave, "back")
-		TuningUi._dress(leave)
 		vb.add_child(leave)
 	_refresh_ui()
 
@@ -696,12 +696,11 @@ func _row(text: String, buttons: Array) -> void:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hb.add_child(l)
 	for b in buttons:
-		var bt := Button.new()
+		var bt := SlantButton.new()
 		bt.text = b[0]
 		bt.disabled = b[1]
 		bt.pressed.connect(b[2])
 		_hook(bt)
-		TuningUi._dress(bt)
 		hb.add_child(bt)
 		if _first_button == null and not bt.disabled:
 			_first_button = bt

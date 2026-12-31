@@ -23,7 +23,7 @@ var wall: StaticBody3D
 
 ## What "first" leaves behind, by row.
 const LEFT := {"trees": 0, "cam_far": 1.5, "cam_high": 1.6, "fov": 12.0, "shake": 1.0, "kmh": 1, "driving_help": 0, "manual": 1, "mouse_speed": 2.0, "stick_speed": 0.5, "rumble": 0.8,
-	"sub_back": 2, "big_text": 1, "colours": 2, "sprint_press": 1, "aim_press": 1, "traffic": 1, "brightness": 1.2, "aa": 1}
+	"sub_back": 2, "big_text": 1, "colours": 2, "sprint_press": 1, "aim_press": 1, "traffic": 1, "brightness": 1.2, "aa": 1, "always_dry": 1}
 
 
 func _initialize() -> void:
@@ -361,6 +361,7 @@ func all() -> Dictionary:
 	g.car_entry.start_in_car()
 	await ticks(5)
 	out["words"] = words()
+	out["weather"] = {"dry": g.rain.plan.dry}
 	out["graphics"] = {"cars": g.traffic.max_cars, "bright": g.env.adjustment_brightness, "aa": root.msaa_3d}
 	return out
 
@@ -397,6 +398,7 @@ func judge(a: Dictionary, b: Dictionary, when: String) -> void:
 	ok(a.words.filter == 0 and b.words.filter == 2, when + ": colours")
 	ok(near(a.words.hud_scale, 1.0) and near(b.words.hud_scale, 1.2) and near(b.words.room, a.words.room / 1.2, 1.0), when + ": larger text")
 	ok(a.graphics.cars != 12 and b.graphics.cars == 12 and near(b.graphics.bright, 1.2) and b.graphics.aa == Viewport.MSAA_DISABLED, when + ": graphics choices")
+	ok(a.weather.dry == false and b.weather.dry == true, when + ": weather")
 	judged += 1
 
 
@@ -510,7 +512,7 @@ func _first() -> void:
 	await frames(3)
 	var c := await all()
 	show("standard again", a, c)
-	for part in ["trees", "camera", "speeds", "gears", "turning", "words", "graphics"]:
+	for part in ["trees", "camera", "speeds", "gears", "turning", "words", "graphics", "weather"]:
 		for k in a[part]:
 			if k == "blocks": continue      # more tiles are loaded by now
 			ok(near(a[part][k], c[part][k], 0.02) if a[part][k] is float else a[part][k] == c[part][k], "standard again: %s %s" % [part, k])

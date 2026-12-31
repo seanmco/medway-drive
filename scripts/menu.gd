@@ -12,6 +12,7 @@ extends CanvasLayer
 
 const Look = preload("res://scripts/menu_look.gd")
 const Item = preload("res://scripts/menu_item.gd")
+const SlantButton = preload("res://scripts/slant_button.gd")
 const View = preload("res://scripts/menu_view.gd")
 const Showroom = preload("res://scripts/menu_showroom.gd")
 const Cars = preload("res://scripts/menu_cars.gd")
@@ -24,6 +25,7 @@ const SaveGame = preload("res://scripts/savegame.gd")
 const LEFT := 96.0               # where the words start
 const STILL := "res://assets/menu/night.jpg"
 const PLACES := "res://assets/menu/places/"
+const LOGO := "res://assets/ui/logo.png"
 const KEEP_S := 15.0             # seconds to keep a display change
 
 signal screen_shown(name: String)
@@ -408,8 +410,8 @@ func line(x: float, y: float, w: float, col := Look.LINE, thick := 1.0) -> void:
 
 
 func heading(t: String, x := LEFT, y := 84.0, w := 560.0) -> void:
-	text(t, x - 2, y, w, 52, Look.TEXT, "light")
-	line(x, y + 78, 48, Look.ACCENT, 2)
+	Look.shrink(text(t.to_upper(), x - 2, y, w, 52, Look.TEXT, "bold"), w)      # capitals are wide: never past their place
+	line(x, y + 78, 96, Color("#ffc62e"), 5)
 
 
 ## The way back for the mouse (Esc and B do the same), at the foot of every screen where a list has the top.
@@ -687,9 +689,14 @@ func toast(t: String) -> void:
 # ---------- start ----------
 
 func _page_start() -> void:
-	text("Medway Drive", LEFT - 4, 92, 760, 84, Look.TEXT, "light")
-	line(LEFT, 218, 64, Look.ACCENT, 3)
-	var y := 292.0
+	var mark := TextureRect.new()
+	mark.texture = picture(LOGO)
+	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+	mark.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	put(mark, LEFT - 40, 14, 521, 320)
+	var y := 346.0
 	var ids := []
 	if SaveGame.has_save():
 		var d := SaveGame.load_data()
@@ -737,13 +744,15 @@ func continue_game() -> void:
 
 # ---------- car ----------
 
-const SHOWN := 9               # car pictures in the row at once
+const SHOWN := 7               # car pictures in the row at once
+const GO_W := 350.0            # kept free at the row's right end for its arrow and "Choose a place"
 const THUMB_W := 144.0
+const NAME_W := 760.0          # the car's name takes no more: capitals are wide
 var _first := 0                # the first one in the row
 
 func _page_car() -> void:
 	text("Choose your car", LEFT, 78, 460, 20, Look.SOFT)
-	_parts["car_name"] = text("", LEFT - 3, 104, 760, 60, Look.TEXT, "light")
+	_parts["car_name"] = text("", LEFT - 3, 104, NAME_W, 60, Look.TEXT, "bold")
 	_parts["car_class"] = text("", LEFT, 188, 460, 20, Look.ACCENT)
 	var bars := Control.new()
 	put(bars, LEFT, 246, 348, 270)
@@ -765,13 +774,13 @@ func _page_car() -> void:
 			if not _parts["thumb_" + String(k)].by_mouse: _car_done())      # a click chooses the car; Enter and A go on with it
 		th.focus_entered.connect(func() -> void: _choose_car(k))
 	for way in [-1, 1]:
-		var a := item("arrow_%d" % way, "plain", {"text": "‹" if way < 0 else "›", "size": 34, "bare": true}, LEFT - 52 if way < 0 else _dw - LEFT + 12, 700, 40, 46, func() -> void: _next_car(way))
+		var a := item("arrow_%d" % way, "plain", {"text": "‹" if way < 0 else "›", "size": 34, "bare": true}, LEFT - 52 if way < 0 else _dw - LEFT - GO_W + 8, 698, 46, 48, func() -> void: _next_car(way))
 		a.focus_mode = Control.FOCUS_NONE
-	_parts["count"] = text("", _dw - LEFT - 300, 772, 300, 16, Look.SOFT)
+	_parts["count"] = text("", _dw - LEFT - GO_W - 300, 772, 300, 16, Look.SOFT)
 	_parts.count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var random := bool(Settings.read("gameplay", "random_start", false))
 	way_back()
-	item("next", "plain", {"text": "Drive" if random else "Choose a place", "size": 24}, _dw - LEFT - 220, 606, 220, 50, _car_done)
+	item("next", "plain", {"text": "Drive" if random else "Choose a place", "size": 31, "main": true}, _dw - LEFT - 282, 692, 282, 60, _car_done)
 	link("next", "left", paints[-1])
 	link(paints[-1], "right", "next")
 	link("next", "right", "next")
@@ -809,7 +818,9 @@ func _next_car(way: int) -> void:
 func _show_choice() -> void:
 	var st := Cars.styles()
 	var at := st.find(_style)
-	_parts.car_name.text = Cars.name_of(_style)
+	var called := Cars.name_of(_style).to_upper()
+	_parts.car_name.text = called
+	_parts.car_name.add_theme_font_size_override("font_size", Look.text_px(Look.fit(called, 60, "bold", Look.px(NAME_W))))
 	_parts.car_class.text = Cars.class_of(_style)
 	_parts.paint_name.text = "Colour   " + (String(game.PAINTS[_paint][0]))
 	_parts.count.text = "%d of %d" % [at + 1, st.size()]
@@ -823,7 +834,7 @@ func _show_choice() -> void:
 	_parts.next.focus_neighbor_bottom = _parts.next.get_path_to(_parts["thumb_" + _style])
 	_parts.done.focus_neighbor_top = _parts.done.get_path_to(_parts["thumb_" + _style])
 	_first = clampi(clampi(_first, at - SHOWN + 2, at - 1), 0, st.size() - SHOWN)
-	var gap := (_dw - LEFT * 2.0 - THUMB_W * SHOWN) / (SHOWN - 1)
+	var gap := (_dw - LEFT * 2.0 - GO_W - THUMB_W * SHOWN) / (SHOWN - 1)
 	for i in st.size():
 		var th: Item = _parts["thumb_" + String(st[i])]
 		th.visible = i >= _first and i < _first + SHOWN
@@ -967,7 +978,7 @@ func _page_story() -> void:
 	var blurb := text("Sam Ash is back in Strood after five years away, owing money to the wrong people. Fifteen missions across the Medway towns, from the Cooling marshes to Blue Bell Hill.",
 		LEFT, 248, 620, 19, Look.SOFT, "text", true)
 	blurb.size.y = Look.px(110)
-	var y := 390.0
+	var y := 390.0 if Look.text_k <= 1.0 else 410.0      # larger text: the yellow bar keeps clear of the last line above it
 	var left := []
 	for slot in range(1, Settings.SLOTS + 1):
 		var d := Settings.load_slot(slot)
@@ -977,7 +988,7 @@ func _page_story() -> void:
 		item(id, "line", {"text": "Slot %d" % slot, "under": under, "size": 32}, LEFT, y, 520, 80, func() -> void: start_story(slot, empty))
 		left.append(id)
 		if not empty:
-			item("again_%d" % slot, "plain", {"text": "Start again", "size": 20}, LEFT + 560, y + 6, 170, 44, func() -> void:
+			item("again_%d" % slot, "plain", {"text": "Start again", "size": 20}, LEFT + 560, y + 3, 230, 44, func() -> void:
 				ask("Start slot %d again?" % slot, "The story in this slot goes back to the beginning. This cannot be undone.",
 					[["Start again", start_story.bind(slot, true)], ["Keep it", Callable()]]))
 		y += 104
@@ -1336,21 +1347,21 @@ func _draw_dialog() -> void:
 	var y := _dh * 0.36
 	var hold := page
 	page = dialog_box
-	text(dialog.title, LEFT - 2, y, 1000, 46, Look.TEXT, "light")
-	line(LEFT, y + 72, 48, Look.ACCENT, 2)
+	Look.shrink(text(String(dialog.title).to_upper(), LEFT - 2, y, 1100, 46, Look.TEXT, "bold"), 1100)
+	line(LEFT, y + 72, 96, Color("#ffc62e"), 5)
 	_parts["dialog_text"] = text(String(dialog.text) % int(KEEP_S) if dialog.has("until") else String(dialog.text), LEFT, y + 98, 1100, 21, Look.SOFT)
-	var x := LEFT - 18.0           # the first answer's words stand under the question's
+	var x := LEFT - 16.0           # the first answer's words stand under the question's
 	var ids := []
 	for i in dialog.buttons.size():
 		var b: Array = dialog.buttons[i]
-		var w := Look.width(b[0], 24) / Look.s + 36.0
+		var w := SlantButton.wide(b[0], Look.px(24)) / Look.s + 4.0
 		var id := "say_%d" % i
 		item(id, "plain", {"text": b[0], "size": 24}, x, y + 158, w, 54, func() -> void:
 			var f: Callable = b[1]
 			close_dialog()
 			if f.is_valid(): f.call())
 		ids.append(id)
-		x += w + 28
+		x += w + 14
 	page = hold
 	chain(ids, true)
 	_give_focus()

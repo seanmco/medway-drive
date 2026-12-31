@@ -1,16 +1,16 @@
 extends Node
 class_name DayNight
 const Settings = preload("res://scripts/settings.gd")
+const StreetLamps = preload("res://scripts/street_lamps.gd")
 ## Day and night (roadmap 1.5.0): the sun and moon move, the sky, fog and ambient light follow, house and shop
-## windows light up through their own material (no light cost), street lamp heads glow, and a small pool of
-## shadowless lights is moved to the lamps nearest the camera. Car lamps switch on by themselves at dusk.
+## windows light up through their own material (no light cost). The street lamps are street_lamps.gd's: this node makes
+## them, tells them the hour and moves them with the camera. Car lamps switch on by themselves at dusk.
 ##
 ## Shaders read three global values (declared in project.godot): `night` 0..1, `dusk` 0..1 (low sun, warm light)
 ## and `sun_dir` (unit vector towards the sun).
 
 const DAY_DEFAULT_MIN := 48.0         # one in-game day in real minutes (settings: world/day_minutes)
 const NOON_ELEV := 42.0               # degrees; Medway is at 51.4 N, between the winter and summer noon heights
-const POOL := [10, 18, 28, 32]        # lamp lights by graphics preset (Low, Medium, High, Ultra)
 
 var game: Node = null
 var hour := 13.0
@@ -20,7 +20,7 @@ var night := 0.0
 var dusk := 0.0
 var moon: DirectionalLight3D
 var lamp_glow: StandardMaterial3D
-var _lights: Array[OmniLight3D] = []
+var lamps: StreetLamps
 var _pick_t := 0.0
 var _cars_lit := false
 var _sun_shadows := true
@@ -48,16 +48,9 @@ func setup(g: Node) -> void:
 	lamp_glow.emission_enabled = true
 	lamp_glow.emission = Color(1.0, 0.8, 0.52)
 	lamp_glow.emission_energy_multiplier = 0.0
-	for i in 32:
-		var ol := OmniLight3D.new()
-		ol.light_color = Color(1.0, 0.82, 0.58)
-		ol.omni_range = 21.0
-		ol.omni_attenuation = 1.3
-		ol.shadow_enabled = false
-		ol.light_specular = 0.3
-		ol.visible = false
-		g.add_child(ol)
-		_lights.append(ol)
+	lamps = StreetLamps.new()
+	lamps.name = "StreetLampLights"
+	g.add_child(lamps)
 	apply()
 
 
@@ -76,10 +69,14 @@ func _process(dt: float) -> void:
 	if not frozen and day_minutes > 0.0:
 		hour = fposmod(hour + dt * 24.0 / (day_minutes * 60.0), 24.0)
 	apply()
+	var cam: Camera3D = game.get_viewport().get_camera_3d()
+	if cam != null:
+		lamps.night = night
+		lamps.quality = clampi(game.quality, 0, 3)
+		lamps.update(cam.global_position)
 	_pick_t -= dt
 	if _pick_t <= 0.0:
 		_pick_t = 0.35
-		_place_lights()
 		_car_lights()
 
 
@@ -136,41 +133,6 @@ func apply() -> void:
 	lamp_glow.emission_energy_multiplier = 9.0 * night
 
 
-## Move the pooled lamp lights to the street lamps nearest the camera (in the loaded tiles around it).
-func _place_lights() -> void:
-	var n := 0 if night < 0.05 else int(POOL[clampi(game.quality, 0, POOL.size() - 1)])
-	var cam: Camera3D = game.get_viewport().get_camera_3d()
-	if n == 0 or cam == null:
-		for l in _lights:
-			l.visible = false
-		return
-	var p := cam.global_position
-	var best: Array = []
-	var ci := floori(p.x / 1000.0)
-	var cj := floori(p.z / 1000.0)
-	for di in [-1, 0, 1]:
-		for dj in [-1, 0, 1]:
-			var t: Dictionary = game.tiles.get("%d_%d" % [ci + di, cj + dj], {})
-			if t.get("state", "") != "ready":
-				continue
-			for h in t.get("heads", []):
-				var d: float = (h[0] as Vector3).distance_squared_to(p)
-				if d < 140.0 * 140.0:
-					best.append([d, h[0], h])
-	best.sort_custom(func(a, b): return a[0] < b[0])
-	for i in _lights.size():
-		var l := _lights[i]
-		if i < mini(n, best.size()):
-			l.position = (best[i][1] as Vector3) + Vector3(0, -0.4, 0)
-			# a head may bring its own reach in metres and strength: [place, axis, length, width, reach, strength]
-			var h: Array = best[i][2]
-			l.omni_range = float(h[4]) if h.size() > 4 else 21.0
-			l.light_energy = 2.8 * night * (float(h[5]) if h.size() > 5 else 1.0)
-			l.visible = true
-		else:
-			l.visible = false
-
-
 ## Head and tail lamps on at dusk and off in the morning, for the player's car and all traffic.
 ## The player can still switch their own with L in between.
 func _car_lights() -> void:
@@ -190,7 +152,7 @@ func cars_lit() -> bool:
 	return _cars_lit
 
 
-## A tile's lamp-head glow: one multimesh of thin emissive plates just under each lantern.
+## The glow of the lanterns that a hand-made street draws itself: one multimesh of thin emissive plates just under each.
 func glow_for(heads: Array) -> MultiMeshInstance3D:
 	if heads.is_empty():
 		return null
