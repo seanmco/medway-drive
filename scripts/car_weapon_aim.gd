@@ -44,6 +44,7 @@ var pad := false                     # the last aiming input came from the pad
 var assist := 0.55                   # 0..1
 var sensitivity := 1.0
 var stick_speed := 1.0               # settings: right stick speed
+var wait := false                    # the radio wheel is open: the stick and the trigger are its own
 var manage_mouse := true             # captures the mouse while active
 
 var _moved := Vector2.ZERO           # mouse travel since the last tick, in screen halves
@@ -80,10 +81,10 @@ func tick(dt: float, cam: Camera3D, weapons: Node3D, on: bool) -> void:
 	if manage_mouse and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED      # back from the pause menu
 	var view := cam.get_viewport().get_visible_rect().size
-	var stick := _stick() * stick_speed
+	var stick := Vector2.ZERO if wait else _stick() * stick_speed
 	if stick != Vector2.ZERO:
 		pad = true
-	var fire := _held(&"gun_fire")
+	var fire := _held(&"gun_fire") and not wait
 	move(dt, _moved / maxf(view.y, 1.0) * 2.0 * sensitivity, stick, view.x / maxf(view.y, 1.0), fire)
 	_moved = Vector2.ZERO
 	var dir := screen_ray(cam.global_transform, cam.fov, view.x / maxf(view.y, 1.0), reticle)

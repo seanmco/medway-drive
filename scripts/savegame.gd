@@ -53,7 +53,9 @@ static func fresh() -> Dictionary:
 		"on_foot": false,
 		# paint [] = the style's own colour, else [r, g, b] linear; mods: vehicle_mods.gd to_dict(), {} = standard;
 		# lockup_parts: those parts are the lock-up's (garage.gd); "lockup_i" (which of its cars) only when known
-		"car": {"style": "civic", "paint": [], "damage": 0.0, "mods": {}, "lockup_parts": false},
+		"car": {"style": "civic", "paint": [], "damage": 0.0, "mods": {}, "lockup_parts": false,
+			"fuel": 1.0},                # share of the tank (2.9); a save without it: full
+		"fuel_can": false,              # scripts/fuel.gd: a full can in the boot
 		"hour": 13.0,
 		"weather": {"kind": "", "left": 0.0, "dry_left": 0.0, "turn": 0.0, "rain": 0.0, "wet": 0.0, "pools": 0.0, "cloud": 0.0},   # scripts/rain.gd; kind "" = none kept
 		"money": 0,
@@ -63,6 +65,7 @@ static func fresh() -> Dictionary:
 		"inventory": {},                  # scripts/inventory.gd to_save(): free-roam kit and a copy of the story kit
 		"trials": {},                     # scripts/time_trials.gd to_save(): best time per trial and per car
 		"job": {},                        # a free-roam job at its last checkpoint (the story's is in the story slot)
+		"radio": "",                      # scripts/audio/radio.gd station_id(), "off"; "" in a save from before 2.9: as it is
 		"karts": {},                      # scripts/karts/kart_times.gd to_save(): best kart times per circuit
 		"play_seconds": 0,
 	}
@@ -126,6 +129,8 @@ static func capture(game: Node) -> Dictionary:
 			d.car.paint = [pc.r, pc.g, pc.b]
 		if car.get("damage") != null:
 			d.car["damage"] = float(car.damage)
+		if car.get("fuel") != null:
+			d.car["fuel"] = float(car.fuel)
 		d.car["mods"] = car.mods.to_dict() if car.get("mods") != null else {}
 		d.car["lockup_parts"] = bool(car.get_meta("lockup_parts", false))
 		if car.has_meta("lockup_i"):
@@ -134,6 +139,10 @@ static func capture(game: Node) -> Dictionary:
 		var gar = game.get("garage")
 		if gar != null and gar.has_method("sync_current") and (not d.free_roam or d.car.lockup_parts):
 			gar.sync_current()
+	if game.get("fuel") != null:
+		d.fuel_can = bool(game.fuel.has_can)
+	if game.get("audio") != null:
+		d.radio = game.audio.radio.station_id()
 	var dn = game.get("daynight")
 	if dn != null and dn.get("hour") != null:
 		d.hour = float(dn.hour)
@@ -263,6 +272,7 @@ static func upgrade(d: Dictionary) -> Dictionary:
 	if typeof(d.car.paint) != TYPE_ARRAY or not ((d.car.paint as Array).is_empty() or (d.car.paint as Array).size() == 3 and (d.car.paint as Array).all(_is_num)):
 		d.car.paint = []
 	d.car.style = String(d.car.style)
+	d.car.fuel = clampf(float(d.car.fuel), 0.0, 1.0)
 	if typeof(d.car.get("mods")) != TYPE_DICTIONARY:
 		d.car["mods"] = {}
 	d.car["lockup_parts"] = d.car.get("lockup_parts") is bool and d.car.lockup_parts
@@ -329,6 +339,12 @@ static func apply(game: Node, d: Dictionary, teleport := true) -> bool:
 			car.remove_meta("lockup_i")
 		if car.get("damage") != null:
 			car.damage = float(d.car.get("damage", 0.0))   # scripts/damage_fx.gd shows it at its next check
+		if car.get("fuel") != null:
+			car.fuel = float(d.car.fuel)
+	if game.get("fuel") != null:
+		game.fuel.has_can = d.fuel_can
+	if game.get("audio") != null:
+		game.audio.radio.restore(d.radio)
 	var dn = game.get("daynight")
 	if dn != null:
 		if dn.has_method("set_hour"):

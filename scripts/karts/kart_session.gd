@@ -225,7 +225,9 @@ func _on_finished(i: int, place: int, secs: float) -> void:
 	ais[i].cool = true
 	if i != me: return
 	var new := not autopilot and Times.put(track.id, race.laps, secs)
-	hud.say("Finished %d%s" % [place, ["th", "st", "nd", "rd"][place if place < 4 else 0]], Hud.clock(secs) + ("    New best race" if new else ""), 6.0)
+	# with a penalty the place is not known before the others are home
+	var words := "Finished" if race.karts[i].penalty > 0.0 and race.state != "over" else "Finished %d%s" % [place, ["th", "st", "nd", "rd"][place if place < 4 else 0]]
+	hud.say(words, Hud.clock(secs) + ("    New best race" if new else ""), 6.0)
 
 
 func rows() -> Array:
@@ -314,6 +316,8 @@ func _game_hud(in_it: bool) -> void:
 	if game == null: return
 	var fx = game.get("damage_fx")
 	if fx != null and fx.get("hud_box") != null: fx.hud_box.modulate.a = 0.0 if in_it else 1.0
+	var nb = game.get("nav_box")          # the sat nav led here, in a car: it has nothing to say on the circuit
+	if is_instance_valid(nb): nb.modulate.a = 0.0 if in_it else 1.0
 	var st = game.get("stats")
 	var y := 66.0
 	if st is Control and st.is_visible_in_tree(): y = maxf(y, st.get_global_rect().end.y + 8.0)

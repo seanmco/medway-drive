@@ -106,7 +106,7 @@ func step(dt: float, at: Array, vel: Array) -> void:
 	elif state != "over":
 		clock += dt
 	for i in karts.size(): _track_one(i, at[i], vel[i], dt)
-	_places()
+	if state != "over": _places()      # (the result stands: who was not home by then stays where he was)
 	if state == "race":
 		if _won_at < 0.0 and karts.any(func(k: Dictionary) -> bool: return k.done): _won_at = clock
 		if karts.all(func(k: Dictionary) -> bool: return k.done) or (_won_at >= 0.0 and clock > _won_at + TIME_AFTER):
@@ -202,6 +202,8 @@ func _places() -> void:
 		if (x[0] >= 0) != (y[0] >= 0): return x[0] >= 0
 		if x[0] >= 0: return x[0] > y[0] if x[0] != y[0] else x[1] < y[1]
 		return x[2] > y[2])
+	for q in order.size():
+		if karts[order[q]].done: karts[order[q]].place = q + 1      # (a penalty: others who come home later may be before him)
 
 
 func place_of(i: int) -> int:

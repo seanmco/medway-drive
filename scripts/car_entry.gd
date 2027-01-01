@@ -61,6 +61,7 @@ extends Node
 
 const Figure = preload("res://scripts/figure.gd")
 const Layers = preload("res://scripts/layers.gd")
+const Fuel = preload("res://scripts/fuel.gd")
 
 signal entered(car: Node)
 signal exited(car: Node)
@@ -140,6 +141,7 @@ var _menu_key := false        # see _menu_has_key()
 ## Screenshot staging (main.gd --shotlist), from the environment variable MD_CAR_ENTRY_DEMO: "enter" (each
 ## on-foot start walks Sam to the driver's door and gets in), "kit" (each start in the car seats Kit in the
 ## passenger seat), "torch" (each on-foot start takes the torch out, lit). Unset in normal play.
+var tap := false              # scripts/fuel.gd had the key and it was only a tap: get in or out after all
 var _demo := ""
 var _demo_t := -1.0
 
@@ -320,7 +322,12 @@ func _physics_process(dt: float) -> void:
 	if _auto_set and not car.auto_input:
 		_hold_empty()
 	# no getting in or out in cut-scenes or while knocked down (player.control_enabled false)
-	var pressed: bool = not _menu_has_key() and _playing() and player.control_enabled and Input.is_action_just_pressed("enter_car")
+	var pressed: bool = not _menu_has_key() and _playing() and player.control_enabled and (tap or Input.is_action_just_pressed("enter_car"))
+	# at a pump, or with an empty tank, holding the key is for the fuel (scripts/fuel.gd); a tap comes back here
+	if pressed and not tap and (state == DRIVE or state == FOOT and not _interact_busy()):
+		var fuel = game.get("fuel") if game else null
+		if fuel != null and fuel.take_key(): pressed = false
+	tap = false
 	match state:
 		FOOT:
 			if pressed and not _interact_busy():
@@ -672,6 +679,7 @@ func _shell_from_car() -> void:
 	if not hit.is_empty():
 		xf.origin = xf.origin + up * up.dot((hit.position as Vector3) - xf.origin)
 	var sb := _make_shell(car.style, paint, Transform3D(xf.basis.orthonormalized(), xf.origin))
+	if "fuel" in car: sb.set_meta("fuel", car.fuel)
 	var had = car.get("mods")
 	var gar = game.get("garage") if game else null
 	# the damage, and the gas and rounds used: the lock-up can hand this car out again while it stands here
@@ -737,6 +745,8 @@ func _take_over(t: Dictionary) -> void:
 		car.set_style(style, paint)
 	if car.has_method("set_mods") and (kept != null or car.get("mods") != null):
 		car.set_mods(kept)
+	if "fuel" in car:
+		car.fuel = float(t.node.get_meta("fuel")) if t.kind == "shell" and t.node.has_meta("fuel") else Fuel.found(xf.origin)
 	car.set_meta("lockup_i", whose)
 	car.set_meta("lockup_parts", ours)
 	car.place(xf.origin + xf.basis.y * 0.08, xf.basis.z)

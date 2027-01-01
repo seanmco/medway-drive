@@ -31,6 +31,8 @@ const ALL := {
 	"big_text": ["accessibility", "big_text", 0],
 	"trees": ["graphics", "trees", 1],
 	"always_dry": ["world", "always_dry", false],
+	"fuel": ["gameplay", "fuel", true],
+	"no_swearing": ["gameplay", "no_swearing", true],
 }
 
 static var cam_far := 1.0           # times the distance behind the car or the walker
@@ -50,6 +52,8 @@ static var colours := 0             # 0 as they are, 1 red-weak, 2 green-weak, 3
 static var big_text := 0            # index into TEXT_K
 static var trees := 1               # index into TREES
 static var always_dry := false      # no rain (scripts/rain.gd)
+static var fuel := true             # the tank runs down (scripts/fuel.gd)
+static var no_swearing := true      # songs marked explicit are left out (scripts/audio/radio.gd)
 
 ## What driving help multiplies in car.gd, by driving_help: how hard the car is held from sliding sideways, how much it
 ## resists being spun, and how far the wheels may turn at speed.
@@ -106,6 +110,8 @@ static func value(k: String) -> Variant:
 		"big_text": return big_text
 		"trees": return trees
 		"always_dry": return always_dry
+		"fuel": return fuel
+		"no_swearing": return no_swearing
 	return null
 
 
@@ -130,6 +136,8 @@ static func _take(k: String, v: Variant) -> void:
 		"big_text": big_text = clampi(int(v), 0, TEXT_K.size() - 1)
 		"trees": trees = clampi(int(v), 0, TREES.size() - 1)
 		"always_dry": always_dry = bool(v)
+		"fuel": fuel = bool(v)
+		"no_swearing": no_swearing = bool(v)
 
 
 ## The player's choice: kept, and in force at once.
@@ -267,6 +275,7 @@ func refresh(k: String) -> void:
 	if k == "trees":
 		set_trees(game)
 	if k in ["", "always_dry"] and game.rain: game.rain.keep_dry(always_dry)
+	if k == "no_swearing" and game.audio: game.audio.radio.filter_changed()
 	if k == "": after_quality(game)
 
 

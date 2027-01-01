@@ -83,6 +83,11 @@ var mods: Mods = null
 var boost: BoostModel = null        # only with a turbo or a nitrous bottle fitted
 var nos_in := false                 # the "nos" action (tests set it with auto_input)
 var brake_mul := 1.0
+## 2.9: the tank, 0..1, and what an empty one does to the engine. Only scripts/fuel.gd changes them while driving.
+var fuel := 1.0
+var engine_dead := false             # no drive at all; brakes and steering as ever
+var engine_cut := false              # it misses a beat
+var pump_hold := false               # the key for the fuel is held: the car stays where it is, on a slope too
 ## For the HUD.
 var rpm := 850.0
 var gear := 0                       # 0 = first
@@ -385,7 +390,7 @@ func _update_rpm(v: float, delta: float) -> void:
 	if gear == 0 and av < 3.0:
 		# the clutch slips below walking pace: the engine revs with the throttle
 		target = lerpf(wheel_rpm, maxf(wheel_rpm, spec.idle_rpm + throttle_in * (red * 0.55 - spec.idle_rpm)), 1.0 - av / 3.0)
-	target = clampf(target, spec.idle_rpm, red)
+	target = clampf(target, spec.idle_rpm, red) if not engine_dead else 0.0
 	rpm += (target - rpm) * minf(1.0, delta * (10.0 if target > rpm else 7.0))
 
 
@@ -695,7 +700,7 @@ func _physics_process(delta: float) -> void:
 	var pmul := 1.0      # power multiplier from the turbo
 	wheelspin = 0.0
 	if boost != null:
-		_step_boost(throttle_in if (v >= -0.5 and brake_in <= 0.01) else 0.0, nos_in, delta)
+		_step_boost(throttle_in if (v >= -0.5 and brake_in <= 0.01 and not engine_dead) else 0.0, nos_in and not engine_dead, delta)
 		pmul = boost.mul
 		if boost.nos_w > 0.0:
 			push = minf(boost.nos_w / maxf(v, NOS_V_MIN), mass * NOS_LAUNCH_A) * gear_pull(v)
@@ -717,13 +722,18 @@ func _physics_process(delta: float) -> void:
 		if v > 0.8 or brake_hold: reverse_ready = false
 		# a menu or a scene holds the car with the brake and the handbrake: that must not back it away. Only from a
 		# standstill, and only while the handbrake is on: a dab of it while backing up does not take reverse out
-		if not reverse_ready or (handbrake and v > -1.0):
+		# (with a dead engine there is no reverse: the pedal is only a brake)
+		if engine_dead or not reverse_ready or (handbrake and v > -1.0):
 			brk = maxf(brk, 30.0 * brake_in)
 			braking = maxf(braking, brake_in)
 		elif v > -8.0:
 			eng = -3800.0 * brake_in
 	if throttle_in <= 0.01 and brake_in <= 0.01:
-		brk = 0.8 if not rest else 30.0   # engine braking when coasting; put down somewhere, it waits on its brakes
+		brk = 0.8 if not rest and not pump_hold else 30.0   # engine braking when coasting; put down somewhere, it waits on its brakes
+	if engine_dead and absf(v) < 0.6: brk = maxf(brk, 30.0)      # rolled out: it stays there, or nobody could help it on a hill
+	if engine_dead or engine_cut:
+		eng = 0.0
+		wheelspin = 0.0
 	# Full lock gives a real kerb-to-kerb turning circle (about 10.5 m across; a little more for the long,
 	# wide sports cars). Above walking pace the wheels turn only as far as the tyres can hold: the angle
 	# that would pull more sideways g than the grip allows is never asked for, so the car stays planted

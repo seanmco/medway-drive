@@ -261,7 +261,11 @@ func leave(put := true) -> void:
 		var ph = game.get("phone")
 		if ph != null and _was.has("phone"): ph.hold = _was.phone
 	game.cam_mode = _was.camera
-	if _car_held and not game.car.ground_hold: game.car.freeze = false
+	if _car_held and not game.car.ground_hold:
+		# the wheels' spin of a car that was frozen is NaN (a fault of Godot's). car.gd makes new wheels in the car's own tick,
+		# but a key ends the race after that tick and before the physics step, which then moved the wheels to NaN: so here too
+		game.car.freeze = false
+		if game.car.wheels.any(func(w: VehicleWheel3D) -> bool: return is_nan(w.get_rpm())): game.car._make_wheels()
 	_car_held = false
 	if in_kart or put:
 		if put and _was.foot: ce.start_on_foot(_was.at, _was.yaw)

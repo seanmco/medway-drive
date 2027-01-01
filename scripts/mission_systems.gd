@@ -363,6 +363,12 @@ static func validate_step(t: String, s: Dictionary, i: int, e: PackedStringArray
 				e.append(pre + "needs level and/or police")
 			elif s.has("level") and (int(s.level) < 0 or int(s.level) > 5):
 				e.append(pre + "level 0..5")
+		"lose_police":
+			for k in ["head_start", "grace", "tire"]:
+				if s.has(k) and float(s[k]) <= 0.0:
+					e.append(pre + k + " must be over 0 seconds")
+			if s.has("max_level") and (int(s.max_level) < 1 or int(s.max_level) > 5):
+				e.append(pre + "max_level 1..5")
 		"challenge":
 			validate_challenge(s, pre, e)
 
@@ -701,6 +707,7 @@ func enter(s: Dictionary, i: int) -> int:
 			return NEXT
 		"lose_police":
 			m._set_objective(str(s.get("label", "Lose the police")))
+			_ease_begin(s)
 			return BLOCK
 		"defeat_crew":
 			m._set_objective(str(s.get("label", "Beat them")))
@@ -799,6 +806,7 @@ func run(s: Dictionary, dt: float) -> bool:
 			if _game() == null:
 				m.sim_wanted = 0
 				done = true
+			if not done: _ease_run(s, dt)
 		"defeat_crew", "survive_waves":
 			done = _crew_done(s)
 		"loot":
@@ -1291,7 +1299,54 @@ func _end_step() -> void:
 			gh.remove_spot(str(st.photo_spot))
 	if st.has("chase"):
 		_chase_end()
+	_ease_end()
 	st = {}
+
+
+## lose_police made easier for one mission (all optional): "head_start" s before the police come after him, "max_level" the
+## wanted level cannot pass meanwhile, "grace" s of being chased before they can arrest him, "tire" s of it after which the level
+## goes down by one.
+func _ease_begin(s: Dictionary) -> void:
+	var w = _g("wanted")
+	if w == null or int(w.level) == 0:
+		return
+	if s.has("max_level"):
+		st["ease_max"] = int(w.max_level)
+		w.max_level = mini(int(w.max_level), int(s.max_level))
+	var po = _g("police")
+	if po != null and bool(po.enabled) and float(s.get("head_start", 0.0)) > 0.0:
+		st["ease_held"] = true
+		po.enabled = false
+	if po != null and bool(po.can_bust) and float(s.get("grace", 0.0)) > 0.0:
+		st["ease_grace"] = true
+		po.can_bust = false
+
+
+func _ease_run(s: Dictionary, dt: float) -> void:
+	if st.get("ease_held", false) and float(st.t) >= float(s.head_start):
+		st.erase("ease_held")
+		_g("police").enabled = true
+	var w = _g("wanted")
+	if w == null or not w.engaged:
+		return
+	st["chased"] = float(st.get("chased", 0.0)) + dt
+	if st.get("ease_grace", false) and float(st.chased) >= float(s.grace):
+		st.erase("ease_grace")
+		_g("police").can_bust = true
+	st["tired"] = float(st.get("tired", 0.0)) + dt
+	if s.has("tire") and float(st.tired) >= float(s.tire):
+		st["tired"] = 0.0
+		w.set_level(int(w.level) - 1)
+		_flash("They're dropping back")
+
+
+func _ease_end() -> void:
+	if st.has("ease_held"):
+		_g("police").enabled = true
+	if st.has("ease_grace"):
+		_g("police").can_bust = true
+	if st.has("ease_max"):
+		_g("wanted").max_level = int(st.ease_max)
 
 
 # =============================================================================================== crews

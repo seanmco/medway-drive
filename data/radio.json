@@ -1,0 +1,12 @@
+{
+	"stations": [
+		{"id": "great_lines", "name": "Great Lines", "frequency": "94.2", "kind": "indie rock", "songs": []},
+		{"id": "ropery_rock", "name": "Ropery Rock", "frequency": "103.4", "kind": "rock", "songs": []},
+		{"id": "esplanade", "name": "Esplanade", "frequency": "99.7", "kind": "pop", "songs": []},
+		{"id": "tunnel", "name": "Tunnel Vision", "frequency": "87.9", "kind": "grime", "songs": []},
+		{"id": "brook_bars", "name": "Brook Bars", "frequency": "106.1", "kind": "rap", "songs": []},
+		{"id": "mudflat", "name": "Mudflat Blues", "frequency": "90.5", "kind": "blues", "songs": []},
+		{"id": "new_tide", "name": "New Tide", "frequency": "92.8", "kind": "modern blues", "songs": []},
+		{"id": "marsh_roots", "name": "Marsh Roots", "frequency": "107.6", "kind": "reggae", "songs": []}
+	]
+}

@@ -6,7 +6,7 @@ extends Node
 ##   TrafficAudio  (traffic_audio.gd)  traffic engines (MAX_VOICES 8, CULL_DIST 70 m), sirens with doppler,
 ##                                     police radio chatter while wanted
 ##   Ambience      (ambience.gd)       traffic hum, marsh wind (birds, gulls, pubs, trains: places.gd)
-##   Radio         (radio.gd)          three invented stations of original procedural music, in vehicles only
+##   Radio         (radio.gd)          stations of composed loops, of songs (data/radio.json) and of the player's own files, in vehicles only
 ## plus on-foot sound (footsteps by surface, breathing when sprinting, punches, falls, gunshots) and the interface
 ## (menu clicks, phone ring and text ping, mission passed / failed and busted stings).
 ## Sources: everything is synthesised (synth.gd, music.gd) and baked by tools/audio_bake.gd into assets/audio/,
@@ -66,7 +66,7 @@ extends Node
 ## 5. controls.gd ACTIONS (new rows; both are read here only if they exist):
 ##        ["horn", "Horn", [KEY_H], [], [JOY_BUTTON_LEFT_STICK], [], "drive"],
 ##        ["radio", "Next radio station", [KEY_N], [], [JOY_BUTTON_DPAD_LEFT], [], "drive"],
-##    show the station on the HUD: audio.radio.station_changed.connect(func(i, t): _message(t))
+##    the station on the HUD and the station wheel: radio_ui.gd, which radio.gd puts into game.hud
 ## 6. Missions / HUD calls: audio.mission_passed(), audio.mission_failed() (from missions' pass / fail).
 ##    Door sounds when getting IN: car_entry emits `entered` only once seated, so for a car with CarDoors the
 ##    opening is missed unless car_entry calls audio.watch_doors(target_car) when the walk to the car starts
@@ -86,6 +86,7 @@ const Ambience = preload("res://scripts/audio/ambience.gd")
 const Radio = preload("res://scripts/audio/radio.gd")
 const Places = preload("res://scripts/audio/places.gd")
 const Details = preload("res://scripts/audio/details.gd")
+const ContactSound = preload("res://scripts/audio/contact_sound.gd")
 const PlaceTable = preload("res://scripts/audio/place_table.gd")
 const SoundPlaces = preload("res://scripts/audio/sound_places.gd")
 const Settings = preload("res://scripts/settings.gd")
@@ -273,6 +274,7 @@ func _hook(g: Node) -> void:
 	var ce = g.get("car_entry")
 	if ce != null:
 		if ce.has_signal("entered"):
+			ce.entered.connect(func(_c: Node) -> void: vehicle_audio.seated())
 			ce.entered.connect(_on_door)
 		if ce.has_signal("exited"):
 			ce.exited.connect(_on_door)
@@ -361,7 +363,7 @@ func stream(sound: String) -> AudioStream:
 	if _cache.has(sound):
 		return _cache[sound]
 	var s: AudioStream = stream_file(sound)
-	if s == null and not sound.begins_with("radio_station") and not sound.begins_with("pl_"):
+	if s == null and not sound.begins_with("radio_station") and not sound.begins_with("pl_") and not sound.begins_with("ct_"):
 		s = Synth.to_wav(Synth.make(sound), Synth.is_loop(sound))
 	_cache[sound] = s
 	return s
@@ -374,7 +376,7 @@ func stream_file(sound: String) -> AudioStream:
 		if ResourceLoader.exists(path):
 			var s = load(path)
 			if s is AudioStreamOggVorbis:
-				(s as AudioStreamOggVorbis).loop = Synth.is_loop(sound) or PlaceTable.is_loop(sound)
+				(s as AudioStreamOggVorbis).loop = Synth.is_loop(sound) or PlaceTable.is_loop(sound) or ContactSound.is_loop(sound)
 			if s is AudioStream:
 				return s
 	return null
@@ -401,7 +403,7 @@ func preload_all() -> void:
 func preload_names() -> PackedStringArray:
 	var seen := {}
 	var out := PackedStringArray()
-	var lists: Array = [Synth.all_names(), PlaceTable.all_files()]
+	var lists: Array = [Synth.all_names(), PlaceTable.all_files(), ContactSound.all_files()]
 	lists.append_array(FOOT.values())
 	lists.append_array([PUNCH_LIGHT, PUNCH_HEAVY, FALLS, HIT_LIGHT, HIT_MED, HIT_HEAVY, GLASS, WOOD, UI.values()])
 	for list in lists:
@@ -455,7 +457,10 @@ func play_ui(sound: String, vol_db := 0.0, pitch := 1.0, bus := BUS_SFX) -> Audi
 
 ## Positional one-shot.
 func play_at(sound: String, pos: Vector3, vol_db := 0.0, pitch := 1.0, bus := BUS_SFX) -> AudioStreamPlayer3D:
-	var s := stream(sound)
+	return play_stream_at(stream(sound), pos, vol_db, pitch, bus)
+
+
+func play_stream_at(s: AudioStream, pos: Vector3, vol_db := 0.0, pitch := 1.0, bus := BUS_SFX) -> AudioStreamPlayer3D:
 	if s == null:
 		return null
 	var p := _next3()
@@ -521,18 +526,11 @@ func impact(pos: Vector3, dv: float, boat := false) -> void:
 	if boat:
 		play_at(_pick(WOOD), pos, vol, 0.8)
 		return
-	var list: Array = HIT_LIGHT if dv < 6.0 else (HIT_MED if dv < 12.0 else HIT_HEAVY)
-	play_at(_pick(list), pos, vol, _rng.randf_range(0.85, 1.0))
-	if dv > 16.0:
-		play_at(_pick(GLASS), pos, vol - 4.0, 1.0)
+	vehicle_audio.contact.crash(pos, dv)
 
 
-func car_door(pos: Vector3, open: bool) -> void:
-	if open:
-		play_at("metalLatch", pos, -6.0, 1.0)
-	else:
-		play_at("impactMetal_heavy_000", pos, -8.0, 0.7)
-		play_at("metalClick", pos, -10.0, 0.9)
+func car_door(pos: Vector3, open: bool, style := "") -> void:
+	vehicle_audio.contact.door(pos, open, style)
 
 
 func horn(on: bool) -> void:
@@ -604,6 +602,7 @@ func _on_door(car: Node) -> void:
 ## Play the car's door sounds from its CarDoors node (scripts/car_doors.gd) at each door. Returns false when the
 ## car has no CarDoors. car_entry can call this when the walk to a car starts so the first door is heard too.
 func watch_doors(car: Node) -> bool:
+	vehicle_audio.expect(car)
 	if not ResourceLoader.exists("res://scripts/car_doors.gd"):
 		return false
 	var cd_script = load("res://scripts/car_doors.gd")
@@ -619,7 +618,7 @@ func watch_doors(car: Node) -> bool:
 
 func _on_car_door(side: String, doors: Node, open: bool) -> void:
 	if is_instance_valid(doors) and doors.has_method("door_world_point"):
-		car_door(doors.door_world_point(side), open)
+		car_door(doors.door_world_point(side), open, str(doors.get("style")))
 
 
 func _door_shut(car: Node) -> void:
@@ -719,7 +718,7 @@ func _follow_game() -> void:
 	# not on the start menu / loading screen, where the car waits frozen with the driver in (playing false)
 	if ce != null and ce.has_method("driving") and ce.driving() and game.get("playing") != false:
 		v = ce.get("vehicle")
-	vehicle_audio.attach(v)
+	vehicle_audio.attach(v, ce != null and game.get("playing") != false and ce.has_method("camera_on_foot") and ce.camera_on_foot())
 	radio.set_in_vehicle(v != null)
 	if v != null:
 		_breath_hold = 0.0

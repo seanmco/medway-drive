@@ -52,7 +52,7 @@ func _ready() -> void:
 	results.auto_height = false
 	results.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	results.add_theme_constant_override("v_separation",7)
-	results.custom_minimum_size.y = clampf(get_viewport_rect().size.y-325,90,310)
+	results.custom_minimum_size.y = clampf(get_viewport_rect().size.y-370,90,310)
 	results.item_activated.connect(_pick)
 	results.item_clicked.connect(func(i, _p, _b): _pick(i))
 	vb.add_child(results)
@@ -70,6 +70,10 @@ func _ready() -> void:
 	close.text = "Close (M)"
 	close.pressed.connect(func(): game.toggle_big_map())
 	hb.add_child(close)
+	var fuel := SlantButton.new()
+	fuel.text = "Nearest fuel station"
+	fuel.pressed.connect(func(): game.fuel.guide(); _update_info(); queue_redraw())
+	vb.add_child(fuel)
 	info = Label.new()
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD
 	info.custom_minimum_size = Vector2(360, 0)

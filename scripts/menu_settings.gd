@@ -101,6 +101,9 @@ static func rows(tab: String, game: Node, menu: Node) -> Array:
 					func(v: float) -> void: Settings.set_volume(bus, v), pct))
 			out.append(_flag("mute_unfocused", "Mute in the background", "Silence while another window is in front.", true, func() -> bool: return bool(Settings.get_value("sound", "mute_unfocused")),
 				func(on: bool) -> void: Settings.set_value("sound", "mute_unfocused", on)))
+			out.append(_play("no_swearing", "No swearing", "Leaves out the songs on the radio that have swearing in them. Your own music is not looked at.", ["Off", "On"], game))
+			out.append({"id": "my_music", "text": "My music: open the folder", "type": "do", "help": "Put MP3, OGG or WAV files there and they play on the radio station My music. They stay on this computer.",
+				"press": func() -> void: game.audio.radio.open_my_dir()})
 			return out
 		"Gameplay":
 			return [
@@ -123,6 +126,7 @@ static func rows(tab: String, game: Node, menu: Node) -> Array:
 				_flag("torch_battery", "Torch batteries run down", "Off: the torch never goes out.", false, func() -> bool: return bool(Settings.get_value("gameplay", "torch_battery")), func(on: bool) -> void:
 					Settings.set_value("gameplay", "torch_battery", on)
 					if game.inventory: game.inventory.refresh_settings()),
+				_play("fuel", "Fuel", "Your car uses fuel: fill up at a Fuel's Gold station. Off: the tank never runs down.", ["Off", "On"], game),
 				_play_slider("cam_far", "Camera distance", "How far behind you the camera stands, in the car and on foot.", 0.7, 1.8, 0.05, pct, game),
 				_play_slider("cam_high", "Camera height", "How high over the car the camera stands.", 0.5, 2.0, 0.05, pct, game),
 				_play_slider("fov", "Field of view", "How wide the view is. Wider feels faster; narrower is calmer.", -15.0, 25.0, 1.0, func(v: float) -> String: return "%d°" % roundi(68.0 + v), game),

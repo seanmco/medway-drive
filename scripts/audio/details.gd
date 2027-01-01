@@ -35,7 +35,7 @@ func setup(manager: Node, p: Node) -> void:
 func say(n: String, extra := 0.0, pitch := 1.0) -> void:
 	if _car == null:
 		return
-	mgr.play_at(places.pick_file(n), _car.global_position, float(Table.DETAILS[n].db) + 6.0 + extra, pitch * _rng.randf_range(0.96, 1.04))
+	if not mgr.vehicle_audio.contact.stand_in(n, extra): mgr.play_at(places.pick_file(n), _car.global_position, float(Table.DETAILS[n].db) + 6.0 + extra, pitch * _rng.randf_range(0.96, 1.04))
 	counts[n] = int(counts.get(n, 0)) + 1
 
 

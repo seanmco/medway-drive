@@ -16,15 +16,29 @@ licence, but it is given gladly. Thank you, Kenney.
 The original packs and their licence files are kept in `third_party/sfx/` (not shipped). Only the files the game
 uses are copied into `assets/sfx/`, unchanged.
 
+## Car engines
+The engine sounds of the cars and the bus are built from recordings released under Creative Commons Zero (CC0 1.0): cut into single
+engine cycles, retuned, filtered and looped for this game. Some engines had no recording of their own (the straight six, the twelve
+cylinder and the bus) and are put together from the cylinder pulses of others. Thank you to:
+- Dokuta_Gerovv: https://freesound.org/people/Dokuta_Gerovv/sounds/686742/
+- YannSauvin: https://freesound.org/people/YannSauvin/sounds/779211/
+- myeclecticself: https://freesound.org/people/myeclecticself/sounds/585215/
+- chlund: https://freesound.org/people/chlund/sounds/500193/
+- GiocoSound: https://freesound.org/people/GiocoSound/sounds/401547/ and 401548, 401549, 401550, 401553, 401554
+- Chippy569: https://freesound.org/people/Chippy569/sounds/162501/ and 162504, 162509, 162512, 162515, 162518, 162521
+- Joseph Sardin (BigSoundBank): https://bigsoundbank.com/small-gasoline-engine-s0966.html,
+  https://bigsoundbank.com/truck-engine-s1145.html, https://bigsoundbank.com/truck-engine-small-accelerations-s1146.html,
+  https://bigsoundbank.com/truck-engine-big-accelerations-s1147.html
+
 ## Procedural sound and music
 
 Every other sound in the game is made from scratch by the game's own code (`scripts/audio/synth.gd`,
-`scripts/audio/music.gd`, baked by `tools/audio_bake.gd` into `assets/audio/`): car, van, bus, GT, supercar and
-outboard engines, tyres, skids, wind, horn, indicators, sirens, police radio chatter (bleeps and static, no
+`scripts/audio/music.gd`, baked by `tools/audio_bake.gd` into `assets/audio/`): outboard and kart engines, tyres,
+brakes, skids, bumps, crashes, car doors, wind, horn, indicators, sirens, police radio chatter (bleeps and static, no
 voices), phone ring and text ping, the mission passed, failed and busted stings, the traffic hum and the marsh wind.
 
 The three radio stations (Tideline 97.3, Slipway Soul 101.9 and Hulk Beats 88.6) are invented, and their music is
-composed procedurally by the game. No real songs, artists or stations are used.
+composed procedurally by the game. They are not real stations.
 
 ## Robson
 
@@ -44,7 +58,8 @@ bells, bubbles, engines and struck metal. Shop and house doors, gates, creaks, p
 and on shingle, and the car's handbrake, belt and gear stick are layered from altered recordings in **Kenney**'s Impact
 Sounds and RPG Audio packs (CC0 1.0, see above). The few people out in the evening and the crowd under the station roof
 are made by the code from buzzes and filters and say no words. The cathedral's bells, the station chime, the ice-cream
-van's tune and the bass line behind the bar door are the game's own.
+van's tune and the bass line behind the bar door are the game's own. So is the squeak of Petal Pete's bike
+(`assets/audio/pete_squeak.wav`), made by a script.
 
 ## Real recordings
 

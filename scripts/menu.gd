@@ -1193,7 +1193,9 @@ func _press_row(i: int) -> void:
 			_over.clear()
 			for ax in JOY_AXIS_SDL_MAX: _over[ax] = absf(Input.get_joy_axis(0, ax)) > 0.4
 			_show_row(i)
-		"do": _reset_tab()
+		"do":
+			if r.has("press"): r.press.call()
+			else: _reset_tab()
 
 
 func _take_key(key: int) -> void:

@@ -146,6 +146,29 @@ func _run() -> void:
 	v = [15.0, 14.6]
 	until(func() -> bool: return r.state == "over")
 	check("penalty_counts", r.order[0] == 1, "%.2f against %.2f s" % [r.karts[0].total, r.karts[1].total])
+	# the corner of the screen and the table agree after a penalty; the best lap is there without a record
+	var hud = load("res://scripts/karts/kart_hud.gd").new()
+	root.add_child(hud)
+	fresh(4)
+	r.grid_up(2)
+	run(2.0)
+	v = [1.0, 0.0, 0.0, 0.0]
+	run(1.0)
+	v = [0.0, 0.0, 0.0, 0.0]
+	until(func() -> bool: return r.state == "race")
+	v = [15.0, 14.8, 14.7, 10.0]
+	run(1.0)
+	hud.tick(DT, r, 0, -1.0, 0.0)
+	check("corner_tells_the_penalty", "+5 s" in String(hud._rows["place"][1].text), hud._rows["place"][1].text)
+	until(func() -> bool: return r.karts[0].done)
+	hud.tick(DT, r, 0, -1.0, 0.0)
+	check("corner_best_lap", hud._rows["best"][1].text == hud.clock(r.karts[0].best), hud._rows["best"][1].text)
+	hud.tick(DT, r, 0, 2.0, 0.0)
+	check("corner_best_is_the_record", hud._rows["best"][1].text == hud.clock(2.0), hud._rows["best"][1].text)
+	until(func() -> bool: return r.state == "over")
+	hud.tick(DT, r, 0, -1.0, 0.0)
+	check("corner_place_as_the_table", r.order.find(0) == 2 and hud._rows["place"][1].text == "3 / 4" and r.karts[0].place == 3, "corner %s, table %d" % [hud._rows["place"][1].text, r.order.find(0) + 1])
+	hud.queue_free()
 	# rolled over the line before green
 	fresh(2)
 	r.grid_up(1)

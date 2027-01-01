@@ -57,6 +57,7 @@ const Warmup = preload("res://scripts/warmup.gd")
 const Unstick = preload("res://scripts/unstick.gd")
 const PlaySettings = preload("res://scripts/play_settings.gd")
 const Rain = preload("res://scripts/rain.gd")
+const Fuel = preload("res://scripts/fuel.gd")
 const Surfaces = preload("res://scripts/surfaces.gd")
 const Stats = preload("res://scripts/stats.gd")
 const FrameLimit = preload("res://scripts/frame_limit.gd")
@@ -193,6 +194,7 @@ var crew_switch: Node = null
 var climb: Node = null
 var garage: Node = null
 var damage_fx: Node = null
+var fuel: Node = null                 # scripts/fuel.gd: the tank, the gauge, filling up
 # 2.1 (the modules find each other by these names)
 var tuning: Node = null               # scripts/tuning_ui.gd
 var boost_hud: Control = null         # scripts/boost_hud.gd
@@ -1284,7 +1286,7 @@ var _spawn_from := -1              # when this wait for the place began, ms
 ## One worker makes the models, a tile at a time, the nearest first. (A task for every tile left all but one of them
 ## waiting for build_lock, each holding a thread that could have been making a tile.)
 func _next_models() -> void:
-	if waiting_spawn and (_spawn_from < 0 or Time.get_ticks_msec() - _spawn_from < MODELS_AFTER):
+	if waiting_spawn and _streets_in < 0 and (_spawn_from < 0 or Time.get_ticks_msec() - _spawn_from < MODELS_AFTER):
 		return                         # (_process() asks again)
 	while not _models_on and not model_queue.is_empty():
 		var p := _focus()
@@ -1302,6 +1304,30 @@ func _next_models() -> void:
 			continue
 		_models_on = true
 		_worker(_models_job.bind(m[0], m[1]))
+
+
+## The loading screen also waits for what stands near the player: the real buildings of a place (Rochester High Street is
+## made of them) are models that come after its streets, and houses and shop signs go on a few at a time.
+const NEAR_MODELS := 150.0         # m: the tiles this near to the player
+const NEAR_LIMIT := 8000           # ms after the streets are in: then the game starts all the same
+var _streets_in := -1              # when the streets of this place were in, ms
+var _streets_at := Vector3.INF     # the place that was for
+
+func _near_in() -> bool:
+	if _streets_in < 0 or _streets_at != spawn_point:
+		_streets_in = Time.get_ticks_msec()
+		_streets_at = spawn_point
+		_next_models()
+	if Time.get_ticks_msec() - _streets_in > NEAR_LIMIT: return true
+	var near := {}
+	for key: String in tiles:
+		var t: Dictionary = tiles[key]
+		if t.has("keep") or _rect_dist(t.i, t.j, spawn_point) > NEAR_MODELS: continue
+		if not t.has("models_in"): return false
+		near[key] = true
+	for k in range(attach_head, attach_queue.size()):
+		if near.has(attach_queue[k][0]): return false
+	return true
 
 
 func _models_job(key: String, landmarks: Array) -> void:
@@ -1357,6 +1383,7 @@ func _models_done(key: String, node: Node3D, waited: int, took: int, mt: Diction
 	_lap_t = Time.get_ticks_usec()
 	_landmark_rings(node)
 	(tiles[key].node as Node3D).add_child(node)
+	tiles[key].models_in = true
 	_lap("attach models")
 	if autotest and "--verbose" in OS.get_cmdline_user_args():
 		var top: Array = mt.keys()
@@ -1728,6 +1755,7 @@ func spot_at(i: int) -> Vector2:
 
 ## Free roam from the road nearest to p. The loading screen shows title and words; arrival is said once the player is there.
 func _start_at(p: Vector2, title: String, words := "", arrival := "") -> void:
+	fuel.new_game()
 	if inventory: inventory.set_story_mode(false)    # free roam: the torch is always there to take out
 	_story_mode_2_1(false)
 	if missions:
@@ -2411,6 +2439,7 @@ func _process(dt: float) -> void:
 	if waiting_spawn or not playing: _pf_loading = true      # this frame is behind a loading screen (tracer)
 	if not waiting_spawn: _spawn_from = -1
 	elif _spawn_from < 0: _spawn_from = Time.get_ticks_msec()
+	if not waiting_spawn: _streets_in = -1
 	if not _models_on and not model_queue.is_empty(): _next_models()
 	_rs_epoch += 1
 	_rs_flush("rs queue")
@@ -2479,9 +2508,12 @@ func _process(dt: float) -> void:
 			warmup.tick()
 		elif all_ready and have and rain != null and load_screen.is_visible_in_tree() and not rain.rehearsed():
 			pass                      # once in a session: the wet things are drawn behind the screen (rain.gd)
+		elif all_ready and have and load_screen.is_visible_in_tree() and not _near_in():
+			pass                      # the buildings round the player are still being made
 		elif all_ready and have:
 			if warmup != null: warmup.hold()
 			waiting_spawn = false
+			_streets_in = -1
 			load_screen.visible = false
 			if not snap_car_to_road(Vector2(spawn_point.x, spawn_point.z), 15, spawn_point.y):
 				car.place(spawn_point + Vector3.UP * 0.6, Vector3.FORWARD)
@@ -2594,6 +2626,7 @@ func _aim_guns(dt: float) -> void:
 	if car_aim == null or not (car_aim.active or car_weapons.is_armed()):
 		return
 	var was: bool = car_aim.active
+	car_aim.wait = audio.radio.wheel_open
 	car_aim.tick(dt, cam, car_weapons, guns_allowed())
 	if was and not car_aim.active and playing and car_entry.state == car_entry.FOOT:
 		player.capture_mouse(true)      # put on foot in the same frame (a scene): the gun has just let go of his mouse
@@ -4186,7 +4219,7 @@ const CREDITS_PATHS := ["res://data/credits.md", "res://docs/CREDITS.md"]
 func _credits_text() -> String:
 	for p in CREDITS_PATHS:
 		if FileAccess.file_exists(p):
-			return FileAccess.get_file_as_string(p)
+			return FileAccess.get_file_as_string(p) + AudioManager.Radio.credits_md()
 	return "# Medway Drive credits\n\nSound effects by Kenney (www.kenney.nl), CC0.\n\nMap data © OpenStreetMap contributors, ODbL."
 
 
@@ -4315,6 +4348,7 @@ func _setup_story() -> void:
 	speed_cameras = SpeedCameras.new(); speed_cameras.name = "SpeedCameras"; add_child(speed_cameras); speed_cameras.setup(self)
 	karts = load("res://scripts/karts/kart_event.gd").new(); add_child(karts); karts.setup(self)
 	if boost_hud: boost_hud.car = car
+	fuel = Fuel.new(); fuel.name = "Fuel"; add_child(fuel); fuel.setup(self)
 	# roof gun (2.1): nothing runs until one is fitted
 	car_weapons = CarWeapons.attach(car)
 	car_weapons.game = self
@@ -4356,7 +4390,6 @@ func _setup_sound() -> void:
 	add_child(audio)
 	audio.setup(self)     # engine, tyres, wind, traffic, sirens, ambience, radio, footsteps, doors, punches, shots
 	audio.connect_places()      # gulls, marsh wind, pubs, trains on bridges, and the ground under feet and tyres, by the map
-	audio.radio.station_changed.connect(func(_i: int, t: String) -> void: _message(t))
 	missions.mission_passed.connect(func(_id: String, _earned: int) -> void: audio.mission_passed())
 	missions.mission_failed.connect(func(_id: String, reason: String) -> void:
 		if reason != "Busted":      # police.busted has already played the busted sting
@@ -4580,6 +4613,7 @@ func spawn_mission_vehicle(id: String, style: String, pos: Vector3, yaw: float) 
 	var paint := Color.html(String(st.get("colour", "#e8e8e8"))).srgb_to_linear()
 	var sb: StaticBody3D = car_entry._make_shell(style, paint, Transform3D(Basis(Vector3.UP, yaw), at))
 	sb.set_meta("mission_id", id)
+	sb.set_meta("fuel", 0.8)              # enough for any job
 	mission_vehicles[id] = sb
 	return sb
 
@@ -4690,6 +4724,7 @@ func _start_story(slot_n: int, fresh: bool) -> void:
 	if rain: rain.new_game()
 	if car.has_meta("lockup_i"): car.remove_meta("lockup_i")      # the slot's own lock-up says which car is out
 	hold_cars()
+	fuel.new_game()
 	missions.roaming = false
 	var ok: bool = missions.new_story(slot_n) if fresh else missions.continue_story(slot_n)
 	if inventory: inventory.set_story_mode(ok)     # story kit is bought at the hardware shop and kept in the slot

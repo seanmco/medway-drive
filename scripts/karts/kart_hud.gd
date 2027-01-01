@@ -171,11 +171,13 @@ func tick(dt: float, race: Race, me: int, best: float, speed: float) -> void:
 	var k: Dictionary = race.karts[me]
 	var racing := race.state != "practice" and race.state != "idle"
 	_put("lap", "%d / %d" % [clampi(k.lap, 1, race.laps), race.laps] if racing else str(maxi(k.lap, 1)))
-	_put("place", "%d / %d" % [k.place if k.done else race.place_of(me), race.karts.size()])
+	# the order as it stands, home or not: whoever is home with a penalty can still lose places to those who come after him
+	_put("place", "%d / %d" % [race.place_of(me), race.karts.size()] + ("  +%d s" % int(k.penalty) if k.penalty > 0.0 and race.state != "over" else ""))
 	for n in _rows["place"]: (n as Label).visible = racing
 	_put("time", clock(k.total if k.done else (race.clock + k.penalty if racing and race.state != "lights" else race.lap_time(me))))
 	_put("last", clock(k.last))
-	_put("best", clock(best))
+	# the record, or this afternoon's own best where that is quicker or there is no record (a computer driver's laps make none)
+	_put("best", clock(k.best if k.best > 0.0 and (best < 0.0 or k.best < best) else best))
 	_warn.text = "WRONG WAY" if k.wrong else ("Checkpoint missed: %s puts you back" % Controls.key_name("reset_car") if k.lost else "")
 
 

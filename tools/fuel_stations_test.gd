@@ -469,6 +469,20 @@ func _drives(e: Dictionary) -> void:
 		if p[0] == "pump": pump = minf(pump, at.distance_to(Vector2(e.x + p[1], e.z + p[3])))
 	if pump > 4.5: fail("%.1f m from the nearest pump" % pump)
 	for i in 60: await physics_frame
+	# 2.9: there, standing, half empty and with money, the key fills (scripts/fuel.gd)
+	car.throttle_in = 0.0
+	car.brake_in = 1.0
+	car.brake_hold = true
+	g.car_entry.start_in_car()
+	car.auto_input = true
+	car.brake_hold = true
+	car.fuel = 0.5
+	g.missions._set_money(100)
+	for i in 90: await physics_frame
+	if g.fuel.offer != "fill" or g.fuel.site.get("id") != e.id: fail("no filling there (%s)" % g.fuel.offer)
+	car.brake_in = 0.0
+	car.brake_hold = false
+	car.fuel = 1.0
 	var r2 := {"ok": false, "jolt": 0.0, "tilt": 0.0, "touch": "", "where": Vector2.ZERO}
 	if r1.ok:
 		if e.drive.has("back"):

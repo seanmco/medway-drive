@@ -255,6 +255,7 @@ func sync_current() -> void:
 	d.owned[i].damage = 100.0 if bool(c.get("wrecked")) else float(c.get("damage"))
 	d.owned[i].paint = _paint_arr(c.get("paint"))
 	d.owned[i]["tyres"] = _tyres(c).to_mask()
+	if c.get("fuel") != null: d.owned[i]["fuel"] = snappedf(float(c.fuel), 0.001)
 	# only parts that came from this list go back to it (the nitrous and the rounds left): free roam starts in a
 	# standard car, and its free overlay fits what it likes; neither may be written over what was paid for
 	if bool(c.get_meta("lockup_parts", false)):
@@ -295,6 +296,7 @@ func take_out(i: int) -> String:
 		c.set("damage", dm)
 		c.set("wrecked", dm >= 100.0)
 		_tyres(c).from_mask(int(e.get("tyres", 0)))
+		if c.get("fuel") != null: c.fuel = clampf(float(e.get("fuel", 1.0)), 0.0, 1.0)
 	_save()
 	message = "The %s is out in the lane." % style_name(str(e.style))
 	car_taken.emit(str(e.style))

@@ -10,6 +10,7 @@ const Settings = preload("res://scripts/settings.gd")
 ## Where an action can fire. Two actions may share a key / button only if their context sets do not overlap.
 ##   drive: in a car.  fists / armed: on foot, unarmed / holding a weapon (melee.gd stops reading its input
 ##   while weapons.gd has a weapon out).  scene: a director cut-scene (main ignores play input then).
+##   wheel: the radio's wheel is open (audio/radio.gd takes these before anything else sees them).
 const CONTEXTS := {
 	"drive": ["drive"],
 	"foot": ["fists", "armed"],
@@ -18,6 +19,7 @@ const CONTEXTS := {
 	"play": ["drive", "fists", "armed"],
 	"always": ["drive", "fists", "armed", "scene"],
 	"scene": ["scene"],
+	"wheel": ["wheel"],
 }
 ## Pairs that share a key on purpose: E is "interact" while a prompt shows, otherwise the car (player.gd 15.).
 const SHARED := [["enter_car", "interact"]]
@@ -34,7 +36,11 @@ const ACTIONS := [
 	["reset_car", "Back onto the road", [KEY_R], [], [JOY_BUTTON_BACK], [], "drive"],
 	# car sound (scripts/audio/vehicle_audio.gd reads "horn", scripts/audio/radio.gd reads "radio")
 	["horn", "Horn", [KEY_H], [], [JOY_BUTTON_LEFT_STICK], [], "drive"],
-	["radio", "Next radio station", [KEY_N], [], [JOY_BUTTON_DPAD_LEFT], [], "drive"],
+	["radio", "Next radio station (hold: choose)", [KEY_N], [], [JOY_BUTTON_DPAD_LEFT], [], "drive"],
+	["radio_next_song", "Next song", [KEY_PERIOD], [], [], [], "drive"],
+	["radio_prev_song", "Song before", [KEY_COMMA], [], [], [], "drive"],
+	["radio_wheel_next", "Next song, while choosing a station", [], [], [JOY_BUTTON_RIGHT_SHOULDER], [], "wheel"],
+	["radio_wheel_prev", "Song before, while choosing a station", [], [], [JOY_BUTTON_LEFT_SHOULDER], [], "wheel"],
 	# roof gun (2.1, scripts/car_weapon_aim.gd); the mouse or the right stick aims, through the look_* actions
 	["gun_fire", "Roof gun", [], [MOUSE_BUTTON_LEFT], [JOY_BUTTON_RIGHT_SHOULDER], [], "drive"],
 	# nitrous (2.1, scripts/car.gd _read_input)
