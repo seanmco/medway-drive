@@ -47,6 +47,75 @@ static func trees(res: Dictionary) -> Node3D:
 	return PlantKit.plants(list)
 
 
+## A tree's place is that of its top in the survey, so now and then the trunk came to stand on a footpath or in a house.
+## Off the path it goes, to the nearer edge that is free, and right out of a house. main.gd _job(), after all the others.
+const PATH_CLEAR := 0.55         # from the edge of the path to the middle of the trunk
+const PATH_CELL := 20.0
+
+static func off_paths(res: Dictionary, feats: Array) -> void:
+	var tr: PackedFloat32Array = res.get("trees", PackedFloat32Array())
+	if tr.is_empty(): return
+	var ways := {}               # square -> [from, to, half the width]
+	var houses := {}             # square -> outlines
+	for f: Dictionary in feats:
+		var t: Dictionary = f.get("t", {})
+		var foot: bool = TileBuilder.FOOT.has(t.get("highway", "")) and t.get("area", "") != "yes" and t.get("bridge", "no") == "no" and t.get("tunnel", "no") == "no"
+		var house: bool = t.has("building") and not t.has("highway") and str(t.building) != "roof"
+		var raw: Array = f.get("p", [])
+		if not foot and not house or raw.size() < 4: continue
+		var p := TileBuilder._pts(raw)
+		if house:
+			var bb := Rect2(p[0], Vector2.ZERO)
+			for q in p: bb = bb.expand(q)
+			_note(houses, bb.position, bb.end, [p])
+			continue
+		var half := (float(t["_w"]) * 0.1 if t.has("_w") else float(TileBuilder.FOOT[t.highway])) * 0.5
+		var reach := Vector2.ONE * (half + PATH_CLEAR)
+		for k in p.size() - 1: _note(ways, p[k].min(p[k + 1]) - reach, p[k].max(p[k + 1]) + reach, [p[k], p[k + 1], half])
+	var out := PackedFloat32Array()
+	for i in range(0, tr.size() - 4, 5):
+		var q := Vector2(tr[i], tr[i + 1])
+		if _in_house(houses, q): continue
+		var y := tr[i + 3]
+		var on := _on_path(ways, q, 0.1)
+		if not on.is_empty():
+			var u := ((on[1] as Vector2) - (on[0] as Vector2)).normalized()
+			var c := Geometry2D.get_closest_point_to_segment(q, on[0], on[1])
+			var side := u.orthogonal() * (1.0 if (q - c).dot(u.orthogonal()) >= 0.0 else -1.0) * (float(on[2]) + PATH_CLEAR)
+			var to := Vector2.INF
+			for w: Vector2 in [c + side, c - side, c + side * 1.8, c - side * 1.8]:
+				if _on_path(ways, w, PATH_CLEAR - 0.1).is_empty() and not _in_house(houses, w) and _clear_of_roads(res, w):
+					to = w
+					break
+			if to == Vector2.INF: continue      # no room beside it: no tree
+			if Terrain.available(): y += Terrain.ground(to.x, to.y) - Terrain.ground(q.x, q.y)
+			q = to
+		out.append_array(PackedFloat32Array([q.x, q.y, tr[i + 2], y, tr[i + 4]]))
+	res["trees"] = out
+
+
+static func _note(grid: Dictionary, lo: Vector2, hi: Vector2, what: Array) -> void:
+	for x in range(floori(lo.x / PATH_CELL), floori(hi.x / PATH_CELL) + 1):
+		for z in range(floori(lo.y / PATH_CELL), floori(hi.y / PATH_CELL) + 1):
+			grid.get_or_add(Vector2i(x, z), []).append(what)
+
+
+## The path whose edge q is nearest to, if it is less than `by` metres outside it.
+static func _on_path(ways: Dictionary, q: Vector2, by: float) -> Array:
+	var best := by
+	var out := []
+	for w: Array in ways.get(Vector2i(floori(q.x / PATH_CELL), floori(q.y / PATH_CELL)), []):
+		var d := Geometry2D.get_closest_point_to_segment(q, w[0], w[1]).distance_to(q) - float(w[2])
+		if d < best:
+			best = d
+			out = w
+	return out
+
+
+static func _in_house(houses: Dictionary, q: Vector2) -> bool:
+	for r: Array in houses.get(Vector2i(floori(q.x / PATH_CELL), floori(q.y / PATH_CELL)), []):
+		if Geometry2D.is_point_in_polygon(q, r[0]): return true
+	return false
 ## The garden hedges of ordinary streets come from tile_builder.gd as plain green blocks 2 m long among the tile's small parts.
 ## (That file stays as it is: the baked tiles are worked out from it.) They are known by their colour: two greens, each lighter
 ## or darker by a tenth.

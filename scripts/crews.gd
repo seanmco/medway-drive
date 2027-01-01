@@ -366,6 +366,10 @@ func _look_for(key: String, cast_id: String) -> Dictionary:
 	base.build = clampf(float(base.get("build", 1.0)) + _rng.randf_range(-0.12, 0.12), 0.75, 1.4)
 	# the crew's clothes on the skinned characters (figure.gd CAST_OUTFITS), whatever the person
 	base["cast"] = CREW_OUTFIT.get(key, ck)
+	if key == "havisham" and Figure.HAVISHAM_MEN == "new":          # the men in long cream coats, in turn, so that five together are never all alike
+		base["model"] = ["havisham_man_a", "havisham_man_b", "havisham_man_c"][_next % 3]
+	if Figure.CREW_MODELS.has(ck) and Figure.NEW_MODELS.has(Figure.CREW_MODELS[ck][_next % 3]):          # three different people in turn
+		base["model"] = Figure.CREW_MODELS[ck][_next % 3]
 	return base
 
 

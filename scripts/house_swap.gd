@@ -5,8 +5,8 @@ extends RefCounted
 ##   main.gd _job():          HouseSwap.apply(res, data, key)     on the tile's worker, when everything else has changed res and before _prebuild()
 ##   main.gd _prebuild():     HouseSwap.nodes(node, res, wall_mat, tiles_mat, pace)     the drawing nodes of the tile
 ##   main.gd _apply_quality():HouseSwap.quality(self)
-## tile_builder.gd, terrain.gd and tile_bake.gd stay as they are (the baked ground carries their stamp), and so do all solid parts: what stops a
-## car is still the block of the map. Only the drawing changes: a house that fits a type loses its place in res.bspans, its painted door and
+## tile_builder.gd, terrain.gd and tile_bake.gd stay as they are (the baked ground carries their stamp), and so do all their solid parts: what stops a
+## car is still the block of the map; bay windows and closed porches, which stand out before it, add their own (2.8, res.col). Else only the drawing changes: a house that fits a type loses its place in res.bspans, its painted door and
 ## chimney and the garden hedge or wall in front of it, and gets a list of parts. What does not fit keeps today's block; `why` says why.
 
 const HouseKit = preload("res://scripts/house_kit.gd")
@@ -320,6 +320,7 @@ static func plan(res: Dictionary, feats: Array, key: String, tell := false) -> D
 	out.erase("fits")
 	fits = _pairs(out, fits)           # again: _find() may have left one half out
 	_houses(out, fits, rc, rc_all, foot, all)
+	_paths(out, key, all)
 	# neighbours hold each other: let go, or none of them is ever freed
 	for h in list:
 		h.on = [null, null]
@@ -542,6 +543,12 @@ static func _row(out: Dictionary, row: Array[House], rc: Array, rc_all: Array, f
 		var e := {"at": Transform3D(Basis(Vector3(x.x, 0, x.y), Vector3(0, sy, 0), Vector3(n.x, 0, n.y) * float(u[2]) / size.z), Vector3(mid.x, y, mid.y)), "type": type, "row": name}
 		e["left"] = i == 0
 		e["right"] = i == list.size() - 1
+		if type < 3:                   # another building right against the free side: its wall would cover the small windows there
+			for s: String in ["left", "right"]:
+				if not e[s]: continue
+				var side: Vector2 = l - x.normalized() * 0.12 if s == "left" else r + x.normalized() * 0.12
+				for back: float in [3.3, 5.6]:
+					if _inside(all, side - n * (back * float(u[2]) / size.z), h.i): e[s] = false
 		if type == 3: e["flip"] = i % 2 == 0      # doors on the outer sides, chimneys together
 		elif type > 3: e["flip"] = i == 0 if list.size() > 1 and (i == 0 or i == list.size() - 1) else (HouseTypes.h(floorf(mid.x), floorf(mid.y)) < 0.5 if list.size() == 1 else i % 2 == 1)
 		else: e["flip"] = i % 2 == 1
@@ -616,6 +623,113 @@ static func _garden(e: Dictionary, l: Vector2, r: Vector2, n: Vector2, me: int, 
 		e.erase("tilt")
 
 
+## Every path and drive on the ground as it is drawn (2.8): it was one flat strip as far as the garden goes, so the grass lay over it where the ground
+## rose between, and it ended in a step or on the grass before the pavement.
+static func _paths(out: Dictionary, key: String, all: Dictionary) -> void:
+	var ij := key.split("_")
+	Terrain._mutex.lock()
+	var d = Terrain._drawn.get(Vector2i(int(ij[0]), int(ij[1])))
+	Terrain._mutex.unlock()
+	if d == null: return
+	for e: Dictionary in out.houses:
+		var x := HouseTypes.path_span(e)
+		if x != Vector2.ZERO: _path(e, x, d, all)
+
+
+## The height of the ground of this tile, and a little beyond its edge.
+static func _lie(d: TileBuilder.Drawn, q: Vector2) -> float:
+	return d.edge_height(q)
+
+
+## Does q lie on a road, its pavement or a path, as they are drawn?
+static func _paved(d: TileBuilder.Drawn, q: Vector2) -> bool:
+	var ix := d.index
+	var cell = ix.close.get(Vector2i(floori(q.x / TileBuilder.VergeIndex.CELL), floori(q.y / TileBuilder.VergeIndex.CELL)))
+	if cell == null: return false
+	var c: PackedFloat32Array = cell
+	for k in range(0, c.size(), 6):
+		if q.x < c[k] or q.x > c[k + 1] or q.y < c[k + 2] or q.y > c[k + 3]: continue
+		var o := int(c[k + 4])
+		var p := q - Vector2(ix.row[o], ix.row[o + 1])
+		var v := Vector2(ix.row[o + 2], ix.row[o + 3])
+		var side := ix.row[o + 6 if v.cross(p) > 0.0 else o + 5]
+		if (p - v * clampf(p.dot(v) * ix.row[o + 4], 0.0, 1.0)).length_squared() <= side * side: return true
+	return false
+
+
+const ON := 0.02                       # m the ground may stand over a piece's own height: its top lies 4.5 cm over that
+const OFF := 0.06                      # ... and a piece over the ground
+const LIP := 0.03                      # so much lower at the pavement: the edge there is 1.5 cm
+const MOST := 1.0                      # the far edge of a path runs at most 45 degrees across it
+const BEYOND := 6.0                    # m a path goes on over the grass to reach the pavement
+
+
+## e["path"]: joints (metres out from the front, height over the house's own), lean across, skew of the far edge along the pavement, mid (the x they turn about).
+static func _path(e: Dictionary, x: Vector2, d: TileBuilder.Drawn, all: Dictionary) -> void:
+	var o3: Vector3 = e.at.origin
+	var o := Vector2(o3.x, o3.z)
+	var n: Vector2 = e.n
+	var t := Vector2(e.at.basis.x.x, e.at.basis.x.z).normalized()
+	var g: float = e.garden
+	# where it meets the pavement, at both its edges
+	var ends := [NAN, NAN]
+	for i in 2:
+		var from: Vector2 = o + t * x[i]
+		var z := maxf(g - 1.0, 0.6)
+		while z < g + BEYOND:
+			var q := from + n * z
+			if _paved(d, q):
+				ends[i] = z
+				break
+			if _inside(all, q, e.block): break
+			z += 0.1
+	var to := g
+	var skew := 0.0
+	var met := not is_nan(ends[0]) or not is_nan(ends[1])
+	if is_nan(ends[0]): ends[0] = ends[1] + (x.y - x.x) * MOST      # (both unknown: not met)
+	if is_nan(ends[1]): ends[1] = ends[0] + (x.y - x.x) * MOST
+	if met:
+		skew = clampf((ends[1] - ends[0]) / (x.y - x.x), -MOST, MOST)
+		to = maxf((ends[0] + ends[1]) * 0.5, maxf(ends[0] + skew * (x.y - x.x) * 0.5, ends[1] - skew * (x.y - x.x) * 0.5)) + 0.04
+	var mid := (x.x + x.y) * 0.5
+	var start := -absf(skew) * (x.y - x.x) * 0.5
+	# the ground under both edges and the middle, and how it leans
+	var many := maxi(2, ceili(to / 0.7)) + 1
+	var h := PackedFloat32Array()
+	var lean := 0.0
+	var xs := PackedFloat32Array([x.x, mid, x.y])
+	for i in many:
+		var z := lerpf(0.0, to, float(i) / (many - 1))
+		for k in 3: h.append(_lie(d, o + t * xs[k] + n * (z + skew * (xs[k] - mid))) - o3.y)
+		lean += (h[i * 3 + 2] - h[i * 3]) / (x.y - x.x) * (1.0 if i < many - 1 else many * 0.5)      # the far end counts most: there it meets the pavement
+	lean = clampf(lean / (many * 1.5 - 1.0), -0.16, 0.16)
+	var need := PackedFloat32Array()
+	for i in many:
+		var y := -INF
+		for k in 3: y = maxf(y, h[i * 3 + k] - lean * (xs[k] - mid))
+		need.append(y)
+	need[0] = maxf(need[0], 0.0)       # level with the house's own floor at the door
+	need[many - 1] -= LIP
+	# joints where one straight piece would leave the ground or go under it
+	var at := [0, many - 1]
+	while at.size() < 7:
+		var worst := 0.0
+		var where := -1
+		for a in at.size() - 1:
+			for i in range(at[a] + 1, at[a + 1]):
+				var line := lerpf(need[at[a]], need[at[a + 1]], float(i - at[a]) / (at[a + 1] - at[a]))
+				var off := maxf((need[i] - line) / ON, (line - need[i]) / OFF)
+				if off > maxf(worst, 1.0):
+					worst = off
+					where = i
+		if where < 0: break
+		at.append(where)
+		at.sort()
+	var joints := PackedVector2Array()
+	for i: int in at: joints.append(Vector2(start if i == 0 else to * i / (many - 1), need[i]))
+	e["path"] = {"joints": joints, "lean": lean, "skew": skew, "mid": mid}
+
+
 # ---------- into the tile ----------
 
 const CELL := 62.5                     # today's blocks near the player: four to a 250 m block of main.gd
@@ -644,6 +758,10 @@ static func apply(res: Dictionary, data, key: String) -> void:
 		hk["inst"] = inst
 		res["houses"] = hk
 	_clear_detail(res, p)
+	var solid := PackedVector3Array()
+	for e: Dictionary in p.houses: solid.append_array(HouseTypes.solid(e))
+	res["col"] = (res.col as PackedVector3Array) + solid
+	p["solid"] = solid.size() / 3
 	p["cells"] = _pack(p.houses)
 	p["ms"] = (Time.get_ticks_usec() - t0) / 1000.0
 	res["types"] = p

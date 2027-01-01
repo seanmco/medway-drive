@@ -503,7 +503,8 @@ func _apply_hit(collider: Object, pos: Vector3, dir: Vector3, dmg: float, shoote
 
 
 func _hurt_player(dmg: float) -> void:
-	if _down:
+	var dr = game.get("director") if game != null else null
+	if _down or dr != null and is_instance_valid(dr) and dr.get("active") == true:      # nobody harms him in a scene
 		return
 	player_hp = maxf(player_hp - dmg, 0.0)
 	player_hit.emit(dmg, player_hp)

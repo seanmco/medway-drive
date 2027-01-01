@@ -758,6 +758,7 @@ func enter(s: Dictionary, i: int) -> int:
 				var y := float(s.y) if s.has("y") else Terrain.ground(float(s.x), float(s.z)) + 1.2
 				gh2.add_spot(str(s.spot), Vector3(float(s.x), y, float(s.z)), str(s.get("label", "")), float(s.get("max_dist", 60.0)))
 				st["photo_spot"] = str(s.spot)
+				gh2.photographed.erase(str(s.spot))      # Continue, a retry or the job again: the photo is wanted again
 				_hook(gh2, "photo_taken", _on_photo)
 				st["live"] = true
 		"take_object", "use_object":
@@ -1431,7 +1432,8 @@ func _loot_begin(s: Dictionary) -> void:
 		"callback": _on_loot_load.bind(_tok)}
 	var car = _game().get("car")
 	if str(s.get("at", "")) == "car" and car is Node3D:
-		lp["node"] = car
+		lp["node"] = m.boot_node(car)
+		lp["radius"] = minf(float(lp.radius), m.BOOT_R)
 	else:
 		lp["pos"] = Vector3(float(s.x), Terrain.ground(float(s.x), float(s.z)) + 1.0, float(s.z))
 	st["load_prompt"] = it.add(lp)
@@ -1519,6 +1521,7 @@ func _on_loot_load(_id: int, tok: int) -> void:
 		_flash("Bring something to load")
 		return
 	m._take_carried(_g("interact"))
+	st["load_at"] = m._pos2()
 	_loot_load_carried(s)
 
 
@@ -1583,7 +1586,7 @@ func _loot_run(s: Dictionary) -> bool:
 	var c := _loot_counts()
 	if c[2] >= total:
 		return true
-	if c[2] >= req and m._in_vehicle() and m._pos2().distance_to(_loot_point(s)) > 25.0:
+	if c[2] >= req and m._in_vehicle() and m._pos2().distance_to(st.get("load_at", _loot_point(s))) > 25.0:
 		return true
 	return false
 

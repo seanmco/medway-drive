@@ -32,6 +32,10 @@ His body and head began as the **MakeHuman** base mesh and body shapes, used thr
 system assets, all released under **Creative Commons Zero (CC0 1.0)**. Thank you, MakeHuman community. His face, hair, clothes
 and all his textures were made for this game.
 
+The same goes for the other people of the story with new bodies and faces: Sam, Kit, Havisham and her three men, Mags, Pete, Boz,
+Tay, Dex, the Lantern Boys, the Brook End Lot, Len, Spanner, Big Col, Nan Doreen and Ravi, and for the ghosts' bodies. They too
+began as MakeHuman's base mesh, body shapes and assets (**CC0 1.0**, by way of MPFB2). Everything else on them was made for this game.
+
 ## Sounds of places
 
 The real recordings are listed in the next part. All other sounds of streets, water, woods, stations, factories and

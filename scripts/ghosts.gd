@@ -1,6 +1,8 @@
 extends Node3D
 ## Ghosts of Medway's legends (roadmap 2.0.0; STORY_MODE missions 8, 9, 12, 13, 15 and the ghost-hunt side jobs).
-## Each ghost is the shared figure rig (scripts/figure.gd) with every part given one translucent, glowing shader
+## Each ghost has a body and clothes of its own (chars/ghosts/, MODELS below; 2.8.0): one closed skin, so nothing inside shows, on the
+## shared figure rig (scripts/figure.gd), drawn with one translucent, glowing shader and a depth pass before it. GHOST_LOOK "old" (or
+## missing files): the ordinary figure as before, with every part given one translucent, glowing shader
 ## (fresnel rim, slow drifting shimmer, faint scan bands) that fades in and out through a noisy dissolve, plus a
 ## small cold light so it glows on walls at night. Original looks, no likeness of anyone real:
 ##   "lady"        the Lady on the Walls: long hair, long dress; walks the castle battlements; guards who see her
@@ -89,6 +91,24 @@ const LOOKS := {
 		"sex": "F", "outfit": ["long_coat", "leggings", "shoes", "long"]},
 }
 
+## Which ghosts the game shows. "new": bodies and clothes of their own; "old": the ordinary figures of 2.7.0.
+## (Not in a release: MEDWAY_GHOSTS in the environment chooses instead, so that every test can be run with both.)
+const GHOST_LOOK := "new"
+const DIR := "res://chars/ghosts/"
+## As in figure.gd's NEW_MODELS, but put there only while a ghost of that kind is wanted (_need()), so that nothing is loaded for a
+## ghost who is not on stage. "hem": below this height above the feet it thins out; "glow": how bright (1.3).
+const MODELS := {
+	"lady": {"height": 1.66, "stride": 0.916, "hem": 0.55},
+	"soldier": {"height": 1.76, "stride": 1.03, "hem": 0.35},
+	"boy": {"height": 1.38, "stride": 0.795, "hem": 0.3},
+	"hitchhiker": {"height": 1.68, "stride": 0.951, "hem": 0.4, "glow": 0.95},
+}
+const NEAR := 10.0                # m: to here the near mesh, then the middle one, from MID on the far one
+const MID := 26.0
+const KEEP_S := 20.0              # s the files of a ghost who has gone stay loaded
+const DRAG_S := 0.05              # loose cloth and hair stay behind by this many seconds of the ghost's way ...
+const DRAG_MOST := 0.10           # ... but no more than this (m)
+
 const SHADER_CODE := """
 shader_type spatial;
 render_mode blend_add, unshaded, cull_back, depth_draw_never;
@@ -130,6 +150,7 @@ void fragment() {
 """
 
 static var _shader: Shader = null
+static var _pics := {}            # kind -> [colour, normal] of the ghosts that are loaded
 
 var game: Node = null
 ## The person ghosts lead and wait for; setup() uses game.player. Tests set it (or watcher_pos) directly.
@@ -147,6 +168,9 @@ var _flash_t := 0.0
 var _cap_t := 0.0
 var _scare_t := 0.0
 var _ray := PhysicsRayQueryParameters3D.new()
+var _mission := ""                # the mission whose ghosts have been asked for
+var _look_t := 0.0
+var _idle_s := 0.0
 
 
 func setup(g: Node) -> void:
@@ -197,24 +221,139 @@ static func ghost_shader() -> Shader:
 	return _shader
 
 
+# ---------------- bodies of their own ----------------
+
+static func new_look() -> bool:
+	if OS.is_debug_build() and OS.has_environment("MEDWAY_GHOSTS"):
+		return OS.get_environment("MEDWAY_GHOSTS") == "new"
+	return GHOST_LOOK == "new"
+
+
+static func _files(kind: String) -> Array[String]:
+	return [DIR + "ghost_%s.glb" % kind, DIR + "ghost_%s_c.png" % kind, DIR + "ghost_%s_n.png" % kind]
+
+
+## Have a ghost's files read on another thread: when the mission that brings it begins.
+static func request(kind: String) -> void:
+	if not new_look() or not MODELS.has(kind) or _pics.has(kind):
+		return
+	for f in _files(kind):
+		if ResourceLoader.exists(f):
+			ResourceLoader.load_threaded_request(f)
+
+
+## Make a ghost's body ready (waits for request()). False: the ordinary figure is used.
+static func _need(kind: String) -> bool:
+	if not new_look() or not MODELS.has(kind):
+		return false
+	if _pics.has(kind):
+		return true
+	var fs := _files(kind)
+	for f in fs:
+		if not ResourceLoader.exists(f):
+			push_warning("ghosts.gd: %s is missing, the ordinary figure is used" % f)
+			return false
+	var m: Dictionary = MODELS[kind]
+	Figure.NEW_MODELS["ghost_" + kind] = {"file": fs[0], "mats": "", "height": m.height, "stride": m.stride, "near": NEAR, "mid": MID}
+	if not Figure.load_new(["ghost_" + kind]):
+		_drop(kind)
+		return false
+	_pics[kind] = [_fetch(fs[1]), _fetch(fs[2])]
+	return true
+
+
+static func _fetch(f: String) -> Resource:
+	if ResourceLoader.load_threaded_get_status(f) in [ResourceLoader.THREAD_LOAD_IN_PROGRESS, ResourceLoader.THREAD_LOAD_LOADED]:
+		return ResourceLoader.load_threaded_get(f)
+	return load(f)
+
+
+## Let go of a ghost's files (nobody of that kind may be about).
+static func _drop(kind: String) -> void:
+	_pics.erase(kind)
+	Figure.NEW_MODELS.erase("ghost_" + kind)
+	Figure._new_lib.erase("ghost_" + kind)
+
+
+## Twice a second: a mission has begun, its ghosts are read ahead; nobody has been about for a while, their files go.
+func _watch_files(dt: float) -> void:
+	_look_t -= dt
+	if _look_t > 0.0:
+		return
+	_look_t = 0.5
+	var ms = game.get("missions") if game != null else null
+	var act = ms.get("active") if ms != null else null
+	var id := str(act.get("id", "")) if act is Dictionary else ""
+	if id != _mission:
+		_mission = id
+		for kind in kinds_of(act if act is Dictionary else {}):
+			request(kind)
+	_idle_s = 0.0 if not ghosts.is_empty() or id != "" else _idle_s + 0.5
+	if _idle_s > KEEP_S:
+		_idle_s = 0.0
+		for kind in _pics.keys():
+			_drop(kind)
+
+
+## The kinds of ghost a mission brings.
+static func kinds_of(mission: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	for s in mission.get("steps", []):
+		if s is Dictionary and str(s.get("type", "")) in ["ghost", "ghost_lead"]:
+			var k := str(s.get("kind", "hitchhiker" if str(s.get("do", "")) == "passenger" else ""))
+			if MODELS.has(k) and not out.has(k):
+				out.append(k)
+	return out
+
+
+## The two materials of a ghost with a body of its own: the picture, and as its next pass the depth laid down before it.
+static func _new_material(kind: String) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = load(DIR + "ghost.gdshader")
+	mat.render_priority = 2
+	mat.set_shader_parameter("colour_map", _pics[kind][0])
+	mat.set_shader_parameter("normal_map", _pics[kind][1])
+	mat.set_shader_parameter("hem", MODELS[kind].hem)
+	mat.set_shader_parameter("glow", MODELS[kind].get("glow", 1.3))
+	var deep := ShaderMaterial.new()
+	deep.shader = load(DIR + "ghost_depth.gdshader")
+	deep.render_priority = 1
+	mat.next_pass = deep
+	return mat
+
+
+static func _set_mat(mat: ShaderMaterial, what: String, v: Variant) -> void:
+	mat.set_shader_parameter(what, v)
+	if mat.next_pass is ShaderMaterial:
+		(mat.next_pass as ShaderMaterial).set_shader_parameter(what, v)
+
+
 # ---------------- ghosts ----------------
 
 func spawn(id: String, kind: String, pos: Vector3, yaw := 0.0, opts := {}) -> Node3D:
 	remove(id)
 	var look: Dictionary = LOOKS.get(kind, LOOKS.lady).duplicate()
-	for k in opts.get("look", {}):
-		look[k] = opts.look[k]
+	if opts.get("look") is Dictionary:
+		for k in opts.look:
+			look[k] = opts.look[k]
+	var own: bool = LOOKS.has(kind) and not look.has("model") and _need(kind)
+	if own:
+		look["model"] = "ghost_" + kind
 	var root := Node3D.new()
 	root.name = "Ghost_" + id
 	var fig := Figure.new()
 	fig.configure(look)
 	root.add_child(fig)
-	var mat := ShaderMaterial.new()
-	mat.shader = ghost_shader()
+	var mat: ShaderMaterial
+	if own:
+		mat = _new_material(kind)
+	else:
+		mat = ShaderMaterial.new()
+		mat.shader = ghost_shader()
+		_dress(fig, look)
 	mat.set_shader_parameter("tint", look.get("tint", Color(0.75, 0.88, 1.0)))
-	mat.set_shader_parameter("fade", 0.0)
-	mat.set_shader_parameter("seed", float(hash(id) % 97))
-	_dress(fig, look)
+	_set_mat(mat, "fade", 0.0)
+	_set_mat(mat, "seed", float(hash(id) % 97))
 	_ghostify(fig, mat)
 	var light := OmniLight3D.new()
 	light.light_color = look.get("tint", Color(0.75, 0.88, 1.0))
@@ -231,7 +370,7 @@ func spawn(id: String, kind: String, pos: Vector3, yaw := 0.0, opts := {}) -> No
 	ghosts[id] = {"id": id, "kind": kind, "node": root, "fig": fig, "mat": mat, "light": light, "fade": 0.0,
 		"fade_to": 1.0, "fade_rate": 1.0 / float(opts.get("fade_in", FADE_IN)), "mode": "idle",
 		"route": PackedVector3Array(), "idx": 0, "speed": 1.2, "waiting": false, "yaw": yaw, "hs": 0.0,
-		"free_after": false, "timers": [], "mission": _mission_running() and not bool(opts.get("keep", false))}
+		"free_after": false, "timers": [], "own": own, "was": Vector3.INF, "drag": Vector3.ZERO, "drag_set": Vector3.ZERO, "mission": _mission_running() and not bool(opts.get("keep", false))}
 	return root
 
 
@@ -289,6 +428,9 @@ func ride_passenger(id := "hitchhiker", line := "Not the bridge.", opts := {}) -
 	o["parent"] = car if car != null else self
 	var root := spawn(id, "hitchhiker", seat - Vector3(0, fig_h, 0), PI, o)
 	var g: Dictionary = ghosts[id]
+	if g.own:
+		root.position = seat - Vector3(0, g.fig.hip_height(), 0)
+		g.fig.passenger_pose = true
 	g.fig.play("sit_drive")
 	g.mode = "passenger"
 	var appear := float(opts.get("appear", FADE_IN))
@@ -365,6 +507,7 @@ func watcher_position() -> Vector3:
 
 
 func _process(dt: float) -> void:
+	_watch_files(dt)
 	step(dt)
 	if _flash_t > 0.0:
 		_flash_t -= dt
@@ -398,7 +541,7 @@ func step(dt: float) -> void:
 		# fade
 		if g.fade != g.fade_to:
 			g.fade = move_toward(g.fade, g.fade_to, g.fade_rate * dt)
-			g.mat.set_shader_parameter("fade", g.fade)
+			_set_mat(g.mat, "fade", g.fade)
 			g.light.light_energy = 0.7 * g.fade
 			if g.fade <= 0.0 and g.free_after:
 				vanished.emit(id)
@@ -440,6 +583,22 @@ func step(dt: float) -> void:
 		n.rotation.y = g.yaw
 		if g.mode != "passenger":
 			g.fig.set_motion(spd, true, 0.0)
+			if g.own:
+				_trail(g, dt)
+
+
+## Loose cloth and hair stay a little behind when the ghost walks.
+func _trail(g: Dictionary, dt: float) -> void:
+	var p: Vector3 = g.node.position
+	var way: Vector3 = p - g.was if g.was != Vector3.INF else Vector3.ZERO
+	g.was = p
+	var goal := Vector3.ZERO
+	if dt > 0.0 and way.length() < 1.0:
+		goal = Vector3(-way.x, 0.0, -way.z) / dt * DRAG_S
+	g.drag = (g.drag as Vector3).lerp(goal.limit_length(DRAG_MOST), 1.0 - exp(-3.0 * dt))
+	if (g.drag as Vector3).distance_squared_to(g.drag_set) > 0.000004:
+		g.drag_set = g.drag
+		_set_mat(g.mat, "drag", g.drag)
 
 
 ## One frame along the route; returns the speed used. Handles the end of the route.

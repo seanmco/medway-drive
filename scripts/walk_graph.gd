@@ -55,7 +55,7 @@ const PAVE := {"residential": 0.8, "living_street": 1.2, "unclassified": 0.6, "t
 const QUIET := ["residential", "living_street", "unclassified"]
 ## Road types that are not "car roads" for crossings (people walk over them without waiting).
 const NO_CAR := ["service", "track", "pedestrian", "busway", "footway", "path", "cycleway", "bridleway", "steps",
-	"raceway", "corridor"]
+	"raceway", "kartway", "corridor"]
 ## Mapped footway types (raw features) with the spawn weight of their nodes.
 const FOOT := {"footway": 0.5, "path": 0.3, "cycleway": 0.25, "bridleway": 0.2, "steps": 0.3}
 

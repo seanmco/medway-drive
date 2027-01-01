@@ -49,6 +49,28 @@ const MAT_TABLES := ["_mats", "_tex_mats", "_surf_mats", "_patrol_mats", "_tints
 ## Functions that fill those tables (no arguments; each guards itself against running twice).
 const MAT_FILLERS := {"res://scripts/lm_bridges.gd": "_materials", "res://scripts/lm_rochester.gd": "_materials",
 	"res://scripts/lm_maritime.gd": "_materials", "res://scripts/lm_rainham.gd": "_mats", "res://scripts/lm_sv_grain_coast.gd": "_materials"}
+## MORE (2.8.0): scripts that make shaders of their own. Compiled at the first model of the area they cost a stop of up to 0.26 s in play,
+## drawn here they cost some 600 MB of memory: only where more_wanted() says so, everywhere else the warm-up is that of 2.7.1.
+const MORE_MEMORY := 14 * 1024 * 1024 * 1024      # bytes; a PC with 16 GB reports a little less than 16
+const MORE_SCRIPTS := [
+	"res://scripts/lm_roch_a.gd", "res://scripts/lm_roch_d.gd", "res://scripts/lm_sv_chatham_front.gd", "res://scripts/lm_sv_chatham_brook.gd",
+	"res://scripts/lm_sv_canterbury_street.gd", "res://scripts/lm_sv_canterbury_mid.gd", "res://scripts/lm_sv_canterbury_top.gd",
+	"res://scripts/lm_sv_grain_homes.gd", "res://scripts/lm_sv_grain_village.gd", "res://scripts/lm_sv_grain_works.gd",
+	"res://scripts/lm_sv_tunnel_west.gd", "res://scripts/lm_sv_blueboar.gd", "res://scripts/crossings.gd", "res://scripts/gfc_shop.gd", "res://scripts/lm_chatham.gd"]
+const MORE_TABLES := ["_own", "_shaders", "_mat", "_plain", "_all", "_far", "_wire", "_slab_mat", "_lantern_mat", "_paint_mat"]      # (some hold one Material, not a table)
+const MORE_FILLERS := {
+	"res://scripts/lm_roch_a.gd": "_materials", "res://scripts/lm_roch_d.gd": "_flagstones",
+	"res://scripts/lm_sv_chatham_front.gd": "_materials", "res://scripts/lm_sv_chatham_brook.gd": "_materials",
+	"res://scripts/lm_sv_canterbury_street.gd": "_materials", "res://scripts/lm_sv_canterbury_mid.gd": "_materials", "res://scripts/lm_sv_canterbury_top.gd": "_materials",
+	"res://scripts/lm_sv_grain_homes.gd": "_materials", "res://scripts/lm_sv_grain_village.gd": "_materials", "res://scripts/lm_sv_grain_works.gd": "_materials",
+	"res://scripts/lm_sv_tunnel_west.gd": "_materials", "res://scripts/lm_sv_blueboar.gd": "_material", "res://scripts/crossings.gd": "material"}
+## Shader files whose material is only made together with a model.
+const SHADERS := ["walls", "tiles", "fuel", "fuel_marks", "sv_hoo_house", "sv_hoo_wall", "sv_hoo_leaf", "sv_hoo_lawn",
+	"res://chars/ghosts/ghost.gdshader", "res://chars/ghosts/ghost_depth.gdshader"]
+## Kinds of Label3D on signs: [shaded, seen from behind, alpha cut, billboard]. The census copies meshes only.
+const SIGNS := [[true, false, Label3D.ALPHA_CUT_DISABLED, BaseMaterial3D.BILLBOARD_DISABLED], [false, false, Label3D.ALPHA_CUT_DISABLED, BaseMaterial3D.BILLBOARD_DISABLED],
+	[false, true, Label3D.ALPHA_CUT_DISABLED, BaseMaterial3D.BILLBOARD_DISABLED], [false, false, Label3D.ALPHA_CUT_DISCARD, BaseMaterial3D.BILLBOARD_DISABLED],
+	[false, true, Label3D.ALPHA_CUT_DISABLED, BaseMaterial3D.BILLBOARD_ENABLED]]
 
 ## The StandardMaterial3D settings (besides its feature and flag switches) that change the generated shader.
 const BASE_PROPS := ["shading_mode", "diffuse_mode", "specular_mode", "transparency", "blend_mode", "cull_mode",
@@ -63,6 +85,8 @@ var enabled := true
 var stats := {"kinds": 0, "scene": 0, "cars": 0, "boats": 0, "models": 0, "materials": 0, "sounds": 0, "ms": 0, "pipelines": 0, "dropped": 0}
 ## The Blender models, kept loaded for the whole session (see 3 above).
 static var _models: Array[PackedScene] = []
+var _more := false                # more_wanted() at the start of the warm-up
+static var _shader_mats: Array[Material] = []      # of SHADERS, kept for the session
 
 var _started := false
 var _t0 := 0
@@ -91,6 +115,8 @@ var _settle := 0
 var _gate := 0                    # the first step that needs the spawn tiles
 var _slice := STEP_US             # this frame's share of work
 var _last := 0
+var _fill_i := 0                  # ... the next of MAT_FILLERS
+var _more_filled := false
 var _filled := false              # _fill_tables has run
 var _ids := {}                    # material's instance id -> _shader_id()
 var _tiles_in := false
@@ -100,6 +126,11 @@ func setup(g: Node) -> void:
 	game = g
 	enabled = DisplayServer.get_name() != "headless" and not ("--nowarm" in OS.get_cmdline_user_args())
 	done = not enabled
+
+
+## Is there room for MORE? physical: OS.get_memory_info().physical in bytes (-1: unknown), quality: 0 Low to 3 Ultra.
+static func more_wanted(physical: int, quality: int) -> bool:
+	return physical >= MORE_MEMORY and quality > 0
 
 
 func finished() -> bool:
@@ -175,6 +206,10 @@ func _begin() -> void:
 	_steps = [_car_step, _fx_step, _boat_step, _model_step, _people_step, _made_start, _census_step, _sound_step, _fill_tables, _material_step,
 		_census_start, _census_step, _late_materials]
 	_gate = 10
+	_more = more_wanted(int(OS.get_memory_info().get("physical", -1)), int(game.get("quality")))
+	if _more:
+		_steps.push_front(_sign_step)
+		_gate += 1
 	Figure.request_new()      # the people with a model of their own (Robson): large files, read by another thread from now on
 	_styles = CarModel.STYLES.keys() + CarModel.TRAFFIC_ONLY.keys()
 
@@ -309,6 +344,22 @@ func _fx_step() -> bool:
 	return true
 
 
+## One sign of each kind in front of the camera until the warm-up ends.
+func _sign_step() -> bool:
+	for i in SIGNS.size():
+		var l := Label3D.new()
+		l.text = "A"
+		l.font_size = 48
+		l.outline_size = 0
+		l.shaded = SIGNS[i][0]
+		l.double_sided = SIGNS[i][1]
+		l.alpha_cut = SIGNS[i][2]
+		l.billboard = SIGNS[i][3]
+		_stage.add_child(l)
+		l.position = Vector3(float(i) - 2.0, 1.0, -DIST - 1.0)
+	return true
+
+
 ## Every Blender model: loaded (and kept), one instance put in the hidden holder for the census that follows.
 ## In an exported game the folder lists "name.glb.import" (or "name.glb.remap"), so those endings are taken off.
 func _model_step() -> bool:
@@ -348,11 +399,11 @@ func _model_step() -> bool:
 ## One of each of the people with a model of their own, in the hidden holder: figure.gd's tables of them are filled here, and
 ## the census draws their skin, hair and cloth. Waits for the files asked for in _begin().
 func _people_step() -> bool:
-	for kind in Figure.NEW_MODELS:
+	for kind in Figure.always_new():
 		if ResourceLoader.load_threaded_get_status(Figure.NEW_MODELS[kind].file) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			OS.delay_usec(1000)
 			return false
-	for kind in Figure.NEW_MODELS:
+	for kind in Figure.always_new():
 		if Figure.load_new([kind]):
 			var f: Node3D = Figure.new()
 			f.configure({"model": kind})
@@ -373,6 +424,8 @@ func _load_models(paths: Array) -> void:
 
 ## Ask the landmark scripts to make their named materials now (they would on their first model otherwise).
 func _fill_tables() -> bool:
+	if _filled and _more:
+		return _more_filled or _fill_more()
 	var lock: Mutex = game.get("build_lock")
 	if lock != null and not lock.try_lock():
 		return _lock_wait()
@@ -387,13 +440,46 @@ func _fill_tables() -> bool:
 	_filled = true
 	if lock != null:
 		lock.unlock()
-	return true
+	return not _more or _fill_more()
+
+
+## The same for MORE: one script a step, for each has its shaders to compile.
+func _fill_more() -> bool:
+	var lock: Mutex = game.get("build_lock")
+	if lock != null and not lock.try_lock():
+		return _lock_wait()
+	var path: String = MORE_FILLERS.keys()[_fill_i]
+	if ResourceLoader.exists(path):
+		var scr: Script = load(path)
+		for m in scr.get_script_method_list():
+			if m.name == MORE_FILLERS[path] and (m.args as Array).is_empty():
+				scr.call(MORE_FILLERS[path])
+				break
+	_fill_i += 1
+	if _fill_i >= MORE_FILLERS.size():
+		_fill_i = 0
+		# some that are only made with their model
+		var lamps := Node3D.new()
+		LmChatham._fire_station_lamps(lamps)
+		lamps.free()
+		GfcShop._build(Transform3D.IDENTITY)
+		LmGillingham._surf_mat(LmGillingham.S_STOCK)      # the ME7 house fronts: a photo and the flat paint
+		LmGillingham._surf_mat(LmGillingham.S_PAINT)
+		if _shader_mats.is_empty():
+			for n: String in SHADERS:
+				var m := ShaderMaterial.new()
+				m.shader = load(n if n.begins_with("res://") else "res://shaders/%s.gdshader" % n)
+				_shader_mats.append(m)
+		_more_filled = true
+	if lock != null:
+		lock.unlock()
+	return _more_filled
 
 
 ## Materials made since then by the landmark jobs of the tiles that are in. A job that is still busy is not waited for (it
 ## holds the lock for up to seconds, and the tables of all the landmark scripts are filled already).
 func _late_materials() -> bool:
-	if not _filled and not _fill_tables():
+	if (not _filled or (_more and not _more_filled)) and not _fill_tables():
 		return false
 	var lock: Mutex = game.get("build_lock")
 	if lock == null:
@@ -418,16 +504,20 @@ func _material_step() -> bool:
 			for m in (d as Dictionary).values():
 				if m is Material:
 					mats.append(m)
-	for path in MAT_SCRIPTS:
+	for path in MAT_SCRIPTS + MORE_SCRIPTS if _more else MAT_SCRIPTS:
 		if not ResourceLoader.exists(path):
 			continue
 		var scr: Script = load(path)
-		for tname in MAT_TABLES:
+		for tname in MAT_TABLES + MORE_TABLES if _more else MAT_TABLES:
 			var d = scr.get(tname)
 			if d is Dictionary:
 				for m in (d as Dictionary).values():
 					if m is Material:
 						mats.append(m)
+			elif _more and d is Material:
+				mats.append(d)
+	if _more:
+		mats.append_array(_shader_mats)
 	for m in mats:
 		var key := "quad|" + _shader_id(m)
 		if _seen.has(key):

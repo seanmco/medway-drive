@@ -246,9 +246,39 @@ func refresh_phone() -> void:
 
 # ---------- per frame ----------
 
+## Top to bottom in the middle of the screen: the sat nav sign (main.gd, one or two lines), the objective, the clock, main's
+## message, the note. Each stands under the one above it that shows.
+func _stack() -> void:
+	if eng.game == null:
+		return
+	var y := 62.0
+	var nb = eng.game.get("nav_box")
+	if nb is Control and (nb as Control).visible:
+		y = maxf(y, (nb as Control).position.y + (nb as Control).size.y + 6.0)
+	_put(obj_box, y)
+	if obj_box.visible:
+		y += obj_box.size.y + 4.0
+	y = maxf(y, 90.0)
+	if timer_lbl.text != "":
+		_put(timer_lbl, y)
+		y += 46.0
+	var ml = eng.game.get("msg_lbl")
+	if ml is Control:
+		_put(ml, y)
+		if (ml as Control).visible:
+			y += 42.0
+	_put(flash_lbl, y)
+
+
+static func _put(c: Control, y: float) -> void:
+	if absf(c.offset_top - y) > 0.5:
+		c.offset_top = y
+
+
 func _process(dt: float) -> void:
 	if eng == null:
 		return
+	_stack()
 	if _flash_t > 0.0:
 		_flash_t -= dt
 		if _flash_t <= 0.0:

@@ -53,6 +53,8 @@ extends Node3D
 ## the night clothes. These models are made to size: the look's "height" and "build" do not change them ("scale" does). The
 ## cast in CAST_MODELS get theirs without a "model" key; a character whose files are missing looks as before.
 ## Loading takes a moment: request_new() when a loading screen comes up, load_new() before it goes.
+## Sam and Kit have two looks each, chosen by SAM_LOOK and KIT_LOOK below. A character with "face" in its entry blinks by
+## itself and moves its mouth while talk() lasts (voice_player.gd).
 
 signal action_finished(state: String)
 signal footstep(side: int)
@@ -104,8 +106,11 @@ var speed := 0.0
 var grounded := true
 var vy := 0.0
 var carry := 0
+var carry_hook := Callable()     # scripts/carry_pose.gd: called with the skeleton after every pose while something is carried
 var crouch := false        # set by player.gd while crouched (stealth): the walk blends into a low crouch
 var passenger_pose := false   # set by car_entry.gd: seated (sit_drive) with the hands in the lap, not on a wheel
+## Set by scripts/karts/kart_driver.gd while seated in a kart: called with (this figure, its skeleton) after the clip and all else.
+var pose_over := Callable()
 var hold_l := false           # set by player.gd while a torch is in the left hand: that arm points forward
 ## Planted feet (2.2, the player only: player.gd sets both). A foot on the ground stays where it was put, at the height
 ## and slope of the ground under it (ground_probe: position -> Vector4 of the normal and the height), until the clip
@@ -164,13 +169,125 @@ const CAST_FILE := "res://data/story/cast.json"
 const LOOPS := ["idle", "walk", "run", "sit", "block", "carry_heavy", "push_pushchair"]
 ## file (made by char_convert.py); mats: script with _material(source, near) (near: L0_ and L1_), "" for the glb's own materials; height: standing height
 ## to the top of the skull (m) and stride: against char_base's (char_convert.py prints both); near, mid: how far the L0_ and L1_
-## meshes are drawn, L2_ from there on; day, night: the meshes (names without "L0_") worn only then, all others always.
+## meshes are drawn, L2_ from there on; day, night: the meshes (names without "L0_") worn only then, hide: never, all others always.
+## Which Sam and which Kit the game shows. "old": the figures of 2.7.0. Sam "a" (the owner's choice, 31 Dec 2026); Kit "new".
+const SAM_LOOK := "a"
+const KIT_LOOK := "new"
+## Havisham and the men in long cream coats, "old": the figures of 2.7.0 (the men: chosen by the owner, 31 Dec 2026).
+const HAVISHAM_LOOK := "new"
+const HAVISHAM_MEN := "new"
+const NEW_SAM := {
+	"a": {"file": "res://chars/sam_a.glb", "mats": "res://chars/char_mats.gd", "height": 1.766, "stride": 1.0269, "near": 9.0, "mid": 28.0, "face": true},
+}
+const NEW_KIT := {
+	"new": {"file": "res://chars/kit.glb", "mats": "res://chars/char_mats.gd", "height": 1.726, "stride": 1.0058, "near": 9.0, "mid": 28.0, "face": true},
+}
+## Boz, Tay and Dex, each with a switch: "old": the figure of 2.7.0; "new": the model below. "stage": their files are read only when a
+## mission has them (request_cast()) and dropped after it (drop_stage()); its value is the front of their material names.
+const BOZ_LOOK := "new"
+const TAY_LOOK := "new"
+const DEX_LOOK := "new"
+## Boz with the flat cap and checked scarf of 2.7.0 (true) or without (false).
+const BOZ_CAP := false
+static var NEW_CAST := {
+	"boz": {"file": "res://chars/boz.glb", "mats": "res://chars/cast_mats.gd", "height": 1.735, "stride": 0.9963, "near": 9.0, "mid": 28.0, "face": true, "stage": "Boz", "hide": ["cap", "scarf", "hair_cap"]},
+	"tay": {"file": "res://chars/tay.glb", "mats": "res://chars/cast_mats.gd", "height": 1.683, "stride": 0.9373, "near": 9.0, "mid": 28.0, "face": true, "stage": "Tay"},
+	"dex": {"file": "res://chars/dex.glb", "mats": "res://chars/cast_mats.gd", "height": 1.816, "stride": 1.0644, "near": 9.0, "mid": 28.0, "face": true, "stage": "Dex"},
+}
+## The smaller story parts, all with one switch: "old": the figures of 2.7.0; "new": the models below, also with "stage".
+## (Not in a release: MEDWAY_PARTS in the environment chooses instead.)
+const PARTS_LOOK := "new"
+const NEW_PARTS := {
+	"lantern_a": {"file": "res://chars/lantern_a.glb", "mats": "res://chars/char_mats.gd", "height": 1.794, "stride": 1.0349, "near": 8.0, "mid": 26.0, "face": true, "stage": "LanternA"},
+	"lantern_b": {"file": "res://chars/lantern_b.glb", "mats": "res://chars/char_mats.gd", "height": 1.723, "stride": 1.0067, "near": 8.0, "mid": 26.0, "face": true, "stage": "LanternB"},
+	"lantern_c": {"file": "res://chars/lantern_c.glb", "mats": "res://chars/char_mats.gd", "height": 1.886, "stride": 1.0802, "near": 8.0, "mid": 26.0, "face": true, "stage": "LanternC"},
+	"brook_a": {"file": "res://chars/brook_a.glb", "mats": "res://chars/char_mats.gd", "height": 1.802, "stride": 1.0494, "near": 8.0, "mid": 26.0, "face": true, "stage": "BrookA"},
+	"brook_b": {"file": "res://chars/brook_b.glb", "mats": "res://chars/char_mats.gd", "height": 1.873, "stride": 1.0808, "near": 8.0, "mid": 26.0, "face": true, "stage": "BrookB"},
+	"brook_c": {"file": "res://chars/brook_c.glb", "mats": "res://chars/char_mats.gd", "height": 1.712, "stride": 0.9906, "near": 8.0, "mid": 26.0, "face": true, "stage": "BrookC"},
+	"len": {"file": "res://chars/len.glb", "mats": "res://chars/char_mats.gd", "height": 1.705, "stride": 0.9814, "near": 8.0, "mid": 26.0, "face": true, "stage": "Len"},
+	"spanner": {"file": "res://chars/spanner.glb", "mats": "res://chars/char_mats.gd", "height": 1.752, "stride": 1.0116, "near": 8.0, "mid": 26.0, "face": true, "stage": "Spanner"},
+	"col": {"file": "res://chars/col.glb", "mats": "res://chars/char_mats.gd", "height": 1.902, "stride": 1.1329, "near": 8.0, "mid": 26.0, "face": true, "stage": "Col"},
+	"doreen": {"file": "res://chars/doreen.glb", "mats": "res://chars/char_mats.gd", "height": 1.555, "stride": 0.8421, "near": 8.0, "mid": 26.0, "face": true, "stage": "Doreen"},
+	"ravi": {"file": "res://chars/ravi.glb", "mats": "res://chars/char_mats.gd", "height": 1.733, "stride": 0.9968, "near": 8.0, "mid": 26.0, "face": true, "stage": "Ravi"},
+}
+## The crews have three people each; the first one stands for the crew in the scenes (CAST_MODELS).
+const CREW_MODELS := {"lantern_boys": ["lantern_a", "lantern_b", "lantern_c"], "brook_end": ["brook_a", "brook_b", "brook_c"]}
 static var NEW_MODELS := {
 	"robson": {"file": "res://robson/robson_hero.glb", "mats": "res://robson/robson_hero.gd", "height": 1.83, "stride": 1.068,
 		"near": 9.0, "mid": 28.0, "day": ["shirt", "arms", "day"], "night": ["puffer", "night"]},
+	"havisham": {"file": "res://chars/havisham.glb", "mats": "res://chars/char_mats.gd", "height": 1.704, "stride": 0.97, "near": 14.0, "mid": 42.0, "face": true},
+	"havisham_man_a": {"file": "res://chars/hav_man_a.glb", "mats": "res://chars/char_mats.gd", "height": 1.865, "stride": 1.1073, "near": 12.0, "mid": 38.0, "face": true},
+	"havisham_man_b": {"file": "res://chars/hav_man_b.glb", "mats": "res://chars/char_mats.gd", "height": 1.865, "stride": 1.0934, "near": 12.0, "mid": 38.0, "face": true},
+	"havisham_man_c": {"file": "res://chars/hav_man_c.glb", "mats": "res://chars/char_mats.gd", "height": 1.865, "stride": 1.0942, "near": 12.0, "mid": 38.0, "face": true},
 }
 ## Cast id -> NEW_MODELS name, used as soon as NEW_MODELS has it. An empty look is Sam. (The key "sam" is today's Sam: {"model": "sam"}.)
-const CAST_MODELS := {"sam": "sam_ash", "kit": "kit_coty"}
+const CAST_MODELS := {"sam": "sam_ash", "kit": "kit_coty", "havisham": "havisham", "boz": "boz_guide", "tay": "tay_okafor", "dex": "dex_lomas", "mags": "mags_coat", "pete": "petal_pete",
+	"lantern_boys": "lantern_a", "brook_end": "brook_a", "len": "len", "spanner": "spanner", "col": "col", "doreen": "doreen", "ravi": "ravi"}
+## Which Mags the game shows. "old": the figure of 2.7.0; "new": the model below. (Not in a release: MEDWAY_MAGS in the environment
+## chooses instead.) With "old" the new files are not loaded.
+const MAGS_LOOK := "new"
+const NEW_MAGS := {"file": "res://chars/mags.glb", "mats": "res://chars/char_mats.gd", "height": 1.628, "stride": 0.8908, "near": 9.0, "mid": 28.0, "face": true}
+static var _mags_new := _choose_mags()
+
+
+static func _choose_mags() -> bool:
+	var m := MAGS_LOOK
+	if OS.is_debug_build() and OS.has_environment("MEDWAY_MAGS"):
+		m = OS.get_environment("MEDWAY_MAGS")
+	if m == "new":
+		NEW_MODELS["mags_coat"] = NEW_MAGS
+	return m == "new"
+
+
+## Which Pete the game shows. "old": the figure of 2.7.0; "new": the model below. (Not in a release: MEDWAY_PETE in the environment
+## chooses instead.) With "old" the new files are not loaded.
+const PETE_LOOK := "new"
+const NEW_PETE := {"file": "res://chars/pete.glb", "mats": "res://chars/char_mats.gd", "height": 1.79, "stride": 1.0469, "near": 9.0, "mid": 28.0, "face": true}
+static var _pete_new := _choose_pete()
+
+
+static func _choose_pete() -> bool:
+	var m := PETE_LOOK
+	if OS.is_debug_build() and OS.has_environment("MEDWAY_PETE"):
+		m = OS.get_environment("MEDWAY_PETE")
+	if m == "new":
+		NEW_MODELS["petal_pete"] = NEW_PETE
+	return m == "new"
+
+
+
+
+## Puts the chosen Sam and Kit into NEW_MODELS. (Not in a release: MEDWAY_SAM and MEDWAY_KIT in the environment choose instead,
+## so that every test can be run with the old and the new figures.)
+static func _static_init() -> void:
+	var sam := SAM_LOOK
+	var kit := KIT_LOOK
+	if OS.is_debug_build():
+		sam = OS.get_environment("MEDWAY_SAM") if OS.has_environment("MEDWAY_SAM") else sam
+		kit = OS.get_environment("MEDWAY_KIT") if OS.has_environment("MEDWAY_KIT") else kit
+	if NEW_SAM.has(sam):
+		NEW_MODELS["sam_ash"] = NEW_SAM[sam]
+	if NEW_KIT.has(kit):
+		NEW_MODELS["kit_coty"] = NEW_KIT[kit]
+	var looks := {"boz": BOZ_LOOK, "tay": TAY_LOOK, "dex": DEX_LOOK}
+	if (OS.get_environment("MEDWAY_BOZ_CAP") == "1") if OS.is_debug_build() and OS.has_environment("MEDWAY_BOZ_CAP") else BOZ_CAP:
+		NEW_CAST.boz["hide"] = ["hair"]
+	for id: String in looks:
+		var l: String = looks[id]
+		if OS.is_debug_build() and OS.has_environment("MEDWAY_" + id.to_upper()):
+			l = OS.get_environment("MEDWAY_" + id.to_upper())
+		if l == "new" and NEW_CAST.has(id):
+			NEW_MODELS[CAST_MODELS[id]] = NEW_CAST[id]
+	if (OS.get_environment("MEDWAY_PARTS") if OS.is_debug_build() and OS.has_environment("MEDWAY_PARTS") else PARTS_LOOK) == "new":
+		NEW_MODELS.merge(NEW_PARTS)
+	if HAVISHAM_LOOK == "old":
+		NEW_MODELS.erase("havisham")
+	if HAVISHAM_MEN == "old":
+		for m in ["havisham_man_a", "havisham_man_b", "havisham_man_c"]:
+			NEW_MODELS.erase(m)
+
+
+const TORCH_AT := Vector3(0, -0.04, 0.03)
 const FAR_DIV := 8                    # beyond LOD_DIST a new character's clip goes on every so many frames
 const TINT_KEYS := ["skin", "hair", "top", "legs", "shoes", "accessory", "gloves"]
 const TINT_GAIN := 1.15
@@ -248,6 +365,7 @@ const GLOVE_COLS := ["#3a3430", "#1c1c1e", "#6b5a48", "#2a2d33"]
 static var _lib_state := 0           # 0 not loaded, 1 ready, -1 failed
 static var _lib := {}                # mesh instance name -> [Mesh, Skin]
 static var _scenes := {}             # "base" | "sam" -> PackedScene (kept so the clips stay loaded)
+static var _worn: Array[WeakRef] = []   # figures that were dressed as a "stage" character
 static var _new_lib := {}            # NEW_MODELS name -> {"scene", "meshes": [[name, Mesh, Skin, level, [materials]]], "moves", "own", "grip"}, {} if it failed
 static var _far_lib := {}            # Far_<name> -> Mesh
 static var _far_key := {}            # Far_<name> -> one-surface ArrayMesh (key in COLOR.r)
@@ -284,7 +402,12 @@ var _push := false
 var _todo: Array = []                # what is left of the dressing: see _dress_start()
 var _todo_cols := {}
 var _stride := 1.0                   # NEW_MODELS: this body's stride against char_base's
+var own_speed := 1.0                 # how fast that clip runs (pete_bike.gd: his pedalling)
 var _own := ""                       # play_own(): the character's own clip that is running
+var _face_keys := []                 # "face": [mesh, its blink_l, blink_r, jaw_open] of L0_ and L1_
+var _blink := 2.0                    # seconds to the next blink; below 0: in one
+var _jaw := 0.0
+var _talk := 0.0                     # seconds the mouth still moves
 var _shapes_t := -1.0                # since an own clip ended: its shape keys go back to 0 (seconds, -1: nothing to do)
 
 
@@ -376,7 +499,13 @@ func play(s: String) -> void:
 func set_carry(mode: int) -> void:
 	carry = mode
 	if _bag:
-		_bag.visible = mode == 1
+		_bag.visible = mode == 1 and not carry_hook.is_valid()
+		if _bag.visible and _bag.mesh is BoxMesh:      # (anyone but the player: the holdall flat on the back)
+			var items: GDScript = load("res://scripts/story_items.gd")
+			if items.has_model("holdall"):
+				_bag.mesh = items.mesh("holdall")
+				_bag.material_override = items.material()
+				_bag.transform = Transform3D(Basis(Vector3.RIGHT, (-PI if skinned else PI) * 0.5).scaled(Vector3.ONE * 0.9), Vector3(0.0, 0.05, -0.13 if skinned else 0.13))
 
 
 func _loco() -> String:
@@ -623,6 +752,11 @@ func _end_own() -> void:
 		_shapes_t = 1.0
 		_ease_shapes(0.0)
 		_clip = ""
+	_jaw = 0.0
+	for f: Array in _face_keys:      # (nobody moves them until the clips run again: eyes open, mouth shut)
+		for i in 3:
+			if f[i + 1] >= 0:
+				(f[0] as MeshInstance3D).set_blend_shape_value(f[i + 1], 0.0)
 
 
 ## Ragdolls (scripts/ragdoll.gd) set the bones themselves: no clips, no overlays.
@@ -870,6 +1004,8 @@ class PoseMod extends SkeletonModifier3D:
 	func _process_modification() -> void:
 		if fig != null and is_instance_valid(fig):
 			fig._modify(get_skeleton())
+			if fig.carry_hook.is_valid():
+				fig.carry_hook.call(get_skeleton())
 
 
 ## Load the character glbs once: meshes + skins by node name, far stand-ins, props; the clips get their loop
@@ -940,9 +1076,39 @@ static func _seed_of(lk: Dictionary) -> int:
 	return hash(s)
 
 
-## Have these characters read from disk on another thread (all of NEW_MODELS if none are named): at the start of a loading screen.
+## NEW_MODELS that are there all the time (not those with "stage").
+static func always_new() -> Array:
+	return NEW_MODELS.keys().filter(func(k: String) -> bool: return not NEW_MODELS[k].has("stage"))
+
+
+## Have the "stage" characters among these cast ids read on another thread: at the start of a mission.
+static func request_cast(ids: Array) -> void:
+	for id in ids:
+		for kind: String in CREW_MODELS.get(str(id), [str(CAST_MODELS.get(str(id), ""))]):
+			if NEW_MODELS.has(kind) and NEW_MODELS[kind].has("stage"):
+				request_new([kind])
+
+
+## Let go of the "stage" characters that nobody in the world wears any more: after a mission.
+static func drop_stage() -> void:
+	_worn = _worn.filter(func(w: WeakRef) -> bool: return w.get_ref() != null and not w.get_ref().is_queued_for_deletion())
+	for kind: String in NEW_MODELS:
+		var d: Dictionary = NEW_MODELS[kind]
+		if not d.has("stage") or _worn.any(func(w: WeakRef) -> bool: return w.get_ref()._model_kind == kind):
+			continue
+		if ResourceLoader.load_threaded_get_status(d.file) == ResourceLoader.THREAD_LOAD_LOADED:
+			ResourceLoader.load_threaded_get(d.file)          # (asked for and never used)
+		if not (_new_lib.get(kind, {}) as Dictionary).is_empty():
+			_new_lib.erase(kind)
+			var made: Dictionary = load(d.mats)._mats
+			for m: String in made.keys():
+				if m.begins_with(str(d.stage) + "_"):
+					made.erase(m)
+
+
+## Have these characters read from disk on another thread (all but the "stage" ones if none are named): at the start of a loading screen.
 static func request_new(kinds: Array = []) -> void:
-	for kind in (NEW_MODELS.keys() if kinds.is_empty() else kinds):
+	for kind in (always_new() if kinds.is_empty() else kinds):
 		if NEW_MODELS.has(kind) and not _new_lib.has(kind) and ResourceLoader.exists(NEW_MODELS[kind].file):
 			ResourceLoader.load_threaded_request(NEW_MODELS[kind].file)
 
@@ -950,7 +1116,7 @@ static func request_new(kinds: Array = []) -> void:
 ## Make them ready (waits for request_new()): before the loading screen goes. False if one of them could not be loaded.
 static func load_new(kinds: Array = []) -> bool:
 	var ok := true
-	for kind in (NEW_MODELS.keys() if kinds.is_empty() else kinds):
+	for kind in (always_new() if kinds.is_empty() else kinds):
 		ok = NEW_MODELS.has(kind) and _load_new(kind) and ok
 	return ok
 
@@ -988,6 +1154,8 @@ static func _load_new(kind: String) -> bool:
 		if level < 0:
 			push_warning("figure.gd: mesh %s of %s has no level in its name, left out" % [n, kind])
 			continue
+		if n.substr(3) in d.get("hide", []):
+			continue
 		var mats := []
 		for s in mi.mesh.get_surface_count():
 			var m := mi.mesh.surface_get_material(s)
@@ -1005,6 +1173,10 @@ static func _load_new(kind: String) -> bool:
 			moves.add_animation(m, a)
 		else:
 			a.loop_mode = Animation.LOOP_LINEAR
+			if d.get("face", false):       # its eyelids and mouth are _face()'s alone
+				for t in range(a.get_track_count() - 1, -1, -1):
+					if a.track_get_type(t) == Animation.TYPE_BLEND_SHAPE:
+						a.remove_track(t)
 			own.add_animation(n, a)
 	inst.free()
 	var grip := {}                # the fingers of a hand holding on to something, from the driving clip
@@ -1412,8 +1584,11 @@ func _dress_start() -> void:
 	if not made.is_empty():            # made to size
 		height = float(made.height) * float(look.get("scale", 1.0))
 		build = 1.0
+	if made.has("stage"):
+		_worn.append(weakref(self))
 	_own = ""
 	_shapes_t = -1.0
+	_face_keys = []
 	_stride = made.get("stride", 1.0)
 	var k: float = height / float(made.get("height", 1.78))
 	_k = k
@@ -1510,6 +1685,8 @@ func _add_new(e: Array) -> void:
 		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	mi.visible = _worn_now(str(e[0]), look.get("night", false))
 	_parts.append(mi)
+	if d.get("face", false) and l < 2 and mi.find_blend_shape_by_name("blink_l") >= 0:
+		_face_keys.append([mi, mi.find_blend_shape_by_name("blink_l"), mi.find_blend_shape_by_name("blink_r"), mi.find_blend_shape_by_name("jaw_open")])
 
 
 func _worn_now(n: String, night: bool) -> bool:
@@ -1533,6 +1710,33 @@ func wear_night(on: bool) -> void:
 func play_own(clip: String) -> bool:
 	_own = clip if _ap != null and _ap.has_animation("own/" + clip) else ""
 	return _own != ""
+
+
+## The mouth moves for this long, as in speech (0: it closes). Only a character with a face does anything.
+func talk(seconds: float) -> void:
+	_talk = maxf(seconds, 0.0)
+
+
+## Blinking and speech of a character with "face".
+func _face(delta: float) -> void:
+	_talk = maxf(_talk - delta, 0.0)
+	_blink -= delta
+	if _blink < -0.16:
+		_blink = randf_range(1.8, 5.5)
+	var lid := sin(PI * clampf(-_blink / 0.16, 0.0, 1.0))
+	# syllables, about five a second, uneven, with short rests between the words
+	var open := 0.0
+	if _talk > 0.0:
+		open = (0.10 + 0.42 * absf(sin(_clock * 14.3 + sin(_clock * 3.1) * 1.7))) * smoothstep(-0.75, -0.35, sin(_clock * 5.3) + 0.4 * sin(_clock * 2.3))
+	_jaw = lerpf(_jaw, open, 1.0 - exp(-22.0 * delta))
+	if _jaw < 0.004:
+		_jaw = 0.0
+	for k: Array in _face_keys:
+		var mi: MeshInstance3D = k[0]
+		for i in 3:
+			var v: float = _jaw if i == 2 else lid
+			if k[i + 1] >= 0 and mi.get_blend_shape_value(k[i + 1]) != v:
+				mi.set_blend_shape_value(k[i + 1], v)
 
 
 ## Shape keys an own clip has set (cloth, eyelids) go back to 0 once the next clip has taken over: the game's clips have none.
@@ -1642,6 +1846,10 @@ func _sync_attach() -> void:
 		var n: Node3D = _attach[p]
 		var t: Transform3D = sg * _skel.get_bone_global_pose(_att_bone[p]) * (_att_off[p] as Transform3D)
 		n.global_transform = Transform3D(t.basis.orthonormalized(), t.origin)
+	if _holding_l() and not _face_keys.is_empty() and _bi.has("LeftMiddle1") and _bi.has("LeftMiddle3"):
+		# the torch (torch.gd puts it at TORCH_AT from hand_l) in the hollow of the closed hand
+		var h: Node3D = _attach["hand_l"]
+		h.global_position = sg * ((_skel.get_bone_global_pose(_bi["LeftMiddle1"]).origin + _skel.get_bone_global_pose(_bi["LeftMiddle3"]).origin) * 0.5) - h.global_basis * TORCH_AT
 	if _prop and _prop_bone >= 0:
 		var hp: Vector3 = sg * (_skel.get_bone_global_pose(_prop_bone) * Vector3(0.0, 0.075, 0.0))
 		_prop.global_transform = Transform3D(_model.global_basis, hp)
@@ -1728,6 +1936,7 @@ func _pick_clip() -> Array:
 			_own = ""
 		else:
 			clip = "own/" + _own
+			sc = own_speed
 			if look.get("night", false) and _ap.has_animation(clip + "_night"):
 				clip += "_night"
 	return [clip, sc]
@@ -1788,12 +1997,14 @@ func _animate(delta: float) -> void:
 		sc = 0.0                       # one-shots hold their last frame
 	_ap.speed_scale = maxf(sc, 0.0)
 	_mod.active = _ext or _crouch_w > 0.001 or (carry == 2 and clip != "carry_heavy") or _prop != null \
-		or (passenger_pose and clip == "sit") or _holding_l() or _feet_on()
+		or (passenger_pose and clip == "sit") or _holding_l() or _feet_on() or carry_hook.is_valid() or pose_over.is_valid()
 	_anim_acc += delta
 	if _anim_div > 1 and (Engine.get_process_frames() + get_instance_id()) % _anim_div != 0:
 		return
 	_ap.advance(_anim_acc)
-	if _shapes_t >= 0.0:
+	if not _face_keys.is_empty():
+		_face(_anim_acc)
+	elif _shapes_t >= 0.0:
 		_ease_shapes(_anim_acc)
 	_anim_acc = 0.0
 	# footfalls: walk-type clips strike at 0 (left) and half way (right)
@@ -1861,8 +2072,14 @@ func _modify(sk: Skeleton3D) -> void:
 		# torch held out in front at chest height (the beam itself is aimed by player.gd)
 		_rot(sk, "LeftUpperArm", Vector3(0.85, 0.0, -(0.05 - APOSE)), false)
 		_rot(sk, "LeftLowerArm", Vector3(0.55, 0.0, 0.0), false)
+		if _new_lib.has(_model_kind) and NEW_MODELS[_model_kind].get("face", false):
+			for bn: String in _new_lib[_model_kind].grip:
+				if bn.begins_with("Left"):
+					sk.set_bone_pose_rotation(_bi[bn], _new_lib[_model_kind].grip[bn])      # (the fingers close round it)
 	if feet:
 		_plant_feet(sk)
+	if pose_over.is_valid():
+		pose_over.call(self, sk)
 
 
 # ---------- planted feet (2.2) ----------

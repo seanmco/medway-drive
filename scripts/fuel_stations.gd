@@ -141,6 +141,7 @@ static func triangles(p: PackedVector2Array) -> PackedInt32Array:
 
 ## A mapped block of which only one arm is the station's keeps the rest of its outline.
 static func before(data, key: String) -> void:
+	preload("res://scripts/lm_strood_ground.gd").before(data, key)
 	if not data is Array:
 		return
 	for s: Dictionary in here(key):
@@ -168,6 +169,7 @@ static func ways_out(data: Array, firsts: Array) -> void:
 
 
 static func apply(res: Dictionary, key: String) -> void:
+	preload("res://scripts/lm_strood_ground.gd").apply(res, key)      # Strood station: the subway, the forecourt
 	if not here(key).is_empty():
 		for r: Array in res.roads: r[0] = plain(r[0])
 	for s: Dictionary in here(key):

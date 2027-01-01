@@ -20,6 +20,7 @@ const ROAD := {
 	"living_street": [5.5, "#404246", false], "road": [6.0, "#383b3e", false],
 	"service": [4.0, "#424447", false], "track": [3.2, "#7d6e52", false],
 	"pedestrian": [5.0, "#a8a399", false], "busway": [6.0, "#383b3e", false],
+	"kartway": [8.0, "#303234", false],      # the kart circuit (Duckmore Park): see _kartway(); no traffic, no pavement, no lamps
 }
 ## road surfaces that are not asphalt
 const SURFACE := {"paving_stones": "#837870", "sett": "#6e6760", "bricks": "#8a5548", "cobblestone": "#6f675e",
@@ -3555,15 +3556,316 @@ static func road_width(t: Dictionary, is_bridge: bool) -> float:
 	var svc: String = t.get("service", "")
 	if hw == "service" and (svc == "parking_aisle" or svc == "driveway"):
 		w = 3.2
+	if hw == "kartway" and t.has("_w"):
+		w = float(t["_w"]) * 0.1
 	if t.get("ref","")=="A2" and t.get("name","") in ["New Road","New Road Avenue"] and not is_bridge:
 		w = 4.6 if lanes==1 else (10.5 if lanes==3 else 7.8)
 	return w
+
+
+## The kart circuit (2.8.0): the tile's ways with highway=kartway, made by hand from the mapped lines (smoothed, heights in
+## centimetres). Tags: _w width in decimetres, _a and _b how many points at its ends belong to the next tile (this tile draws
+## them as well, so that no seam lies on the track), _p painted bars. The lap comes first, then the pit lane, then the rest.
+## Not laid as roads are: a kart has 3 cm under it and no springs to speak of. Each way is one band, mitred at every point,
+## without the round pads of Works.road_collision(), which stand up in a tight bend on a slope. And where two ways meet, the
+## later one takes the very height of the earlier one there and goes over to its own within EASE metres, up or down.
+class KartWays:
+	const EASE := 4.0
+	const CELL := 12.0
+	var owner := -1
+	var ways: Array = []         # [points, heights, half width, sides, tags]
+	                             # and, as drawn, with its ends carried on: [.., points, heights, sides]
+	var ends: Array = []         # of every way: [from, direction, how far] of each end that is carried on into the way it meets
+	var cells := {}              # square -> [way, stretch] of every stretch within EASE of it, way by way
+
+	## The nearest place of way k to q: [distance, height there], or [INF, 0] beyond its half width and EASE.
+	func _near(k: int, q: Vector2) -> Vector2:
+		var p: PackedVector2Array = ways[k][0]
+		var h: PackedFloat32Array = ways[k][1]
+		var best := INF
+		var y := 0.0
+		for c: Vector2i in cells.get(Vector2i(floori(q.x / CELL), floori(q.y / CELL)), []):
+			if c.x != k:
+				continue
+			var a := p[c.y]
+			var ab := p[c.y + 1] - a
+			var u := clampf((q - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+			var d := q.distance_squared_to(a + ab * u)
+			if d < best:
+				best = d
+				y = lerpf(h[c.y], h[c.y + 1], u)
+		return Vector2(sqrt(best), y)
+
+	## The height at q of the surface of way k, whose own height there is y: eased to the ways before it.
+	func height(k: int, q: Vector2, y: float) -> float:
+		var most := 0.0
+		var sum := 0.0
+		var by := 0.0
+		for i in k:
+			var n := _near(i, q)
+			var w := 1.0 - smoothstep(0.0, 1.0, (n.x - float(ways[i][2])) / EASE)
+			if w > 0.0:
+				most = maxf(most, w)
+				sum += w * w
+				by += w * w * height(i, q, n.y)
+		return lerpf(y, by / sum, most) if sum > 0.0 else y
+
+	## How far q lies in from the edge of way i, as it is drawn (negative: outside).
+	func inside(i: int, q: Vector2) -> float:
+		var half := float(ways[i][2])
+		var best := maxf(half - _near(i, q).x, -20.0)
+		for e: Array in ends[i]:
+			var r: Vector2 = q - e[0]
+			var u := r.dot(e[1])
+			if u > 0.0:
+				best = maxf(best, minf(half - absf(r.cross(e[1])), e[2] - u))
+		return best
+
+	## How far way k has to go on from its end q in direction d until both its edges have run into a way before it (0: it meets
+	## none). The ground is cut away in a half circle round the end (_asphalt_mask), and a way that comes in at a slant did not
+	## fill that on its longer side: one saw through the map there.
+	func _on(k: int, q: Vector2, d: Vector2) -> float:
+		var half := float(ways[k][2])
+		if not over(k, q, -half, true):
+			return 0.0
+		var side := Vector2(-d.y, d.x) * half
+		var got := [false, false]
+		for m in 25:
+			for s in 2:
+				got[s] = got[s] or over(k, q + d * m * 0.2 + side * (s * 2.0 - 1.0), 0.1, true)
+			if got[0] and got[1]:
+				return m * 0.2
+		return half
+
+	## Grass that was stood up round the ends and corners of the ways: where it reaches under what is tarmac now (the car park's
+	## road as well, where the way in begins), it is taken down below that. Its top edge showed as tufts.
+	func tidy(works: Works) -> void:
+		if ways.is_empty():
+			return
+		var v := works.back.v
+		for i in v.size():
+			var q := Vector2(v[i].x, v[i].z)
+			var close := false
+			for k in ways.size():
+				var d := inside(k, q)
+				close = close or d > -1.5
+				if d > 0.02:
+					v[i].y = minf(v[i].y, height(k, q, _near(k, q).y))
+			if not close:
+				continue
+			for si: int in works.car_grid.get(Vector2i(floori(q.x / 20.0), floori(q.y / 20.0)), []):
+				var o := si * Works.SP
+				if int(works.sp[o + 8]) == owner:
+					continue
+				var a := Vector2(works.sp[o], works.sp[o + 1])
+				var ab := Vector2(works.sp[o + 2], works.sp[o + 3])
+				var u := clampf((q - a).dot(ab) * works.sp[o + 4], 0.0, 1.0)
+				var y := lerpf(works.sp[o + 5], works.sp[o + 6], u)
+				if q.distance_to(a + ab * u) < works.sp[o + 7] - 0.02 and absf(y - v[i].y) < 0.5:
+					v[i].y = minf(v[i].y, y)
+		works.back.v = v
+
+	## Both edges of the carried-on ends of the way laid last, as lines 2.5 m wide (it draws none narrower rightly) for the picture that cuts the ground away
+	## (_asphalt_mask knows only the half circle round the end: a blade of grass came through beside it).
+	func corners() -> Array:
+		var k := ways.size() - 1
+		var out := []
+		for e: Array in ends[k]:
+			for s: float in [-1.0, 1.0]:
+				var a: Vector2 = e[0] + Vector2(-e[1].y, e[1].x) * s * (float(ways[k][2]) - 1.25)
+				var b: Vector2 = a + e[1] * e[2]
+				var hts: PackedFloat32Array = ways[k][1]
+				var y := hts[0] if e[0] == ways[k][0][0] else hts[-1]
+				out.append([PackedVector2Array([a, b]), 2.5, PackedFloat32Array([height(k, a, y), height(k, b, y)])])
+		return out
+
+	## Draws the part of a piece of way k that lies on no way before it. It goes 2 cm in under the edge of that one and 1 cm
+	## lower: two sheets at one height flickered there, and showed as jagged pieces where they differ in colour.
+	func _cut(k: int, a: Vector3, b: Vector3, c: Vector3, col: Color, fl: Flat, split := true) -> void:
+		var v := [a, b, c]
+		var ins := []
+		var close := false
+		for q: Vector3 in v:
+			var most := -20.0
+			for i in k:
+				most = maxf(most, inside(i, Vector2(q.x, q.z)) - 0.02)
+			ins.append(most)
+			close = close or absf(most) < 0.5
+		if split and close:
+			var ab := (a + b) * 0.5
+			var bc := (b + c) * 0.5
+			var ca := (c + a) * 0.5
+			for f: Array in [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]:
+				_cut(k, f[0], f[1], f[2], col, fl, false)
+			return
+		var out := PackedVector3Array()
+		for i in 3:
+			var j := (i + 1) % 3
+			if ins[i] <= 0.0:
+				out.append(v[i] + Vector3.DOWN * (0.01 if ins[i] > -0.02 else 0.0))
+			if (ins[i] <= 0.0) != (ins[j] <= 0.0):
+				var o: Vector3 = v[i] if ins[i] <= 0.0 else v[j]
+				var n: Vector3 = v[j] if ins[i] <= 0.0 else v[i]
+				for s in 9:
+					var m := (o + n) * 0.5
+					if over(k, Vector2(m.x, m.z), 0.02, true):
+						n = m
+					else:
+						o = m
+				out.append(o + Vector3.DOWN * 0.01)
+		for i in range(2, out.size()):
+			fl.tri(out[0].x, out[0].z, out[i - 1].x, out[i - 1].z, out[i].x, out[i].z, col, out[0].y, out[i - 1].y, out[i].y)
+
+	## Whether q lies on another way than k, at least margin in from its edge; before: only the ways before k.
+	func over(k: int, q: Vector2, margin: float, before := false) -> bool:
+		for i in (k if before else ways.size()):
+			if i != k and inside(i, q) > margin:
+				return true
+		return false
+
+	func lay(t: Dictionary, p: PackedVector2Array, hts: PackedFloat32Array, half: float, fl: Flat, works: Works) -> void:
+		var n := p.size()
+		var side := PackedVector2Array()
+		for i in n:
+			var d0 := (p[i] - p[i - 1]).normalized() if i > 0 else (p[1] - p[0]).normalized()
+			var d1 := (p[i + 1] - p[i]).normalized() if i < n - 1 else d0
+			var d := (d0 + d1).normalized()
+			side.append(Vector2(-d.y, d.x) / maxf(d.dot(d0), 0.7))
+		var k := ways.size()
+		ways.append([p, hts, half, side, t])
+		ends.append([])
+		var line := [p, hts]
+		p = p.duplicate()
+		hts = hts.duplicate()
+		side = side.duplicate()
+		for e in 2:
+			if int(t.get("_b" if e else "_a", "0")) > 0:      # (its real end is drawn by the next tile)
+				continue
+			var i := p.size() - 1 if e else 0
+			var j := i - 1 if e else 1
+			var d := (p[i] - p[j]).normalized()
+			var u := _on(k, p[i], d)
+			if u > 0.0:
+				ends[k].append([p[i], d, u])
+				var y := hts[i] + (hts[i] - hts[j]) / maxf(p[i].distance_to(p[j]), 0.1) * u
+				var at := p.size() if e else 0
+				p.insert(at, p[i] + d * u)
+				hts.insert(at, y)
+				side.insert(at, side[i])
+		ways[k].append_array([p, hts, side])
+		n = p.size()
+		var col := TileBuilder.lin(ROAD["kartway" if half > 2.2 else "service"][1])      # (the way in: as the road it comes from)
+		var green := TileBuilder.lin("#2c3227")      # (works.grass comes out far paler than the ground here and showed as patches at the mouths; this was matched in pictures)
+		var keep := works.owner_id
+		works.owner_id = owner
+		works.owner_car = true
+		fl.owner = owner
+		for i in n - 1:
+			var mid := (p[i] + p[i + 1]) * 0.5
+			var close := false
+			for j in k:
+				close = close or _near(j, mid).x < float(ways[j][2]) + EASE + half + p[i].distance_to(p[i + 1])
+			var nu := ceili(p[i].distance_to(p[i + 1]) / 0.8) if close else 1
+			var nv := ceili(half * 2.0 / 0.8) if close else 1
+			var at := PackedVector3Array()
+			var on := PackedByteArray()
+			for a in nu + 1:
+				var u := float(a) / nu
+				for c in nv + 1:
+					var o := (1.0 - 2.0 * c / nv) * half
+					var q := (p[i] + side[i] * o).lerp(p[i + 1] + side[i + 1] * o, u)
+					var y := lerpf(hts[i], hts[i + 1], u)
+					at.append(Vector3(q.x, height(k, q, y) if close else y, q.y))
+					on.append(int(close and over(k, q, 0.4, true)))
+			for a in nu:
+				for c in nv:
+					var o := a * (nv + 1) + c
+					for f: Array in [[o, o + 1, o + nv + 2], [o, o + nv + 2, o + nv + 1]]:
+						var v0 := at[f[0]]
+						var v1 := at[f[1]]
+						var v2 := at[f[2]]
+						if close:
+							_cut(k, v0, v1, v2, col, fl)
+						else:
+							fl.tri(v0.x, v0.z, v1.x, v1.z, v2.x, v2.z, col, v0.y, v1.y, v2.y)
+						if on[f[0]] + on[f[1]] + on[f[2]] == 3:
+							continue      # wholly on a way that is there already
+						works.ctri(v0 + Vector3.UP * 0.04, v1 + Vector3.UP * 0.04, v2 + Vector3.UP * 0.04)
+			# grass from the edge down into the ground: where a way is eased to another, the ground beside it is not quite at its height
+			for s: float in [-1.0, 1.0]:
+				for a in nu:
+					var c0 := at[a * (nv + 1) + (nv if s < 0.0 else 0)]
+					var c1 := at[(a + 1) * (nv + 1) + (nv if s < 0.0 else 0)]
+					if close and over(k, Vector2(c0.x + c1.x, c0.z + c1.z) * 0.5, 0.3, true):
+						continue
+					var o0 := side[i].lerp(side[i + 1], float(a) / nu) * s
+					var o1 := side[i].lerp(side[i + 1], float(a + 1) / nu) * s
+					# (first the thickness of the tarmac itself: the grass is cut away close to it)
+					fl.quad(Vector2(c0.x, c0.z), Vector2(c1.x, c1.z), Vector2(c1.x, c1.z) + o1 * 0.05, Vector2(c0.x, c0.z) + o0 * 0.05, col, c0.y, c1.y, c1.y - 0.3, c0.y - 0.3)
+					var was := [c0, c1]
+					for go: Array in [[0.2, 0.05], [0.75, 0.4]]:      # (just under the strip of grass that lies along it, and showing only where that has a gap)
+						var now := [c0 + Vector3(o0.x * go[0], -go[1], o0.y * go[0]), c1 + Vector3(o1.x * go[0], -go[1], o1.y * go[0])]
+						works.back.tri(was[0], was[1], now[1], Vector3.UP, green)
+						works.back.tri(was[0], now[1], now[0], Vector3.UP, green)
+						was = now
+		p = line[0]
+		hts = line[1]
+		n = p.size()
+		works.add_car_line(p, hts, half)
+		works.owner_car = false
+		works.structure(p, hts, half * 2.0, false, false, false, false)
+		works.owner_id = keep
+		fl.owner = -1
+		var reach := half + EASE * 2.0 + 3.0
+		for i in n - 1:
+			for cx in range(floori((minf(p[i].x, p[i + 1].x) - reach) / CELL), floori((maxf(p[i].x, p[i + 1].x) + reach) / CELL) + 1):
+				for cz in range(floori((minf(p[i].y, p[i + 1].y) - reach) / CELL), floori((maxf(p[i].y, p[i + 1].y) + reach) / CELL) + 1):
+					var ck := Vector2i(cx, cz)
+					if not cells.has(ck):
+						cells[ck] = []
+					cells[ck].append(Vector2i(k, i))
+
+	## The white lines along both edges (not over another way, so that the mouths are open), and what is painted on the lap:
+	## _p, bars "x,z,x,z,width;..." in decimetres.
+	func lines(mk: Flat, white: Color) -> void:
+		mk.owner = owner
+		for k in ways.size():
+			var p: PackedVector2Array = ways[k][5]
+			var hts: PackedFloat32Array = ways[k][6]
+			var half: float = ways[k][2]
+			var side: PackedVector2Array = ways[k][7]
+			# (the way in from the road has none; what this tile draws of the next one's share has them there: this tile does not know the mouths there)
+			for i in (range(int(ways[k][4].get("_a", "0")), p.size() - 1 - int(ways[k][4].get("_b", "0"))) if half > 2.2 else []):
+				var parts := ceili(p[i].distance_to(p[i + 1]) / 0.6)
+				for s: float in [-1.0, 1.0]:
+					for m in parts:
+						var c := []
+						for f in 2:
+							var u := float(m + f) / parts
+							for o: float in [half - 0.26, half - 0.14]:
+								var q := (p[i] + side[i] * o * s).lerp(p[i + 1] + side[i + 1] * o * s, u)
+								c.append(Vector3(q.x, height(k, q, lerpf(hts[i], hts[i + 1], u)), q.y))
+						if not over(k, Vector2(c[0].x + c[3].x, c[0].z + c[3].z) * 0.5, 0.2):
+							mk.quad(Vector2(c[0].x, c[0].z), Vector2(c[1].x, c[1].z), Vector2(c[3].x, c[3].z), Vector2(c[2].x, c[2].z), white, c[0].y, c[1].y, c[3].y, c[2].y)
+			for bar in String(ways[k][4].get("_p", "")).split(";", false):
+				var v := bar.split_floats(",")
+				var a := Vector2(v[0], v[1]) * 0.1
+				var b := Vector2(v[2], v[3]) * 0.1
+				var across := (b - a).normalized()
+				var w := Vector2(-across.y, across.x) * v[4] * 0.05
+				mk.quad(a - w, a + w, b + w, b - w, white, _near(k, a - w).y, _near(k, a + w).y, _near(k, b + w).y, _near(k, b - w).y)
+		mk.owner = -1
 
 
 ## The road or footway t as the ground must meet it. hts: its final heights. Used by build() for the tile's own ways
 ## and by _verge_read() for those of the tiles around, so both sides of a seam fit the same surfaces.
 static func _verge_line(t: Dictionary, p: PackedVector2Array, hts: PackedFloat32Array, key: String) -> VergeLine:
 	var hw: String = t["highway"]
+	if hw == "kartway":      # (without the points that lie in the next tile: that tile fits the ground to them)
+		var from := int(t.get("_a", "0"))
+		var to := p.size() - int(t.get("_b", "0"))
+		var kh := road_width(t, false) * 0.5
+		return VergeLine.make(p.slice(from, to), hts.slice(from, to), kh, kh, kh, LAYER_Y[L_MINOR], LAYER_Y[L_MINOR], true, false, t.get("name", hw))
 	if not ROAD.has(hw):
 		return VergeLine.make(p, hts, FOOT[hw] * 0.5, FOOT[hw] * 0.5, FOOT[hw] * 0.5, LAYER_Y[L_FOOT], LAYER_Y[L_FOOT], false, true, t.get("name", hw))
 	var st: Array = ROAD[hw]
@@ -3621,6 +3923,7 @@ static func build(feats: Array, key := "") -> Dictionary:
 	var road_mask:=[]
 	var verge_lines: Array = []   # VergeLine of every road and footway at ground level: the ground is stitched to them
 	var edge := Flat.new(flats[L_MARK].y)   # kerb and edge lines: cut where another road crosses them
+	var karts := KartWays.new()
 	var dress: Array = []                   # [points, heights, width, road index, owner, lit] for give-way lines and lamps
 	var kerb := lin("#b4afa4")
 	var works := Works.new()
@@ -3758,6 +4061,20 @@ static func build(feats: Array, key := "") -> Dictionary:
 			if t.get("area", "") == "yes":
 				var ac: String = ROAD[hw][1] if ROAD.has(hw) else "#a8a399"
 				lands.append([p, lin(ac), 1, "", ""])
+				continue
+			if hw == "kartway":
+				var kw := road_width(t, false)
+				if karts.ways.is_empty():      # (one owner for all of them: they are fitted to each other here, not by Works)
+					works.owner_id += 1
+					karts.owner = works.owner_id
+				karts.lay(t, p, hts, kw * 0.5, flats[L_MINOR], works)
+				road_mask.append_array(karts.corners())
+				road_mask.append([p, kw, hts])
+				verge_lines.append(_verge_line(t, p, hts, key))
+				roads.append([t.get("name", ""), "", hw, kw, 1 if t.get("oneway", "") == "yes" else 0, 1, false])
+				for i in p.size() - 1:
+					_grid_add(grid, minf(p[i].x, p[i + 1].x), minf(p[i].y, p[i + 1].y), maxf(p[i].x, p[i + 1].x), maxf(p[i].y, p[i + 1].y), segs.size() / SEG)
+					segs.append_array(PackedFloat32Array([p[i].x, p[i].y, p[i + 1].x, p[i + 1].y, roads.size() - 1, hts[i], hts[i + 1]]))
 				continue
 			if not ROAD.has(hw):
 				if FOOT.has(hw):
@@ -3937,6 +4254,7 @@ static func build(feats: Array, key := "") -> Dictionary:
 		works.with_tar = false
 		tm["fit " + fl_i[2]] = "%d ms, %d to %d triangles" % [Time.get_ticks_msec() - tl, n0, flats[fl_i[0]].v.size() / 3]
 		tl = Time.get_ticks_msec()
+	karts.lines(flats[L_MARK], white)
 	var parked := PackedFloat32Array()   # x, y, z, heading, slope, random: one car parked at the kerb
 	var parkcol := Solid.new()
 	_dress(dress, flats[L_MARK], detail, grid, segs, roads, bgrid, white, parked, parkcol)
@@ -3955,6 +4273,7 @@ static func build(feats: Array, key := "") -> Dictionary:
 	if dg != null:
 		works.close_cuts(dg)
 		works.close_edges(dg, road_mask)
+		karts.tidy(works)
 	var dropped := 0
 	var gwalls := Solid.new()
 	var groofs := Solid.new()

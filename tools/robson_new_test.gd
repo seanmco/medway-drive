@@ -2,7 +2,7 @@ extends SceneTree
 ## Headless test of Robson (scripts/robson.gd) with his own model: place, habits, lines, poses, day and night clothes, name,
 ## line and bubble clear of each other, the hop, a car against him, the player close by, streaming, distance levels, his light,
 ## the kit figure if his files are missing, and (with the figure.gd of 2.6.0 given) that everybody else is as before.
-##   godot --headless --path . --fixed-fps 60 --script res://tools/robson_new_test.gd -- old=C:/MedwayWork/v260/game/scripts/figure.gd
+##   godot --headless --path . --fixed-fps 60 --script res://tools/robson_new_test.gd -- old=<figure.gd of an older version>
 const Robson = preload("res://scripts/robson.gd")
 const Figure = preload("res://scripts/figure.gd")
 const Layers = preload("res://scripts/layers.gd")

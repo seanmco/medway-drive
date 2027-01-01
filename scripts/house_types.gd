@@ -22,6 +22,8 @@ const WIDTH := 4.8
 const DEPTH := 8.6
 const SIZE := {1: Vector3(4.8, 7.35, 8.6), 2: Vector3(4.8, 6.6, 8.6), 3: Vector3(7.0, 6.85, 8.4), 4: Vector3(6.4, 6.5, 8.0), 5: Vector3(7.4, 6.05, 8.4)}   # width, height of the collision box, depth
 static var _m := {}                         # part -> Mesh
+static var _hull := {}                      # part one could walk into (bays, closed porches, the brick screen) -> its outline on the ground, x and z, and its top as the last entry's x
+static var _span := {}                      # slab of a garden path or drive -> from x to x
 static var wall_mat: ShaderMaterial
 static var trim_mat: ShaderMaterial
 static var _lock := Mutex.new()
@@ -39,7 +41,83 @@ static func warm() -> void:
 				for k in me.get_surface_count(): me.surface_set_material(k, wall_mat if me.surface_get_material(k).resource_name == "wall" else trim_mat)
 				_m[pre + String(n.name)] = me
 			s.free()
+		for part: String in _m.keys(): _prepare(part)
 	_lock.unlock()
+
+## Once a part is loaded (2.8): the windows of the end walls come forward, paths are parted from the walls beside them, and what is solid gets its outline.
+static func _prepare(part: String) -> void:
+	var b := part.trim_suffix("_m")
+	if b == "end" or b == "s_end": _m[part] = _windows_out(_m[part])
+	if b.contains("gpath_") or b.contains("gmpath_"):
+		var name := part
+		if not b.begins_with("e_") and b.contains("gpath_"):      # the slab follows the ground piece by piece, the low walls and fence beside it stay one straight piece
+			name = part.replace("gpath_", "gslab_"); _m[name] = _some(_m[part], true); _m[part.replace("gpath_", "gside_")] = _some(_m[part], false)
+		var bb := (_m[name] as Mesh).get_aabb(); _span[name] = Vector2(bb.position.x, bb.end.x)
+	if b.begins_with("bay_") or b.begins_with("d_bay_") or b in ["c_door_2", "c_door_3", "e_door_2"]:
+		var ps := PackedVector2Array(); var top := 0.0
+		for v in (_m[part] as Mesh).get_faces():
+			if v.z < 0.0 or (b == "c_door_2" and absf(v.x) < 2.55): continue
+			if v.z > 0.3: top = maxf(top, v.y)
+			if (v.y > 0.2 and v.y < 2.2) or b == "c_door_2": ps.append(Vector2(v.x, v.z))
+		var side := Vector2(INF, -INF)
+		for q in ps: side = Vector2(minf(side.x, q.x), maxf(side.y, q.x))
+		for x in [side.x, side.y]: ps.append(Vector2(x, -0.7))      # back into the wall of the map, which may stand a little behind the model's
+		var ring := Geometry2D.convex_hull(ps); ring.resize(ring.size() - 1); var i := 0
+		while ring.size() > 4 and i < ring.size():      # corners that make less than 60 cm2 of difference are mouldings
+			var p := ring[i]; var q := ring[i - 1]; var r := ring[(i + 1) % ring.size()]
+			if absf((p - q).cross(r - q)) < 0.012: ring.remove_at(i); i = 0
+			else: i += 1
+		ring.append(Vector2(top, 0.0)); _hull[part] = ring
+
+## The windows of an end wall were set 3 cm behind the plain side of the house, which hid their glass: 5 cm out, still 3 cm back from the bricks round them.
+static func _windows_out(me: Mesh) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for k in me.get_surface_count():
+		var a := me.surface_get_arrays(k); var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var u: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+		for i in v.size():
+			if u[i].x > 19.5 and u[i].x < 22.5: v[i].x += 0.05 * signf(v[i].x)
+		a[Mesh.ARRAY_VERTEX] = v; out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); out.surface_set_material(k, me.surface_get_material(k))
+	return out
+
+## Only the path (slot 7), or only what is not path, of a garden part.
+static func _some(me: Mesh, path: bool) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for k in me.get_surface_count():
+		var a := me.surface_get_arrays(k); var u: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]; var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]; var keep := PackedInt32Array()
+		for i in range(0, ix.size(), 3):
+			if (absf(u[ix[i]].x - 7.0) < 0.5) == path: keep.append_array([ix[i], ix[i + 1], ix[i + 2]])
+		if keep.is_empty(): continue
+		a[Mesh.ARRAY_INDEX] = keep; out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); out.surface_set_material(out.get_surface_count() - 1, me.surface_get_material(k))
+	return out
+
+## From x to x of a house's path or drive, in metres from the middle of its front; ZERO without one.
+static func path_span(e: Dictionary) -> Vector2:
+	if float(e.get("garden", 0.0)) <= 0.9: return Vector2.ZERO
+	var k := look(e); var f := "_m" if e.get("flip", false) else ""; var x := (e["at"] as Transform3D).basis.x.length()
+	for p: Array in (k["all"] if k.has("all") else _parts(e, k)):
+		if p[1] == 2 and (p[0] as String).contains("gpath_"): return _span[p[0] if _span.has(p[0]) else (p[0] as String).replace("gpath_", "gslab_")] * x
+	return Vector2.ZERO
+
+## The pieces of a path on the ground, see HouseSwap._path(): from joint to joint, leaning with the ground, the far end along the edge of the pavement.
+static func _path(e: Dictionary) -> Array:
+	var t: Transform3D = e["at"]; var w: Dictionary = e["path"]; var out := []; var n := t.basis.z.normalized(); var x := t.basis.x; var j: PackedVector2Array = w["joints"]
+	var bx := x + (n * float(w["skew"]) + Vector3(0, w["lean"], 0)) * x.length(); var o := t.origin - (n * float(w["skew"]) + Vector3(0, w["lean"], 0)) * float(w["mid"])
+	for i in j.size() - 1: out.append(Transform3D(Basis(bx, Vector3.UP, n * (j[i + 1].x - j[i].x) + Vector3(0, j[i + 1].y - j[i].y, 0)), o + n * j[i].x + Vector3(0, j[i].y, 0)))
+	return out
+
+## The solid sides and top of what stands out from the front, for the tile's collision: from 8 to 16 triangles for a house that has any.
+static func solid(e: Dictionary) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for p: Array in pieces(e)[0]:
+		if p[2] != 0 or not _hull.has(p[0]): continue
+		var r: PackedVector2Array = _hull[p[0]]; var t: Transform3D = p[1]; var n := r.size() - 1; var hi := r[n].x
+		for i in n:
+			var a := r[i]; var b := r[(i + 1) % n]
+			if a.y < -0.6 and b.y < -0.6: continue      # the back
+			var a0 := t * Vector3(a.x, -0.5, a.y); var b0 := t * Vector3(b.x, -0.5, b.y); var a1 := t * Vector3(a.x, hi, a.y); var b1 := t * Vector3(b.x, hi, b.y)
+			out.append_array([a0, b0, b1, a0, b1, a1])
+		for i in range(1, n - 1): out.append_array([t * Vector3(r[0].x, hi, r[0].y), t * Vector3(r[i].x, hi, r[i].y), t * Vector3(r[i + 1].x, hi, r[i + 1].y)])
+	return out
 
 static func h(a: float, b: float) -> float:
 	var v := sin(a * 12.9898 + b * 78.233) * 43758.5453
@@ -147,6 +225,9 @@ static func _parts(e: Dictionary, k: Dictionary) -> Array:      # [[part, moved 
 
 static func _place(e: Dictionary, how: int) -> Transform3D:
 	var t: Transform3D = e["at"]; var sz := t.basis.z.length(); var g: float = e.get("garden", 0.0) / sz
+	if how == 3:                               # the glazed porch beside a garage door: from the garage's side a little narrower, and less deep, so that it leaves the door free
+		var from := 0.60 if e.get("flip", false) else -0.60
+		return t * Transform3D(Basis.from_scale(Vector3(0.86, 1, 0.78)), Vector3(from * 0.14, 0, 0))
 	if how > 0 and e.has("fall"):              # the garden follows the ground: "fall" = metres it rises to the pavement, "tilt" = and along the street, a metre
 		var b := t.basis; b.x.y = float(e["tilt"]) * b.x.length(); b.y = Vector3.UP; var far := t.origin + t.basis.z * g
 		if how == 1: return Transform3D(b, far - t.basis.z.normalized() * 0.12 + Vector3(0, e["fall"], 0))
@@ -157,12 +238,17 @@ static func _place(e: Dictionary, how: int) -> Transform3D:
 
 ## Everything one house draws: [[part, Transform3D, level 0 full 1 middle], ...] and its four numbers. (The game's way, see house_swap.gd; build() below is for a test scene.)
 static func pieces(e: Dictionary) -> Array:
-	var k := look(e); var f := "_m" if e.get("flip", false) else ""; var out := []
-	if k.has("all"):
-		for p: Array in k["all"]:
-			if p[2] < 2: out.append([p[0], _place(e, p[1]), p[2]])
-	else:
-		for p: Array in _parts(e, k): out.append([p[0], _place(e, p[1]), 0])
+	var k := look(e); var f := "_m" if e.get("flip", false) else ""; var out := []; var way := _path(e) if e.has("path") else []
+	for p: Array in (k["all"] if k.has("all") else _parts(e, k)):
+		var lod: int = p[2] if k.has("all") else 0
+		if lod > 1: continue
+		if p[1] != 2 or way.is_empty():
+			out.append([p[0], _place(e, p[1]), lod])
+			continue
+		var slab: String = (p[0] as String).replace("gpath_", "gslab_") if _m.has((p[0] as String).replace("gpath_", "gslab_")) else p[0]
+		for t: Transform3D in way: out.append([slab, t, lod])
+		if slab != p[0]: out.append([(p[0] as String).replace("gpath_", "gside_"), _place(e, 2), lod])
+	if not k.has("all"):
 		out.append([k["pre"] + "mid_%d" % k["bay"] + f, e["at"], 1])
 		if not k["small"] and float(e.get("garden", 0.0)) > 0.9 and k["front"] < 3: out.append([k["pre"] + "gmid" + f, _place(e, 1), 1])
 	return [out, k["custom"]]
@@ -170,7 +256,7 @@ static func pieces(e: Dictionary) -> Array:
 ## Parts too small to throw a shadow worth seeing.
 static func flat(part: String) -> bool:
 	var pt := part.trim_prefix("s_").trim_prefix("d_").trim_prefix("c_").trim_prefix("e_")
-	for a in ["upper", "front", "dish", "rooflight", "gpath", "win_", "gmpath", "gdrive", "gapron", "mgarage"]:
+	for a in ["upper", "front", "dish", "rooflight", "gpath", "gslab", "gside", "win_", "gmpath", "gdrive", "gapron", "mgarage"]:
 		if pt.begins_with(a): return true
 	return false
 
@@ -268,7 +354,7 @@ static func _look45(e: Dictionary) -> Dictionary:
 		var dr := door if inside == 0 or door > 0 else 1; var paved := h(own, 18.0) < 0.22 and inside == 0
 		add.call("body" + f)
 		if f == "" or r: add.call("pipe" + f)          # two neighbours share one
-		add.call("clad_%d" % up + f); add.call("ground_%d" % inside + f); add.call("win_%d%d%d" % [inside, 1 if up == 1 else 0, style] + f); add.call("door_%d" % dr + f)
+		add.call("clad_%d" % up + f); add.call("ground_%d" % inside + f); add.call("win_%d%d%d" % [inside, 1 if up == 1 else 0, style] + f); add.call("door_%d" % dr + f, 3 if dr == 2 and inside == 0 else 0)
 		if inside == 0: add.call("garage_%d" % gd + f); add.call("mgarage_%d" % (1 if gd == 1 else 0) + f, 0, 1)
 		if beside: add.call("side_%d" % gd + f); add.call("midside" + f, 0, 1); add.call("farside" + f, 0, 2)
 		if r: add.call("end")

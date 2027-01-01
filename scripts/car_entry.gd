@@ -297,7 +297,7 @@ func _playing() -> bool:
 
 ## A menu is open over the game, or the press that shut it (pad B is "back" and "get out") has not been let go yet.
 func _menu_has_key() -> bool:
-	for n in ["tuning", "garage", "shop", "inventory"]:
+	for n in ["tuning", "garage", "shop", "inventory", "karts"]:
 		var m = game.get(n) if game else null
 		if m is Node and is_instance_valid(m):
 			var on = m.is_open() if m.has_method("is_open") else m.get("is_open")
@@ -1131,7 +1131,7 @@ func _begin_exit() -> void:
 			state = DRIVE
 			_set_driver(true)
 			if game and game.has_method("_message"):
-				game._message("No dry land to step onto here.")
+				game._message(vehicle.no_exit_words() if vehicle.has_method("no_exit_words") else "No dry land to step onto here.")
 			return
 		_to = bspot[0]
 		_side = 1.0

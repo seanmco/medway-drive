@@ -71,6 +71,7 @@ extends Node
 ## Marker names (inside): see MARKERS below; outside: "door_out_<portal>" for every portal plus OUTSIDE.
 
 const Layers = preload("res://scripts/layers.gd")
+const StoryItems = preload("res://scripts/story_items.gd")
 
 signal entered(id: String, portal: String)
 signal exited(id: String, portal: String)
@@ -546,6 +547,7 @@ func _setup_object(id: String, mi: MeshInstance3D) -> void:
 	if st.taken.has(obj):
 		mi.queue_free()
 		return
+	StoryItems.dress(mi, kind)
 	var k: Dictionary = KINDS.get(kind, {"text": "Use", "hold": 0.5})
 	var rec := {"node": mi, "kind": kind, "prompt": -1, "body": null, "home": mi.transform}
 	if k.get("solid", false):
@@ -584,6 +586,7 @@ func _apply_state(id: String) -> void:
 				var going: bool = st.clocks.get(obj, false)
 				_set_prompt(o, "The clock is going" if going else String(KINDS.clock.text), not going)
 			"safe":
+				StoryItems.safe_door(o.node as MeshInstance3D, st.safe_open)
 				if st.safe_open:
 					_set_prompt(o, "The safe is open", false)
 				elif clocks_running(id) < total:
@@ -1279,9 +1282,25 @@ func exit(portal := "") -> bool:
 	inside = ""
 	var y := _ground(o.x, o.y)
 	_out_ground[id + "/" + portal] = y
-	player.call("place", Vector3(o.x, y + 0.05, o.y), atan2(dir.x, dir.y))
+	player.call("place", _past_car(Vector3(o.x, y + 0.05, o.y), dir), atan2(dir.x, dir.y))
 	exited.emit(id, portal)
 	return true
+
+
+## The place outside a door, or a step along the wall when the player's car stands across it (a van backed up to load).
+func _past_car(at: Vector3, dir: Vector2) -> Vector3:
+	var car = game.get("car") if game != null else null
+	if not (car is Node3D) or not (car as Node3D).is_inside_tree():
+		return at
+	var inv := (car as Node3D).global_transform.affine_inverse()
+	for off in [0.0, 1.3, -1.3, 2.6, -2.6, 3.9, -3.9]:
+		var p := Vector3(at.x - dir.y * off, at.y, at.z + dir.x * off)
+		if off != 0.0:
+			p.y = _ground(p.x, p.z) + 0.05
+		var q := inv * Vector3(p.x, (car as Node3D).global_position.y, p.z)
+		if (absf(q.x) > 1.45 or absf(q.z) > 3.05) and (off == 0.0 or not player.has_method("_room") or player._room(p)):
+			return p
+	return at
 
 
 ## Back to the outside look at once (menu, teleports); the caller places the player.

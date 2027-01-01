@@ -428,6 +428,7 @@ static func _rainham_station() -> Node3D:
 		k.box(9.86, hh, 0, 0.2, 0.14, 4.6, "rn_paint_w", false)
 	k.box(9.92, 2.7, 0, 0.1, 0.55, 3.0, "rn_blue", false)                # station name board (blank)
 	root.add_child(_done(k, "Rainham Station vault"))
+	load("res://scripts/rail_sign.gd").post(root, "Rainham", Vector2(5655.1, 2626.5), Vector2(0.767, 0.642))
 	return root
 
 ## Tesco in the Rainham Shopping Centre precinct: red-brick store under a dark pitched roof; plain blue fascia.

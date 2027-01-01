@@ -76,7 +76,7 @@ func update(dt: float) -> void:
 
 ## The pad's left arrow is "radio" and also moves about the tuning and lock-up menus.
 func _menu_open() -> bool:
-	for n in ["tuning", "garage"]:
+	for n in ["tuning", "garage", "karts"]:
 		var m = mgr.game.get(n) if mgr != null and mgr.game != null else null
 		if m is Node and is_instance_valid(m) and m.get("is_open") == true:
 			return true

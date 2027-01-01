@@ -1,0 +1,47 @@
+[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+uid="uid://b66y1gs0hogni"
+path.bptc="res://.godot/imported/hav_man_c_hav_man_c_coat_normal.png-5f842dfd678aa4155e817d84cfbd7754.bptc.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
+}
+generator_parameters={
+"md5": "48d9fe50044866a38d61809497920771"
+}
+
+[deps]
+
+source_file="res://chars/hav_man_c_hav_man_c_coat_normal.png"
+dest_files=["res://.godot/imported/hav_man_c_hav_man_c_coat_normal.png-5f842dfd678aa4155e817d84cfbd7754.bptc.ctex"]
+
+[params]
+
+compress/mode=2
+compress/high_quality=true
+compress/high_quality_mode=0
+compress/lossy_quality=0.7
+compress/uastc_level=0
+compress/rdo_quality_loss=0.0
+compress/hdr_compression=1
+compress/normal_map=1
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+mipmaps/preserve_alpha_test_coverage=false
+mipmaps/alpha_test_threshold=0.5
+roughness/mode=0
+roughness/src_normal=""
+process/channel_remap/red=0
+process/channel_remap/green=1
+process/channel_remap/blue=2
+process/channel_remap/alpha=3
+process/fix_alpha_border=true
+process/premult_alpha=false
+process/normal_map_invert_y=false
+process/hdr_as_srgb=false
+process/hdr_clamp_exposure=false
+process/size_limit=0
+detect_3d/compress_to=0

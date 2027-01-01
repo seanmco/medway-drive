@@ -202,10 +202,11 @@ func _mesh_named(f: Node, n: String) -> MeshInstance3D:
 
 func _skinned_checks() -> void:
 	var pf: Node3D = p.figure
-	check("skinned_player_is_sam", pf.skinned and str(pf.outfit.get("model", "")) == "sam" and _mesh_named(pf, "Sam_hoodie") != null,
+	var made := Figure.NEW_MODELS.has("sam_ash")         # (the new Sam is chosen, figure.gd SAM_LOOK)
+	check("skinned_player_is_sam", pf.skinned and str(pf.outfit.get("model", "")) == ("sam_ash" if made else "sam") and _mesh_named(pf, "L0_hoodie" if made else "Sam_hoodie") != null,
 		str(pf.outfit))
 	var sk: Skeleton3D = pf.skeleton()
-	check("skeleton_23_bones", sk != null and sk.get_bone_count() == 23, "%d bones" % (sk.get_bone_count() if sk else -1))
+	check("skeleton_23_bones", sk != null and sk.get_bone_count() == (54 if made else 23), "%d bones" % (sk.get_bone_count() if sk else -1))
 	var ap: AnimationPlayer = pf._ap
 	var loops_ok := true
 	for a in Figure.LOOPS:
@@ -214,9 +215,10 @@ func _skinned_checks() -> void:
 	check("clip_loops_set", loops_ok and ap.get_animation("punch").loop_mode == Animation.LOOP_NONE)
 	# outfits: cast tops, reference looks, random looks, empty = Sam
 	var cast := {"skin": "#e3b08b", "hair": "#b04a28", "hair_style": "short", "top": "#e08a1e", "legs": "#2b2b2b"}
-	var ok_kit: bool = (Figure.outfit_for(cast).parts as Array).has("hoodie")
-	var ok_sam: bool = Figure.outfit_for({}).model == "sam"
-	var ok_lantern: bool = (Figure.outfit_for({"top": "#c8282d", "hair_style": "long"}).parts as Array).has("tracksuit_top")
+	var ok_kit: bool = Figure.outfit_for(cast).model == "kit_coty" if Figure.NEW_MODELS.has("kit_coty") else (Figure.outfit_for(cast).parts as Array).has("hoodie")
+	var ok_sam: bool = Figure.outfit_for({}).model == ("sam_ash" if made else "sam")
+	var lantern := Figure.outfit_for({"top": "#c8282d", "hair_style": "long"})
+	var ok_lantern: bool = str(lantern.model) == "lantern_a" if Figure.NEW_MODELS.has("lantern_a") else (lantern.parts as Array).has("tracksuit_top")
 	check("cast_outfits", ok_kit and ok_sam and ok_lantern, "kit %s sam %s lantern %s" % [ok_kit, ok_sam, ok_lantern])
 	var cop: Dictionary = Figure.outfit_for({"top": "#1a2230", "legs": "#141922", "shoes": "#0b0b0c", "hair": "#2a2018", "height": 1.8})
 	check("police_outfit", (cop.parts as Array).has("hivis") and cop.model == "base", str(cop.parts))

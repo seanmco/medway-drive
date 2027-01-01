@@ -13,7 +13,7 @@
 	"steps": [
 		{"type": "scene", "id": "m2_bet"},
 		{"type": "walk_to", "x": -537.6, "z": 960.9, "radius": 4.0, "label": "Walk to Waghorn's statue"},
-		{"type": "checkpoint", "name": "At the statue", "x": -537.5, "z": 963.6, "on_foot": true},
+		{"type": "checkpoint", "name": "At the statue", "x": -537.5, "z": 963.6, "car": {"x": -559.5, "z": 929.1, "heading": 240.6}, "on_foot": true},
 		{"type": "actor", "id": "kit", "do": "place", "x": -557.0, "z": 934.0, "heading": -135.0},
 		{"type": "phone_text", "ref": "m2_kit_patrol"},
 		{"type": "timer", "name": "Patrol", "time": 80.0, "fail_text": "The patrol car came round and caught you up on the statue"},
@@ -33,7 +33,7 @@
 		{"type": "goto", "passenger": "kit", "at": "car", "x": -560.4, "z": 930.7, "radius": 6.0, "vehicle": "car", "label": "Get in the car"},
 		{"type": "checkpoint", "passenger": "kit", "name": "Cone in the boot", "x": -560.4, "z": 930.7},
 		{"type": "say", "passenger": "kit", "speaker": "kit", "text": "There it is. Don't look at it. Don't look at it. You looked at it.", "time": 4.0},
-		{"type": "drive_to", "passenger": "kit", "x": -300.9, "z": 298.1, "radius": 18.0, "vehicle": "car", "stop": true, "time": 200.0,
+		{"type": "drive_to", "passenger": "kit", "x": -300.9, "z": 298.1, "radius": 18.0, "vehicle": "car", "stop": true, "time": 300.0,
 			"label": "Drive down to Dock Road, below Fort Amherst, before the patrol comes round again",
 			"fail_text": "The patrol car came round again and pulled you over"},
 		{"type": "patrol_stop", "passenger": "kit", "id": "patrol"},

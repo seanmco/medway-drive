@@ -214,6 +214,9 @@ func update(dt: float) -> void:
 			var target := float(p.idle) + (float(p.red) - float(p.idle)) * clampf(maxf(absf(thr) * 0.85, spd / 14.0), 0.0, 1.0)
 			_boat_rpm += (target - _boat_rpm) * minf(1.0, dt * 4.0)
 			engine.set_rpm(_boat_rpm, absf(thr))
+		elif v.has_method("engine_note"):          # a kart: one gear, it knows its own engine speed
+			var note: Array = v.engine_note()
+			engine.set_rpm(note[0], note[1])
 		else:
 			var top := float(v.get("top_speed")) if v.get("top_speed") != null else 50.0
 			engine.drive(fs, top, thr, dt, int(v.gear) if v.has_method("manual_box") and v.manual_box() else -1)

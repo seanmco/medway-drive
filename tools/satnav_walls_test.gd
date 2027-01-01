@@ -14,7 +14,9 @@ const TRIPS := [[Vector2(-1744, 134), Vector2(-1299, 665)], [Vector2(-1560, 400)
 	[Vector2(-281, 598), Vector2(-1299, 665)], [Vector2(-1744, 134), Vector2(-1370, 583)],
 	[Vector2(-1744, 134), Vector2(-1140.1, 738.3)], [Vector2(-1140.1, 738.3), Vector2(-1744, 134)], [Vector2(-1160, 713), Vector2(-1299, 665)], [Vector2(-1300, 660), Vector2(-1198.8, 715)],
 	[Vector2(-1397.4, 496.7), Vector2(-1744, 134)], [Vector2(-1340.7, 453.2), Vector2(-281, 598)], [Vector2(-1744, 134), Vector2(-1379.4, 480.6)], [Vector2(-1403.5, 498.7), Vector2(-1452, 549)],
-	[Vector2(-1354.5, 474.8), Vector2(-1460.8, 621.8)], [Vector2(-1600, 340), Vector2(-1665, 390)], [Vector2(-1665, 390), Vector2(-1600, 340)], [Vector2(-1744, 134), Vector2(1009, 576)]]
+	[Vector2(-1354.5, 474.8), Vector2(-1460.8, 621.8)], [Vector2(-1600, 340), Vector2(-1665, 390)], [Vector2(-1665, 390), Vector2(-1600, 340)], [Vector2(-1744, 134), Vector2(1009, 576)],
+	# by the cathedral: over College Yard, and to the end of the lane on its north side
+	[Vector2(-1920, 91), Vector2(-1824, 32)], [Vector2(-1824, 32), Vector2(-1920, 91)], [Vector2(-1744, 134), Vector2(-1896, 160)], [Vector2(-1896, 160), Vector2(-1804, 147)]]
 ## Where the ways of the sat nav are looked at piece by piece: middle, radius.
 const SITES := [[Vector2(-1390, 580), 170.0], [Vector2(985, 498), 60.0]]
 ## A point of each wall or fence that is pushed at (the first six were found open by the check of 30 December 2026).
@@ -24,9 +26,6 @@ const WALLS := [["street cabinet, s 353 W", Vector2(1005.07, 624.2)], ["front wa
 const Search = preload("res://tools/satnav_search.gd")
 ## Places the search finds that stay open, each looked at.
 const KNOWN := {
-	Vector2(-1815.9, 117.9): "Rochester Cathedral stands on the lane, as in 2.4.0",
-	Vector2(-1892.5, 76.6): "Rochester Cathedral stands on College Yard, as in 2.4.0",
-	Vector2(-1884.6, 70.3): "Rochester Cathedral stands on College Yard, as in 2.4.0",
 	Vector2(-1642.3, 207.5): "Blue Boar Lane car park has its own lanes, 3 m beside the map's, as in 2.4.0",
 	Vector2(-1638.8, 225.1): "Blue Boar Lane car park, its way out lies beside the map's, as in 2.4.0",
 	Vector2(-228.0, 707.0): "a steep lane in Chatham with a wall of the ground across it, no landmark's, as in 2.4.0",

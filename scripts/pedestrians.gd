@@ -294,6 +294,16 @@ var _ncar := 0
 var _nfar := 0                   # those out to CAR_LOOK, from place NEAR_CARS on; looked up every eighth frame
 
 var _shut := {}                  # slot << 20 | node: it lies on a road that only the next square knows of
+## Links with something solid across them (_walls()): slot << 24 | link -> until when it holds (tenths of a second) * 8 + what.
+## The graphs know the mapped roads and paths; the houses, landmarks and garden walls that came to stand on them, only the world does.
+var _wall := {}
+var _wall_q: PhysicsRayQueryParameters3D = null
+var _wall_no: Array[RID] = []    # parked cars met on the way: people squeeze past those
+const W_NEG := 1                 # shut on the side below 0 of the line (as F_OFF_NEG), ...
+const W_POS := 2                 # ... on the other side ...
+const W_MID := 4                 # ... and in the middle: nobody goes there
+const W_CHEST := 0.95            # m over the feet that is looked at: over kerbs, steps and low walls
+const W_KEEP := 200              # tenths of a second until a link is looked at again: landmarks arrive after the graph
 # real crossings in use: slot * 4096 + index -> ...
 var _xwait := {}                 # ... when somebody was last seen waiting there (_clock)
 var _xon := {}                   # ... when somebody was last seen on the road
@@ -435,6 +445,9 @@ func remove_tile(key: String) -> void:
 			_free(i)
 	_graphs[slot] = null
 	_key_slot.erase(k)
+	for w: int in _wall.keys():
+		if w >> 24 == slot:
+			_wall.erase(w)
 	_forget_crossings(slot)
 
 
@@ -926,7 +939,7 @@ func _spawn(focus: Vector3, cpos: Vector3, cfwd: Vector3) -> void:
 		if _rng.randf() > clampf(w * place_factor(x, z) * 0.6, 0.08, 1.0):
 			continue
 		var p: Vector3 = g.pos[n]
-		if absf(p.y - focus.y) > 40.0:
+		if absf(p.y - focus.y) > 40.0 or not _any_way(slot, n):
 			continue
 		var i := _spawn_at(slot, n)
 		if i >= 0 and _state[i] != S_FREE and not initial and _seen(_pos[i], cpos, cfwd):
@@ -1033,7 +1046,7 @@ func _set_link(i: int, slot_a: int, a: int, slot_b: int, b: int, flag: int, k :=
 		_ps[i] = ga.adj_prof[k]
 		_pn[i] = ga.adj_pn[k]
 		if kb == WalkGraph.K_PED and ga.kind[a] == WalkGraph.K_PED:
-			_lim[i] = 1.8
+			_lim[i] = 1.3
 		if flag & WalkGraph.F_ROAD:
 			_k0[i] = ga.adj_k0[k]
 			_k1[i] = ga.adj_k1[k]
@@ -1059,6 +1072,14 @@ func _set_link(i: int, slot_a: int, a: int, slot_b: int, b: int, flag: int, k :=
 	if was.dot(_dir[i]) < -0.5:
 		_lat[i] = -_lat[i]        # the other way along: the same side of the pavement has the other sign
 		_latc[i] = -_latc[i]
+	if k >= 0:
+		var w := _walls(slot_a, a, k)
+		_flag[i] = _flag[i] | (WalkGraph.F_OFF_NEG if w & W_NEG else 0) | (WalkGraph.F_OFF_POS if w & W_POS else 0)      # off a side that is shut
+		# their own line may still meet a post or the corner of a house between those three: then down the middle
+		var own := clampf(_lat[i], -_lim[i], _lim[i])
+		if absf(own) > 0.05 and not _flag[i] & (WalkGraph.F_OFF_NEG if own < 0.0 else WalkGraph.F_OFF_POS) and is_inside_tree() and get_world_3d().direct_space_state != null \
+				and _line_shut(get_world_3d(), _graphs[slot_a], a, k, Vector3(-_dir[i].y, 0.0, _dir[i].x) * own):
+			_flag[i] = _flag[i] | WalkGraph.F_OFF_NEG | WalkGraph.F_OFF_POS
 	_from_here(i)
 
 
@@ -1169,6 +1190,79 @@ func _ray_link(i: int, l: float) -> void:
 	_pn[i] = n
 
 
+## What is solid across link k of a graph, which starts at node a: W_... together. Three lines at chest height, one down the
+## middle and one on each side as far out as people walk; kept for W_KEEP. Without a world (tests) nothing is.
+func _walls(slot: int, a: int, k: int) -> int:
+	var key := slot << 24 | k
+	var now := int(_clock * 10.0)
+	var kept: int = _wall.get(key, -1)
+	if kept >= 0 and kept >> 3 > now:
+		return kept & 7
+	var world := get_world_3d() if is_inside_tree() else null
+	if world == null or world.direct_space_state == null:
+		return 0
+	var g = _graphs[slot]
+	var b: int = g.adj[k]
+	var pa: Vector3 = g.pos[a]
+	var pb: Vector3 = g.pos[b]
+	var d := Vector2(pb.x - pa.x, pb.z - pa.z)
+	var out := 0
+	if d.length() > 0.1:
+		d = d.normalized()
+		var side := Vector3(-d.y, 0.0, d.x) * (0.6 if g.kind[b] == WalkGraph.K_PAVE else (1.3 if g.kind[a] == WalkGraph.K_PED and g.kind[b] == WalkGraph.K_PED else 0.25))
+		for w: int in [W_MID, W_NEG, W_POS]:
+			if _line_shut(world, g, a, k, side * (0.0 if w == W_MID else (-1.0 if w == W_NEG else 1.0))):
+				out |= w
+	_wall[key] = (now + W_KEEP + k % 50) << 3 | out
+	return out
+
+
+## Is anything solid on the line beside link k that is `o` off its middle? It follows the heights along the link.
+func _line_shut(world: World3D, g, a: int, k: int, o: Vector3) -> bool:
+	var pa: Vector3 = g.pos[a]
+	var pb: Vector3 = g.pos[g.adj[k]]
+	var steps := 1 if g.adj_pn[k] == 0 else clampi(ceili(pa.distance_to(pb) / 3.0), 1, 6)
+	o.y += W_CHEST
+	var from := pa + o
+	for s in range(1, steps + 1):
+		var to := pa.lerp(pb, float(s) / steps)
+		if s < steps:
+			to.y = g.foot_y(a, k, float(s) / steps)
+		to += o
+		if _solid_between(world, from, to):
+			return true
+		from = to
+	return false
+
+
+## Is there a wall, a fence or a house between two places in the air?
+func _solid_between(world: World3D, from: Vector3, to: Vector3) -> bool:
+	if _wall_q == null:
+		_wall_q = PhysicsRayQueryParameters3D.new()
+		_wall_q.collision_mask = Layers.WORLD
+		_wall_q.hit_back_faces = true
+	_wall_q.from = from
+	_wall_q.to = to
+	for tries in 4:
+		_wall_q.exclude = _wall_no
+		var hit := world.direct_space_state.intersect_ray(_wall_q)
+		if hit.is_empty():
+			return false
+		if not (hit.collider is Node) or not String((hit.collider as Node).name).contains("Parked"):
+			return true
+		if _wall_no.size() > 60:
+			_wall_no.clear()
+		_wall_no.append(hit.rid)
+	return false
+
+
+## Does any way lead on from node n with nothing across its middle? (Nobody is put down inside a house.)
+func _any_way(slot: int, n: int) -> bool:
+	var g = _graphs[slot]
+	for k in range(g.adj_start[n], g.adj_start[n + 1]):
+		if not _walls(slot, n, k) & W_MID:
+			return true
+	return false
 ## Choose where to go from node `cur` (in graph _g[i]), not back to `prev` unless it is a dead end.
 func _pick_next(i: int, cur: int, prev: int, avoid_cross: bool) -> void:
 	var slot := _g[i]
@@ -1183,7 +1277,7 @@ func _pick_next(i: int, cur: int, prev: int, avoid_cross: bool) -> void:
 	var total := 0.0
 	for k in range(lo, hi):
 		var j: int = g.adj[k]
-		if (j == prev and hi - lo > 1) or _shut.has(slot << 20 | j):
+		if (j == prev and hi - lo > 1) or _shut.has(slot << 20 | j) or _walls(slot, cur, k) & W_MID:
 			continue
 		total += _link_w(g, k, cp, j, din, avoid_cross) * _back_over(i, g, k, cp, j)
 	if total <= 0.0 or (hi - lo == 1 and g.adj[lo] == prev):
@@ -1194,10 +1288,13 @@ func _pick_next(i: int, cur: int, prev: int, avoid_cross: bool) -> void:
 			if _flee[i] <= 0.0 and _clock - _xclock[i] < 1.0:
 				_stand_at(i, slot, cur, _rng.randf_range(25.0, 60.0))   # just came over the road to a pavement that ends here
 				return
-			var k0 := lo
+			var k0 := -1
 			for k in range(lo, hi):
-				if g.adj[k] == prev:
-					k0 = k         # back the way they came
+				if not _walls(slot, cur, k) & W_MID and (k0 < 0 or g.adj[k] == prev):
+					k0 = k         # back the way they came, or any way that is open
+			if k0 < 0:
+				_stand_at(i, slot, cur, W_KEEP * 0.1)   # walls all round (they arrived after the walker): wait and look again
+				return
 			_set_link(i, slot, cur, slot, g.adj[k0], g.adj_flag[k0], k0)
 			_start_link(i)
 			return
@@ -1207,7 +1304,7 @@ func _pick_next(i: int, cur: int, prev: int, avoid_cross: bool) -> void:
 	var take := lo
 	for k in range(lo, hi):
 		var j: int = g.adj[k]
-		if (j == prev and hi - lo > 1) or _shut.has(slot << 20 | j):
+		if (j == prev and hi - lo > 1) or _shut.has(slot << 20 | j) or _walls(slot, cur, k) & W_MID:
 			continue
 		take = k
 		r -= _link_w(g, k, cp, j, din, avoid_cross) * _back_over(i, g, k, cp, j)
@@ -1265,7 +1362,9 @@ func _hop(i: int, slot: int, cur: int, cp: Vector3) -> bool:
 		if s == slot or _graphs[s] == null:
 			continue
 		var n: int = _graphs[s].nearest(cp, 12.0)
-		if n >= 0 and _graphs[s].degree(n) > 0 and not _shut.has(s << 20 | n):
+		if n >= 0 and _graphs[s].degree(n) > 0 and not _shut.has(s << 20 | n) \
+				and not (is_inside_tree() and get_world_3d() != null and get_world_3d().direct_space_state != null \
+				and _solid_between(get_world_3d(), cp + Vector3(0.0, W_CHEST, 0.0), _graphs[s].pos[n] + Vector3(0.0, W_CHEST, 0.0))):
 			_set_link(i, slot, cur, s, n, 0)
 			_start_link(i)
 			return true
@@ -1776,7 +1875,7 @@ func _held(key: int, x: Dictionary, line: float, speed: float, fwd: Vector2) -> 
 			var tr = game.get("traffic") if game != null else null
 			if tr != null and tr.has_method("signal_for"):
 				# the junction's own red holds them here too, not on the crossing
-				var st: int = tr.signal_for(x["jn"], fwd)
+				var st: int = tr.signal_on_arm(x["jn"], Vector2(x["pos"].x, x["pos"].z)) if tr.has_method("signal_on_arm") else tr.signal_for(x["jn"], fwd)
 				return st == 2 or (st == 1 and line > speed * speed / 7.0)
 		return phase > 1 or (phase == 1 and line > speed * speed / 7.0)
 	if kind != WalkGraph.X_ZEBRA or (_xz.has(key) and _clock < float(_xz[key][2])):

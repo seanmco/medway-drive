@@ -133,15 +133,23 @@ func _on_search(t: String) -> void:
 				cands.append(p)
 		elif nm.to_lower().replace("'","").replace("’","").contains(q) or (p[1] as String) == q or (p[1] == "fuel" and _fuel_word(q)):
 			cands.append(p)
+	if q != "": cands.append_array(nav.towns.filter(func(t): return (t[0] as String).to_lower().contains(q)))
 	cands.sort_custom(func(a, b):
-		var sa: float = (a[2] as Vector2).distance_to(here) - (3000.0 if (a[0] as String).to_lower().begins_with(q) else 0.0)
-		var sb: float = (b[2] as Vector2).distance_to(here) - (3000.0 if (b[0] as String).to_lower().begins_with(q) else 0.0)
+		var sa: float = (a[2] as Vector2).distance_to(here) - _asked_for(a, q)
+		var sb: float = (b[2] as Vector2).distance_to(here) - _asked_for(b, q)
 		return sa < sb)
 	for p in cands.slice(0, 10):
 		_hits.append(p)
 		results.add_item("%s    %.1f mi" % [p[0], (p[2] as Vector2).distance_to(here) / 1609.0])
 
 
+## How many metres nearer a find counts for what was typed: a town whose name (or a word of it) starts that way comes first,
+## then the places with a note (Robson before Robson Drive), then other names that start that way.
+func _asked_for(p: Array, q: String) -> float:
+	var nm := (p[0] as String).to_lower().replace("'", "")
+	if p[1] == "town" and q != "" and (" " + nm).contains(" " + q): return 2.0e6
+	if not nm.begins_with(q): return 0.0
+	return 1.0e6 if q != "" and NOTES.has(p[0]) else 3000.0
 func _pick(i: int) -> void:
 	if i < 0 or i >= _hits.size():
 		return
@@ -301,6 +309,8 @@ func _draw_events(font: Font, taken: Array[Rect2]) -> void:
 				draw_polyline(line, Color(1.0, 0.75, 0.2, 0.9), 4.0)
 		for mk in tt.get_map_markers():
 			_marker(font, mk, 7.0, true, taken)
+	var ks = game.get("karts")
+	if ks != null: _marker(font, ks.get_map_marker(), 7.0, true, taken)
 	var nm = game.get("night_meet")
 	if nm != null:
 		var mk: Dictionary = nm.get_map_marker()      # {} unless a meet is on tonight

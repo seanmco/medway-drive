@@ -476,6 +476,7 @@ func _refresh_hold() -> void:
 			hand = fig.attach("hand_l")
 	if eq != "":
 		torch.configure(def(eq).get("light", {}))
+		torch.set_model(eq)
 	if hand != _hand or (hand != null and torch.get_parent() != hand):
 		_hand = hand
 		torch.hold(hand)

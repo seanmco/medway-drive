@@ -271,6 +271,9 @@ func tick(dt: float) -> void:
 func _process(dt: float) -> void:
 	if game != null and game.get("playing") == false:
 		return
+	var dr = game.get("director") if game != null else null
+	if dr != null and is_instance_valid(dr) and dr.get("active") == true:
+		return                    # a scene: the chase waits, he is not forgotten meanwhile
 	tick(dt)
 	_hud_t -= dt
 	if _hud_t <= 0.0:

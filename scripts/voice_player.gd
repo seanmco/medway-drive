@@ -98,6 +98,7 @@ var _flat: AudioStreamPlayer
 var _pos: AudioStreamPlayer3D
 var _follow: Node3D = null
 var _left := 0.0
+var _mouth: Node3D = null         # the figure that is speaking
 var _duck: AudioEffectAmplify = null   # on the Music bus
 var _duck_db := 0.0
 var _phone_key := ""
@@ -238,10 +239,28 @@ func stream_for(id: String) -> AudioStream:
 ## Play by (speaker, text). kind: "say" | "scene" | "call" | "" (from the manifest). Returns seconds, 0 = none.
 func play_line(speaker: String, text: String, kind := "", caller := "") -> float:
 	var id := find_line(speaker, text)
+	var n := 0.0
 	if id == "":
 		missing += 1
-		return 0.0
-	return play_id(id, kind, caller)
+	else:
+		n = play_id(id, kind, caller)
+	_move_mouth(speaker_id(speaker), kind, n if n > 0.0 else text.length() / 15.0)
+	return n
+
+
+## The speaker's figure moves its mouth (figure.gd talk()): the player as Sam, anybody else who stands in the scene. Not the far end of a call.
+func _move_mouth(who: String, kind: String, secs: float) -> void:
+	if _mouth != null and is_instance_valid(_mouth):
+		_mouth.talk(0.0)
+	_mouth = null
+	if kind == "call" and who != "sam":
+		return
+	var f: Node3D = _speaker_node(who)
+	if f == null and who == "sam" and game != null and is_instance_valid(game) and game.get("player") is Node3D:
+		f = game.get("player").get("figure")
+	if f != null and f.has_method("talk"):
+		_mouth = f
+		f.talk(secs)
 
 
 ## Play a line by manifest id. caller: who rang, for a phone line (Sam's own replies are not filtered).
@@ -295,6 +314,8 @@ func stop() -> void:
 		var was := current_id
 		current_id = ""
 		_left = 0.0
+		if _mouth != null and is_instance_valid(_mouth):
+			_mouth.talk(0.0)
 		line_finished.emit(was)
 
 

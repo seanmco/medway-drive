@@ -230,9 +230,15 @@ func spawn_cast(id: String, xf: Transform3D) -> Node3D:
 	var parent: Node = actor_parent if actor_parent != null else (game if game != null else self)
 	parent.add_child(f)
 	_set_xf(f, xf)
+	if CAST_BIKES.has(id) and ResourceLoader.exists(CAST_BIKES[id]):
+		(load(CAST_BIKES[id]).new() as Node3D).call("stand_by", f, floor_y)
 	figures[id] = f
 	register_actor(id, _figure_walk.bind(id))
 	return f
+
+
+## Who has a bicycle standing beside them (it belongs to the figure and goes with it).
+const CAST_BIKES := {"pete": "res://chars/pete_bike.gd"}
 
 
 func despawn_cast(id: String) -> void:

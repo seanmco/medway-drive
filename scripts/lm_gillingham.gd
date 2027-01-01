@@ -171,6 +171,7 @@ static func factories(key: String) -> Array:
 		"0_-1":
 			out.append(func(): return _floors("MidKent College Medway", MIDKENT, 26.0, 11.8, "#a85a40", "#8f9396", 0.0))
 		"1_0":
+			out.append(func(): return _station_post())
 			out.append(func(): return _st_mark())
 			out.append(func(): return _high_street())
 			out.append(func(): return _store("Aldi Gillingham", ALDI, 39.1, 8.3, 9.8, "#0b2a66", "#f08a1c"))
@@ -407,6 +408,14 @@ static func _station() -> Node3D:
 	_b(k, 5.3, hb + 0.3, -8.9, 4.4, 3.0, 0.1, "glass")
 	_b(k, 5.3, hb + 3.4, -8.95, 4.8, 0.7, 0.3, "#e9e9e6")
 	return Landmarks._batch(k, "Gillingham Station")
+
+
+## The rail sign before the station, on the corner of Railway Street.
+static func _station_post() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Gillingham rail sign"
+	load("res://scripts/rail_sign.gd").post(root, "Gillingham", Vector2(1361.2, 371.8), Vector2(-0.943, 0.333))
+	return root
 
 
 ## Will Adams Memorial and clock tower, Watling Street / Sovereign Boulevard (not a mapped building;

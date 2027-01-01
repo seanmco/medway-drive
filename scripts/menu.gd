@@ -912,6 +912,9 @@ func _page_place() -> void:
 		var c := item("place_%d" % i, "card", data, x0 + (i % 3) * (w + gap), 88 + (i / 3) * (h + gap), w, h, func() -> void: start_at(i))
 		c.focus_entered.connect(func() -> void: _point_place(i))
 	way_back()
+	item("karts", "line", {"text": "Go-karts, Duckmore Park", "size": 22}, LEFT, 690, 336, 44, start_karts)
+	link("karts", "bottom", "done")
+	link("done", "top", "karts")
 	for i in 9:
 		var me := "place_%d" % i
 		link(me, "left", "place_%d" % (i - 1) if i % 3 > 0 else "done")
@@ -936,7 +939,8 @@ func _point_place(i: int) -> void:
 	_parts.place_area.text = "Any safe road on the map" if random else String(game.SPOTS[i][1])
 	_parts.map.queue_redraw()
 	link("done", "right", "place_%d" % i)
-	link("done", "top", "place_%d" % i)
+	link("karts", "right", "place_%d" % i)
+	link("karts", "top", "place_%d" % i)
 
 
 ## The Medway from above, with the chosen place lit.
@@ -958,6 +962,14 @@ func start_at(i: int) -> void:
 	_played = true
 	_shut()
 	game._start(i)
+	_use_up()
+
+
+## Free roam from the car park of the kart circuit (scripts/karts/kart_event.gd).
+func start_karts() -> void:
+	_played = true
+	_shut()
+	game.karts.begin_here()
 	_use_up()
 
 

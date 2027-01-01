@@ -943,4 +943,5 @@ static func _chatham_station() -> Node3D:
 	var n := _blender("chatham_station.glb", "Chatham Station", -611.2, 21.0, 1065.5,
 		[-615.8, 1061.6, -627.1, 1080.6, -615.1, 1088.5, -612.3, 1084.0, -600.4, 1065.6, -591.7, 1052.1, -608.3, 1041.8, -612.3, 1048.0, -613.0, 1049.1, -608.8, 1051.6, -614.3, 1060.4], 29.0)
 	_sign_text(n, "sign_station", "CHATHAM", 0.05, 56, Color.WHITE)
+	load("res://scripts/rail_sign.gd").post(n, "Chatham", Vector2(-613.1, 1055.2), Vector2(0.53, -0.85), 24.17)      # on the bridge's deck, by the drop-off
 	return n

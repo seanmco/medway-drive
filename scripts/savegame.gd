@@ -37,6 +37,7 @@ extends RefCounted
 
 const Mods = preload("res://scripts/vehicle_mods.gd")
 const Settings = preload("res://scripts/settings.gd")
+const KartTimes = preload("res://scripts/karts/kart_times.gd")
 
 const VERSION := 1
 const KERB_PAINT_2_0 := ["#3a3d42", "#101114", "#e8e8ea", "#9aa0a6", "#1f3f7a", "#8a1318", "#c8ccd0", "#2b2f36", "#5a6068", "#24452f"]   # main.gd PARK_PAINT
@@ -61,6 +62,8 @@ static func fresh() -> Dictionary:
 		"weapons": {"current": "", "inv": {}},
 		"inventory": {},                  # scripts/inventory.gd to_save(): free-roam kit and a copy of the story kit
 		"trials": {},                     # scripts/time_trials.gd to_save(): best time per trial and per car
+		"job": {},                        # a free-roam job at its last checkpoint (the story's is in the story slot)
+		"karts": {},                      # scripts/karts/kart_times.gd to_save(): best kart times per circuit
 		"play_seconds": 0,
 	}
 
@@ -84,6 +87,8 @@ static func can_save(game: Node) -> bool:
 	var m = game.get("missions")
 	if m != null and m.get("active") != null and not (m.active is Dictionary and (m.active as Dictionary).is_empty()):
 		var sv = m.get("save")
+		if m.has_method("resume_point"):
+			sv = {"resume": m.resume_point()}
 		if not (sv is Dictionary and not (sv.get("resume", {}) as Dictionary).is_empty()):
 			return false
 	return true
@@ -139,6 +144,10 @@ static func capture(game: Node) -> Dictionary:
 	if m != null:
 		if m.has_method("money"):
 			d.money = int(m.money())
+		if m.has_method("note_save"):
+			m.note_save()
+			if m.roaming:
+				d.job = m.roam_point.duplicate(true)
 		var sv = m.get("save")
 		if m.get("slot") != null and sv is Dictionary and not (sv as Dictionary).is_empty():
 			d.story = {"slot": int(m.slot), "mission": int(sv.get("mission", 0)), "checkpoint": int(sv.get("checkpoint", 0)),
@@ -151,6 +160,7 @@ static func capture(game: Node) -> Dictionary:
 	var tt = game.get("time_trials")
 	if tt != null and tt.has_method("to_save"):
 		d.trials = tt.to_save()
+	d.karts = KartTimes.to_save()
 	d.play_seconds = int(Time.get_ticks_msec() / 1000)
 	return d
 
@@ -204,6 +214,8 @@ static func delete_save() -> void:
 ## replaced. Add a step here for every VERSION raise (see settings.gd for the same rule).
 static func upgrade(d: Dictionary) -> Dictionary:
 	var fresh_d := fresh()
+	if not d.has("job"):
+		d["job"] = {"id": ""}             # up to 2.7.1 a free-roam job's checkpoint was in the story slot: job_of() looks there
 	var v := int(d.get("version", 0)) if _is_num(d.get("version", 0)) else 0
 	if v > VERSION:
 		push_warning("game save is from a newer release (%d); keeping what this release understands" % v)
@@ -281,6 +293,20 @@ static func spawn_of(d: Dictionary) -> Dictionary:
 		"on_foot": bool(d.on_foot)}
 
 
+## The job this save goes on with, at its last checkpoint (missions.gd go_on()), or {}. The story slot knows the story's:
+## it is written at every checkpoint, and emptied when the job is given up or done.
+static func job_of(d: Dictionary) -> Dictionary:
+	var own: Dictionary = d.get("job", {})
+	if not is_story(d) and (own.is_empty() or str(own.get("id", "")) != ""):
+		return own
+	var r = Settings.load_slot(int(d.story.slot)).get("resume", {}) if int(d.story.slot) > 0 else {}
+	if not (r is Dictionary):
+		return {}
+	if not is_story(d) and (r.has("at") or str(r.get("id", "")).begins_with("story_")):
+		return {}
+	return r
+
+
 ## Put a loaded save into the running game. With teleport, game._spawn_at() is called for the place too
 ## (it streams the tiles in and snaps the car to the road); otherwise main.gd places the player (step 3 above).
 static func apply(game: Node, d: Dictionary, teleport := true) -> bool:
@@ -337,6 +363,7 @@ static func apply(game: Node, d: Dictionary, teleport := true) -> bool:
 	var tt = game.get("time_trials")
 	if tt != null and tt.has_method("from_save"):
 		tt.from_save(d.get("trials", {}))
+	KartTimes.from_save(d.get("karts", {}))
 	var w = game.get("weapons")
 	if w != null and w.get("player_inv") != null:
 		w.player_inv = (d.weapons.inv as Dictionary).duplicate()

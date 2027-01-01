@@ -510,7 +510,9 @@ static func _station() -> Node3D:
 	k.box(-25.54, 7.82, 0.6, 0.08, 0.36, 5.6, "rx_paint", false)
 	k.box(0, 0.6, -W * 0.5 + 0.2, 9.0, 2.8, 0.2, "rx_grey", false)         # entrance doors
 	k.box(0, 3.4, -W * 0.5 - 0.6, 10.0, 0.2, 1.6, "rx_grey", false)
-	return Landmarks._batch(k, "Rochester Station")
+	var root := Landmarks._batch(k, "Rochester Station")
+	load("res://scripts/rail_sign.gd").post(root, "Rochester", k.c + k.ax * 11.0 + k.ay * -13.9, -k.ay)
+	return root
 
 
 # -------------------------------------------------------------------------- St Margaret's and Fort Clarence

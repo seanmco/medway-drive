@@ -26,6 +26,16 @@ voices), phone ring and text ping, the mission passed, failed and busted stings,
 The three radio stations (Tideline 97.3, Slipway Soul 101.9 and Hulk Beats 88.6) are invented, and their music is
 composed procedurally by the game. No real songs, artists or stations are used.
 
+## Robson
+
+His body and head began as the **MakeHuman** base mesh and body shapes, used through the MPFB2 add-on, and the MakeHuman
+system assets, all released under **Creative Commons Zero (CC0 1.0)**. Thank you, MakeHuman community. His face, hair, clothes
+and all his textures were made for this game.
+
+The same goes for the other people of the story with new bodies and faces: Sam, Kit, Havisham and her three men, Mags, Pete, Boz,
+Tay, Dex, the Lantern Boys, the Brook End Lot, Len, Spanner, Big Col, Nan Doreen and Ravi, and for the ghosts' bodies. They too
+began as MakeHuman's base mesh, body shapes and assets (**CC0 1.0**, by way of MPFB2). Everything else on them was made for this game.
+
 ## Sounds of places
 
 The real recordings are listed in the next part. All other sounds of streets, water, woods, stations, factories and
@@ -38,10 +48,11 @@ van's tune and the bass line behind the bar door are the game's own.
 
 ## Real recordings
 
-These 21 recordings are from **freesound.org**, all released under **Creative Commons Zero (CC0 1.0)**. Credit is not
+These 25 recordings are from **freesound.org** (two of the rain ones from **opengameart.org**), all released under **Creative Commons Zero (CC0 1.0)**. Credit is not
 required by the licence, but it is given gladly. Thank you all. Each was changed for the game: cut, filtered,
 levelled, and the loops crossfaded or layered. The high street, pub, playground and stadium crowds are real people.
 
+- **alxl**, rain on the car's glass: opengameart.org/content/rain-on-window-loop
 - **Andy_Gardner**, skylark: freesound.org/people/Andy_Gardner/sounds/277149
 - **Canardo55**, herring gull, the long call: freesound.org/people/Canardo55/sounds/538016
 - **CBeeching**, high street crowd: freesound.org/people/CBeeching/sounds/74967
@@ -54,14 +65,17 @@ levelled, and the loops crossfaded or layered. The high street, pub, playground 
 - **FoolBoyMedia**, stadium roar: freesound.org/people/FoolBoyMedia/sounds/397434
 - **giddster**, crows: freesound.org/people/giddster/sounds/437345
 - **JarredGibb**, church clock: freesound.org/people/JarredGibb/sounds/219044
+- **nick121087**, rain on the car's roof: freesound.org/s/342461
 - **nigelcoop**, herring gull: freesound.org/people/nigelcoop/sounds/73497
 - **pillonoise**, ducks: freesound.org/people/pillonoise/sounds/263104
 - **Simon Spiers**, fox: freesound.org/people/Simon%20Spiers/sounds/431302
 - **squashy555**, blackbirds: freesound.org/people/squashy555/sounds/341675
 - **stomachache**, stadium crowd: freesound.org/people/stomachache/sounds/274516
 - **TheGeckoGeek**, trains: freesound.org/people/TheGeckoGeek/sounds/712799
+- **TSP-Talk**, cars going by in the wet, and the model for the car's own tyre hiss: freesound.org/s/846301
 - **UnderlinedDesigns**, dog: freesound.org/people/UnderlinedDesigns/sounds/191687
 - **wjb_88**, pub chatter: freesound.org/people/wjb_88/sounds/828867
+- **Ylmir**, rain, light to heavy: opengameart.org/content/rain-loopable
 - **Yuval**, sheep: freesound.org/people/Yuval/sounds/210511
 
 ## Voices

@@ -10,6 +10,7 @@ func _init():
 		for f in JSON.parse_string(FileAccess.get_file_as_string(path)):
 			var hw: String = f.t.get("highway","")
 			if not TileBuilder.ROAD.has(hw) or not f.has("e") or f.t.has("tunnel"): continue
+			if hw == "kartway": continue      # (each tile holds its own share of the circuit, seam and all)
 			var st: Array = TileBuilder.ROAD[hw]
 			var w: float = st[0]
 			var n := int(f.t.get("lanes","0"))

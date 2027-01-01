@@ -451,6 +451,9 @@ func _land(f: Dictionary, kind: String) -> void:
 		return
 	f.done = true
 	var t: Dictionary = _f[tid]
+	var dr = game.get("director") if game != null else null
+	if t.player and dr != null and is_instance_valid(dr) and dr.get("active") == true:
+		return                          # a scene has the controls: he cannot defend himself
 	f.calm = 0.0
 	t.calm = 0.0
 	var tfwd := _fwd(t)

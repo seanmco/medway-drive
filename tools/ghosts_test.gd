@@ -8,6 +8,7 @@ extends SceneTree
 
 const Ghosts = preload("res://scripts/ghosts.gd")
 const Stealth = preload("res://scripts/stealth.gd")
+const Figure = preload("res://scripts/figure.gd")
 const Guards = preload("res://scripts/guards.gd")
 const Layers = preload("res://scripts/layers.gd")
 
@@ -78,10 +79,14 @@ func _fade_and_material() -> void:
 	var mat: ShaderMaterial = gh.ghosts.lady.mat
 	var cnt := [0, 0]
 	_count_ghosted(n, mat, cnt)
-	check("all_parts_ghosted", cnt[0] >= 10 and cnt[0] == cnt[1], "%d of %d" % [cnt[1], cnt[0]])
+	var own: bool = gh.ghosts.lady.own
+	check("own_body", own == Ghosts.new_look(), "own body %s" % own)
+	check("all_parts_ghosted", cnt[0] >= (3 if own else 10) and cnt[0] == cnt[1], "%d of %d" % [cnt[1], cnt[0]])
 	var dress := n.find_children("*", "MeshInstance3D", true, false).filter(
 		func(m): return (m as MeshInstance3D).mesh is CylinderMesh)
-	check("dress_added", dress.size() >= 1, "%d dress meshes" % dress.size())
+	check("dress_added", dress.size() == 0 if own else dress.size() >= 1, "%d dress meshes" % dress.size())
+	if own:
+		_bodies(gh)
 	for i in 10:
 		gh.step(0.1)
 	check("fading_in", gh.fade_of("lady") > 0.5 and gh.fade_of("lady") < 1.0, "%.2f" % gh.fade_of("lady"))
@@ -96,6 +101,25 @@ func _fade_and_material() -> void:
 	check("vanished", gone[0] and not gh.exists("lady"))
 	check("shader_compiles", Ghosts.ghost_shader().code.length() > 100)
 	gh.queue_free()
+
+
+## Every kind of ghost has its three meshes, the depth pass before the picture (fading with it), and lets go of its files.
+func _bodies(gh: Node3D) -> void:
+	for kind in Ghosts.MODELS:
+		var n: Node3D = gh.spawn("b_" + kind, kind, Vector3.ZERO)
+		var g: Dictionary = gh.ghosts["b_" + kind]
+		var tri := []
+		for l in ["L0_head", "L1_head", "L2_head"]:
+			var m := n.find_child(l, true, false) as MeshInstance3D
+			tri.append(0 if m == null else (m.mesh.surface_get_array_index_len(0) / 3))
+		check("body_" + kind, g.own and tri[0] < 16000 and tri[0] > tri[1] and tri[1] > tri[2] and tri[2] > 0, str(tri))
+		gh._set_mat(g.mat, "fade", 0.4)
+		var deep := g.mat.next_pass as ShaderMaterial
+		check("depth_first_" + kind, deep != null and deep.render_priority < g.mat.render_priority and is_equal_approx(float(deep.get_shader_parameter("fade")), 0.4))
+		gh.remove("b_" + kind)
+	Ghosts._drop("boy")
+	check("files_let_go", not Figure.NEW_MODELS.has("ghost_boy") and Figure.NEW_MODELS.has("ghost_lady"))
+	check("kinds_of", Ghosts.kinds_of({"steps": [{"type": "ghost", "do": "passenger"}, {"type": "ghost_lead", "kind": "boy"}, {"type": "say"}]}) == ["hitchhiker", "boy"])
 
 
 func _lead() -> void:

@@ -68,4 +68,5 @@ static func lamp_heads(key: String) -> Array:
 		+ LmSvRochEast.lamp_heads(key) \
 		+ LmSvRochEast2.lamp_heads(key) \
 		+ LmSvBanks.lamp_heads(key) \
-		+ LmSvBanks2.lamp_heads(key)
+		+ LmSvBanks2.lamp_heads(key) \
+		+ load("res://scripts/lm_strood_platform.gd").lamp_heads(key)

@@ -366,6 +366,14 @@ func _physics_process(dt: float) -> void:
 			v = Vector3.ZERO
 		_pv = _pv.lerp(v, minf(1.0, dt * 10.0))
 	_pprev = _pp
+	var dr = _sys("director")
+	if dr != null and dr.get("active") == true:      # a scene: they stand where they are, and shout again before they shoot
+		for o in _pool:
+			if o.st != St.OFF and o.st != St.DOWN:
+				o.warned = _clock
+				o.bust_t = 0.0
+				o.fig.set_motion(0.0, true, 0.0)
+		return
 	for o in _pool:
 		if o.st != St.OFF and o.st != St.DOWN:
 			_move(o, dt)

@@ -127,6 +127,7 @@ extends Node
 ##    queue_sub(speaker, text, secs) is the public subtitle call (ghosts.gd uses it).
 ## ===================================================================================
 
+const Figure = preload("res://scripts/figure.gd")
 const Settings = preload("res://scripts/settings.gd")
 const MissionUI = preload("res://scripts/mission_ui.gd")
 const MissionSystems = preload("res://scripts/mission_systems.gd")
@@ -174,6 +175,8 @@ var load_errors: Array[String] = []
 var slot := 1
 var save := {}                        # the story slot's data (Settings.new_save() shape)
 var autosave := true
+var roaming := false                   # free roam (main.gd says so at every start): a job's checkpoint is not kept over the story's
+var roam_point := {}                  # the checkpoint of a free-roam job, kept in the game save (scripts/savegame.gd "job")
 
 # --- the mission being played ---
 var active := {}                      # mission Dictionary, {} when free roaming
@@ -596,8 +599,9 @@ func _load_pending_texts() -> void:
 
 
 func _notification(what: int) -> void:
-	# quitting: keep the clocks of texts still to come
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and not _pending_texts.is_empty():
+	# quitting: keep the clocks of texts still to come, and the job at its checkpoint
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and (not _pending_texts.is_empty() or not active.is_empty() and not roaming):
+		note_point()
 		_write_save()
 
 
@@ -648,6 +652,7 @@ func start(id: String, force := false) -> bool:
 	var m: Dictionary = catalog[id]
 	if not force and blocked_reason(m) != "":
 		return false
+	_keep_point({})
 	_begin(m)
 	if m.get("spawn") is Dictionary:
 		_place_start(m.spawn)
@@ -734,9 +739,23 @@ func _seat(on_foot: bool, p: Vector2, heading: float, deferred: bool) -> void:
 		if body != null and body.has_method("place"):
 			body.place(Vector3(at.x, Terrain.ground(at.x, at.y) + 0.65, at.y), Vector3(-sin(yaw), 0.0, -cos(yaw)))
 	if on_foot and ce.has_method("start_on_foot"):
+		p = _clear_of_car(p)
 		ce.start_on_foot(Vector3(p.x, Terrain.ground(p.x, p.y), p.y), heading)
 	elif not on_foot and ce.has_method("start_in_car"):
 		ce.start_in_car()
+
+
+## p, or a step to the side of it when the player's car stands there.
+func _clear_of_car(p: Vector2) -> Vector2:
+	var body = game.get("car")
+	if not (body is Node3D) or not (body as Node3D).is_inside_tree():
+		return p
+	var at := (body as Node3D).global_transform
+	for o in [Vector2.ZERO, Vector2(2.5, 0.0), Vector2(-2.5, 0.0), Vector2(0.0, 2.5), Vector2(0.0, -2.5)]:
+		var q := at.affine_inverse() * Vector3(p.x + o.x, at.origin.y, p.y + o.y)
+		if absf(q.x) > 1.6 or absf(q.z) > 3.2:
+			return p + o
+	return p
 
 
 func _begin(m: Dictionary) -> void:
@@ -760,17 +779,108 @@ func _begin(m: Dictionary) -> void:
 	_deferred_enter = -1
 	sys.begin(m)
 	_map_dirty = true
+	Figure.request_cast(_people_of(m))
 
 
-## Give up (or leave for the menu). Money already paid out is kept; the job is not recorded as done.
+## The models of the people of the mission that has ended, unless another one has begun meanwhile.
+func _drop_stage() -> void:
+	if active.is_empty():
+		Figure.drop_stage()
+
+
+## Cast ids that a mission's steps and scenes bring on (figure.gd has their models read before they are wanted).
+func _people_of(m: Dictionary) -> Array:
+	var ids := {}
+	for s in m.get("steps", []):
+		if str(s.get("type", "")) == "actor":
+			ids[str(s.get("id", ""))] = true
+		elif str(s.get("type", "")) in ["spawn_crew", "survive_waves", "chase"]:
+			ids[str(s.get("crew", ""))] = true
+			for c in s.get("members", []):
+				ids[str(c)] = true
+		elif str(s.get("type", "")) == "scene":
+			for c in (scenes.get(str(s.get("id", "")), {}) as Dictionary).get("cues", []):
+				if c is Dictionary and c.has("actor"):
+					ids[str(c.actor)] = true
+	return ids.keys()
+
+
+## Give up. Money already paid out is kept; the job is not recorded as done. abort(false): leaving for the menu, the job
+## stays at its last checkpoint and Continue or the story slot goes on with it.
 func abort(count_as_fail := true) -> void:
 	if active.is_empty():
 		return
 	if count_as_fail and state == "running":
 		save.stats.failed = int(save.stats.get("failed", 0)) + 1
-	save.resume = {}
+	if count_as_fail:
+		_keep_point({})
+	else:
+		note_point()
 	_write_save()
 	_finish_cleanup()
+
+
+## The last checkpoint of the job in this mode (story or free roam), {} if there is none.
+func resume_point() -> Dictionary:
+	return roam_point if roaming else save.get("resume", {})
+
+
+func _keep_point(p: Dictionary) -> void:
+	if roaming:
+		roam_point = p
+	else:
+		save["resume"] = p
+
+
+## Before the game is saved or left: the checkpoint takes the money and the hour of now (what was bought or fined since is
+## not given back, what the job has paid since will be paid again).
+func note_point() -> void:
+	var p := resume_point()
+	if active.is_empty() or str(p.get("id", "")) != str(active.id):
+		return
+	p["money"] = maxi(0, money() - maxi(0, earned - int(cp.earned)))
+	p["hour"] = snappedf(hour(), 0.001)
+
+
+## scripts/savegame.gd, while a job is on: the story's slot is written with the game save.
+func note_save() -> void:
+	if active.is_empty():
+		return
+	note_point()
+	if not roaming:
+		_write_save()
+
+
+## Continue: go on with the job at checkpoint r. main.gd has put the car, the kit and the hour of the save back first.
+func go_on(r: Dictionary) -> bool:
+	r = r.duplicate(true)
+	if not r.has("at"):               # written by 2.7.1 or earlier: what was spent after the checkpoint stays spent
+		r["money"] = mini(int(r.get("money", money())), money())
+	if roaming and str(save.get("resume", {}).get("id", "")) == str(r.get("id", "")) and not save.resume.has("at"):
+		save["resume"] = {}           # 2.7.1 kept a free-roam job's checkpoint in the story's place
+	_from_menu = true
+	var ok := resume_saved(r)
+	_from_menu = false
+	return ok
+
+
+## The step index of checkpoint r in the missions of this release (an update may have moved it), -1 if it is not there.
+func checkpoint_of(r: Dictionary) -> int:
+	if r.is_empty() or not catalog.has(str(r.get("id", ""))):
+		return -1
+	var steps: Array = catalog[str(r.id)].steps
+	var at := int(r.get("step", -1))
+	var nm := str(r.get("name", ""))
+	if at >= 0 and at < steps.size() and str(steps[at].type) == "checkpoint" and (nm == "" or nm == str(steps[at].get("name", ""))):
+		return at
+	var before := -1
+	for i in steps.size():
+		if str(steps[i].type) == "checkpoint":
+			if nm != "" and nm == str(steps[i].get("name", "")):
+				return i
+			if i <= at:
+				before = i
+	return before
 
 
 ## After a fail: carry on from the last checkpoint (or the start if there was none).
@@ -794,6 +904,8 @@ func retry() -> bool:
 	var cps: Dictionary = active.steps[int(cp.step)] if int(cp.step) >= 0 and int(cp.step) < active.steps.size() else {}
 	sys.on_retry(snap, str(cps.get("boat", "")))
 	var p: Vector2 = cp.pos
+	var own: Dictionary = cps.get("car", {})
+	_exact_car = own if own.has("heading") else {}      # a checkpoint that says where the car stands ("car": x, z, heading)
 	if int(cp.step) < 0 and active.get("spawn") is Dictionary:
 		_place_start(active.spawn)          # no checkpoint yet: back to the mission's own opening position
 	elif p != Vector2.INF and str(snap.get("inside", "")) != "":
@@ -808,11 +920,26 @@ func retry() -> bool:
 
 
 ## Resume a mission saved at a checkpoint (story continue). Returns false if nothing to resume.
-func resume_saved() -> bool:
-	var r: Dictionary = save.get("resume", {})
-	if r.is_empty() or not catalog.has(str(r.get("id", ""))):
+func resume_saved(r: Dictionary = {}) -> bool:
+	if r.is_empty():
+		r = resume_point()
+	var at := checkpoint_of(r)
+	if at < 0:
 		return false
+	var moved := at - int(r.get("step", at))
+	if moved != 0:                    # an update has put steps in or taken some out: what points at a step moves with it
+		r = r.duplicate(true)
+		r["step"] = at
+		var spans = r.get("sys", {}).get("spans", {})
+		for k in spans:
+			spans[k] = int(spans[k]) + moved
+		for n in r.get("timers", {}):
+			if r.timers[n].has("step"):
+				r.timers[n]["step"] = int(r.timers[n].step) + moved
+	_keep_point(r)
 	_begin(catalog[str(r.id)])
+	if r.has("hour"):
+		_set_hour(float(r.hour))
 	var rules: Dictionary = r.get("rules", fail_rules)
 	var mk := {}
 	var saved_mk: Dictionary = r.get("markers", {})
@@ -875,7 +1002,11 @@ func _process(dt: float) -> void:
 		return            # menus, and the loading screen after a checkpoint restart, do not eat the clock
 	if not _pending_seat.is_empty():
 		# the load-screen spawn has finished (main ran first this frame and seated the player in the car)
+		var body = game.get("car")
+		var hurt: float = float(body.damage) if body != null and body.get("damage") != null else 0.0
 		_seat(bool(_pending_seat[0]), _pending_seat[1], float(_pending_seat[2]), false)
+		if hurt > 0.0:
+			body.damage = hurt        # Continue gave the car its damage; placing it mends it
 	if _auto_start != "" and catalog.has(_auto_start):
 		start(_auto_start, true)
 		_auto_start = ""
@@ -1163,16 +1294,42 @@ func _set_goal(s: Dictionary) -> void:
 		goal["x"] = cp3.x
 		goal["z"] = cp3.z
 		goal["y"] = cp3.y + 0.2          # prompt height: the car stands ~0.7 m above the road (car.place)
+		if str(s.type) == "load_vehicle":
+			var boot := boot_of(game.car)
+			goal["x"] = boot.x
+			goal["z"] = boot.z
+			goal["radius"] = minf(float(s.get("radius", BOOT_R)), BOOT_R)
 	markers["goal"] = {"pos": Vector2(float(goal.x), float(goal.z)), "label": str(s.get("label", "")),
 		"color": COLORS.goal, "goal": true}
 	_map_dirty = true
 	markers_changed.emit()
 	_set_objective(str(s.get("label", "Go to the marker")))
 	if game != null and game.has_method("set_destination") and bool(active.get("sat_nav", true)):
-		if str(s.get("vehicle", "any")) in ["foot", "boat"] or s.has("inside"):
-			game.set_destination(null, "")          # walking goals are close by, water has no roads: the marker
+		if str(s.get("vehicle", "any")) in ["foot", "boat"] or s.has("inside") or str(s.get("at", "")) == "car":
+			game.set_destination(null, "")          # walking goals and his own car are close by, water has no roads: the marker
 		else:
 			game.set_destination(Vector2(float(goal.x), float(goal.z)), str(s.get("label", "")))
+
+
+const BOOT_R := 2.4                   # from the back bumper: round the back corners, not the doors or the bonnet
+
+## The middle of the back of a car, where it is loaded.
+static func boot_of(car: Node3D) -> Vector3:
+	var st := str(car.get("style")) if car.get("style") != null else ""
+	var back := float(CarModel.spec(st).get("len", 4.2)) * 0.5 if CarModel.has_style(st) else 2.1
+	var f: Vector3 = car.fwd() if car.has_method("fwd") else car.global_transform.basis.z
+	return car.global_position - Vector3(f.x, 0.0, f.z).normalized() * back
+
+
+## The same place as a node on the car, for a prompt that goes where the car goes.
+static func boot_node(car: Node3D) -> Node3D:
+	var n := car.get_node_or_null("BootSpot") as Node3D
+	if n == null:
+		n = Node3D.new()
+		n.name = "BootSpot"
+		car.add_child(n)
+	n.position = car.to_local(boot_of(car))
+	return n
 
 
 func _set_objective(t: String) -> void:
@@ -1195,9 +1352,10 @@ func _checkpoint(s: Dictionary) -> void:
 	var snap: Dictionary = sys.snapshot()
 	cp = {"step": step_i, "flags": flags.duplicate(true), "timers": _timers_for_cp(s), "money": money(),
 		"earned": earned, "pos": p, "rules": fail_rules.duplicate(true), "markers": mk, "sys": snap}
-	save.resume = {"id": active.id, "step": step_i, "flags": cp.flags, "timers": cp.timers, "money": cp.money,
+	_keep_point({"id": active.id, "step": step_i, "name": str(s.get("name", "")), "at": Time.get_datetime_string_from_system(),
+		"hour": snappedf(hour(), 0.001), "flags": cp.flags, "timers": cp.timers, "money": cp.money,
 		"earned": earned, "x": p.x if p != Vector2.INF else float(active.start.x),
-		"z": p.y if p != Vector2.INF else float(active.start.z), "rules": cp.rules, "markers": mk_save, "sys": snap}
+		"z": p.y if p != Vector2.INF else float(active.start.z), "rules": cp.rules, "markers": mk_save, "sys": snap})
 	if active.kind == "story":
 		save.checkpoint = step_i
 	_write_save()
@@ -1223,6 +1381,7 @@ func fail(reason: String) -> void:
 	markers.erase("goal")
 	goal = {}
 	_clear_prompt()
+	_stop_scene()
 	_drop_mission_items()
 	sys.on_fail()
 	_deferred_enter = -1
@@ -1279,7 +1438,9 @@ func _pass() -> void:
 			_pending_texts.append([float(e.get("delay", 0.0)), str(tx.get("from", "")), str(tx.get("text", ""))])
 	save.stats.jobs = int(save.stats.get("jobs", 0)) + 1
 	save.stats.earned = int(save.stats.get("earned", 0)) + earned
-	save.resume = {}
+	_keep_point({})
+	if str(save.get("resume", {}).get("id", "")) == id:
+		save["resume"] = {}
 	_write_save()
 	last_result = {"id": id, "passed": true, "earned": earned, "time": mission_t, "bonus": bonus, "challenges": chal}
 	var sub := "%s  +£%d" % [active.title, earned]
@@ -1288,6 +1449,15 @@ func _pass() -> void:
 	if ui: ui.banner("JOB DONE" if active.kind == "side" else "MISSION PASSED", sub)
 	_finish_cleanup()
 	mission_passed.emit(id, last_result.earned)
+
+
+## Failed or abandoned (e.g. back to the menu) in a scene: the scene does not play on.
+func _stop_scene() -> void:
+	var dir := _dir()
+	if dir != null and step_i >= 0 and step_i < active.steps.size() and str(active.steps[step_i].type) == "scene" \
+			and dir.get("active") == true and dir.has_method("stop") and dir.get("cur") != null \
+			and str(dir.get("cur").id) == str(active.steps[step_i].get("id", "")):
+		dir.stop()
 
 
 func _finish_cleanup() -> void:
@@ -1299,13 +1469,11 @@ func _finish_cleanup() -> void:
 	_deferred_enter = -1
 	_wait_tok += 1
 	_pending_seat = []
+	_stop_scene()
 	var dir := _dir()
-	if dir != null and step_i >= 0 and step_i < active.steps.size() and str(active.steps[step_i].type) == "scene" \
-			and dir.get("active") == true and dir.has_method("stop") and dir.get("cur") != null \
-			and str(dir.get("cur").id) == str(active.steps[step_i].get("id", "")):
-		dir.stop()                # abandoned mid-scene (e.g. back to the menu): the scene does not play on
 	if dir != null and dir.has_method("clear_cast"):
 		dir.clear_cast()          # Kit, Mags and the rest leave with the mission
+	_drop_stage.call_deferred()
 	active = {}
 	state = "idle"
 	step_i = -1
@@ -1595,7 +1763,7 @@ func _add_prompt(s: Dictionary) -> void:
 			"carry": text = "Take " + str(s.get("item", "it")).to_lower()
 			"load_vehicle": text = "Load it in"
 			_: text = "Use"
-	_prompt_id = it.add({"pos": Vector3(x, y, z), "text": text, "hold": float(s.get("hold", 0.0)),
+	_prompt_id = it.add({"pos": Vector3(x, y, z), "text": text, "first": true, "hold": float(s.get("hold", 0.0)),
 		"radius": float(s.get("radius", 2.0)), "callback": _on_prompt.bind(_wait_tok)})
 
 
@@ -1670,7 +1838,7 @@ func _restart_on_foot(cp_step: int, p: Vector2, deferred: bool) -> void:
 	if game == null:
 		return
 	var on_foot: bool = cp_step >= 0 and cp_step < active.steps.size() and bool(active.steps[cp_step].get("on_foot", false))
-	_seat(on_foot, Vector2(p.x + 2.5, p.y) if on_foot else p, 0.0, deferred)
+	_seat(on_foot, p, 0.0, deferred)
 
 
 # ---------- scenes and calls ----------

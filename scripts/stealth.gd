@@ -377,7 +377,9 @@ func _physics_process(dt: float) -> void:
 		follow.move(dt)
 	_t += dt
 	if _t >= TICK:
-		tick(_t)
+		var dr = game.get("director") if game != null else null
+		if dr == null or not is_instance_valid(dr) or dr.get("active") != true:      # nobody notices him in a scene
+			tick(_t)
 		_t = 0.0
 
 

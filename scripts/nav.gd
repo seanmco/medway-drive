@@ -18,6 +18,8 @@ var names := PackedStringArray()
 var adj := []                            # node -> PackedInt32Array of edge ids touching it
 var lines := []                          # per class: PackedVector2Array for draw_multiline
 var places := []                         # [name, kind, Vector2, ground]
+## The towns and villages of the starting menu, [name, "town", Vector2], for the map's search only: places.json has no towns.
+var towns := []
 var segments := {}
 var streets := []
 var _grid := {}                          # 200 m cells -> node ids
@@ -54,6 +56,10 @@ const CLOSED := {
 	Vector2i(130029, 51518): "Sittingbourne, the fuel station in the west: a way through the pumps",
 	Vector2i(-10511, -12312): "Anthonys Way, the fuel station: a way through the car wash",
 	Vector2i(15172, 14607): "Nelson Road, the fuel station: a way against its shop",
+	Vector2i(-18896, 745): "College Yard, Rochester, the west half: the cathedral's front stands on it",
+	Vector2i(-18166, 1166): "the lane from Deanery Gate through the north side of Rochester Cathedral",
+	Vector2i(-18116, 1580): "what that lane led to",
+	Vector2i(-17937, 1579): "what that lane led to",
 }
 
 
@@ -114,6 +120,9 @@ func load_all() -> void:
 			["Mountbatten House","landmark",Vector2(-369,667)],["Fort Amherst","landmark",Vector2(-287,295)],
 			["Gun Wharf – Medway Council","landmark",Vector2(-407,108)]]:
 		places.append([place[0],place[1],place[2],0.0])
+	for town in [["Rochester", Vector2(-1806, 144)], ["Strood", Vector2(-2357, -313)], ["Chatham", Vector2(-281.8, 598.5)], ["Gillingham", Vector2(2138.3, 693.2)],
+			["Rainham", Vector2(5488, 3095)], ["Walderslade", Vector2(-201.8, 5672.2)], ["Hoo St Werburgh", Vector2(2362, -3095)], ["Isle of Grain", Vector2(12782, -7406)]]:
+		towns.append([town[0], "town", town[1], 0.0])
 	places = FuelStations.on_map(places)
 	ready = true
 

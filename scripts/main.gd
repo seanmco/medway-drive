@@ -16,6 +16,7 @@ const GroundMesh = preload("res://scripts/ground_mesh.gd")
 const Greenery = preload("res://scripts/greenery.gd")
 const CarEntry = preload("res://scripts/car_entry.gd")
 const Interact = preload("res://scripts/interact.gd")
+const StoryItems = preload("res://scripts/story_items.gd")
 const Ragdoll = preload("res://scripts/ragdoll.gd")
 const Pedestrians = preload("res://scripts/pedestrians.gd")
 const Crossings = preload("res://scripts/crossings.gd")
@@ -101,7 +102,7 @@ var building := 0                 # those of them that a worker has
 var car: Car
 var traffic: Traffic
 var daynight: DayNight
-var rain: Node = null              # rain and wet roads (scripts/rain.gd): only with F9 or --rain=
+var rain: Node = null              # rain and wet roads (scripts/rain.gd)
 var clock_lbl: Label
 var cam: Camera3D
 var cam_dir := Vector3.FORWARD
@@ -175,6 +176,7 @@ var phone: Node = null
 var player: CharacterBody3D = null
 var car_entry: Node = null
 var interact: Node = null
+var story_items: Node = null           # scripts/story_items.gd: the things of the missions, on the ground, in the hand, in the boot
 var ragdolls: Node3D = null
 var pedestrians: Node3D = null
 var melee: Node = null
@@ -195,6 +197,7 @@ var damage_fx: Node = null
 var tuning: Node = null               # scripts/tuning_ui.gd
 var boost_hud: Control = null         # scripts/boost_hud.gd
 var time_trials: Node = null          # scripts/time_trials.gd
+var karts: Node = null                # scripts/karts/kart_event.gd: the go-karts at Duckmore Park
 var night_meet: Node = null           # scripts/night_meet.gd
 var speed_cameras: Node = null        # scripts/speed_cameras.gd
 var car_weapons: Node3D = null        # scripts/car_weapons.gd, on the player's car
@@ -958,6 +961,7 @@ func _job(key: String) -> void:
 	LmSvBlueBoar.apply(res, key)      # Blue Boar Lane car park: after it, for it lies on the finished ground
 	FuelStations.apply(res, key)      # the forecourts, laid into the finished ground
 	LmSvChathamBrook.walkers(key, res)      # The Brook: walkers go round the feet under the Pentagon's front
+	if key != "global": Greenery.off_paths(res, data if data is Array else [])      # no tree on a footpath or in a house
 	if _closing: return
 	_ph(key, "house types")
 	HouseSwap.apply(res, data, key)      # last: it takes the fitting houses out of what is drawn, never out of what is solid
@@ -1726,6 +1730,9 @@ func spot_at(i: int) -> Vector2:
 func _start_at(p: Vector2, title: String, words := "", arrival := "") -> void:
 	if inventory: inventory.set_story_mode(false)    # free roam: the torch is always there to take out
 	_story_mode_2_1(false)
+	if missions:
+		missions.roaming = true
+		missions.roam_point = {}
 	if car.has_meta("lockup_parts"):
 		car.remove_meta("lockup_parts")       # free roam's parts cost nothing: they are never saved to a lock-up's list
 	traffic.clear()
@@ -1828,13 +1835,15 @@ func _unhandled_input(e: InputEvent) -> void:
 		_message("Graphics: " + QUALITY_NAMES[quality])
 
 
+## Names of real firms in the map's tiles that have one of the game's own on their boards (data/places.json has it already).
+const RENAMED := {"KFC": "GFC"}
 ## A shop's name board: light lettering on a dark fascia, readable from the street.
 func _shop_sign(s: Array) -> Node3D:
 	var root := Node3D.new()
 	var pos: Vector3 = s[0]
 	var nrm: Vector3 = s[1]
 	root.transform = Transform3D(Basis.looking_at(-nrm, Vector3.UP), pos)
-	var text: String = s[2]
+	var text: String = RENAMED.get(s[2], s[2])
 	var wlen: float = s[3]
 	var board_w := clampf(text.length() * 0.42 + 0.8, 2.0, minf(wlen * 0.9, 12.0))
 	var board := MeshInstance3D.new()
@@ -1863,7 +1872,7 @@ func _shop_sign(s: Array) -> Node3D:
 
 var _sign_mats := {}
 const SIGN_COLS := ["#1d2a44", "#2b2b2e", "#5a1420", "#173d2c", "#3d2a1a", "#0f3550", "#44204a"]
-const BRAND_COLS := {"Medway Maritime": "#005eb8", "Gun Wharf": "#00645b", "Pav": "#292331", "KFC": "#b5121b", "Tesco": "#00539f", "Greggs": "#00558f", "Boots": "#05054b", "McDonald": "#c8102e",
+const BRAND_COLS := {"Medway Maritime": "#005eb8", "Gun Wharf": "#00645b", "Pav": "#292331", "GFC": "#b5121b", "Tesco": "#00539f", "Greggs": "#00558f", "Boots": "#05054b", "McDonald": "#c8102e",
 	"Costa": "#6d1f37", "Iceland": "#d2212e", "Lidl": "#0050aa", "Aldi": "#00005f", "Superdrug": "#e5006d", "Specsavers": "#00703c",
 	"Wetherspoon": "#1b3a5c", "Subway": "#008c15", "Domino": "#006491", "Sainsbury": "#f06c00", "Primark": "#0db4e9"}
 
@@ -1975,8 +1984,8 @@ func _update_route(dt: float) -> void:
 		left += route_pts[i].distance_to(route_pts[i + 1])
 	route_left = left
 	if cp.distance_to(dest) < 30.0 or (left < 15.0 and cp.distance_to(route_pts[-1]) < 15.0):
-		nav_lbl.text = "You have arrived at " + dest_name
-		_message("You have arrived: " + dest_name)
+		nav_lbl.text = "You have arrived" if missions != null and not (missions.active as Dictionary).is_empty() else "You have arrived at " + dest_name
+		_message("You have arrived" if missions != null and not (missions.active as Dictionary).is_empty() else "You have arrived: " + dest_name)
 		dest = null
 		route_pts = PackedVector2Array()
 		get_tree().create_timer(4.0).timeout.connect(func(): if dest == null: nav_box.visible = false)
@@ -2573,7 +2582,7 @@ func guns_allowed() -> bool:
 		return false
 	if inventory != null and inventory.is_open():
 		return false
-	for k in ["garage", "shop", "phone", "tuning"]:
+	for k in ["garage", "shop", "phone", "tuning", "karts"]:
 		var m = get(k)
 		if m != null and m.is_open:
 			return false
@@ -2626,6 +2635,9 @@ func _update_camera(dt: float) -> void:
 		var k := 1.0 - exp(-dt * 2.5)
 		orbit_yaw = lerpf(orbit_yaw, 0.0, k)
 		orbit_pitch = lerpf(orbit_pitch, 0.0, k)
+	if veh.has_method("move_camera"):          # a kart has its own (scripts/karts/kart.gd)
+		veh.move_camera(cam, dt, cam_mode, orbit_yaw, orbit_pitch)
+		return
 	var odir := cam_dir.rotated(Vector3.UP, orbit_yaw)
 	var orbiting := absf(orbit_yaw) > 0.01 or absf(orbit_pitch) > 0.01
 	var target: Vector3
@@ -3677,7 +3689,7 @@ func _sat_nav_test() -> void:
 	var t0 := Time.get_ticks_usec()
 	var target: Vector2
 	for p in nav.places:
-		if (p[0] as String).begins_with("GFC"):
+		if (p[0] as String).begins_with("GFC,"):      # Robson's; the other branches are called GFC and no more
 			target = p[2]
 	set_destination(target, "GFC, Gillingham Fried Chicken")
 	print("TEST sat nav: route Rochester -> GFC Gillingham %.1f miles, %d instructions, planned in %d ms; first: %s" % [route_left / 1609.0, route_steps.size(), (Time.get_ticks_usec() - t0) / 1000, route_steps[0][1] if not route_steps.is_empty() else "-"])
@@ -4296,10 +4308,12 @@ func _setup_story() -> void:
 	# torch and inventory (scripts/inventory.gd INTEGRATION): the hardware shop sells the story's kit
 	inventory = Inventory.new(); inventory.name = "Inventory"; add_child(inventory); inventory.setup(self)
 	shop = Shop.new(); shop.name = "Shop"; add_child(shop); shop.setup(self)
+	story_items = StoryItems.new(); story_items.name = "StoryItems"; add_child(story_items); story_items.setup(self)
 	damage_fx = DamageFx.new(); damage_fx.name = "DamageFx"; add_child(damage_fx); damage_fx.setup(self)
 	time_trials = TimeTrials.new(); time_trials.name = "TimeTrials"; add_child(time_trials); time_trials.setup(self)
 	night_meet = NightMeet.new(); night_meet.name = "NightMeet"; add_child(night_meet); night_meet.setup(self)
 	speed_cameras = SpeedCameras.new(); speed_cameras.name = "SpeedCameras"; add_child(speed_cameras); speed_cameras.setup(self)
+	karts = load("res://scripts/karts/kart_event.gd").new(); add_child(karts); karts.setup(self)
 	if boost_hud: boost_hud.car = car
 	# roof gun (2.1): nothing runs until one is fitted
 	car_weapons = CarWeapons.attach(car)
@@ -4503,6 +4517,9 @@ func _draw_minimap_extras() -> void:
 			var tq: Vector2 = mk.pos - c2
 			if tq.length() < 900.0:
 				ov.draw_circle(tq, 14.0, mk.color)
+	if karts != null:
+		var kq: Vector2 = karts.BOX - c2
+		if kq.length() < 900.0: ov.draw_circle(kq, 14.0, karts.MAP_COLOUR)
 	if night_meet != null:
 		var nmk: Dictionary = night_meet.get_map_marker()      # {} unless a meet is on tonight
 		if not nmk.is_empty() and ((nmk.pos as Vector2) - c2).length() < 900.0:
@@ -4599,6 +4616,7 @@ func _clear_story_systems() -> void:
 	if garage: garage.close_menu()
 	if tuning: tuning.close()
 	if time_trials: time_trials.cancel()
+	if karts: karts.cancel()
 	if night_meet: night_meet.clear()
 	CarWeapons.clear_world()
 
@@ -4612,6 +4630,8 @@ func _on_person_knocked(_index: int, by_car: bool, speed: float) -> void:
 
 
 func _on_melee_hit(attacker: int, _target: int, _damage: float, _kind: String) -> void:
+	if missions != null and _target >= 0 and str(missions.sys._cur().get("type", "")) in ["survive_waves", "defeat_crew"]:
+		return      # the job's own fight: nobody calls the police on him
 	if wanted != null and attacker == melee.player_id and melee.player_id >= 0:
 		wanted.report("assault", player.global_position)
 
@@ -4670,6 +4690,7 @@ func _start_story(slot_n: int, fresh: bool) -> void:
 	if rain: rain.new_game()
 	if car.has_meta("lockup_i"): car.remove_meta("lockup_i")      # the slot's own lock-up says which car is out
 	hold_cars()
+	missions.roaming = false
 	var ok: bool = missions.new_story(slot_n) if fresh else missions.continue_story(slot_n)
 	if inventory: inventory.set_story_mode(ok)     # story kit is bought at the hardware shop and kept in the slot
 	_story_mode_2_1(ok)
@@ -4691,18 +4712,27 @@ func _continue_game() -> void:
 	menu.visible = false
 	hud.visible = true
 	playing = true
-	_arrival = String(sp.name)
 	place_lbl.text = String(sp.name)
-	_spawn_yaw = float(sp.yaw)
-	_spawn_on_foot = bool(sp.on_foot)
 	var story := SaveGame.is_story(d)       # a free-roam save names a story slot too
+	missions.roaming = not story
+	missions.roam_point = {}
+	var job := SaveGame.job_of(d)           # saved on a job: on with it from its last checkpoint, not from the place saved
+	var on_job: bool = missions.checkpoint_of(job) >= 0
+	if not on_job:
+		_arrival = String(sp.name)
+		_spawn_yaw = float(sp.yaw)
+		_spawn_on_foot = bool(sp.on_foot)
 	if inventory: inventory.set_story_mode(story)
 	_story_mode_2_1(story)
 	hold_cars()
 	_spawn_damage = clampf(float(d.car.get("damage", 0.0)), 0.0, 99.0)      # (at 100 it would be a wreck at once)
-	SaveGame.apply(self, d, true)      # sets the car, hour, slot, money, weapons, then _spawn_at(place)
+	if on_job and float(d.car.get("damage", 0.0)) >= 99.5:
+		_spawn_damage = 0.0            # saved after the wreck that failed the job: a retry has a whole car
+	SaveGame.apply(self, d, not on_job)      # sets the car, hour, slot, money, weapons, then _spawn_at(place)
+	if on_job:
+		missions.go_on(job)
 	free_cars()
-	load_screen.say(String(sp.name), daynight.clock())
+	load_screen.say(String(missions.active.title) if on_job else String(sp.name), daynight.clock())
 	if story and tuning: tuning.refit_owned()
 
 

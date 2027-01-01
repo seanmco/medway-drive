@@ -91,7 +91,7 @@ var signal_stops := 0    # cars that came to a stop at a red or amber signal (fo
 var people_brakes := 0   # times a car braked for someone in its path (for the test)
 var show_signals := true
 
-const NO_TRAFFIC := ["track", "pedestrian", "service", "living_street", "busway", "raceway", "road"]
+const NO_TRAFFIC := ["track", "pedestrian", "service", "living_street", "busway", "raceway", "kartway", "road"]
 const SPEED := {   # m/s
 	"motorway": 31.0, "motorway_link": 18.0, "trunk": 26.0, "trunk_link": 16.0,
 	"primary": 17.0, "primary_link": 13.0, "secondary": 15.5, "secondary_link": 12.0,
@@ -1627,6 +1627,20 @@ func signal_for(key: Vector2i, f: Vector2) -> int:
 	return 0 if sg == null else signal_state(key, absf(f.dot(sg.axis)) > 0.7071)
 
 
+## The same for whoever stands on the arm that `at` lies on, whichever way he faces: a car half round a bend before the
+## lights would take the others' for his own by its heading and never go (Star Hill, Rochester).
+func signal_on_arm(key: Vector2i, at: Vector2) -> int:
+	var sg: Variant = _sig.get(key)
+	if sg == null:
+		return 0
+	var to := ((sg.p as Vector2) - at).normalized()
+	var arm := to
+	var best := -2.0
+	for a: Array in sg.apps:
+		if (a[0] as Vector2).dot(to) > best:
+			best = (a[0] as Vector2).dot(to)
+			arm = a[0]
+	return signal_for(key, arm)
 ## 0 green, 1 amber, 2 red for an approach in phase A (true) or B at junction `key`; 0 if no signals.
 func signal_state(key: Vector2i, phase_a: bool) -> int:
 	var stage: int = ped_stage.get(key, 0)

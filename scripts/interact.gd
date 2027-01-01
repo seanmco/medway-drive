@@ -21,6 +21,7 @@ extends Node
 ## Cost: the nearest prompt is looked for ten times a second over the registered items; nothing per frame.
 
 const Controls = preload("res://scripts/controls.gd")
+const StoryItems = preload("res://scripts/story_items.gd")
 
 signal used(id: int)
 signal carry_changed
@@ -226,6 +227,8 @@ func _scan(on_foot: bool) -> void:
 			# a little in front of the player counts as nearer than behind
 			var to := Vector3(q.x - p.x, 0.0, q.z - p.z)
 			var score := d - (0.4 * facing.dot(to / d) if d > 0.01 else 0.4)
+			if it.get("first", false):
+				score -= 10.0          # what the job wants now goes before anything else in reach (the cone before "Climb down")
 			if score < bd:
 				bd = score
 				best = id
@@ -295,6 +298,8 @@ func bag_take_all() -> Array:
 func hold_in_hands(item_name: String, weight: float, prop: Node3D = null) -> bool:
 	if not hands.is_empty():
 		return false
+	if prop == null and player != null and player.get("figure") != null:
+		prop = StoryItems.make(StoryItems.model_for(item_name))
 	hands = {"name": item_name, "weight": weight, "prop": prop}
 	if prop != null and is_instance_valid(prop):
 		var at: Node3D = player.figure.attach("carry")

@@ -15,6 +15,7 @@ const SKIP: Array[Vector2] = [
 	Vector2(-3868.8, 1157.5),   # Cineworld, Medway Valley Leisure Park
 	Vector2(-2146.6, -1206.5),  # English Martyrs, Frindsbury Road
 	Vector2(-185.7, -1891.1),   # Upnor Castle (Blender model)
+	Vector2(-2060.4, -715.0),   # Strood station (lm_strood_station.gd)
 ]
 
 ## Photo-textured surfaces (CC0 sets in assets/tex): [texture, repeats per metre, tint r, g, b].
@@ -68,7 +69,7 @@ static func factories(key: String) -> Array:
 	var out: Array = []
 	match key:
 		"-3_-1":
-			out = [func(): return _st_nicholas(), func(): return _tesco(), func(): return _morrisons(), func(): return _asda(), func(): return _aldi(), func(): return _retail_park(), func(): return _station(), func(): return _high_street(), func(): return _steam_packet()]
+			out = [func(): return _st_nicholas(), func(): return _tesco(), func(): return _morrisons(), func(): return _asda(), func(): return _aldi(), func(): return _retail_park(), func(): return _station(), func(): return load("res://scripts/lm_strood_station.gd").build(), func(): return load("res://scripts/lm_strood_platform.gd").build(), func(): return _high_street(), func(): return _steam_packet()]
 		"-3_-2":
 			out = [func(): return _english_martyrs()]
 		"-2_-2":

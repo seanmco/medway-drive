@@ -339,6 +339,10 @@ func _physics_process(dt: float) -> void:
 	if _strobe_t <= 0.0:
 		_strobe_t = 0.06
 		_mat_w.emission_energy_multiplier = 0.1 if _mat_w.emission_energy_multiplier > 1.0 else 7.0
+	if _in_scene():
+		_hold()
+		return
+	_after_scene = maxf(_after_scene - dt, 0.0)
 	if not _foot.is_empty():
 		_move_foot(dt)
 	_drive_units(dt)
@@ -348,6 +352,29 @@ func _physics_process(dt: float) -> void:
 		return
 	_tick_t = TICK
 	_ai(TICK)
+
+
+const AFTER_SCENE := 3.0      # seconds after a scene before an arrest: he has only just got the controls back
+var _after_scene := 0.0
+
+## A scene (director.gd) has the controls: the player can do nothing about the police.
+func _in_scene() -> bool:
+	var d = game.get("director")
+	return d != null and is_instance_valid(d) and d.get("active") == true
+
+
+## While a scene plays the chase stands still: units brake, officers wait where they are, every count to an arrest starts again.
+func _hold() -> void:
+	_after_scene = AFTER_SCENE
+	_bust_t = 0.0
+	for f in _foot:
+		if f.on:
+			f.bust_t = 0.0
+			if f.fig != null and f.fig.has_method("set_motion"):
+				f.fig.set_motion(0.0, true, 0.0)
+	for u in units:
+		if is_instance_valid(u.car) and (u.car as TrafficCar).mode == "chase":
+			(u.car as TrafficCar).chase_top = 0.0
 
 
 ## One AI step (tests call this directly with a fake game).
@@ -1516,7 +1543,7 @@ func _check_car_bust(pp: Vector3, level: int, dt: float) -> void:
 
 
 func _bust() -> void:
-	if not can_bust:
+	if not can_bust or _after_scene > 0.0 or _in_scene():
 		return
 	busts += 1
 	_bust_t = 0.0

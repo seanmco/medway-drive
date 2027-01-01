@@ -2,7 +2,7 @@
 	"version": 1,
 	"note": "Act 1 phone texts (docs/STORY_MODE.md). 'from' is a cast id from data/story/cast.json. Missions send a text with a phone_text step {\"ref\": id}; 'schedule' sends a text 'delay' seconds after a mission passes (scripts/missions.gd). All original.",
 	"texts": {
-		"m1_kit_waiting": {"from": "kit", "text": "Train in? I'm out front by the bins. Silver motor. Don't make that face."},
+		"m1_kit_waiting": {"from": "kit", "text": "Train in? I'm out front by the bins. Old motor. Don't make that face."},
 		"m1_mags_hello": {"from": "mags", "text": "Kit says ye're back and skint. Kit talks too much. Keep this number. M."},
 		"m2_kit_idea": {"from": "kit", "text": "Got an idea. Meet me by Waghorn's statue outside Chatham station. Bring steady hands and no shame."},
 		"m2_kit_patrol": {"from": "kit", "text": "Patrol car's started its lap. Eighty seconds, tops. Up you go."},

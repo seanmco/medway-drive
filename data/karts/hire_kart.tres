@@ -1,0 +1,39 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/karts/kart_spec.gd" id="1_kart"]
+
+[resource]
+script = ExtResource("1_kart")
+style_name = "kart"
+display_name = "Duckmore hire kart"
+car_class = "kart"
+price = 0
+mass = 225.0
+power_kw = 9.0
+efficiency = 0.8
+top_speed = 20.3
+launch_a = 3.9
+engine_litres = 0.27
+drive = 1
+gears = 1
+gear_tops = PackedFloat32Array(1)
+redline_rpm = 3900.0
+idle_rpm = 1600.0
+grip = 1.0
+front_slip = 1.34
+rear_slip = 1.33
+susp_rest = 0.05
+susp_travel = 0.05
+susp_stiffness = 190.0
+susp_max_force = 9000.0
+damp_compression = 9.0
+damp_relaxation = 11.0
+roll_influence = 0.0
+wheel_radius = 0.13
+wheel_x = 0.545
+wheel_y = 0.165
+wheel_z_front = 0.53
+wheel_z_rear = 0.54
+underside_y = 0.04
+wheel_radius_rear = 0.14
+wheel_x_rear = 0.59

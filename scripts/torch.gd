@@ -56,6 +56,14 @@ func configure(spec: Dictionary) -> void:
 		light.light_color = Color.html(str(spec.colour))
 
 
+## The model of what is held: an id of data/items.json that is also a model of scripts/story_items.gd.
+func set_model(id: String) -> void:
+	var items: GDScript = load("res://scripts/story_items.gd")
+	if items.has_model(id) and body.mesh != items.mesh(id):
+		body.mesh = items.mesh(id)
+		body.material_override = items.material()
+
+
 ## Hold it in this attach point (the figure's "hand_l"), or null to put it away (hidden, kept for reuse).
 func hold(hand: Node3D) -> void:
 	_hand = hand

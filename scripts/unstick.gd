@@ -107,7 +107,7 @@ func refused() -> String:
 		return "busy"
 	if g.inventory != null and g.inventory.is_open():
 		return "screen"
-	for k in ["garage", "shop", "phone", "tuning"]:
+	for k in ["garage", "shop", "phone", "tuning", "karts"]:
 		var m = g.get(k)
 		if m != null and m.is_open:
 			return "screen"
