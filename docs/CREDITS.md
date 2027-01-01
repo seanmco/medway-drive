@@ -37,8 +37,8 @@ Every other sound in the game is made from scratch by the game's own code (`scri
 brakes, skids, bumps, crashes, car doors, wind, horn, indicators, sirens, police radio chatter (bleeps and static, no
 voices), phone ring and text ping, the mission passed, failed and busted stings, the traffic hum and the marsh wind.
 
-The three radio stations (Tideline 97.3, Slipway Soul 101.9 and Hulk Beats 88.6) are invented, and their music is
-composed procedurally by the game. They are not real stations.
+The radio stations are invented; they are not real ones. Their songs are listed at the end. For the game the songs were
+converted to Ogg Vorbis and brought to the same loudness; nothing else was changed.
 
 ## Robson
 

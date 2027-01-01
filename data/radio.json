@@ -1,12 +1,66 @@
 {
 	"stations": [
-		{"id": "great_lines", "name": "Great Lines", "frequency": "94.2", "kind": "indie rock", "songs": []},
-		{"id": "ropery_rock", "name": "Ropery Rock", "frequency": "103.4", "kind": "rock", "songs": []},
-		{"id": "esplanade", "name": "Esplanade", "frequency": "99.7", "kind": "pop", "songs": []},
-		{"id": "tunnel", "name": "Tunnel Vision", "frequency": "87.9", "kind": "grime", "songs": []},
-		{"id": "brook_bars", "name": "Brook Bars", "frequency": "106.1", "kind": "rap", "songs": []},
-		{"id": "mudflat", "name": "Mudflat Blues", "frequency": "90.5", "kind": "blues", "songs": []},
-		{"id": "new_tide", "name": "New Tide", "frequency": "92.8", "kind": "modern blues", "songs": []},
-		{"id": "marsh_roots", "name": "Marsh Roots", "frequency": "107.6", "kind": "reggae", "songs": []}
+		{"id": "great_lines", "name": "Great Lines", "frequency": "94.2", "kind": "indie rock", "songs": [
+			{"file":"the_img_under_the_sea.ogg","title":"Under The Sea","artist":"The IMG","licence":"CC BY 4.0","link":"https://freemusicarchive.org/music/The_IMG/Kaleidoscope_1819/Under_The_Sea/","explicit":true,"seconds":219.7},
+			{"file":"shibuya_terminal_acadia.ogg","title":"Acadia","artist":"Shibuya Terminal","licence":"CC BY 3.0","link":"https://archive.org/details/jamendo-499975","explicit":true,"seconds":225},
+			{"file":"pierce_murphy_nighthawks.ogg","title":"Nighthawks","artist":"Pierce Murphy","licence":"CC BY 4.0","link":"https://freemusicarchive.org/music/Pierce_Murphy/Nighthawks_EP/Nighthawks/","explicit":true,"seconds":278.6},
+			{"file":"seth_power_messes.ogg","title":"Messes","artist":"Seth Power","licence":"CC BY 3.0","link":"https://archive.org/details/jamendo-171527","explicit":true,"seconds":259},
+			{"file":"every_now_and_every_then_urmy.ogg","title":"URMY","artist":"Every Now and Every Then","licence":"CC BY 4.0","link":"https://freemusicarchive.org/music/Every_Now_and_Every_Then/Bergwald_Bergwald/Every_Now_and_Every_Then_-_Bergwald_Bergwald_-_03_URMY/","explicit":true,"seconds":213.5}
+		]},
+		{"id": "ropery_rock", "name": "Ropery Rock", "frequency": "103.4", "kind": "rock", "songs": [
+			{"file":"the_zombie_dandies_red_the_hunter.ogg","title":"Red The Hunter","artist":"The Zombie Dandies","licence":"CC BY 4.0","link":"https://freemusicarchive.org/music/Zombie_Dandies/Lo-Fi_Heroes/The_Zombie_Dandies_-_Lo-Fi_Heroes_-_12_Red_The_Hunter/","explicit":true,"seconds":182.8},
+			{"file":"dirty_dukes_dont_forget_to_breathe.ogg","title":"Don't Forget To Breathe","artist":"Dirty Dukes","licence":"CC BY 3.0","link":"https://archive.org/details/jamendo-155331","explicit":true,"seconds":238.8},
+			{"file":"dirty_dukes_magic.ogg","title":"Magic","artist":"Dirty Dukes","licence":"CC BY 3.0","link":"https://archive.org/details/jamendo-155331","explicit":true,"seconds":256.4},
+			{"file":"come_taste_the_misery_stone_dead_ballerina.ogg","title":"Stone Dead Ballerina","artist":"Come Taste The Misery","licence":"CC BY 3.0","link":"https://archive.org/details/jamendo-194093","explicit":true,"seconds":276.2},
+			{"file":"come_taste_the_misery_ghost_of_love.ogg","title":"Ghost Of Love","artist":"Come Taste The Misery","licence":"CC BY 3.0","link":"https://archive.org/details/jamendo-194093","explicit":true,"seconds":246.9},
+			{"file":"rinzo_the_hey_hey_panthers_run_run_superman.ogg","title":"Run run Superman","artist":"Rinzo & The Hey Hey Panthers","licence":"CC BY 3.0","link":"https://archive.org/details/jamendo-165225","explicit":true,"seconds":159.8},
+			{"file":"rinzo_the_hey_hey_panthers_pokerman.ogg","title":"Pokerman","artist":"Rinzo & The Hey Hey Panthers","licence":"CC BY 3.0","link":"https://archive.org/details/jamendo-165225","explicit":true,"seconds":201.2},
+			{"file":"the_fourth_horseman_lovers_liars.ogg","title":"Lovers & Liars","artist":"The Fourth Horseman","licence":"CC BY 3.0","link":"https://archive.org/details/jamendo-216191","explicit":true,"seconds":188.3}
+		]},
+		{"id": "esplanade", "name": "Esplanade", "frequency": "99.7", "kind": "pop", "songs": [
+			{"file":"benjimanji_good_feeling.ogg","title":"Good Feeling","artist":"Benjimanji","licence":"CC BY 4.0","link":"https://freemusicarchive.org/music/Benjimanji/Benjimanji/03_Good_Feeling/","explicit":true,"seconds":204.4},
+			{"file":"lilly_wolf_everybody_on_your_block.ogg","title":"Everybody On Your Block","artist":"Lilly Wolf","licence":"CC BY 3.0","link":"https://archive.org/details/jamendo-130349","explicit":true,"seconds":255},
+			{"file":"josh_woodward_release.ogg","title":"Release","artist":"Josh Woodward","licence":"CC BY 4.0","link":"https://freemusicarchive.org/music/Josh_Woodward/Addressed_to_the_Stars_1995/JoshWoodward-AttS-01-Release_1841/","explicit":true,"seconds":230.5},
+			{"file":"elysian_bailey_come_home.ogg","title":"Come Home","artist":"Elysian Bailey","licence":"CC BY 4.0","link":"https://freemusicarchive.org/music/Elysian_Bailey/Singles/Come_Home/","explicit":true,"seconds":282.1},
+			{"file":"oh_yeah_the_future_first_glance.ogg","title":"First Glance","artist":"Oh Yeah, the Future","licence":"CC BY 4.0","link":"https://freemusicarchive.org/music/Oh_Yeah_the_Future_1152/New_brave_face/Oh_Yeah_the_Future_-_New_Brave_Face_-_03_First_Glance/","explicit":true,"seconds":201.1}
+		]},
+		{"id": "tunnel", "name": "Tunnel Vision", "frequency": "87.9", "kind": "grime", "songs": [
+			{"file":"skyla_grime_love_for_my_city.ogg","title":"Love For My City","artist":"Skyla Grime","licence":"CC BY 3.0","link":"https://archive.org/details/LoveForMyCity","explicit":true,"seconds":281.4},
+			{"file":"majik_villain.ogg","title":"Villain","artist":"Majik (Laurence Egan), produced by Matty Hatt","licence":"CC0 1.0","link":"https://archive.org/details/MajikAntihero","explicit":true,"seconds":268},
+			{"file":"majik_chaos_into_calm.ogg","title":"Chaos Into Calm","artist":"Majik (Laurence Egan), produced by Matty Hatt","licence":"CC0 1.0","link":"https://archive.org/details/ThoughtCriminal","explicit":true,"seconds":263.5},
+			{"file":"tohuwabohu_neuland.ogg","title":"Neuland","artist":"Tohuwabohu","licence":"CC BY 3.0 DE","link":"https://archive.org/details/Tohuwabohu_lostInGrime","explicit":true,"seconds":205.8}
+		]},
+		{"id": "brook_bars", "name": "Brook Bars", "frequency": "106.1", "kind": "rap", "songs": [
+			{"file":"opvious_changes.ogg","title":"Changes","artist":"OpVious","licence":"CC BY 4.0","link":"https://freemusicarchive.org/music/OpVious/Changes/OpVious_-_Changes/","explicit":false,"seconds":193.9},
+			{"file":"k3n_one_million_ways.ogg","title":"One Million Ways","artist":"K3N","licence":"CC BY 4.0","link":"https://freemusicarchive.org/music/K3N_X/One_Million_Ways/One_Million_Ways/","explicit":true,"seconds":211.7},
+			{"file":"yshwa_i_think_i_can.ogg","title":"I Think I Can","artist":"Yshwa","licence":"CC BY 4.0","link":"https://freemusicarchive.org/music/Yshwa/ThankGodItsFriday/Yshwa_-_ThankGodItsFriday_-_02_I_Think_I_Can/","explicit":true,"seconds":202},
+			{"file":"ozzy_jock_okay_class.ogg","title":"Okay Class","artist":"Ozzy Jock","licence":"CC BY 3.0","link":"https://archive.org/details/jamendo-271695","explicit":true,"seconds":208.3}
+		]},
+		{"id": "mudflat", "name": "Mudflat Blues", "frequency": "90.5", "kind": "blues", "songs": [
+			{"file":"clara_smith_prescription_for_the_blues.ogg","title":"Prescription for the Blues","artist":"Clara Smith","licence":"Public domain","link":"https://archive.org/details/loc-jukebox-674736-prescription-for-the-blues","explicit":true,"seconds":178},
+			{"file":"hairy_larry_and_the_flying_hungarians_wont_be_down_always.ogg","title":"Won't Be Down Always","artist":"Hairy Larry and The Flying Hungarians","licence":"CC BY 3.0","link":"https://archive.org/details/blues_for_peace_cd","explicit":true,"seconds":273.1},
+			{"file":"john_shepherd_blues_train.ogg","title":"Blues Train","artist":"John Shepherd","licence":"CC BY 3.0","link":"https://archive.org/details/so_low","explicit":true,"seconds":138.9},
+			{"file":"john_shepherd_i_want_to_be_the_one.ogg","title":"I Want To Be The One","artist":"John Shepherd","licence":"CC BY 3.0","link":"https://archive.org/details/so_low","explicit":true,"seconds":185},
+			{"file":"john_shepherd_damn_these_blues.ogg","title":"Damn These Blues","artist":"John Shepherd","licence":"CC BY 3.0","link":"https://archive.org/details/so_low","explicit":true,"seconds":240.6},
+			{"file":"hairy_larry_and_the_flying_hungarians_ride_me_to_heaven.ogg","title":"Ride Me To Heaven","artist":"Hairy Larry and The Flying Hungarians","licence":"CC BY 3.0","link":"https://archive.org/details/blues_for_peace_cd","explicit":true,"seconds":185.8},
+			{"file":"hairy_larry_and_the_flying_hungarians_blues_for_peace.ogg","title":"Blues For Peace","artist":"Hairy Larry and The Flying Hungarians","licence":"CC BY 3.0","link":"https://archive.org/details/blues_for_peace_cd","explicit":true,"seconds":160.2},
+			{"file":"marty_mcveigh_my_baby_done_left_me.ogg","title":"My Baby Done Left Me","artist":"Marty McVeigh","licence":"CC BY 3.0 US","link":"https://archive.org/details/MyBabyDoneLeftMe","explicit":true,"seconds":278.9}
+		]},
+		{"id": "new_tide", "name": "New Tide", "frequency": "92.8", "kind": "modern blues", "songs": [
+			{"file":"archtop_soul_hey_mr_devil.ogg","title":"Hey Mr. Devil","artist":"Archtop Soul","licence":"CC BY 3.0","link":"https://archive.org/details/ArchtopSoul-TraintownBlues2005","explicit":true,"seconds":222},
+			{"file":"archtop_soul_middle_of_the_night.ogg","title":"Middle Of The Night","artist":"Archtop Soul","licence":"CC BY 3.0","link":"https://archive.org/details/ArchtopSoul-TraintownBlues2005","explicit":true,"seconds":223.9},
+			{"file":"archtop_soul_cold_day_in_hell.ogg","title":"Cold Day In Hell","artist":"Archtop Soul","licence":"CC BY 3.0","link":"https://archive.org/details/ArchtopSoul-TraintownBlues2005","explicit":true,"seconds":244.9},
+			{"file":"archtop_soul_aint_got_no_mojo.ogg","title":"Ain't Got No Mojo","artist":"Archtop Soul","licence":"CC BY 3.0","link":"https://archive.org/details/ArchtopSoul-TraintownBlues2005","explicit":true,"seconds":231.2},
+			{"file":"ralph_woodin_woman_gone_blues.ogg","title":"Woman Gone Blues","artist":"Ralph Woodin","licence":"CC BY 2.5","link":"https://archive.org/details/woman_gone_blues","explicit":true,"seconds":198.7},
+			{"file":"iltarusko_heat_of_time.ogg","title":"Heat Of Time","artist":"Iltarusko","licence":"CC BY 3.0","link":"https://archive.org/details/jamendo-149382","explicit":true,"seconds":242.4},
+			{"file":"iltarusko_idle_blues.ogg","title":"Idle Blues","artist":"Iltarusko","licence":"CC BY 3.0","link":"https://archive.org/details/jamendo-149382","explicit":true,"seconds":165.3}
+		]},
+		{"id": "marsh_roots", "name": "Marsh Roots", "frequency": "107.6", "kind": "reggae", "songs": [
+			{"file":"stoneface_priest_a_conscious_vibe.ogg","title":"A Conscious Vibe","artist":"Stoneface Priest","licence":"CC BY 3.0","link":"https://archive.org/details/jamendo-291729","explicit":true,"seconds":261.4},
+			{"file":"nueve_millas_el_secreto_del_roots.ogg","title":"El secreto del roots","artist":"Nueve Millas","licence":"Public domain","link":"https://archive.org/details/NueveMillas-NineMilesfromKingston","explicit":true,"seconds":234.3},
+			{"file":"lance_sitton_world_traveler.ogg","title":"World Traveler","artist":"Lance Sitton","licence":"CC BY 3.0","link":"https://archive.org/details/ToTheSensiTreeEp","explicit":true,"seconds":251.2},
+			{"file":"itazion_plenitud.ogg","title":"Plenitud","artist":"Itazion","licence":"CC BY 3.0","link":"https://archive.org/details/jamendo-161401","explicit":true,"seconds":256.2},
+			{"file":"yeahmen_soy_lo_que_soy.ogg","title":"Soy lo que soy","artist":"Yeahmen","licence":"CC BY 3.0","link":"https://archive.org/details/jamendo-186564","explicit":true,"seconds":235.3}
+		]}
 	]
 }

@@ -32,7 +32,7 @@ const ALL := {
 	"trees": ["graphics", "trees", 1],
 	"always_dry": ["world", "always_dry", false],
 	"fuel": ["gameplay", "fuel", true],
-	"no_swearing": ["gameplay", "no_swearing", true],
+	"no_swearing": ["gameplay", "no_swearing", false],
 }
 
 static var cam_far := 1.0           # times the distance behind the car or the walker
@@ -53,7 +53,7 @@ static var big_text := 0            # index into TEXT_K
 static var trees := 1               # index into TREES
 static var always_dry := false      # no rain (scripts/rain.gd)
 static var fuel := true             # the tank runs down (scripts/fuel.gd)
-static var no_swearing := true      # songs marked explicit are left out (scripts/audio/radio.gd)
+static var no_swearing := false     # songs marked explicit are left out (scripts/audio/radio.gd)
 
 ## What driving help multiplies in car.gd, by driving_help: how hard the car is held from sliding sideways, how much it
 ## resists being spun, and how far the wheels may turn at speed.

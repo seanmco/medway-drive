@@ -1,8 +1,9 @@
 # Releasing Medway Drive on GitHub
 
 The game checks `https://github.com/<owner>/<repo>/releases/latest/download/latest.json` every time it
-starts. If that file names a newer version, it downloads the update pack in the background and uses it
-from the next start.
+starts. If that file names a newer version, the start menu asks: "Update now" downloads the pack (with a bar, also while
+playing), then "Restart now" or the next start uses it. The `-Notes` text is shown in that question: one or two sentences,
+at most 420 letters.
 
 ## One-time setup
 
@@ -27,8 +28,8 @@ from the next start.
      `MedwayDrive.exe`, `MedwayDrive-<version>.pck` and `latest.json`.
    - Leave **Set as the latest release** ticked, then click **Publish release**.
 
-3. New players download `MedwayDrive.exe` from the release page. Existing players get the update
-   automatically the next time they start the game, and it's used from the start after that.
+3. New players download `MedwayDrive.exe` from the release page. Existing players are asked
+   the next time they start the game.
 
 ## Notes
 

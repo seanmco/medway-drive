@@ -73,6 +73,8 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	AudioManager.Radio.composed = true      # the three stations of before, without the songs
+	AudioManager.Radio.table = ""
 	_test_synth()
 	var mgr := AudioManager.new()
 	mgr.set_process(false)

@@ -153,6 +153,8 @@ func _run() -> void:
 	broken = "--break" in OS.get_cmdline_user_args()
 	_shipped()
 	check("the test's own songs are made (ffmpeg)", _make())
+	check("the three composed stations are gone for players", not Radio.composed)
+	Radio.composed = true      # the tests below still use them
 	Radio.table = DIR + "radio.json"
 	Radio.songs_dir = DIR
 	Radio.my_dir = DIR + "mine"
@@ -174,6 +176,7 @@ func _run() -> void:
 	while not g.nav.ready: await process_frame
 	g.playing = true
 	r = g.audio.radio
+	check("off until a station is picked", r.station == -1)
 	if broken: g.audio.set_process(false)
 	await g._spawn_at(g.spot_at(0))
 	await frames(5)
@@ -438,7 +441,8 @@ func _wheel() -> void:
 
 func _swearing() -> void:
 	print("== no swearing ==")
-	check("on from the start", PlaySettings.standard("no_swearing") == true and PlaySettings.no_swearing)
+	check("off from the start", PlaySettings.standard("no_swearing") == false)
+	PlaySettings.put("no_swearing", true, g)
 	check("a station of nothing else does not show", not r.shown(at("t_rude")))
 	r.set_station(at("t_grime"))
 	var all := {}

@@ -31,6 +31,7 @@ const KEEP_S := 15.0             # seconds to keep a display change
 signal screen_shown(name: String)
 
 var game: Node = null
+var updates: Node = null         # scripts/update_ui.gd: its panel stands on the start and the pause page
 var start_sign := Control.new()
 var pause_sign := Control.new()
 var mode := ""                   # "start", "pause" or "" while playing
@@ -721,6 +722,7 @@ func _page_start() -> void:
 		_dw - LEFT - right, _dh - 98, right, 14, Look.SOFT, "text", true)
 	m.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	m.size.y = Look.px(64)
+	if updates != null: updates.on_page()
 
 
 static func money(n: int) -> String:
@@ -1293,6 +1295,7 @@ func _page_pause() -> void:
 		y += 66
 	chain(ids)
 	hints([["Up, Down", "D-pad", "choose"], ["Enter", "A", "select"], ["Esc", "B", "resume"]])
+	if updates != null: updates.on_page()
 
 
 func resume() -> void:
@@ -1335,7 +1338,7 @@ func exit_game() -> void:
 # ---------- questions ----------
 
 ## buttons: [[text, Callable], ...]; back: what Esc and B do; until: ms after which back happens by itself (put %d in
-## the text for the seconds left); first: which button has the focus (the last one unless told).
+## the text for the seconds left); words with a line break in them may take several lines; first: which button has the focus (the last one unless told).
 func ask(title: String, words: String, buttons: Array, on_back := Callable(), until := 0, first := -1) -> void:
 	_turned()
 	_keep_focus_name()
@@ -1363,7 +1366,11 @@ func _draw_dialog() -> void:
 	page = dialog_box
 	Look.shrink(text(String(dialog.title).to_upper(), LEFT - 2, y, 1100, 46, Look.TEXT, "bold"), 1100)
 	line(LEFT, y + 72, 96, Color("#ffc62e"), 5)
-	_parts["dialog_text"] = text(String(dialog.text) % int(KEEP_S) if dialog.has("until") else String(dialog.text), LEFT, y + 98, 1100, 21, Look.SOFT)
+	_parts["dialog_text"] = text(String(dialog.text) % int(KEEP_S) if dialog.has("until") else String(dialog.text), LEFT, y + 98, 1100, 21, Look.SOFT, "text", "\n" in String(dialog.text))
+	if "\n" in String(dialog.text):          # the answers stand under the last line
+		var l: Label = _parts.dialog_text
+		l.size.y = l.get_line_count() * (l.get_line_height() + l.get_theme_constant("line_spacing"))
+		y += maxf(0.0, l.size.y / Look.s - 21.0 * 1.4)
 	var x := LEFT - 16.0           # the first answer's words stand under the question's
 	var ids := []
 	for i in dialog.buttons.size():

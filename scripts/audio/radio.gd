@@ -1,6 +1,6 @@
 extends Node
 ## In-car radio. Three kinds of station, all in the one list `stations`:
-##   0 to 2   the invented stations of 2.0.0 (music.gd STATIONS): loops composed by the game itself, baked to
+##   first    (off since 2.9.1, see `composed`) the three invented stations of 2.0.0 (music.gd STATIONS): loops baked to
 ##            assets/audio/radio_station_<i>.ogg
 ##   then     the stations of data/radio.json (2.9.0), which play recorded songs from assets/audio/radio/
 ##   last     "My music": the player's own MP3, OGG and WAV files in user://my_music. They are only read, never sent or
@@ -27,11 +27,13 @@ signal station_changed(index: int, title: String)
 static var table := "res://data/radio.json"
 static var songs_dir := "res://assets/audio/radio/"
 static var my_dir := "user://my_music"
+## The three composed stations of 2.0.0: gone for players since 2.9.1 (owner, 1 Jan 2027); the tests still use them.
+static var composed := false
 
 const HOLD := 0.3                 # s: shorter is a tap
 const GAP := 0.8                  # s of quiet between two songs
 const UNKNOWN := 210.0            # s: how long a song is taken to be until it has been read once
-const LOUD := -4.0                # dB
+const LOUD := -2.0                # dB; the songs are at -14 LUFS, as loud to the ear as the stations of before, which stood at -4
 const FADE := 2.5                 # a second: how fast a song comes up when it is joined in the middle
 const DUCK_DB := -11.0            # while somebody talks, as voice_player.gd
 const DUCK_SPEED := 30.0          # dB a second
@@ -66,7 +68,7 @@ class Station extends RefCounted:
 var mgr: Node = null
 var player: AudioStreamPlayer
 var stations: Array[Station] = []
-var station := 0                  # -1 off
+var station := -1                 # -1 off, and off until the player picks one
 var in_vehicle := false
 var streams: Array = [null, null, null]
 var state := QUIET
@@ -105,7 +107,7 @@ func setup(manager: Node) -> void:
 	player.finished.connect(_ended)
 	add_child(player)
 	set_process_input(false)
-	for i in Music.STATIONS.size():
+	for i in Music.STATIONS.size() if composed else 0:
 		streams[i] = mgr.stream_file("radio_station_%d" % i)    # null when not baked: that station is silent
 		var s := Station.new()
 		var words: PackedStringArray = String(Music.STATIONS[i].name).rsplit(" ", true, 1)

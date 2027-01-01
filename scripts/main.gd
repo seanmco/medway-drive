@@ -783,11 +783,25 @@ func _begin_close() -> void:
 	if DisplayServer.get_name() != "headless": DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MINIMIZED)
 
 
+## "Restart now" (update_ui.gd): the engine would start the game again in its own clean-up, which the forced end never reaches.
+## Called by both ends, the second one waits for the first: one new game, never two.
+static var _again := Mutex.new()
+
+static func _start_again() -> void:
+	_again.lock()
+	if OS.is_restart_on_exit_set():
+		var with := OS.get_restart_on_exit_arguments()
+		OS.set_restart_on_exit(false)
+		OS.create_instance(with)
+	_again.unlock()
+
+
 static func _end_later() -> void:
 	var end := Time.get_ticks_msec() + CLOSE_WAIT
 	while Time.get_ticks_msec() < end:
 		if _guard_off: return
 		OS.delay_msec(20)
+	_start_again()
 	OS.kill(OS.get_process_id())
 
 
@@ -795,6 +809,7 @@ static func _end_later() -> void:
 ## crashed now and then, and so did a guard that woke up after the scripts had gone. Every file is on disk by now: saves,
 ## settings and updates are written and closed by this thread, at the moment they change or at the close request.
 func _end_now() -> void:
+	_start_again()
 	OS.kill(OS.get_process_id())
 	# only if Windows refused: the usual end, without the guard
 	_guard_off = true
@@ -2885,6 +2900,9 @@ func _setup_ui() -> void:
 		var upd: Node = load("res://scripts/updater.gd").new()
 		upd.status.connect(menus.say_version)
 		add_child(upd)
+		var ask_update: Node = load("res://scripts/update_ui.gd").new()
+		ask_update.setup(self, menus, upd)
+		add_child(ask_update)
 
 
 func _update_hud() -> void:
