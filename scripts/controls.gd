@@ -10,14 +10,17 @@ const Settings = preload("res://scripts/settings.gd")
 ## Where an action can fire. Two actions may share a key / button only if their context sets do not overlap.
 ##   drive: in a car.  fists / armed: on foot, unarmed / holding a weapon (melee.gd stops reading its input
 ##   while weapons.gd has a weapon out).  scene: a director cut-scene (main ignores play input then).
+##   air: flying.  seat: in a car or an aircraft (the radio).
 ##   wheel: the radio's wheel is open (audio/radio.gd takes these before anything else sees them).
 const CONTEXTS := {
 	"drive": ["drive"],
 	"foot": ["fists", "armed"],
 	"fists": ["fists"],
 	"armed": ["armed"],
-	"play": ["drive", "fists", "armed"],
-	"always": ["drive", "fists", "armed", "scene"],
+	"air": ["air"],
+	"seat": ["drive", "air"],
+	"play": ["drive", "fists", "armed", "air"],
+	"always": ["drive", "fists", "armed", "air", "scene"],
 	"scene": ["scene"],
 	"wheel": ["wheel"],
 }
@@ -33,12 +36,12 @@ const ACTIONS := [
 	["steer_left", "Steer left", [KEY_A, KEY_LEFT], [], [], [JOY_AXIS_LEFT_X, -1.0], "drive"],
 	["steer_right", "Steer right", [KEY_D, KEY_RIGHT], [], [], [JOY_AXIS_LEFT_X, 1.0], "drive"],
 	["handbrake", "Handbrake", [KEY_SPACE], [], [JOY_BUTTON_A], [], "drive"],
-	["reset_car", "Back onto the road", [KEY_R], [], [JOY_BUTTON_BACK], [], "drive"],
+	["reset_car", "Back onto the road", [KEY_R], [], [JOY_BUTTON_BACK], [], "seat"],
 	# car sound (scripts/audio/vehicle_audio.gd reads "horn", scripts/audio/radio.gd reads "radio")
 	["horn", "Horn", [KEY_H], [], [JOY_BUTTON_LEFT_STICK], [], "drive"],
-	["radio", "Next radio station (hold: choose)", [KEY_N], [], [JOY_BUTTON_DPAD_LEFT], [], "drive"],
-	["radio_next_song", "Next song", [KEY_PERIOD], [], [], [], "drive"],
-	["radio_prev_song", "Song before", [KEY_COMMA], [], [], [], "drive"],
+	["radio", "Next radio station (hold: choose)", [KEY_N], [], [JOY_BUTTON_DPAD_LEFT], [], "seat"],
+	["radio_next_song", "Next song", [KEY_PERIOD], [], [], [], "seat"],
+	["radio_prev_song", "Song before", [KEY_COMMA], [], [], [], "seat"],
 	["radio_wheel_next", "Next song, while choosing a station", [], [], [JOY_BUTTON_RIGHT_SHOULDER], [], "wheel"],
 	["radio_wheel_prev", "Song before, while choosing a station", [], [], [JOY_BUTTON_LEFT_SHOULDER], [], "wheel"],
 	# roof gun (2.1, scripts/car_weapon_aim.gd); the mouse or the right stick aims, through the look_* actions
@@ -50,6 +53,14 @@ const ACTIONS := [
 	# settings: Gears, "I change gear" (scripts/car.gd _change_gear). Every gamepad button has a use in the car already
 	["gear_up", "Gear up", [KEY_X], [], [], [], "drive"],
 	["gear_down", "Gear down", [KEY_Z], [], [], [], "drive"],
+	# flying (scripts/aircraft.gd _read_input; the mouse flies too)
+	["air_power", "Fly: more power / helicopter up", [KEY_W], [], [], [JOY_AXIS_TRIGGER_RIGHT, 1.0], "air"],
+	["air_less", "Fly: less power, brake / helicopter down", [KEY_S], [], [], [JOY_AXIS_TRIGGER_LEFT, 1.0], "air"],
+	["air_left", "Fly: turn left", [KEY_A, KEY_LEFT], [], [], [JOY_AXIS_LEFT_X, -1.0], "air"],
+	["air_right", "Fly: turn right", [KEY_D, KEY_RIGHT], [], [], [JOY_AXIS_LEFT_X, 1.0], "air"],
+	["air_up", "Fly: nose up / helicopter back", [KEY_DOWN], [], [], [JOY_AXIS_LEFT_Y, 1.0], "air"],
+	["air_down", "Fly: nose down / helicopter forward", [KEY_UP], [], [], [JOY_AXIS_LEFT_Y, -1.0], "air"],
+	["air_brake", "Fly: wheel brakes", [KEY_SPACE], [], [JOY_BUTTON_A], [], "air"],
 	# on foot (player.gd ACTIONS, interact.gd)
 	["move_forward", "Walk forward", [KEY_W, KEY_UP], [], [], [JOY_AXIS_LEFT_Y, -1.0], "foot"],
 	["move_back", "Walk back", [KEY_S, KEY_DOWN], [], [], [JOY_AXIS_LEFT_Y, 1.0], "foot"],

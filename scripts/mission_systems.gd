@@ -416,6 +416,12 @@ func inside() -> String:
 	return m.sim_inside if _game() == null else ""
 
 
+## In an aircraft (scripts/air.gd): neither the car nor the boat a step asks for.
+func in_aircraft() -> bool:
+	var air = m.game.get("air") if m.game != null else null
+	return air != null and air.flying()
+
+
 func in_boat() -> bool:
 	if _game() == null:
 		return m.sim_in_boat

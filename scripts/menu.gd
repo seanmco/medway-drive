@@ -343,10 +343,10 @@ func _draw_screen() -> void:
 	var room := screen == "car"
 	back_room.visible = room
 	_town_drawn()
-	view.wanted = not screen in ["car", "place"]
+	view.wanted = not screen in ["car", "place", "flying"]
 	if room: _open_room()
 	elif showroom != null: showroom.close()
-	var shades := {"start": [0.80, 0.52, 0.0, 0.0], "car": [0.72, 0.35, 0.0, 0.0], "place": [0.86, 0.72, 0.62, 0.32], "settings": [0.84, 0.76, 0.72, 0.42],
+	var shades := {"start": [0.80, 0.52, 0.0, 0.0], "car": [0.72, 0.35, 0.0, 0.0], "place": [0.86, 0.72, 0.62, 0.32], "flying": [0.86, 0.72, 0.62, 0.32], "settings": [0.84, 0.76, 0.72, 0.42],
 		"story": [0.86, 0.72, 0.5, 0.3], "credits": [0.86, 0.8, 0.78, 0.45], "pause": [0.92, 0.78, 0.06, 0.2]}
 	var sh: Array = shades[screen]
 	back_shade.texture = Look.shade(sh[0], sh[1], sh[2])
@@ -914,7 +914,10 @@ func _page_place() -> void:
 		var c := item("place_%d" % i, "card", data, x0 + (i % 3) * (w + gap), 88 + (i / 3) * (h + gap), w, h, func() -> void: start_at(i))
 		c.focus_entered.connect(func() -> void: _point_place(i))
 	way_back()
-	item("karts", "line", {"text": "Go-karts, Duckmore Park", "size": 22}, LEFT, 690, 336, 44, start_karts)
+	item("flying", "line", {"text": "Flying, three airfields", "size": 22}, LEFT, 684, 336, 42, func() -> void: show_screen("flying"))
+	item("karts", "line", {"text": "Go-karts, Duckmore Park", "size": 22}, LEFT, 727, 336, 42, start_karts)
+	link("flying", "bottom", "karts")
+	link("karts", "top", "flying")
 	link("karts", "bottom", "done")
 	link("done", "top", "karts")
 	for i in 9:
@@ -925,6 +928,30 @@ func _page_place() -> void:
 		link(me, "bottom", "place_%d" % (i + 3 if i < 6 else i - 6))
 	hints([["Arrows", "D-pad", "choose"], ["Enter", "A", "start here"], ["Esc", "B", "back"]])
 	_point_place(0)
+
+
+## The three airfields, a card each (scripts/airfield.gd FIELDS).
+func _page_flying() -> void:
+	heading("Flying", LEFT, 84, 340)
+	text("Aeroplanes and a helicopter stand ready at each airfield. Walk up to one and get in.", LEFT, 208, 330, 21, Look.TEXT, "light", true)
+	var fields: Dictionary = game.air.Airfield.FIELDS
+	var x0 := 456.0
+	var gap := 16.0
+	var w := (_dw - LEFT - x0 - gap * 2.0) / 3.0
+	var i := 0
+	for f: String in fields:
+		var data := {"text": fields[f].name, "under": fields[f].under, "pic": picture(place_picture(fields[f].name))}
+		item("field_%d" % i, "card", data, x0 + i * (w + gap), 208, w, w * 0.66, start_flying.bind(f))
+		i += 1
+	way_back()
+	for k in 3:
+		link("field_%d" % k, "left", "field_%d" % (k - 1) if k > 0 else "done")
+		link("field_%d" % k, "right", "field_%d" % mini(k + 1, 2))
+		link("field_%d" % k, "top", "field_%d" % k)
+		link("field_%d" % k, "bottom", "done")
+	link("done", "right", "field_0")
+	link("done", "top", "field_0")
+	hints([["Arrows", "D-pad", "choose"], ["Enter", "A", "start here"], ["Esc", "B", "back"]])
 
 
 ## The picture of a starting place, as tools/place_shots.gd names it.
@@ -942,7 +969,8 @@ func _point_place(i: int) -> void:
 	_parts.map.queue_redraw()
 	link("done", "right", "place_%d" % i)
 	link("karts", "right", "place_%d" % i)
-	link("karts", "top", "place_%d" % i)
+	link("flying", "right", "place_%d" % i)
+	link("flying", "top", "place_%d" % i)
 
 
 ## The Medway from above, with the chosen place lit.
@@ -972,6 +1000,14 @@ func start_karts() -> void:
 	_played = true
 	_shut()
 	game.karts.begin_here()
+	_use_up()
+
+
+## Free roam beside the aircraft of an airfield (scripts/air.gd).
+func start_flying(field := "rochester") -> void:
+	_played = true
+	_shut()
+	game.air.begin_here(field)
 	_use_up()
 
 
@@ -1312,8 +1348,13 @@ func save_game() -> bool:
 		saved()
 		toast("Game saved")
 		return true
-	toast("You can't save now: you are wanted, or in the middle of a job")
+	toast("Land first, then you can save" if _in_the_air() else "You can't save now: you are wanted, or in the middle of a job")
 	return false
+
+
+func _in_the_air() -> bool:
+	var air = game.get("air")
+	return air != null and not air.can_save()
 
 
 ## Before leaving a game: "Save before you go?", unless nothing was played since the last save.
@@ -1324,7 +1365,7 @@ func _ask_save(what: String, then: Callable) -> void:
 	if SaveGame.can_save(game):
 		ask("Save before you go?", "Anything since your last save is lost if you don't.", [["Save and leave", func() -> void: if save_game(): then.call()], ["Leave without saving", then], ["Stay", Callable()]], Callable(), 0, 0)
 	else:
-		ask("Leave without saving?", "You can't save now: you are wanted, or in the middle of a job.", [["Leave without saving", then], ["Stay", Callable()]])
+		ask("Leave without saving?", "Land first, then you can save." if _in_the_air() else "You can't save now: you are wanted, or in the middle of a job.", [["Leave without saving", then], ["Stay", Callable()]])
 
 
 func to_start() -> void:

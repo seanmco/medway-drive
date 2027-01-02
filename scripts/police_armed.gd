@@ -178,6 +178,8 @@ var _pp := Vector3.ZERO
 var _pprev := Vector3.INF
 var _pv := Vector3.ZERO            # the player's velocity, from where he is
 var _foot := false
+var _ride := false            # he is in an aircraft or a boat: they never shoot at it
+var _away := false            # ... and no car can follow him (police.gd out_of_reach())
 var _still := 0.0
 var _giving_up := false
 var _sees := false
@@ -388,6 +390,11 @@ func _physics_process(dt: float) -> void:
 func _player() -> Node3D:
 	var ce = _sys("car_entry")
 	_foot = ce != null and ce.has_method("driving") and not ce.driving() and game.get("player") != null
+	_ride = not _foot and ce != null and ce.has_method("in_boat") and ce.in_boat()
+	var p = _sys("police")
+	_away = _ride and p != null and p.has_method("out_of_reach") and p.out_of_reach()
+	if _ride:
+		return ce.vehicle
 	return game.player if _foot else _sys("car")
 
 
@@ -460,7 +467,7 @@ func _give_up(dt: float) -> void:
 	var v := Vector2(_pv.x, _pv.z).length()
 	_still = _still + dt if v < GIVE_UP_V else 0.0
 	var was := _giving_up
-	if _level <= 0 or not active() or _armed_player():
+	if _level <= 0 or _away or not active() or _armed_player():
 		_giving_up = false
 	elif _giving_up:
 		_giving_up = v < RESUME_V
@@ -487,6 +494,8 @@ func _armed_player() -> bool:
 	if _foot:
 		var wp = _sys("weapons")
 		return wp != null and String(wp.player_weapon) != ""
+	if _ride:
+		return false
 	var cw := CW.of(_sys("car"))
 	return cw != null and cw.trigger
 
@@ -528,11 +537,11 @@ func _think_units(dt: float) -> void:
 			"":
 				if u.state == "chase" and bool(u.sees) and d < DEPLOY_R and (_foot or v < DEPLOY_V) and _anybody_free():
 					_take(u, "stop")
-				elif kind == "van" and _level >= VAN_LEVEL and plan_vans and not _foot and v > DEPLOY_V:
+				elif kind == "van" and _level >= VAN_LEVEL and plan_vans and not _foot and not _ride and v > DEPLOY_V:
 					_plan_van(u)
 			"stop":
 				c.stop_here()
-				if _level < ARMED_LEVEL:
+				if _level < ARMED_LEVEL or _away:
 					_give_back(u)
 				elif c.speed < 0.3:
 					_deploy(u)
@@ -643,7 +652,7 @@ func _crew_out(u: Dictionary, d: float, v: float) -> void:
 	var alive := _crew(c)
 	if alive == 0:
 		return                    # nobody left to drive it: it stays where it stands
-	var back := _level < ARMED_LEVEL or d > LOSE_R or _unseen > LOSE_T \
+	var back := _level < ARMED_LEVEL or _away or d > LOSE_R or _unseen > LOSE_T \
 		or (not _foot and v > DRIVE_OFF_V and d > DRIVE_OFF_R)
 	if not back:
 		return
@@ -730,7 +739,7 @@ func _van_step(u: Dictionary, mode: String, d: float, dt: float) -> void:
 	# he has gone by, gone elsewhere, or got out: back to the chase (or out of the van)
 	var v2 := Vector2(_pv.x, _pv.z)
 	var gone := pp2.distance_to(j) > VAN_PASSED or (pp2.distance_to(j) > 60.0 and v2.dot((j - pp2).normalized()) < -3.0)
-	if _level < VAN_LEVEL or gone or (mode == "van_go" and float(u["armed_t"]) > 40.0):
+	if _level < VAN_LEVEL or _ride or gone or (mode == "van_go" and float(u["armed_t"]) > 40.0):
 		u.erase("van_j")
 		_give_back(u)
 		return
@@ -966,7 +975,7 @@ func _has_unit(c: TrafficCar) -> bool:
 
 
 func _may_shoot(o: Officer) -> bool:
-	if _giving_up or _level < ARMED_LEVEL or _clock - o.warned < WARN_T:
+	if _giving_up or _ride or _level < ARMED_LEVEL or _clock - o.warned < WARN_T:
 		return false
 	if o.global_position.distance_to(_pp) > FIRE_R:
 		return false
@@ -1222,7 +1231,7 @@ func _down(o: Officer, push: Vector3, pos: Vector3) -> void:
 
 
 func _run_over() -> void:
-	if _foot or _on == 0:
+	if _foot or _ride or _on == 0:
 		return
 	var car = _sys("car")
 	var v := Vector2(_pv.x, _pv.z).length()

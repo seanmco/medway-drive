@@ -20,6 +20,11 @@ func _draw() -> void:
 	draw_set_transform(size * 0.5, -ang, Vector2(SCALE, SCALE))
 	var m: Dictionary = game.meta
 	draw_texture_rect(game.water_map_tex, Rect2(Vector2(m.x0 - cp.x, m.z0 - cp.z), Vector2(m.w, m.h)), false)
+	if game.far_map != null and game.far_map.picture != null and game.air != null and game.air.airborne():
+		# from the air, where no tile is loaded with its roads: the simple map's picture
+		var ar: Rect2 = game.far_map.area
+		draw_texture_rect(game.far_map.picture, Rect2(ar.position - Vector2(cp.x, cp.z), ar.size), false, Color(0.8, 0.8, 0.8))
+		draw_texture_rect(game.water_map_tex, Rect2(Vector2(m.x0 - cp.x, m.z0 - cp.z), Vector2(m.w, m.h)), false)
 	var R := size.length() * 0.5 / SCALE + 40.0
 	var big := PackedVector2Array()
 	var main := PackedVector2Array()

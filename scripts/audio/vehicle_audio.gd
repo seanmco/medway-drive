@@ -142,7 +142,7 @@ func _fit_engine(v: Node3D) -> void:
 		live.fit(own, sp if sp is Spec else Spec.for_style(_style), _low)
 	else:
 		live.silence()
-	var prof := "outboard" if is_boat else Synth.profile_for(_style)
+	var prof := "bus" if v.get("IS_AIRCRAFT") != null else "outboard" if is_boat else Synth.profile_for(_style)      # (an aircraft: air.gd _sound())
 	engine.set_profile(prof, mgr.engine_streams(prof))
 	_boat_rpm = float(Synth.PROFILES[prof].idle)
 
@@ -156,7 +156,7 @@ func expect(car: Node) -> void:
 	var ce = mgr.game.get("car_entry") if mgr.game != null else null
 	_dragged = ce != null and ce.get("_drag") == true
 	var st = car.get("style")
-	if st is String and EngineTable.engine(st) != EngineTable.SYNTH:
+	if st is String and car.get("in_water") == null and EngineTable.engine(st) != EngineTable.SYNTH:
 		live.want(EngineTable.engine(st), _is_low())
 
 
@@ -306,7 +306,7 @@ func update(dt: float) -> void:
 	_loop(wind, WIND_VOL * clampf(pow(spd / 45.0, 2.0), 0.0, 1.0), clampf(0.8 + spd / 80.0, 0.5, 2.0))
 	# horn: the "horn" action when the integrator has added it, or set_horn()
 	var h := horn_on
-	if seated and not v.get("auto_input") == true and InputMap.has_action(&"horn"):
+	if seated and not v.get("auto_input") == true and v.get("IS_AIRCRAFT") == null and InputMap.has_action(&"horn"):
 		h = h or Input.is_action_pressed(&"horn")
 	_loop(horn, 1.0 if (h and seated) else 0.0, 1.0 if not is_boat else 0.8)
 	# indicators

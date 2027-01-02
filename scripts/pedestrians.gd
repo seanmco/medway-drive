@@ -182,6 +182,7 @@ var game: Node = null
 var enabled := true
 var density := 1.0
 var max_count := MAX_WALKERS
+var resting := false               # the player flies high up (air.gd): nobody in the streets, until he comes down
 var target_override := -1
 var focus_override := Vector3.INF
 var cars_provider := Callable()
@@ -809,7 +810,7 @@ func _process(dt: float) -> void:
 	last_upload_us = 0
 	_clock += dt
 	_frame += 1
-	if not enabled:
+	if not enabled or resting:
 		if _count > 0:
 			clear()
 		_mm.visible_instance_count = 0

@@ -214,12 +214,18 @@ func _on_level(level: int, old: int) -> void:
 
 
 func _player() -> Node3D:
-	return game.get("car")
+	return game.car_entry.vehicle if _off_road() else game.get("car")
+
+
+## In an aircraft or a boat: no block is put up for him, and one that stands is taken away.
+func _off_road() -> bool:
+	var ce = game.get("car_entry")
+	return ce != null and ce.has_method("in_boat") and ce.in_boat()
 
 
 func _on_foot() -> bool:
 	var ce = game.get("car_entry")
-	return ce != null and ce.has_method("driving") and not ce.driving()
+	return ce != null and ce.has_method("driving") and (not ce.driving() or _off_road())
 
 
 # ---------- every physics frame (level 3 up, or while something stands) ----------
@@ -756,13 +762,13 @@ func _step(dt: float, car: Node3D) -> void:
 	var r := Vector2(_pp.x, _pp.z) - (site.o as Vector2)
 	_px = r.dot(site.d)
 	_plat = r.dot(site.s)
-	var near := absf(_px) < 60.0 and absf(_plat) < 20.0
+	var near := absf(_px) < 60.0 and absf(_plat) < 20.0 and not _off_road()
 	if near:
 		_step_cones_hit(car)
 		_step_officers(dt)
 	if _cones_fly > 0:
 		_step_cones_fly(dt)
-	if site.kind == "strip":
+	if site.kind == "strip" and not _off_road():
 		_step_strip(dt, car)
 	_tick -= dt
 	if _tick > 0.0:
@@ -784,7 +790,7 @@ func _step(dt: float, car: Node3D) -> void:
 		if site.state == "up":
 			_sweep()
 			_no_pit(way)
-		if _passed or _t > AGE_MAX or not _allowed() or dist > LOOK_MAX + 60.0 or (dist > 90.0 and not _known()):
+		if _passed or _off_road() or _t > AGE_MAX or not _allowed() or dist > LOOK_MAX + 60.0 or (dist > 90.0 and not _known()):
 			_finish()
 	if site.state != "up":
 		_leave(dist)

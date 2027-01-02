@@ -65,7 +65,7 @@ const MORE_FILLERS := {
 	"res://scripts/lm_sv_grain_homes.gd": "_materials", "res://scripts/lm_sv_grain_village.gd": "_materials", "res://scripts/lm_sv_grain_works.gd": "_materials",
 	"res://scripts/lm_sv_tunnel_west.gd": "_materials", "res://scripts/lm_sv_blueboar.gd": "_material", "res://scripts/crossings.gd": "material"}
 ## Shader files whose material is only made together with a model.
-const SHADERS := ["walls", "tiles", "fuel", "fuel_marks", "sv_hoo_house", "sv_hoo_wall", "sv_hoo_leaf", "sv_hoo_lawn",
+const SHADERS := ["walls", "tiles", "fuel", "fuel_marks", "sv_hoo_house", "sv_hoo_wall", "sv_hoo_leaf", "sv_hoo_lawn", "airfield_light",
 	"res://chars/ghosts/ghost.gdshader", "res://chars/ghosts/ghost_depth.gdshader"]
 ## Kinds of Label3D on signs: [shaded, seen from behind, alpha cut, billboard]. The census copies meshes only.
 const SIGNS := [[true, false, Label3D.ALPHA_CUT_DISABLED, BaseMaterial3D.BILLBOARD_DISABLED], [false, false, Label3D.ALPHA_CUT_DISABLED, BaseMaterial3D.BILLBOARD_DISABLED],

@@ -12,6 +12,11 @@ var g
 func _initialize() -> void: _run.call_deferred()
 
 
+## No kart is left to get into. (The aircraft of Rochester Airport, near by, are in game.boats too.)
+func no_karts() -> bool:
+	return g.boats.all(func(b: Variant) -> bool: return is_instance_valid(b) and b.get("IS_AIRCRAFT") != null)
+
+
 func check(n: String, ok: bool, d := "") -> void:
 	if not ok: bad += 1
 	print("TEST kartgame_%s %s %s" % [n, "PASS" if ok else "FAIL", d])
@@ -124,7 +129,7 @@ func _run() -> void:
 	# out to the menu
 	g._show_menu()
 	await ticks(30)
-	check("gone_with_the_menu", not ev.on() and g.boats.is_empty() and ce.vehicle == g.car)
+	check("gone_with_the_menu", not ev.on() and no_karts() and ce.vehicle == g.car)
 	print("TEST kart_game %s (%d failed)" % ["PASS" if bad == 0 else "FAIL", bad])
 	g.set_process(false)
 	while g.jobs > 0 or g.model_jobs > 0:

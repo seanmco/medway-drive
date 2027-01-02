@@ -67,6 +67,7 @@ static func fresh() -> Dictionary:
 		"job": {},                        # a free-roam job at its last checkpoint (the story's is in the story slot)
 		"radio": "",                      # scripts/audio/radio.gd station_id(), "off"; "" in a save from before 2.9: as it is
 		"karts": {},                      # scripts/karts/kart_times.gd to_save(): best kart times per circuit
+		"aircraft": {},                   # scripts/air.gd to_save(): aircraft that are not on their stands, and the one he is in
 		"play_seconds": 0,
 	}
 
@@ -83,6 +84,9 @@ static func is_story(d: Dictionary) -> bool:
 ## The game can be saved now (not wanted, a car exists, not between checkpoints of a running mission).
 static func can_save(game: Node) -> bool:
 	if game == null or game.get("car") == null:
+		return false
+	var air = game.get("air")
+	if air != null and not air.can_save():      # not in mid-air
 		return false
 	var w = game.get("wanted")
 	if w != null and int(w.level) > 0:
@@ -170,6 +174,13 @@ static func capture(game: Node) -> Dictionary:
 	if tt != null and tt.has_method("to_save"):
 		d.trials = tt.to_save()
 	d.karts = KartTimes.to_save()
+	var air = game.get("air")
+	if air != null:
+		d.aircraft = air.to_save()
+		if air.flying():                 # the place is the aircraft's, not that of the car he left
+			var ap: Vector3 = air.me.global_position
+			var af: Vector3 = air.me.fwd()
+			d.place = {"x": ap.x, "y": ap.y, "z": ap.z, "yaw": atan2(af.x, af.z), "name": d.place.name}
 	d.play_seconds = int(Time.get_ticks_msec() / 1000)
 	return d
 
@@ -376,6 +387,9 @@ static func apply(game: Node, d: Dictionary, teleport := true) -> bool:
 	var iv = game.get("inventory")
 	if iv != null and iv.has_method("from_save"):
 		iv.from_save(d.get("inventory", {}))
+	var air = game.get("air")
+	if air != null:
+		air.from_save(d.get("aircraft", {}) if d.get("aircraft") is Dictionary else {})
 	var tt = game.get("time_trials")
 	if tt != null and tt.has_method("from_save"):
 		tt.from_save(d.get("trials", {}))

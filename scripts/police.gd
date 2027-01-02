@@ -96,6 +96,7 @@ const SPAWN_MIN := 160.0
 const SPAWN_MAX := 260.0
 const SPAWN_GAP := 2.5        # seconds between new units
 const SIGHT := 140.0          # metres in daylight; 0.7 of it at night
+const AIR_SIGHT := 90.0       # metres from a car up to an aircraft
 const SIGHT_ALL_ROUND := 35.0 # nearer than this a unit sees all round
 const REAR_BLIND := -0.6      # farther away, nothing whose direction . heading is below this (a cone behind)
 const TICK := 0.25
@@ -213,6 +214,10 @@ const TRAIL_MAX := 80
 # the way he went, as far as he was seen: a unit takes it when the sat nav would send it round the block (_take_track)
 var _track := PackedVector2Array()
 var _was_on_foot := false
+var _away := false             # out_of_reach() at the last tick
+var _roamed := false           # he has been out of reach since they last saw him on the ground
+var _lk := Vector3.INF
+var _lk_road := Vector3.INF
 const TRACK_NEAR := 12.0       # metres: the unit is on his track when this near to it
 const TRACK_WORTH := 60.0      # metres the sat nav's way must be longer than the track ...
 const TRACK_TIMES := 1.5       # ... and this many times as long
@@ -283,6 +288,9 @@ func clear() -> void:
 	_pit_gap_t = 0.0
 	_trail.clear()
 	_track.clear()
+	_roamed = false
+	_lk = Vector3.INF
+	_lk_road = Vector3.INF
 
 
 func foot_count() -> int:
@@ -385,6 +393,7 @@ func _ai(dt: float) -> void:
 	var pp := pnode.global_position
 	var level: int = wanted.level if wanted != null else 0
 	_pit_gap_t = maxf(_pit_gap_t - dt, 0.0)
+	_away = out_of_reach()
 	# units whose car is gone (freed, pooled or reused by the traffic) are dropped first
 	for k in range(units.size() - 1, -1, -1):
 		var uc: Variant = units[k].car
@@ -405,8 +414,8 @@ func _ai(dt: float) -> void:
 	# chase driving: look-ahead rays round the world and other cars, and a gap kept to the player
 	var on_foot := _player_on_foot()
 	var tex: Array[RID] = []
-	if not on_foot and pc is CollisionObject3D:
-		tex.append((pc as CollisionObject3D).get_rid())   # do not swerve round the car being chased
+	if not on_foot and pnode is CollisionObject3D:
+		tex.append((pnode as CollisionObject3D).get_rid())   # do not swerve round the car being chased
 	for u in units:
 		var uc: TrafficCar = u.car
 		uc.avoid_mask = AVOID_MASK
@@ -416,6 +425,8 @@ func _ai(dt: float) -> void:
 			u.cap = armed.cap_for(u, u.cap)
 		_scan_path(u, level)
 	var rng_sight := SIGHT * (0.7 if game.get("daynight") != null and float(game.daynight.night) > 0.5 else 1.0)
+	if _away and _airborne():
+		rng_sight = minf(rng_sight, AIR_SIGHT)
 	for u in units:
 		var c: TrafficCar = u.car
 		u.sees = false
@@ -436,11 +447,18 @@ func _ai(dt: float) -> void:
 		_track = _trail
 		if wanted != null:
 			wanted.note_seen(pp)
+	if _away:
+		_roamed = true
+	elif _seen_now:
+		_roamed = false
 	if wanted != null and wanted.last_known != Vector3.INF:
 		var lead := _seen_vel * SEARCH_LEAD
 		if lead.length() > SEARCH_LEAD_MAX:
 			lead = lead.normalized() * SEARCH_LEAD_MAX
-		_target.global_position = wanted.last_known + (Vector3.ZERO if _seen_now else Vector3(lead.x, 0.0, lead.y))
+		if _roamed:
+			_target.global_position = _for_cars(wanted.last_known)
+		else:
+			_target.global_position = wanted.last_known + (Vector3.ZERO if _seen_now else Vector3(lead.x, 0.0, lead.y))
 	elif level > 0:
 		_target.global_position = pp     # a scripted level (set_level) with no crime: they know where you are
 	# units: states
@@ -459,7 +477,16 @@ func _ai(dt: float) -> void:
 		if armed != null and armed.controls(u):
 			i -= 1
 			continue
-		if level > 0 and u.state != "leave":
+		if level > 0 and _away:
+			if u.state != "search" or c.mode == "chase":
+				_go_search(u)
+				if int(u.foot) >= 0:
+					c.stop_here()          # it waits for its officer first
+				else:
+					c.set_road()
+			elif c.mode == "stop" and int(u.foot) < 0:
+				c.set_road()
+		elif level > 0 and u.state != "leave":
 			if _seen_now:
 				if u.state != "chase" or c.mode != "chase":
 					_go_chase(u, pnode)
@@ -490,7 +517,7 @@ func _ai(dt: float) -> void:
 	for u in units:
 		if u.state != "leave":
 			active += 1
-	if active < want and units.size() < MAX_UNITS and _spawn_t <= 0.0:
+	if active < want and units.size() < MAX_UNITS and _spawn_t <= 0.0 and not (_away and _airborne()):
 		_spawn_t = SPAWN_GAP
 		_spawn_unit(pp, level)
 	# foot officers and busts
@@ -507,7 +534,32 @@ func _player_node() -> Node3D:
 	var ce = game.get("car_entry")
 	if ce != null and ce.has_method("driving") and not ce.driving() and game.get("player") != null:
 		return game.player
+	if ce != null and ce.has_method("in_boat") and ce.in_boat():
+		return ce.vehicle            # an aircraft or a boat: his empty car is no business of theirs
 	return game.get("car")
+
+
+## Where no car can follow: in the air, or in a boat. The units do not drive after him then, they go about the streets with
+## their lights on and look out for him; no arrest, and nobody new is sent while he flies.
+func out_of_reach() -> bool:
+	var ce = game.get("car_entry") if game != null else null
+	if ce == null or not ce.has_method("in_boat") or not ce.in_boat():
+		return false
+	return _airborne() or ce.vehicle.get("IS_AIRCRAFT") == null or ce.vehicle.get("in_water") == true
+
+
+func _airborne() -> bool:
+	var air = game.get("air")
+	return air != null and air.airborne()
+
+
+## The last place known, for cars: over water or open country from the air it is the last one that had a road near.
+func _for_cars(p: Vector3) -> Vector3:
+	if p != _lk:
+		_lk = p
+		if not traffic.seg_near(Vector2(p.x, p.z), Vector2(0.0, 1.0), 60.0).is_empty():
+			_lk_road = p
+	return _lk_road if _lk_road != Vector3.INF else p
 
 
 func _player_on_foot() -> bool:
@@ -611,7 +663,7 @@ func _tactics(pp: Vector3, level: int, on_foot: bool) -> void:
 			if String(u2.sub) == "follow" and (u2.car as TrafficCar).global_position.distance_to(pp) < 90.0:
 				_set_sub(u2, "box_front")
 	# PIT: one unit at a time, behind the player and near, from PIT_LEVEL up
-	if can_pit and not on_foot and level >= PIT_LEVEL and _seen_now and _pit_gap_t <= 0.0 \
+	if can_pit and not on_foot and _player_node() == game.get("car") and level >= PIT_LEVEL and _seen_now and _pit_gap_t <= 0.0 \
 			and pspeed >= PIT_MIN_V and pspeed <= PIT_MAX_V and absf(_pturn) < PIT_TURN:
 		var busy := false
 		for u in chasing:
@@ -717,6 +769,10 @@ func _drive_units(dt: float) -> void:
 	_pp_prev = pp
 	var p2 := Vector2(pp.x, pp.z)
 	var on_foot := _player_on_foot()
+	var away := out_of_reach()
+	if away:
+		_trail.clear()           # nor the way he flew
+		_track.clear()
 	if on_foot != _was_on_foot:
 		_was_on_foot = on_foot
 		_trail.clear()           # a car does not follow where he walked
@@ -745,6 +801,8 @@ func _drive_units(dt: float) -> void:
 		if (sub0 == "pit_line" or sub0 == "pit_warn") and (absf(_pturn) > PIT_TURN * 1.6 or _pvel.length() < PIT_MIN_V - 2.0):
 			_end_pit(u)
 		_keep_gap(u, level, on_foot)
+		if away:
+			c.keep_off = null        # he is over them, not in front of them
 		if String(u.sub) != "follow":
 			_place_aim(u, pp, level)
 		if c.mode == "chase":
@@ -752,7 +810,7 @@ func _drive_units(dt: float) -> void:
 				_take_track(u)
 			u.repath = c._repath
 			_govern(u, level)
-		if not on_foot:
+		if not on_foot and not away:
 			_check_touch(u, pc, level)
 
 
@@ -1160,7 +1218,7 @@ func _spawn_unit(pp: Vector3, level: int) -> void:
 	if armed != null:
 		armed.unit_spawned(u, kind)
 	if level > 0:
-		if wanted != null and wanted.last_known != Vector3.INF and not _seen_now:
+		if _away or (wanted != null and wanted.last_known != Vector3.INF and not _seen_now):
 			_go_search(u)
 		else:
 			_go_chase(u, _player_node())
@@ -1524,10 +1582,10 @@ func _move_foot(dt: float) -> void:
 
 
 func _check_car_bust(pp: Vector3, level: int, dt: float) -> void:
-	if level <= 0 or _player_on_foot():
+	if level <= 0 or _player_on_foot() or out_of_reach():
 		_bust_t = 0.0
 		return
-	var car = game.get("car")
+	var car = _player_node()
 	var still := car != null and car is RigidBody3D and (car as RigidBody3D).linear_velocity.length() < 1.0 and _pvel.length() < 1.0
 	var near := false
 	for u in units:

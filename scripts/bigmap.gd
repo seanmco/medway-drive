@@ -104,7 +104,10 @@ const NOTES := {
 	"Guildhall Museum":"High Street, Rochester",
 	"GFC, Gillingham Fried Chicken":"Canterbury Street. Robson waits outside",
 	"Robson":"Outside GFC, the chicken shop in Canterbury Street",
-	"Dockside Outlet Centre":"Shopping at Chatham Maritime"
+	"Dockside Outlet Centre":"Shopping at Chatham Maritime",
+	"Rochester Airport":"Light aeroplanes and helicopters on the grass, yours to fly",
+	"Stoke Airfield":"Small grass strip by the marsh, aircraft to fly",
+	"Farthing Corner Airfield":"Small grass strip in the Downs, aircraft to fly"
 }
 
 func _update_info() -> void:

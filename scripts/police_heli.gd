@@ -166,6 +166,8 @@ func _player() -> Node3D:
 	var ce = game.get("car_entry")
 	if ce != null and ce.has_method("driving") and not ce.driving() and game.get("player") != null:
 		return game.player
+	if ce != null and ce.has_method("in_boat") and ce.in_boat():
+		return ce.vehicle            # an aircraft or a boat
 	return game.get("car")
 
 
@@ -265,7 +267,7 @@ func _look(pn: Node3D, pp: Vector3) -> void:
 		if pn is CharacterBody3D:
 			below = pn.get("below") == true
 		else:
-			below = game.get("car_below") == true
+			below = pn == game.get("car") and game.get("car_below") == true
 		ok = _open(from, to, below)
 	_clear = _clear + 1 if ok else 0
 	var was := _sees

@@ -59,6 +59,7 @@ const Layers = preload("res://scripts/layers.gd")
 
 var game: Node = null
 var max_cars := 60
+var resting := false               # the player flies high up (air.gd): no ordinary cars, until he comes down
 var blocks: Node = null           # scripts/police_roadblocks.gd: where traffic must queue
 var cars: Array[TrafficCar] = []
 var _spawn_t := 0.0
@@ -250,7 +251,7 @@ func _step(dt: float) -> void:
 			_sig[jk].off = float(_sig[jk].off) - dt
 	_look_along(fp)
 	_spawn_t -= dt
-	if _spawn_t <= 0.0:
+	if _spawn_t <= 0.0 and not resting:
 		var few := cars.size() - _n_special < max_cars / 2
 		_spawn_t = 0.05 if few else 0.25
 		if cars.size() - _n_special >= max_cars:
@@ -267,7 +268,7 @@ func _step(dt: float) -> void:
 		# dead cars go (a special vehicle too, e.g. one the player took over: car_entry sets alive = false)
 		if not is_instance_valid(c):
 			cars.remove_at(i)
-		elif not c.alive or (not c.special and _left(c, fp)):
+		elif not c.alive or (not c.special and (resting or _left(c, fp))):
 			cars.remove_at(i)
 			if c.special:
 				_n_special -= 1
@@ -1577,6 +1578,10 @@ func _put(seg: Dictionary, frac: float, fp: Vector3, fresh := false) -> bool:
 	for c in cars:
 		if c.position.distance_to(m3) < room:
 			return false
+	# nor on the player's own car, left further off than he is asked about above (he flew, or began at an airfield):
+	# it was pushed down through the road and fell under the map
+	if (game.car as Node3D).global_position.distance_to(m3) < room:
+		return false
 	for i in _pn:
 		if _ppl[i].distance_squared_to(m3) < 25.0 * 25.0:
 			return false   # never appear on top of someone

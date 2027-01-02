@@ -28,6 +28,8 @@ const Police = preload("res://scripts/police.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const SaveGame = preload("res://scripts/savegame.gd")
 const Boat = preload("res://scripts/boat.gd")
+const Air = preload("res://scripts/air.gd")
+const FarMap = preload("res://scripts/far_map.gd")      # the simple map that is always loaded
 const Interiors = preload("res://scripts/interiors.gd")
 const Stealth = preload("res://scripts/stealth.gd")
 const Ghosts = preload("res://scripts/ghosts.gd")
@@ -185,6 +187,7 @@ var wanted: Node = null
 var police: Node = null
 var weapons: Node = null
 # story systems (2.0.0)
+var air: Node = null                 # scripts/air.gd: Rochester Airport's aircraft; they are in boats too
 var boats: Array = []                 # drivable boats (scripts/boat.gd); car_entry.find_car looks through these
 var interiors: Node = null
 var stealth: Node = null
@@ -392,7 +395,11 @@ func _setup_world(mask_tex: Texture2D) -> void:
 	far_mat.render_priority = 7
 	ground = Node3D.new()
 	add_child(ground)
-	_far_ground()
+	if FarMap.there():
+		far_map = FarMap.new(); far_map.name = "FarMap"; ground.add_child(far_map); far_map.setup(self, mask_tex, rect)
+		_worker(far_map.make)
+	else:
+		_far_ground()
 	cut_mats = [wmat, land, road, marks, layer_mats[3]]     # (3: the pavement has its own material)
 	# the river and the sea at mid tide; the water map keeps it off low-lying land
 	var plane := PlaneMesh.new()
@@ -491,7 +498,9 @@ func _vehicle_velocity() -> Vector3:
 	return (v as RigidBody3D).linear_velocity if v is RigidBody3D else Vector3.ZERO
 
 
-## The whole map at 50 m, for the distance beyond the detailed tiles.
+var far_map: Node3D = null         # scripts/far_map.gd
+
+## The whole map at 50 m, for the distance beyond the detailed tiles: only where the simple map's file is missing.
 func _far_ground() -> void:
 	var c: Dictionary = Terrain.info.get("coarse", {})
 	if c.is_empty():
@@ -845,8 +854,15 @@ func _exit_tree() -> void:
 			(a[3] as Node).free()
 	attach_queue.clear()
 
+## How far round him full tiles are started: less and less from higher up, where the simple map does (air.gd full_reach()).
+func _full_r() -> float:
+	return load_r if far_map == null or not far_map.ready_now or aerial or waiting_spawn or air == null or not air.airborne() else air.full_reach(load_r)
+
+
 func _update_tiles() -> void:
 	var p := _focus()
+	var full_r := _full_r()
+	var high := full_r < load_r
 	var ci := floori(p.x / TILE)
 	var cj := floori(p.z / TILE)
 	var rr := ceili((load_r+400.0) / TILE)
@@ -857,24 +873,26 @@ func _update_tiles() -> void:
 			if tiles.has(key) or not index.has(key):
 				continue
 			var d := _rect_dist(i, j, p)
-			var ahead:=not aerial and not waiting_spawn and _rect_dist(i,j,p+_vehicle_velocity().limit_length(40)*10.0)<=load_r
-			if d <= (minf(840,load_r) if waiting_spawn else load_r) or ahead:
+			var ahead:=not aerial and not waiting_spawn and _rect_dist(i,j,p+_vehicle_velocity().limit_length(40)*10.0)<=full_r
+			if d <= (minf(840,load_r) if waiting_spawn else full_r) or ahead:
 				var priority:=d
 				if not aerial and not waiting_spawn and d>260:
 					priority=0.4*d+0.6*_rect_dist(i,j,p+_vehicle_velocity().limit_length(36)*10.0)
 				want.append([priority, key, i, j])
+	var keep_r := maxf(load_r * 0.6, full_r + 250.0) if high else unload_r      # (from high up what lies behind goes sooner)
 	var elsewhere := 0                 # tiles still being made for the place a loading screen has left
 	for key in tiles.keys():
 		var t: Dictionary = tiles[key]
 		if t.state == "loading" and not t.has("node") and not t.has("keep"):
 			var far := _rect_dist(t.i, t.j, p)
 			if waiting_spawn and far > 840.0: elsewhere += 1
-			_drop(key, not aerial and far > unload_r)
+			_drop(key, not aerial and far > keep_r)
 		if aerial and _rect_dist(t.i,t.j,held_pos)<750.0: continue
-		if not t.has("keep") and t.state == "ready" and _rect_dist(t.i, t.j, p) > unload_r:
+		if not t.has("keep") and t.state == "ready" and _rect_dist(t.i, t.j, p) > keep_r:
 			var old:Node=t.node
 			remove_child(old)
 			retiring.append(old)
+			if far_map != null: far_map.full(key, false)
 			Terrain.forget(t.i, t.j)
 			car_entry.forget_tile(key)
 			pedestrians.remove_tile(key)
@@ -1487,6 +1505,7 @@ func _job_done(key: String, res: Dictionary) -> void:
 		res.street.node.remove_child(m)
 		later.append([res.street.node, m])
 	add_child(node)
+	if far_map != null: far_map.full(key, true)
 	for e in later:
 		attach_queue.append([key, node, e[0], e[1]])
 	_lap("attach tile")
@@ -1858,7 +1877,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.is_action_pressed("save_game"):
 		_save_game()
 	elif e.is_action_pressed("aerial"):
-		aerial_open(big_map.centre if big_map.visible else Vector2(car.global_position.x,car.global_position.z))
+		aerial_open(big_map.centre if big_map.visible else Vector2(map_vehicle().global_position.x,map_vehicle().global_position.z))
 	elif e.is_action_pressed("map"):
 		toggle_big_map()
 	elif e.is_action_pressed("camera"):
@@ -2245,9 +2264,22 @@ func _auto_quality() -> void:
 
 
 func _message(t: String) -> void:
-	msg_lbl.text = t
+	msg_lbl.text = ""             # the size first, then the words, or it stays as high as they were in no width
 	msg_lbl.visible = true
 	msg_t = 2.5
+	# a long one is broken so that it stays beside the small map (which is as far from the right edge at any size of window)
+	var room := maxf(300.0, hud.size.x - 2.0 * 286.0)
+	var wide := msg_lbl.get_theme_font("font").get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, msg_lbl.get_theme_font_size("font_size")).x
+	msg_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wide > room else TextServer.AUTOWRAP_OFF
+	var fs := msg_lbl.get_theme_font_size("font_size")
+	var high := msg_lbl.get_theme_font("font").get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_CENTER, room, fs).y
+	high += msg_lbl.get_theme_constant("line_spacing") * (roundf(high / msg_lbl.get_theme_font("font").get_height(fs)) - 1.0)
+	msg_lbl.custom_minimum_size = Vector2(room, high) if wide > room else Vector2.ZERO
+	if wide > room: msg_t = clampf(t.length() * 0.06, 2.5, 6.0)
+	msg_lbl.offset_left = -msg_lbl.custom_minimum_size.x * 0.5
+	msg_lbl.offset_right = msg_lbl.custom_minimum_size.x * 0.5
+	msg_lbl.size.y = 0.0
+	msg_lbl.text = t
 
 
 var upload_peak:=0
@@ -2581,8 +2613,10 @@ func _process(dt: float) -> void:
 	var p := cam.global_position
 	var fp := _focus()
 	var hole := maxf(load_r - 700.0, 300.0)
-	far_mat.set_shader_parameter("hole", Vector4(fp.x, fp.z, hole, 0.0))
-	if Vector3(fp.x, hole, fp.z).distance_to(_hole_was) > 5.0:
+	if far_map == null:
+		if air != null and air.me != null: hole = air.hole(fp, hole)
+		far_mat.set_shader_parameter("hole", Vector4(fp.x, fp.z, hole, 0.0))
+	if far_map == null and Vector3(fp.x, hole, fp.z).distance_to(_hole_was) > 5.0:
 		_hole_was = Vector3(fp.x, hole, fp.z)
 		GroundMesh.hide(_far_parts, Vector2(fp.x, fp.z), hole - 10.0)
 	water.position = Vector3(snappedf(p.x, 50.0), water_level, snappedf(p.z, 50.0))
@@ -2920,9 +2954,10 @@ func _update_hud() -> void:
 	var nm: String = road[0]
 	var rf: String = String(road[1]).split(";")[0]
 	name_lbl.text = nm
-	name_box.visible = nm != ""
+	var fly: bool = air != null and air.flying()      # the dials of an aircraft stand there
+	name_box.visible = nm != "" and not fly
 	ref_lbl.text = rf
-	ref_box.visible = rf != ""
+	ref_box.visible = rf != "" and not fly
 	var best := ""
 	var bd := INF
 	for s in SPOTS:
@@ -4385,6 +4420,7 @@ func _setup_story() -> void:
 	# police: the PIT's on-screen telegraph (scripts/police.gd pit_warning), with a siren yelp from that unit
 	police.pit_warning.connect(_on_pit_warning)
 	_setup_sound()
+	air = Air.new(); air.name = "Air"; add_child(air); air.setup(self)
 	# mission markers, the scripted patrol and story places on the minimap (drawn over it by a child control)
 	_mm_overlay = Control.new()
 	_mm_overlay.name = "MissionMarks"
@@ -4794,7 +4830,7 @@ func _save_game() -> void:
 		menus.saved()
 		_message("Game saved")
 	else:
-		_message("Can't save now (wanted, or in the middle of a job)")
+		_message("Land first, then you can save" if air != null and not air.can_save() else "Can't save now (wanted, or in the middle of a job)")
 
 
 # ---------- street furniture (Blender props, tools/blender/props.py) and glowing materials ----------

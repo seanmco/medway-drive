@@ -1,6 +1,7 @@
 class_name LandmarkSets
 ## Registry of the per-area landmark files.
 
+const Airfield = preload("res://scripts/airfield.gd")     # Rochester Airport
 static var _near := {}               # 4 m square -> the points of the lists that can be within 1.5 m of a place in it
 static var _lock := Mutex.new()      # skipped() is asked by several tile workers, for every building
 
@@ -11,7 +12,7 @@ static func skipped(p0: Vector2) -> bool:
 	_lock.lock()
 	if _near.is_empty():
 		var near := {}
-		for list in [LmSvCanterburyStreet.SKIP, LmSvCanterburyMid.SKIP, LmSvCanterburyTop.SKIP, LmRochester.SKIP, LmRochA.SKIP, LmRochB.SKIP, LmRochC.SKIP, LmSvRochWest.SKIP, LmSvRochWest2.SKIP, LmSvRochEast.SKIP, LmSvRochEast2.SKIP, LmSvBanks.SKIP, LmSvBanks2.SKIP,
+		for list in [Airfield.SKIP, LmSvCanterburyStreet.SKIP, LmSvCanterburyMid.SKIP, LmSvCanterburyTop.SKIP, LmRochester.SKIP, LmRochA.SKIP, LmRochB.SKIP, LmRochC.SKIP, LmSvRochWest.SKIP, LmSvRochWest2.SKIP, LmSvRochEast.SKIP, LmSvRochEast2.SKIP, LmSvBanks.SKIP, LmSvBanks2.SKIP,
 			FuelStations.skips(), LmChatham.SKIP, LmSvChathamFront.SKIP, LmSvChathamBrook.SKIP, LmMaritime.SKIP, LmGillingham.SKIP, LmStrood.SKIP, LmSvTunnelWest.SKIP, LmRainham.SKIP, LmBridges.SKIP, LmSvHooFronts.SKIP, LmSvBlueBoar.SKIP, LmSvGrainVillage.SKIP, LmSvGrainHomes.SKIP, LmSvGrainCoast.SKIP, LmSvGrainWorks.SKIP]:
 			for q: Vector2 in list:
 				for x in range(floori((q.x - 1.6) / 4.0), floori((q.x + 1.6) / 4.0) + 1):
@@ -30,6 +31,7 @@ static func skipped(p0: Vector2) -> bool:
 static func factories(key: String) -> Array:
 	var out: Array = []
 	out.append_array(LmRochester.factories(key))
+	out.append_array(Airfield.factories(key))
 	out.append_array(LmRochA.factories(key))
 	out.append_array(LmRochD.factories(key))
 	out.append_array(LmSvRochWest.factories(key))
@@ -62,7 +64,7 @@ static func factories(key: String) -> Array:
 
 ## Lanterns on the fronts and in the yards of the High Street, Rochester Bridge to Chatham, in the shape of tile_builder's heads.
 static func lamp_heads(key: String) -> Array:
-	return LmRochC.lamp_heads(key) \
+	return LmRochC.lamp_heads(key) + Airfield.lamp_heads(key) \
 		+ FuelStations.lamp_heads(key) \
 		+ LmSvRochWest2.lamp_heads(key) \
 		+ LmSvRochEast.lamp_heads(key) \

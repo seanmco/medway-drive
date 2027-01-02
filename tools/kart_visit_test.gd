@@ -16,6 +16,11 @@ var ce
 func _initialize() -> void: _run.call_deferred()
 
 
+## No kart is left to get into. (The aircraft of Rochester Airport, near by, are in game.boats too.)
+func no_karts() -> bool:
+	return g.boats.all(func(b: Variant) -> bool: return is_instance_valid(b) and b.get("IS_AIRCRAFT") != null)
+
+
 func check(n: String, ok: bool, d := "") -> void:
 	if not ok: bad += 1
 	print("TEST kartvisit_%s %s %s" % [n, "PASS" if ok else "FAIL", d])
@@ -175,7 +180,7 @@ func _run() -> void:
 	g.missions.set_process(false)
 	ks.desk._show()
 	check("job_shuts_start", ks.desk._start.disabled and ks.desk._msg.text != "", ks.desk._msg.text)
-	check("job_refused", ks.start(1, 3) != "" and not ks.on() and g.boats.is_empty())
+	check("job_refused", ks.start(1, 3) != "" and not ks.on() and no_karts())
 	g.missions.active = was_active
 	g.missions.set_process(true)
 	g._police_on(false)
@@ -233,7 +238,7 @@ func _run() -> void:
 	g.cam_mode = 1
 	await pad(JOY_BUTTON_DPAD_DOWN)
 	await ticks(10)
-	check("left_by_pad", not ks.on() and g.boats.is_empty())
+	check("left_by_pad", not ks.on() and no_karts())
 	check("back_in_the_car", ce.driving() and ce.vehicle == g.car and g.car.driver_present and not g.car.auto_input)
 	await ticks(60)
 	check("car_as_it_was", before.origin.distance_to(g.car.global_position) < 0.3 and before.basis.z.dot(g.car.global_transform.basis.z) > 0.999, "%.2f m" % before.origin.distance_to(g.car.global_position))
@@ -299,7 +304,7 @@ func _run() -> void:
 	await process_frame
 	g._quit_to_menu()
 	await ticks(20)
-	check("menu_in_mid_race", not ks.on() and g.boats.is_empty() and ce.vehicle == g.car and not g.playing and not g.phone.hold and g.get_node_or_null("KartSession") == null)
+	check("menu_in_mid_race", not ks.on() and no_karts() and ce.vehicle == g.car and not g.playing and not g.phone.hold and g.get_node_or_null("KartSession") == null)
 	check("can_save", SaveGame.can_save(g) and SaveGame.save_data(d))
 	g._continue_game()
 	check("continue_after", await spawned())
@@ -311,7 +316,7 @@ func _run() -> void:
 	await ticks(30)
 	check("on_before_teleport", ks.on())
 	g._start_at(ks.ROAD + Vector2(0, -300), "Elsewhere")
-	check("teleport_ends_it", not ks.on() and g.boats.is_empty())
+	check("teleport_ends_it", not ks.on() and no_karts())
 	await spawned()
 	check("car_after_teleport", ce.driving() and ce.vehicle == g.car)
 	_end()

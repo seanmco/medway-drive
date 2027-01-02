@@ -614,6 +614,8 @@ func blocked_reason(m: Dictionary, for_start := true) -> String:
 		return "Finish the job you're on first"
 	if m.has("time_window") and not in_window(hour(), float(m.time_window.from), float(m.time_window.to)):
 		return "%s only works from %s to %s" % [m.get("giver", "This job"), _hh(float(m.time_window.from)), _hh(float(m.time_window.to))]
+	if for_start and sys.in_aircraft():
+		return "Get out of the aircraft to start this job"
 	if for_start and needs_car(m) and not _in_vehicle():
 		return "Get in a car to start this job"
 	return ""
@@ -1249,9 +1251,9 @@ func _goal_met(s: Dictionary) -> bool:
 	if s.has("as") and sys.controlled_as() != "" and sys.controlled_as() != str(s.as):
 		return false
 	var v := str(s.get("vehicle", "any"))
-	if v == "car" and (not _in_vehicle() or sys.in_boat()):
+	if v == "car" and (not _in_vehicle() or sys.in_boat() or sys.in_aircraft()):
 		return false
-	if v == "boat" and not sys.in_boat():
+	if v == "boat" and (not sys.in_boat() or sys.in_aircraft()):
 		return false
 	if v == "foot" and _in_vehicle():
 		return false
